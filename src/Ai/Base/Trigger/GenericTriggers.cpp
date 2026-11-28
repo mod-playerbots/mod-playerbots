@@ -46,9 +46,10 @@ bool NoPetTrigger::IsActive()
            !bot->GetFirstControlled() && !AI_VALUE2(bool, "mounted", "self target");
 }
 
+// Covers controllable guardians as well as real pets, unlike the "pet target" value.
 bool HasPetTrigger::IsActive()
 {
-    return AI_VALUE(Unit*, "pet target") && !AI_VALUE2(bool, "mounted", "self target");
+    return bot->GetGuardianPet() && !AI_VALUE2(bool, "mounted", "self target");
 }
 
 bool PetAttackTrigger::IsActive()
