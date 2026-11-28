@@ -9,20 +9,23 @@
 
 #include "Common.h"
 #include "ObjectGuid.h"
+#include "Player.h"
 #include "Position.h"
 #include <initializer_list>
 #include <optional>
-#include <string>
 #include <utility>
 #include <vector>
 
 class Action;
-class Player;
+class Creature;
 class PlayerbotAI;
 class Unit;
+enum ReactStates : uint8;
 
 namespace EncounterHelpers
 {
+
+// Constants
 
 // Cheap, rough proxies for how far along an encounter is. 95% HP means the boss and raid are
 // positioned, the tank has threat, and the fight proper has started, so it's time to use cooldowns.
@@ -30,36 +33,20 @@ namespace EncounterHelpers
 inline constexpr float BOSS_ENGAGED_HEALTH_PCT = 95.0f;
 inline constexpr float BOSS_BURN_HEALTH_PCT = 10.0f;
 
-bool IsEncounterInProgress(Player* bot, uint32 mapId);
-bool CanTakeStepTowards(
-    Player* bot, float destinationX, float destinationY, float moveDist,
-    float& stepX, float& stepY, float& stepZ);
-bool GetStepToPosition(
-    Player* bot, Position const& position, float arrivalDist, Unit* facing, float& stepX,
-    float& stepY, bool& backwards);
-bool MarkTargetWithIcon(Player* bot, Unit* target, uint8 iconId);
-bool MarkTargetWithSkull(Player* bot, Unit* target);
-bool MarkTargetWithSquare(Player* bot, Unit* target);
-bool MarkTargetWithStar(Player* bot, Unit* target);
-bool MarkTargetWithCircle(Player* bot, Unit* target);
-bool MarkTargetWithDiamond(Player* bot, Unit* target);
-bool MarkTargetWithTriangle(Player* bot, Unit* target);
-bool MarkTargetWithCross(Player* bot, Unit* target);
-bool MarkTargetWithMoon(Player* bot, Unit* target);
-bool ClearTargetIcon(Player* bot, uint8 iconId);
-bool ClearStrategyTargetIcon(Player* bot, uint8 iconId, std::initializer_list<uint32> entries);
-void SetRtiTarget(PlayerbotAI* botAI, std::string const& rtiName);
-bool IsMechanicTrackerBot(Player* bot, uint32 mapId);
-Player* GetGroupMainTank(Player* bot);
-Player* GetGroupAssistTank(Player* bot, uint8 index);
-Player* GetNearestPlayerInRadius(Player* bot, float radius);
-std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius, uint32 spellId);
-uint32 GetSelfImmunitySpell(Player* bot);
-bool IsDpsCooldownAction(Player* bot, Action* action);
-bool IsTauntAction(Player* bot, Action* action);
-bool IsAoeThreatAction(Player* bot, Action* action);
+// Instance Script Callers
 
-// Class roles: a job given to one raid member of a class, such as a mage tank.
+// Determine if any boss encounter is active on mapId. The check works only for bosses that are
+// scripted to report IN_PROGRESS (all TBC raid bosses do).
+bool IsEncounterInProgress(Player* bot, uint32 mapId);
+// Check if a specific boss encounter is in progress on mapId. To use, bossIds must be declared in
+// the strategy and match the Data for the boss from the instance script. The function takes any
+// WorldObject, so script hooks can call it to gate on any Unit or a DynamicObject.
+bool IsBossInProgress(WorldObject* object, uint32 mapId, uint32 bossId);
+// The lowest bossId on mapId that is IN_PROGRESS, if any.
+std::optional<uint32> GetBossInProgress(Player* bot, uint32 mapId);
+
+// Class Roles
+// A job given to one raid member of a class, such as a mage tank.
 
 // FindClassRoleChoice's general priority, declared lowest first: (1) an assistant (human or bot),
 // (2) a preferred-spec bot (if applicable), and (3) any other bot.
@@ -70,7 +57,6 @@ enum class ClassRoleChoiceReason : uint8
     PreferredSpecBot,
     Assistant,
 };
-
 struct ClassRoleChoice
 {
     ObjectGuid guid;
@@ -78,13 +64,11 @@ struct ClassRoleChoice
 
     bool operator==(ClassRoleChoice const&) const = default;
 };
-
 struct ClassRoleText
 {
     char const* name = nullptr;
     char const* defaultText = nullptr;
 };
-
 struct ClassRole
 {
     uint8 playerClass;
@@ -94,7 +78,6 @@ struct ClassRole
     ClassRoleText candidate;
     ClassRoleText preferredCandidate = {};
 };
-
 // Not cleared by the raids' instance resets, since clearing announcedChoice would make the
 // mechanic tracker repeat the announcement every second.
 struct ClassRoleAssignment
@@ -102,7 +85,6 @@ struct ClassRoleAssignment
     std::optional<ClassRoleChoice> choice;
     std::optional<ClassRoleChoice> announcedChoice;
 };
-
 struct ClassRoleSlot
 {
     ClassRole const& role;
@@ -129,6 +111,181 @@ Player* GetClassRolePlayer(Player* bot, ClassRoleAssignment const& assignment);
 ObjectGuid GetClassRolePlayerGuid(ClassRoleAssignment const& assignment);
 bool IsClassRolePlayer(Player* bot, ClassRoleAssignment const& assignment);
 
+// Instance Creature Lists
+
+// A cached creature search kept once in the raid's instance state, instead of once per bot like a
+// CalculatedValue, so one search serves every bot. Share a list only when its result is the same
+// whichever bot runs the search: a fixed center and no per-bot filter. A search specific to a bot
+// (e.g., nearby hazards) stays a CalculatedValue. Do not put a CalculatedValue on top; that only
+// adds a second delay. A raid's reset clears its lists but does not count them in wasSet (see
+// ResetInstanceCreatureList).
+struct InstanceCreatureList
+{
+    std::optional<uint32> refreshedAt;
+    GuidVector guids;
+};
+// The first read, and the first after intervalMs, runs search(bot) and stores the list. Later reads
+// return it. Readers resolve each GUID and check what they need (usually IsAlive), so deaths,
+// positions, and auras are current on every read, and intervalMs only delays a newly spawned unit.
+// A longer intervalMs is fine for units present at the pull, while a shorter one is needed if bots
+// must respond quickly to a spawn. Read each list through one getter, so every reader passes the
+// same interval.
+GuidVector const& GetInstanceCreatureList(
+    InstanceCreatureList& list, uint32 intervalMs, Player* bot, GuidVector (*search)(Player*));
+// Void because clearing a cache is not a reset worth the bot's tick: a reset action that returns
+// true ends the tick, and a list read outside encounters (e.g., Illidan's speech check) would be
+// set again before every reset.
+void ResetInstanceCreatureList(InstanceCreatureList& list);
+// Creatures of the entries within 2D radius of a fixed center, on the bot's map and in its phase,
+// in loaded grids only. Living only unless includeDead. Unlike a search centered on the bot, the
+// result is the same whichever bot runs it.
+GuidVector FindCreatureGuidsAround(
+    Player* bot, Position const& center, float radius, std::vector<uint32> const& entries,
+    bool includeDead = false);
+
+// Raid Target Icons (RTI)
+
+// These marking functions do not allow the player to change the icon during the encounter.
+bool MarkTargetWithIcon(Player* bot, Unit* target, uint8 iconId);
+bool MarkTargetWithSkull(Player* bot, Unit* target);
+bool MarkTargetWithSquare(Player* bot, Unit* target);
+bool MarkTargetWithStar(Player* bot, Unit* target);
+bool MarkTargetWithCircle(Player* bot, Unit* target);
+bool MarkTargetWithDiamond(Player* bot, Unit* target);
+bool MarkTargetWithTriangle(Player* bot, Unit* target);
+bool MarkTargetWithCross(Player* bot, Unit* target);
+bool MarkTargetWithMoon(Player* bot, Unit* target);
+// For bots to set their RTI attack target to the specified icon.
+void SetRtiTarget(PlayerbotAI* botAI, std::string const& rtiName);
+// For clearing marks outside of combat and/or encounters so bots don't Leeroy on sight.
+bool ClearTargetIcon(Player* bot, uint8 iconId);
+// Clears the icon only if it is on one of the given entries (i.e., one marked by the strategy).
+// This leaves icons players have manually put on other mobs or players.
+bool ClearStrategyTargetIcon(Player* bot, uint8 iconId, std::initializer_list<uint32> entries);
+
+// Movement
+
+// For validating ground and collision in connection with issuing incremental movement. The caller
+// gives a destination and how far to travel towards it per tick. The helper projects that step,
+// checks whether the bot can actually take it, and returns where it lands. The returned stepZ is
+// snapped to the ground, so a MoveTo() using this helper should pass stepZ rather than the bot's Z.
+bool CanTakeStepTowards(
+    Player* bot, float destinationX, float destinationY, float moveDist, float& stepX, float& stepY,
+    float& stepZ);
+// Calculate incremental movement to a position. No ground or collision is validated, unlike
+// CanTakeStepTowards(). The Z position passed for the MoveTo() action using this helper should
+// use the bot's Z, not the position's. Returns false once the bot is within arrivalDist.
+bool GetStepToPosition(
+    Player* bot, Position const& position, float arrivalDist, Unit* facing, float& stepX,
+    float& stepY, bool& backwards);
+// One step along the bot's path to a point, stopping short of it by stopDistance - 0.1 yd. The step
+// follows the path corner-by-corner, rather than aiming at the far end of it, so a bot can move
+// around an obstacle between it and the point. Measured in 3D. A 2D distance is never longer, so a
+// caller testing arrival in 2D at the same distance sees the bot arrive no later than this does. A
+// caller that keeps a bot at least stopDistance AWAY in 2D needs a margin for height changes.
+bool GetPathStepTowardPoint(
+    Player* bot, Position const& destination, float stopDistance, float stepDistance, float& stepX,
+    float& stepY);
+// The same as GetPathStepTowardPoint, but toward a unit's position.
+bool GetPathStepTowardUnit(
+    Player* bot, Unit* target, float stopDistance, float stepDistance, float& stepX, float& stepY);
+
+// Player Getters
+
+// Requires the main tank to be alive.
+Player* GetGroupMainTank(Player* bot);
+// Returns the alive assist tank of the specified index (0 = first, 1 = second, etc.)
+Player* GetGroupAssistTank(Player* bot, uint8 index);
+// Return the nearest alive player (human or bot) within the specified radius. Distance is
+// measured by GetExactDist2d(), which does not take into account either player's CombatReach
+// (i.e., their hitboxes), which are 1.5 yd for all races (1.95 yd with Bloodlust/Heroism active).
+Player* GetNearestPlayerInRadius(Player* bot, float radius);
+
+// Action Class Checks for Multipliers
+
+// Major dps cooldowns, including Bloodlust. Primarily for use when it is desirable for bots to save
+// cooldowns for particular phases (or for the pull, e.g., until BOSS_ENGAGED_HEALTH_PCT).
+bool IsDpsCooldownAction(Player* bot, Action* action);
+// Includes both single-target and AoE taunts.
+bool IsTauntAction(Player* bot, Action* action);
+// These abilities (e.g., Avenger's Shield) can be problematic on the pull for a council-type boss.
+// Covers tanks only.
+bool IsAoeThreatAction(Player* bot, Action* action);
+// Attacks and casts a dps hold covers: any AttackAction or CastSpellAction, except a non-tank's
+// heals.
+bool IsDpsHoldCandidate(Player* bot, Action* action);
+// Healing, buffs etc. go through a dps hold. Totems don't because some are offensive.
+float GetDpsHoldValue(Player* bot, Action* action);
+
+// Stopping Attacks and Spells
+
+// Except for SelectTarget, none of these helpers decides the bot's engine. In a fight, a bot leaves
+// its combat engine through drop target, which runs when its current target is missing or invalid.
+// - Hold and keep the target (StopAttackingAndChanneling or StopAttackingTarget): The hold lasts
+//   one tick, so a multiplier is needed to prevent the bot from attacking again. If the multiplier
+//   blocks every attack and spell, call StopAttackingAndChanneling. If it blocks attacks on only
+//   one unit, call StopAttackingTarget on that unit.
+// - Clear (StandDown): only if the bot has nothing to resume afterward. Drop target switches the
+//   bot to its non-combat engine on the next tick unless a multiplier zeroes it. In either engine,
+//   dps/tank assist will pick a target again unless a target exclusion or a multiplier prevents it.
+// In any case, a spell in flight still lands, a filling cast bar can't be stopped by an action, and
+// pets are not affected (CallBackPets would need to also be called).
+//
+// True if the bot's swing, auto shot, wand, or channel is aimed at the target. A channel on the
+// ground at enemies counts as aimed at any enemy.
+bool IsAttackingTarget(Player* bot, Unit* target);
+// Stops the bot's swing, queued swing ability (e.g., Heroic Strike), auto shot or wand, and channel
+// aimed at any enemy, regardless of which one, so channeled heals continue. Returns true if
+// anything is stopped.
+bool StopAttackingAndChanneling(Player* bot);
+// Stops only what is aimed at the target: the bot's swing, auto shot or wand, and channel on the
+// target enemy or on the ground at enemies, so channeled heals continue. Returns true if anything
+// is stopped.
+bool StopAttackingTarget(Player* bot, Unit* target);
+// Calls StopAttackingAndChanneling and clears the current target.
+void StandDown(PlayerbotAI* botAI);
+// Like calling Attack, but without attacking or sending a pet. This switches the bot to its combat
+// engine and makes the unit its current target. Also calls StopAttackingTarget on the old target.
+// This can hold dps upon a pull, or switch targets without starting an attack. A multiplier is
+// needed to keep the bot from attacking the new target right after selection. Returns false if the
+// unit isn't a valid target, or is already the current target of a bot in its combat engine.
+bool SelectTarget(PlayerbotAI* botAI, Unit* target);
+
+// Commanding Pets
+
+// Functionally, the pet Follow command a player gives (PetHandler.cpp, COMMAND_FOLLOW), for every
+// unit with pet controls: standard pets, controllable guardians, and charmed creatures. This does
+// not change a pet's stance, so a pet called back this way will attack again. To keep pets out of a
+// fight, use SetMinionStancesForHold, which also calls this.
+void CallBackPets(Player* bot);
+// The pet Attack command a player gives (PetHandler.cpp, COMMAND_ATTACK), for a pet, guardian, or
+// charmed creature. A cast in progress is not stopped, but unlike for players, CastStop can be
+// called from an action to interrupt a pet's pending cast. Returns true if a command was issued.
+bool CommandPetAttack(Creature* pet, Unit* target);
+// A pet or guardian set passive by a hold, and the stance to give back. A pet comes back with a
+// new GUID after it dies or is dismissed, so it is found by its pet number; a guardian has none
+// (0) and is found by GUID.
+struct SavedMinionStance
+{
+    ObjectGuid guid;
+    uint32 petNumber;
+    ReactStates reactState;
+};
+// True if the bot has a living pet or guardian with pet controls. Totems are in m_Controlled too,
+// so this, not m_Controlled.empty(), is the cheap first check for a pet trigger.
+bool HasControllableMinion(Player* bot);
+// True if a pet or guardian with pet controls is passive outside a hold, or not passive in one.
+bool IsMinionStanceWrongForHold(Player* bot, bool isHeld);
+// Keeps pets and guardians with pet controls out of a fight while a hold lasts. When held, calls
+// them back and sets them passive, saving each one's prior stance. When not held, restores the
+// saved stances and drops them from the list, except a pet that isn't summoned, which keeps its
+// entry until it returns. Returns true if a stance was set or restored. The raid action keeps
+// savedStances as a member; its reset calls this with isHeld false, then clears the list.
+bool SetMinionStancesForHold(
+    Player* bot, bool isHeld, std::vector<SavedMinionStance>& savedStances);
+
+// Locking Encounter States
+
 // Sets the field if it is empty. Returns true if it did.
 template <typename T, typename U>
 bool EmplaceIfUnset(std::optional<T>& field, U&& value)
@@ -139,7 +296,6 @@ bool EmplaceIfUnset(std::optional<T>& field, U&& value)
     field.emplace(std::forward<U>(value));
     return true;
 }
-
 // Clears the field. Returns true if it had a value.
 template <typename T>
 bool ResetIfSet(std::optional<T>& field)
@@ -148,6 +304,17 @@ bool ResetIfSet(std::optional<T>& field)
     field.reset();
     return wasSet;
 }
+
+// Miscellaneous
+
+// True if this bot is the first living bot in the group on mapId, for giving one bot a job such as
+// managing shared containers or marking targets.
+bool IsMechanicTrackerBot(Player* bot, uint32 mapId);
+// Grid search for dynamic objects for methods to avoid dynobj-based AoE hazards.
+std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius, uint32 spellId);
+// Ice Block, Divine Shield, and/or Cloak of Shadows can be used to nullify or ignore several
+// dangerous boss mechanics.
+uint32 GetSelfImmunitySpell(Player* bot);
 
 }
 
