@@ -1823,50 +1823,52 @@ bool BGTactics::Execute(Event /*event*/)
             return false;
         }
 
-        if (!moveToObjective(false))
+        // An AV mine squad that is going in follows the pathfinder to the boss whenever it has a full route.
+        // This runs before the ordinary move below, which accepts an incomplete route within 100 yd of its
+        // objective and can strand a member on the hill above the mine. Further out, the waypoint routes stop at
+        // the mine entrance, which can be further from the boss than moveToObjective() accepts;
+        // selectObjectiveWp() would then pick the next route by straight-line distance, through the mountain,
+        // and lead the squad away from the mine.
+        if (bgType == BATTLEGROUND_AV)
         {
-            // An AV mine squad that is going in follows the pathfinder to the boss whenever it has a full route.
-            // The waypoint routes stop at the mine entrance, which can be further from the boss than
-            // moveToObjective() accepts; selectObjectiveWp() would then pick the next route by straight-line
-            // distance, through the mountain, and lead the squad away from the mine.
-            if (bgType == BATTLEGROUND_AV)
+            PositionMap& posMap = context->GetValue<PositionMap&>("position")->Get();
+            PositionInfo mineBossPos = posMap["bg mine boss"];
+            if (mineBossPos.isSet())
             {
-                PositionMap& posMap = context->GetValue<PositionMap&>("position")->Get();
-                PositionInfo mineBossPos = posMap["bg mine boss"];
-                if (mineBossPos.isSet())
+                bool fullRoute = false;
+                if (bot->GetExactDist2d(mineBossPos.x, mineBossPos.y) < AV_MINE_ROUTE_CHECK_RANGE)
                 {
-                    bool fullRoute = false;
-                    if (bot->GetExactDist2d(mineBossPos.x, mineBossPos.y) < AV_MINE_ROUTE_CHECK_RANGE)
-                    {
-                        PathGenerator path(bot);
-                        path.CalculatePath(mineBossPos.x, mineBossPos.y, mineBossPos.z);
-                        uint32 const pathType = static_cast<uint32>(path.GetPathType());
-                        fullRoute = (pathType & PATHFIND_NORMAL) &&
-                                    !(pathType & (PATHFIND_INCOMPLETE | PATHFIND_NOPATH | PATHFIND_SHORT |
-                                                  PATHFIND_NOT_USING_PATH));
-                    }
+                    PathGenerator path(bot);
+                    path.CalculatePath(mineBossPos.x, mineBossPos.y, mineBossPos.z);
+                    uint32 const pathType = static_cast<uint32>(path.GetPathType());
+                    fullRoute = (pathType & PATHFIND_NORMAL) &&
+                                !(pathType & (PATHFIND_INCOMPLETE | PATHFIND_NOPATH | PATHFIND_SHORT |
+                                              PATHFIND_NOT_USING_PATH));
+                }
 
-                    if (fullRoute)
-                    {
-                        posMap["bg objective"] = mineBossPos;
-                        return moveToObjective(true);
-                    }
+                if (fullRoute)
+                {
+                    posMap["bg objective"] = mineBossPos;
+                    return moveToObjective(true);
+                }
 
-                    // A member still too far out for a full route heads for the rally point first; the waypoint
-                    // routes lead there, and from there the pathfinder reaches the boss. One already inside the
-                    // cave keeps the boss as its objective.
-                    uint32 const mineArea =
-                        (bot->GetTeamId() == TEAM_HORDE) ? AV_AREA_COLDTOOTH_MINE : AV_AREA_IRONDEEP_MINE;
-                    if (bot->GetAreaId() != mineArea || bot->IsOutdoors())
-                    {
-                        Position const& rally =
-                            (bot->GetTeamId() == TEAM_HORDE) ? AV_MINE_RALLY_SOUTH : AV_MINE_RALLY_NORTH;
-                        posMap["bg objective"].Set(rally.GetPositionX(), rally.GetPositionY(), rally.GetPositionZ(),
-                                                   bot->GetMapId());
-                    }
+                // A member still too far out for a full route heads for the rally point first; the waypoint
+                // routes lead there, and from there the pathfinder reaches the boss. One already inside the
+                // cave keeps the boss as its objective.
+                uint32 const mineArea =
+                    (bot->GetTeamId() == TEAM_HORDE) ? AV_AREA_COLDTOOTH_MINE : AV_AREA_IRONDEEP_MINE;
+                if (bot->GetAreaId() != mineArea || bot->IsOutdoors())
+                {
+                    Position const& rally =
+                        (bot->GetTeamId() == TEAM_HORDE) ? AV_MINE_RALLY_SOUTH : AV_MINE_RALLY_NORTH;
+                    posMap["bg objective"].Set(rally.GetPositionX(), rally.GetPositionY(), rally.GetPositionZ(),
+                                               bot->GetMapId());
                 }
             }
+        }
 
+        if (!moveToObjective(false))
+        {
             if (!selectObjectiveWp(*vPaths))
                 return moveToObjective(true);
         }
