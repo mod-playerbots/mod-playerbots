@@ -655,7 +655,7 @@ bool UseTrinketAction::UseTrinket(Item* item)
     bot->GetSession()->HandleUseItemOpcode(packet);
 
     uint32 const now = getMSTime();
-    uint32 const cooldownDelay = bot->GetSpellCooldownDelay(spellId);
+    uint32 const cooldownDelay = bot->GetSpellHistory()->GetRemainingCooldown(spellId);
     if (cooldownDelay > 0)
     {
         if (itemSpellCooldown > 0)

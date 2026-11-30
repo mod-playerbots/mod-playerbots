@@ -24,7 +24,7 @@ void ForceRebuffState::Begin(bool reply)
 
 bool ForceRebuffState::IsOnGlobalCooldown() const
 {
-    return bot && lastGcdSpell && bot->GetGlobalCooldownMgr().HasGlobalCooldown(lastGcdSpell);
+    return bot && lastGcdSpell && bot->GetSpellHistory()->HasGlobalCooldown(lastGcdSpell);
 }
 
 bool ForceRebuffState::IsPending() const

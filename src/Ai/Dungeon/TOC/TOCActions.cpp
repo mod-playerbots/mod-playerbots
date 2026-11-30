@@ -71,13 +71,13 @@ char const* const JOUST_SPELL_NAMES[] = {"Defend", "Charge", "Thrust", "Shield-B
 uint32 CooldownLeft(Unit* vehicleBase, uint32 spellId)
 {
     Creature* creature = vehicleBase->ToCreature();
-    return creature ? creature->GetSpellCooldown(spellId) : 0;
+    return creature ? creature->GetSpellHistory()->GetRemainingCooldown(spellId) : 0;
 }
 
 void ExtendCooldown(Unit* vehicleBase, uint32 spellId, uint32 duration)
 {
     if (spellId && duration > CooldownLeft(vehicleBase, spellId))
-        vehicleBase->AddSpellCooldown(spellId, 0, duration);
+        vehicleBase->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(duration));
 }
 
 bool IsShielded(Unit* unit)
@@ -326,7 +326,7 @@ bool ToCMountedAction::CastJoustSpell(uint32 spellId, Unit* target)
 
 bool ToCMountedAction::AimAndCast(Unit* vehicleBase, uint32 spellId, Unit* target)
 {
-    if (!spellId || vehicleBase->HasSpellCooldown(spellId))
+    if (!spellId || vehicleBase->GetSpellHistory()->HasCooldown(spellId))
         return false;
 
     if (vehicleBase->HasInArc(CAST_ANGLE_IN_FRONT, target))
@@ -356,7 +356,7 @@ bool ToCMountedAction::CastDefend(Unit* vehicleBase, uint8 belowStacks, uint32 c
 {
     uint32 defendId = JoustSpellId(vehicleBase, JOUST_SPELL_DEFEND);
     return std::max(DefendStacks(bot), DefendStacks(vehicleBase)) < belowStacks &&
-           !vehicleBase->HasSpellCooldown(defendId) && !DelaysCharge(vehicleBase, defendId, chargeWait) &&
+           !vehicleBase->GetSpellHistory()->HasCooldown(defendId) && !DelaysCharge(vehicleBase, defendId, chargeWait) &&
            CastJoustSpell(defendId, vehicleBase);
 }
 
