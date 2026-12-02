@@ -58,6 +58,7 @@ namespace
 {
 // Farthest a dock's pier sits from its boat's mooring origin (the Northspear's is ~30y).
 constexpr float TRANSPORT_BOARD_DISTANCE = 35.0f;
+constexpr time_t FLIGHT_REFUSED_BAR_SECONDS = 300;
 
 // Deck centre in the boat's local frame. The mooring origin is at water level: most decks ride ~5y
 // above it, the icebreakers' raised deck is ~9.5y up and ~6y forward, the turtles' ~13.7y up.
@@ -2999,14 +3000,14 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
 
             if (!activated)
             {
-                // Back off: activation can fail for reasons that won't
-                // change next tick (e.g. insufficient funds with the
-                // cheat off). Throttle the retry instead of re-running
-                // this whole FM lookup + A* taxi-route search every tick
-                // while it keeps failing.
+                LastMovement& lastMove = AI_VALUE(LastMovement&, "last movement");
+                lastMove.flightRefusedUntil = time(nullptr) + FLIGHT_REFUSED_BAR_SECONDS;
+                lastMove.lastPath.clear();
+                bot->StopMoving();
                 botAI->SetNextCheckDelay(1000);
+                return true;
             }
-            return activated;
+            return true;
         }
 
         default:

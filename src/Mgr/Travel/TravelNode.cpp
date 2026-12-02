@@ -17,6 +17,7 @@
 #include "PlayerbotsDatabase.h"
 #include "BudgetValues.h"
 #include "ConditionMgr.h"
+#include "LastMovementValue.h"
 #include "MapMgr.h"
 #include "PathGenerator.h"
 #include "Playerbots.h"
@@ -185,7 +186,7 @@ float TravelNodePath::getCost(Player* bot, uint32 cGold)
             if (!taxiPath)
                 return -1.0f;
 
-            if (!bot->isTaxiCheater() && taxiPath->price > cGold)
+            if (taxiPath->price > cGold)
                 return -1.0f;
 
             if (!bot->isTaxiCheater() && !bot->m_taxi.IsTaximaskNodeKnown(taxiPath->to))
@@ -1451,10 +1452,13 @@ uint32 TravelNodeMap::TravelBudgetFor(Player* bot)
     if (!botAI)
         return bot->GetMoney();
 
+    AiObjectContext* context = botAI->GetAiObjectContext();
+
+    if (AI_VALUE(LastMovement&, "last movement").flightRefusedUntil > time(nullptr))
+        return 0;
+
     if (botAI->HasCheat(BotCheatMask::gold))
         return CHEAT_GOLD_BUDGET;
-
-    AiObjectContext* context = botAI->GetAiObjectContext();
     uint32 budget = AI_VALUE2(uint32, "free money for", (uint32)NeedMoneyFor::travel);
     bool const isLeader = botAI->GetGroupLeader() == bot;
     for (ObjectGuid guid : AI_VALUE(GuidVector, "group members"))

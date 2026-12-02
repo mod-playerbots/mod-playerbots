@@ -81,6 +81,7 @@ public:
     // route points come into range. Sticky until the next ride completes
     // (a same-ship round trip within one order is the accepted blind spot).
     uint32 lastCompletedTransportEntry{0};
+    time_t flightRefusedUntil{0};
 };
 
 class LastMovementValue : public ManualSetValue<LastMovement&>
