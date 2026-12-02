@@ -4210,7 +4210,7 @@ bool IccLichKingAddsAction::HandleVileSpiritMechanics()
                           MovementPriority::MOVEMENT_FORCED, true, false);
         }
 
-        if (distToCenter <= HUNTER_DROP_TOLERANCE && !bot->HasSpellCooldown(SPELL_FROST_TRAP1))
+        if (distToCenter <= HUNTER_DROP_TOLERANCE && !bot->GetSpellHistory()->HasCooldown(SPELL_FROST_TRAP1))
         {
             if (botAI->CastSpell("frost trap", bot))
                 return true;
