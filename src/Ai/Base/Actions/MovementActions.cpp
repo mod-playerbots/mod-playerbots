@@ -2945,7 +2945,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             // node point — stored coords can sit on unreachable spots
             // (platform z-offsets) and park the bot outside interact
             // range (observed 11y at the Booty Bay flight master).
-            if (bot->GetDistance(flightMaster) > INTERACTION_DISTANCE)
+            if (bot->GetDistance(flightMaster) > INTERACTION_DISTANCE || !bot->IsWithinLOSInMap(flightMaster))
             {
                 return MoveTo(flightMaster->GetMapId(),
                               flightMaster->GetPositionX(),

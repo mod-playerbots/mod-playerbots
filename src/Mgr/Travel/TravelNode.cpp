@@ -19,6 +19,7 @@
 #include "ConditionMgr.h"
 #include "LastMovementValue.h"
 #include "MapMgr.h"
+#include "ModelIgnoreFlags.h"
 #include "PathGenerator.h"
 #include "Playerbots.h"
 #include "RaceMgr.h"
@@ -1005,7 +1006,13 @@ bool TravelPath::UpcomingSpecialMovement(Player* bot, float maxDist, bool onTran
     if (startP->type == PathNodeType::NODE_FLIGHTPATH)
     {
         float const fmDist = startPos.distance(startP->point);
-        if (fmDist < FLIGHT_MASTER_HANDOFF_DISTANCE)
+        Map* map = fmDist < FLIGHT_MASTER_HANDOFF_DISTANCE ? startPos.getMap() : nullptr;
+        bool const inSight =
+            !map || map->isInLineOfSight(startPos.GetPositionX(), startPos.GetPositionY(),
+                                         startPos.GetPositionZ() + 2.0f, startP->point.GetPositionX(),
+                                         startP->point.GetPositionY(), startP->point.GetPositionZ() + 2.0f,
+                                         PHASEMASK_NORMAL, LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
+        if (fmDist < FLIGHT_MASTER_HANDOFF_DISTANCE && inSight)
         {
             cutTo(*startP, false);
             return true;
