@@ -11,7 +11,7 @@ bool SeeSpellLocationValue::EqualToLast(WorldPosition value) { return value == l
 
 WorldPosition SeeSpellLocationValue::Calculate() { return value; }
 
-std::string const RTSCSavedLocationValue::Save() { return value.to_string(); }
+std::string const RTSCSavedLocationValue::Save() { return value ? value.to_string() : "?"; }
 
 bool RTSCSavedLocationValue::Load(std::string const text)
 {
