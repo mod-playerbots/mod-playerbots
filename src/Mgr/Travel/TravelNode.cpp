@@ -238,6 +238,28 @@ float TravelNodePath::getCost(Player* bot, uint32 cGold)
     return timeCost;
 }
 
+bool TravelNodePath::SetTransportRideCost(uint32 entry)
+{
+    constexpr float MEAN_WAIT_SHARE_OF_ROUND_TRIP = 0.5f;
+
+    GameObjectTemplate const* goInfo = sObjectMgr->GetGameObjectTemplate(entry);
+    if (!goInfo || goInfo->type != GAMEOBJECT_TYPE_MO_TRANSPORT || !goInfo->moTransport.moveSpeed)
+        return false;
+
+    TransportTemplate const* transport = sTransportMgr->GetTransportTemplate(entry);
+    if (!transport)
+        return false;
+
+    float rideLength = 0.0f;
+    for (size_t i = 1; i < path.size(); ++i)
+        if (path[i].GetMapId() == path[i - 1].GetMapId())
+            rideLength += path[i].distance(path[i - 1]);
+
+    float const roundTrip = float(transport->pathTime) / IN_MILLISECONDS;
+    extraCost = rideLength / goInfo->moTransport.moveSpeed + roundTrip * MEAN_WAIT_SHARE_OF_ROUND_TRIP;
+    return true;
+}
+
 uint32 TravelNodePath::getPrice()
 {
     if (getPathType() != TravelNodePathType::flightPath)
@@ -2218,7 +2240,6 @@ void TravelNodeMap::generateTransportNodes()
             continue;
 
         uint32 pathId = data->moTransport.taxiPathId;
-        float moveSpeed = data->moTransport.moveSpeed;
         if (pathId >= sTaxiPathNodesByPath.size())
             continue;
 
@@ -2335,7 +2356,8 @@ void TravelNodeMap::generateTransportNodes()
                     else
                     {
                         TravelNodePath travelPath(0.1f, 0.0, (uint8)TravelNodePathType::transport, entry, true);
-                        travelPath.setPathAndCost(ppath, moveSpeed);
+                        travelPath.setPath(ppath);
+                        travelPath.SetTransportRideCost(entry);
                         prevNode->setPathTo(node, travelPath);
                         ppath.clear();
                         ppath.push_back(pos);
@@ -2360,7 +2382,8 @@ void TravelNodeMap::generateTransportNodes()
                         if (node && node != prevNode)
                         {
                             TravelNodePath travelPath(0.1f, 0.0, (uint8)TravelNodePathType::transport, entry, true);
-                            travelPath.setPathAndCost(ppath, moveSpeed);
+                            travelPath.setPath(ppath);
+                            travelPath.SetTransportRideCost(entry);
                             prevNode->setPathTo(node, travelPath);
                         }
                     }
@@ -3356,6 +3379,11 @@ void TravelNodeMap::LoadNodeStore()
             LOG_ERROR("playerbots", ">> Error loading travelNode paths.");
         }
     }
+
+    for (TravelNode* node : _nodes)
+        for (auto& [toNode, nodePath] : *node->getPaths())
+            if (nodePath.getPathType() == TravelNodePathType::transport)
+                nodePath.SetTransportRideCost(nodePath.getPathObject());
 }
 
 void TravelNodeMap::calcMapOffset()

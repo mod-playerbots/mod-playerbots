@@ -177,12 +177,7 @@ public:
 
     void setPath(std::vector<WorldPosition> path1) { path = std::move(path1); }
 
-    void setPathAndCost(std::vector<WorldPosition> path1, float speed)
-    {
-        setPath(path1);
-        calculateCost(true);
-        extraCost = distance / speed;
-    }
+    bool SetTransportRideCost(uint32 entry);
 
     void setPathType(TravelNodePathType pathType1) { pathType = pathType1; }
 
