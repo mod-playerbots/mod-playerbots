@@ -25,11 +25,13 @@
 
 #include <iomanip>
 #include <numeric>
+#include <tuple>
 #include <unordered_set>
 
 namespace
 {
     constexpr uint32 PATHING_CREATURE_ENTRY = 1;
+    constexpr float CROSS_MAP_DISTANCE = 200000.0f;
 }
 
 // Navigation data
@@ -335,8 +337,7 @@ float WorldPosition::distance(WorldPosition* center)
     if (GetMapId() == center->GetMapId())
         return GetExactDist(center->GetPositionX(), center->GetPositionY(), center->GetPositionZ());
 
-    // this -> mapTransfer | mapTransfer -> center
-    return TravelMgr::instance().mapTransDistance(*this, *center);
+    return CROSS_MAP_DISTANCE;
 };
 
 float WorldPosition::fDist(WorldPosition* center)
@@ -344,8 +345,7 @@ float WorldPosition::fDist(WorldPosition* center)
     if (GetMapId() == center->GetMapId())
         return GetExactDist2d(center->GetPositionX(), center->GetPositionY());
 
-    // this -> mapTransfer | mapTransfer -> center
-    return TravelMgr::instance().fastMapTransDistance(*this, *center);
+    return CROSS_MAP_DISTANCE;
 };
 
 float mapTransfer::fDist(WorldPosition start, WorldPosition end)
@@ -2181,6 +2181,7 @@ void TravelMgr::addMapTransfer(WorldPosition start, WorldPosition end, float por
         return;
 
     // Calculate shortcuts.
+    std::vector<std::tuple<WorldPosition, WorldPosition, float>> shortcuts;
     if (makeShortcuts)
     {
         for (auto& mapTransfers : mapTransfersMap)
@@ -2194,18 +2195,21 @@ void TravelMgr::addMapTransfer(WorldPosition start, WorldPosition end, float por
                 {
                     float newDistToEnd = mapTransDistance(*mapTransfer.getPointFrom(), start) + portalDistance;
                     if (mapTransDistance(*mapTransfer.getPointFrom(), end) > newDistToEnd)
-                        addMapTransfer(*mapTransfer.getPointFrom(), end, newDistToEnd, false);
+                        shortcuts.emplace_back(*mapTransfer.getPointFrom(), end, newDistToEnd);
                 }
 
                 if (sMapt == eMap && eMapt != sMap)  // S1 >THIS> [E1 -> S2 >MT> E2]
                 {
                     float newDistToEnd = portalDistance + mapTransDistance(end, *mapTransfer.getPointTo());
                     if (mapTransDistance(start, *mapTransfer.getPointTo()) > newDistToEnd)
-                        addMapTransfer(start, *mapTransfer.getPointTo(), newDistToEnd, false);
+                        shortcuts.emplace_back(start, *mapTransfer.getPointTo(), newDistToEnd);
                 }
             }
         }
     }
+
+    for (auto const& [from, to, dist] : shortcuts)
+        addMapTransfer(from, to, dist, false);
 
     // Add actual transfer.
     auto mapTransfers = mapTransfersMap.find(std::make_pair(start.GetMapId(), end.GetMapId()));
@@ -2218,11 +2222,13 @@ void TravelMgr::addMapTransfer(WorldPosition start, WorldPosition end, float por
 
 void TravelMgr::loadMapTransfers()
 {
+    mapTransfersMap.clear();
+
     for (auto& node : TravelNodeMap::instance().getNodes())
     {
         for (auto& link : *node->getLinks())
         {
-            addMapTransfer(*node->getPosition(), *link.first->getPosition(), link.second->getDistance());
+            addMapTransfer(*node->getPosition(), *link.first->getPosition(), link.second->getDistance(), false);
         }
     }
 }
@@ -2235,7 +2241,7 @@ float TravelMgr::mapTransDistance(WorldPosition start, WorldPosition end)
     if (sMap == eMap)
         return start.distance(end);
 
-    float minDist = 200000;
+    float minDist = CROSS_MAP_DISTANCE;
 
     auto mapTransfers = mapTransfersMap.find({sMap, eMap});
     if (mapTransfers == mapTransfersMap.end())
@@ -2260,7 +2266,7 @@ float TravelMgr::fastMapTransDistance(WorldPosition start, WorldPosition end)
     if (sMap == eMap)
         return start.fDist(end);
 
-    float minDist = 200000;
+    float minDist = CROSS_MAP_DISTANCE;
 
     auto mapTransfers = mapTransfersMap.find({sMap, eMap});
 

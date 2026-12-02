@@ -1608,7 +1608,8 @@ TravelNodeRoute TravelNodeMap::GetNodeRoute(TravelNode* start, TravelNode* goal,
                 childNode->costFromStart <= g)  // n' is already in opend or closed with a lower cost g(n')
                 continue;             // consider next successor
 
-            h = childNode->dataNode->fDist(goal) / botSpeed;
+            h = TravelMgr::instance().fastMapTransDistance(*childNode->dataNode->getPosition(), *goal->getPosition()) /
+                botSpeed;
             f = g + h; // compute f(n')
             childNode->totalCost = f;
             childNode->costFromStart = g;
@@ -2948,6 +2949,8 @@ void TravelNodeMap::generateAll()
     saveNodeStore();
 
     PrecomputeReachability(true);
+
+    TravelMgr::instance().loadMapTransfers();
 }
 
 void TravelNodeMap::Init()
@@ -2983,6 +2986,8 @@ void TravelNodeMap::Init()
     }
 
     PrecomputeReachability(true);
+
+    TravelMgr::instance().loadMapTransfers();
 }
 
 void TravelNodeMap::printMap()
