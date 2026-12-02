@@ -118,7 +118,9 @@ void GenericShamanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("wind shear", { NextAction("wind shear", 23.0f), }));
     triggers.push_back(new TriggerNode("wind shear on enemy healer", { NextAction("wind shear on enemy healer", 23.0f), }));
     triggers.push_back(new TriggerNode("purge", { NextAction("purge", ACTION_DISPEL), }));
-    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 65.0f), }));
+    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 65.0f),
+                                                    NextAction("toggle pet spell", 65.0f), }));
+    triggers.push_back(new TriggerNode("has pet", { NextAction("toggle pet spell", 60.0f), }));
 }
 
 void ShamanCureStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)

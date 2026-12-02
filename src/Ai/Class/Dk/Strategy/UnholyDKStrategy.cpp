@@ -93,7 +93,7 @@ void UnholyDKStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(
         new TriggerNode("has pet", { NextAction("toggle pet spell", 60.0f) }));
     triggers.push_back(
-        new TriggerNode("new pet", { NextAction("set pet stance", 60.0f) }));
+        new TriggerNode("new pet", { NextAction("set pet stance", 60.0f), NextAction("toggle pet spell", 60.0f) }));
 
     triggers.push_back(
         new TriggerNode(
