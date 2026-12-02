@@ -563,7 +563,7 @@ public:
     // Returns true if the next reachable segment is a special-handling
     // node (portal / area-trigger / transport / flightpath / teleport)
     // and the bot is close enough / positioned right to handle it now.
-    bool UpcomingSpecialMovement(WorldPosition startPos, float maxDist, bool onTransport);
+    bool UpcomingSpecialMovement(Player* bot, float maxDist, bool onTransport);
 
     void ClipPath(PlayerbotAI* ai, Unit* mover, bool ignoreEnemyTargets = false);
 
@@ -574,8 +574,6 @@ public:
     std::ostringstream const print();
 
 private:
-
-    static bool IsPointInAreaTrigger(AreaTrigger const* at, uint32 mapId, float x, float y, float z, float delta);
 
     std::vector<PathNodePoint>::iterator getNextPoint(WorldPosition startPos, float maxDist, bool onTransport);
     bool shouldMoveToNextPoint(WorldPosition startPos,

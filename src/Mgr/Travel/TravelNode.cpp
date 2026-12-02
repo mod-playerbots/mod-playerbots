@@ -842,38 +842,6 @@ bool TravelPath::cutTo(PathNodePoint point, bool including)
     return true;
 }
 
-bool TravelPath::IsPointInAreaTrigger(AreaTrigger const* at, uint32 mapId, float x, float y, float z, float delta)
-{
-    if (mapId != at->map)
-        return false;
-
-    if (at->radius > 0)
-    {
-        float dx = x - at->x;
-        float dy = y - at->y;
-        float dz = z - at->z;
-        float distSq = dx * dx + dy * dy + dz * dz;
-        float r = at->radius + delta;
-        return distSq <= r * r;
-    }
-
-    // Box: rotate the test point back to AT-local axes, then check
-    // axis-aligned half-extents (length=X, width=Y, height=Z).
-    double rot = 2.0 * M_PI - at->orientation;
-    double sv = std::sin(rot);
-    double cv = std::cos(rot);
-
-    float lx = x - at->x;
-    float ly = y - at->y;
-    float rx = float(at->x + lx * cv - ly * sv) - at->x;
-    float ry = float(at->y + ly * cv + lx * sv) - at->y;
-    float rz = z - at->z;
-
-    return std::fabs(rx) <= at->length / 2 + delta &&
-           std::fabs(ry) <= at->width  / 2 + delta &&
-           std::fabs(rz) <= at->height / 2 + delta;
-}
-
 bool TravelPath::shouldMoveToNextPoint(WorldPosition startPos,
                                        std::vector<PathNodePoint>::iterator beg,
                                        std::vector<PathNodePoint>::iterator ed,
@@ -985,11 +953,12 @@ TravelPath::getNextPoint(WorldPosition startPos, float maxDist, bool onTransport
     return startP;
 }
 
-bool TravelPath::UpcomingSpecialMovement(WorldPosition startPos,
-                                          float maxDist, bool onTransport)
+bool TravelPath::UpcomingSpecialMovement(Player* bot, float maxDist, bool onTransport)
 {
     if (fullPath.empty())
         return false;
+
+    WorldPosition startPos(bot);
 
     auto startP = getNextPoint(startPos, maxDist, onTransport);
     if (startP == fullPath.end())
@@ -1013,10 +982,7 @@ bool TravelPath::UpcomingSpecialMovement(WorldPosition startPos,
             if (!at)
                 return false;
 
-            if (!IsPointInAreaTrigger(at, startPos.GetMapId(),
-                                      startPos.GetPositionX(),
-                                      startPos.GetPositionY(),
-                                      startPos.GetPositionZ(), 0.5f))
+            if (!bot->IsInAreaTriggerRadius(at, 0.5f))
                 return false;
         }
 

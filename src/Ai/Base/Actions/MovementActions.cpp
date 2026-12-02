@@ -2669,7 +2669,7 @@ bool MovementAction::WaitForTransport()
     // pattern). No special → still mid-ride, return false to let
     // MoveTo2 continue normally.
     TravelPath path = lastMove.lastPath;
-    if (!path.UpcomingSpecialMovement(WorldPosition(bot), 0.0f, /*onTransport=*/true))
+    if (!path.UpcomingSpecialMovement(bot, 0.0f, /*onTransport=*/true))
         return false;
 
     // Disembark: head is the transport node where we should get off,
@@ -2804,11 +2804,16 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
         {
             if (cur.entry)
             {
-                // Marker for the trigger we're walking into; server-side
-                // collision handles the actual teleport. Caller still
-                // dispatches the walk this tick.
-                AI_VALUE(LastMovement&, "last movement").lastAreaTrigger = cur.entry;
-                return false;
+                // The client sends CMSG_AREATRIGGER when it enters a trigger; a bot has no client, so send it here.
+                // Until the bot is inside, the caller walks on to the trigger.
+                AreaTrigger const* at = sObjectMgr->GetAreaTrigger(cur.entry);
+                if (!at || !sObjectMgr->GetAreaTriggerTeleport(cur.entry) || !bot->IsInAreaTriggerRadius(at))
+                    return false;
+
+                WorldPacket packet(CMSG_AREATRIGGER);
+                packet << cur.entry;
+                bot->GetSession()->HandleAreaTriggerOpcode(packet);
+                return true;
             }
             // No entry: direct teleport to next-point destination.
             // Reference uses the next point's stored orientation (the
@@ -3248,7 +3253,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
     }
 
     bool const onTransport = bot->GetTransport() != nullptr;
-    if (path.UpcomingSpecialMovement(botPos, sPlayerbotAIConfig.ReactDistance, onTransport))
+    if (path.UpcomingSpecialMovement(bot, sPlayerbotAIConfig.ReactDistance, onTransport))
     {
         if (HandleSpecialMovement(path))
             return true;
