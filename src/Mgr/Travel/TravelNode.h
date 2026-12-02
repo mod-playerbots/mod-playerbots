@@ -672,6 +672,8 @@ public:
         return getNode(pos, ppath, bot, range);
     }
 
+    WorldPosition GetTransportDock(WorldPosition const& shipPos, uint32 entry, float maxDist);
+
     // Get Random Node
     TravelNode* getRandomNode(WorldPosition pos)
     {

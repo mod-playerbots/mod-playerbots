@@ -249,20 +249,26 @@ protected:
     // the walk into the trigger volume.
     bool HandleSpecialMovement(TravelPath& path);
 
-    // Stage 5: returns true if the bot is still on the transport we last
-    // boarded — the caller skips the rest of MoveTo2 this tick. Clears
-    // lastTransportEntry and returns false once the bot has disembarked or
-    // is no longer on the expected transport.
     bool WaitForTransport();
 
     // Transport boarding helpers (shared by FollowAction and travel plan)
     static Transport* GetTransportForPosTolerant(Map* map, WorldObject* ref,
         uint32 phaseMask, float x, float y, float z);
+    static bool IsStandingOnTransport(Transport* transport, Unit* unit);
     static bool FindBoardingPointOnTransport(Map* map, Transport* transport,
         WorldObject* ref, float refX, float refY, float refZ,
         float botX, float botY, float botZ,
         float& outX, float& outY, float& outZ);
-    bool BoardTransport(Transport* transport);
+    enum class TransportStep
+    {
+        NotReady,
+        Walking,
+        Done
+    };
+    TransportStep BoardTransport(Transport* transport);
+    TransportStep LeaveTransport(Transport* transport, WorldPosition const& landing);
+    bool RideTransport(Transport* transport);
+    bool IsTravelRide(Transport* transport);
     bool ClearTransportState(Transport* exceptTransport);
 
 protected:
@@ -281,6 +287,16 @@ private:
     uint32 lastLoggedMoveSpline = 0;
     void DoMovePoint(Unit* unit, float x, float y, float z, bool generatePath, bool backwards);
 
+    ObjectGuid dockingTransport;
+    Position dockingPos;
+    uint32 dockingSinceMs = 0;
+    bool IsTransportStopped(Transport* transport);
+
+    WorldPosition stopDock;
+    uint32 stopDockSinceMs = 0;
+    WorldPosition GetStopDock(Transport* transport);
+    Position boardTarget;
+    bool boardStepping = false;
 };
 
 class FleeAction : public MovementAction

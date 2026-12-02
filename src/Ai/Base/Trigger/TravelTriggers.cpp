@@ -8,17 +8,29 @@
 #include "GoTravelValue.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "Transport.h"
+
+namespace
+{
+bool HasArrivedAshore(GoTravelInfo const& info, Player* bot)
+{
+    if (Transport* transport = bot->GetTransport(); transport && transport->IsMotionTransport())
+        return false;
+
+    return info.HasArrived(bot);
+}
+}  // namespace
 
 bool GoTravelActiveTrigger::IsActive()
 {
     GoTravelInfo const& info = AI_VALUE(GoTravelInfo&, "go travel");
-    return info.active && !info.HasArrived(bot);
+    return info.active && !HasArrivedAshore(info, bot);
 }
 
 bool GoTravelFinishedTrigger::IsActive()
 {
     GoTravelInfo const& info = AI_VALUE(GoTravelInfo&, "go travel");
-    return !info.active || info.HasArrived(bot);
+    return !info.active || HasArrivedAshore(info, bot);
 }
 
 bool NearDarkPortalTrigger::IsActive() { return bot->GetAreaId() == 72; }

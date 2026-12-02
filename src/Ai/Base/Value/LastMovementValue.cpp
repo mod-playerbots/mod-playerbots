@@ -24,6 +24,8 @@ LastMovement::LastMovement(LastMovement const& other)
     holdDurationMs = other.holdDurationMs;
     lastTransportEntry = other.lastTransportEntry;
     lastCompletedTransportEntry = other.lastCompletedTransportEntry;
+    rideBoardedAt = other.rideBoardedAt;
+    rideSettled = other.rideSettled;
 }
 
 void LastMovement::clear()

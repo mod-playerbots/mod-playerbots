@@ -26,9 +26,11 @@
 #include "Event.h"
 #include "FleeManager.h"
 #include "GameObject.h"
+#include "GameObjectModel.h"
 #include "LastMovementValue.h"
 #include "LootObjectStack.h"
 #include "Map.h"
+#include "ModelIgnoreFlags.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "MoveSplineInitArgs.h"
@@ -58,30 +60,121 @@ namespace
 {
 // Farthest a dock's pier sits from its boat's mooring origin (the Northspear's is ~30y).
 constexpr float TRANSPORT_BOARD_DISTANCE = 35.0f;
+
+constexpr float TRANSPORT_DECK_INSET = 4.0f;
+constexpr float TRANSPORT_STEP_ACROSS = 12.0f;
+constexpr float BOARDING_STOP_RADIUS = 50.0f;
+constexpr float RIDE_SPOT_MIN_DEPTH = 0.2f;
+constexpr float RIDE_SPOT_MAX_DEPTH = 0.7f;
+constexpr uint32 RIDE_SPOT_DRAWS = 8;
+constexpr float RIDE_SPOT_CENTRE_CLEAR = 2.0f;
 constexpr time_t FLIGHT_REFUSED_BAR_SECONDS = 300;
 
-// Deck centre in the boat's local frame. The mooring origin is at water level: most decks ride ~5y
-// above it, the icebreakers' raised deck is ~9.5y up and ~6y forward, the turtles' ~13.7y up.
-struct TransportDeckOffset
-{
-    float x;
-    float y;
-    float z;
-};
+bool IsSet(WorldPosition const& p) { return p.GetMapId() != MAPID_INVALID; }
 
-TransportDeckOffset GetTransportDeckOffset(uint32 entry)
+void WalkStraight(Unit* unit, Position const& to)
 {
-    switch (entry)
+    unit->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+    unit->GetMotionMaster()->MovePoint(0, to.GetPositionX(), to.GetPositionY(), to.GetPositionZ(), FORCED_MOVEMENT_NONE,
+                                       0.0f, 0.0f, false, false);
+}
+
+bool IsTravelTransport(Unit* unit, Transport* transport)
+{
+    return transport && transport->IsMotionTransport() && unit->GetMap() && !unit->GetMap()->Instanceable();
+}
+
+bool GetHullHeight(Transport* transport, float x, float y, float refZ, float band, float& outZ)
+{
+    if (!transport->m_model)
+        return false;
+
+    G3D::Ray const ray(G3D::Vector3(x, y, refZ + band), G3D::Vector3(0.0f, 0.0f, -1.0f));
+    float dist = 2.0f * band;
+    if (!transport->m_model->intersectRay(ray, dist, false, transport->GetPhaseMask(), VMAP::ModelIgnoreFlags::Nothing))
+        return false;
+
+    outZ = refZ + band - dist;
+    return true;
+}
+
+bool FindDeckPoint(Transport* transport, float towardX, float towardY, float refZ, Position& out, float turn = 0.0f,
+                   float depth = 1.0f)
+{
+    float const cx = transport->GetPositionX();
+    float const cy = transport->GetPositionY();
+    float const dx = towardX - cx;
+    float const dy = towardY - cy;
+    float const len = std::sqrt(dx * dx + dy * dy);
+    if (len < 1.0f)
+        return false;
+
+    constexpr float STEP = 0.5f;
+    float const ux = (dx * std::cos(turn) - dy * std::sin(turn)) / len;
+    float const uy = (dx * std::sin(turn) + dy * std::cos(turn)) / len;
+    int32 const steps = std::min<int32>(static_cast<int32>(len / STEP), 80);
+    float edge = -1.0f;
+    for (int32 i = 0; i <= steps; ++i)
     {
-        case 181688:  // Ship, Icebreaker (Northspear)
-        case 190536:  // Ship, Icebreaker (Stormwind's Pride), same hull
-            return {6.1f, 0.28f, 9.53f};
-        case 187568:  // Turtle (Walker of Waves)
-        case 188511:  // Turtle (Green Island)
-            return {0.0f, 0.0f, 13.7f};
-        default:
-            return {0.0f, 0.0f, 5.0f};
+        float const d = i * STEP;
+        float z;
+        if (GetHullHeight(transport, cx + ux * d, cy + uy * d, refZ, 3.0f, z))
+            edge = d;
     }
+
+    if (edge < 0.0f)
+        return false;
+
+    float const d = std::max(0.0f, std::min(edge - TRANSPORT_DECK_INSET, edge * depth));
+    float const x = cx + ux * d;
+    float const y = cy + uy * d;
+    float z;
+    if (!GetHullHeight(transport, x, y, refZ, 3.0f, z))
+        return false;
+
+    out.Relocate(x, y, z + 0.1f);
+    return true;
+}
+
+bool IsDeckWalkClear(Transport* transport, Position const& from, Position const& to)
+{
+    if (!transport->m_model)
+        return true;
+
+    G3D::Vector3 const start(from.GetPositionX(), from.GetPositionY(), from.GetPositionZ() + 1.0f);
+    G3D::Vector3 const end(to.GetPositionX(), to.GetPositionY(), to.GetPositionZ() + 1.0f);
+    float dist = (end - start).length();
+    if (dist < 0.1f)
+        return true;
+
+    G3D::Ray const ray(start, (end - start) / dist);
+    return !transport->m_model->intersectRay(ray, dist, true, transport->GetPhaseMask(),
+                                             VMAP::ModelIgnoreFlags::Nothing);
+}
+
+bool FindMeshEnd(Unit* mover, float fromX, float fromY, float fromZ, Position const& dest, Position& out)
+{
+    bool const ignoring = mover->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+    if (ignoring)
+        mover->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+
+    PathGenerator path(mover);
+    bool const built =
+        path.CalculatePath(fromX, fromY, fromZ, dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(), false);
+
+    if (ignoring)
+        mover->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+
+    if (!built)
+        return false;
+
+    PathType const type = path.GetPathType();
+    if (!(type & (PATHFIND_NORMAL | PATHFIND_INCOMPLETE)) || (type & (PATHFIND_NOT_USING_PATH | PATHFIND_NOPATH)))
+        return false;
+
+    G3D::Vector3 const& end = path.GetActualEndPosition();
+    out.Relocate(end.x, end.y, end.z);
+    return true;
 }
 }
 
@@ -608,8 +701,13 @@ bool MovementAction::IsHoldingAtDockWait() const
     return false;
 }
 
+bool MovementAction::IsTravelRide(Transport* transport) { return IsTravelTransport(bot, transport); }
+
 bool MovementAction::IsMovingAllowed()
 {
+    if (IsTravelRide(bot->GetTransport()))
+        return false;
+
     return botAI->CanMove();
 }
 
@@ -2568,6 +2666,11 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
     bool const usedGraph = !noMesh && needsLongPath &&
                            !sTravelNodeMap.getNodes().empty() && !bot->InBattleground();
     char const* resolveMethod = usedGraph ? "graph" : "probe";
+
+    bool const ignoring = bot->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+    if (ignoring)
+        bot->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+
     if (usedGraph)
         out = sTravelNodeMap.GetFullPath(startPos, endPos, bot);
     else if (!noMesh)
@@ -2576,6 +2679,9 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
         if (probe.size() > 1)
             out.addPath(probe);
     }
+
+    if (ignoring)
+        bot->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
 
     // Check if the new path is better than the old one in reaching the destination.
     bool const keepCache = cacheUsable && !out.empty() &&
@@ -2642,6 +2748,10 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
 bool MovementAction::WaitForTransport()
 {
     LastMovement& lastMove = AI_VALUE(LastMovement&, "last movement");
+
+    lastMove.rideBoardedAt = WorldPosition();
+    lastMove.rideSettled = false;
+
     if (!lastMove.lastTransportEntry)
         return false;
 
@@ -2657,50 +2767,6 @@ bool MovementAction::WaitForTransport()
         return false;
     }
 
-    // Cached path head not a matching transport node: we're still riding
-    // (record stays armed!), but this helper can't manage the disembark
-    // from a stale head — let MoveTo2's on-transport logic handle it.
-    if (lastMove.lastPath.empty() ||
-        lastMove.lastPath[0].type != PathNodeType::NODE_TRANSPORT ||
-        lastMove.lastPath[0].entry != lastMove.lastTransportEntry)
-        return false;
-
-    // Run UpcomingSpecialMovement on the cached path with maxDist=0 to
-    // see if the head segment is a disembark-ready special (reference
-    // pattern). No special → still mid-ride, return false to let
-    // MoveTo2 continue normally.
-    TravelPath path = lastMove.lastPath;
-    if (!path.UpcomingSpecialMovement(bot, 0.0f, /*onTransport=*/true))
-        return false;
-
-    // Disembark: head is the transport node where we should get off,
-    // next is the world-position dock to land at.
-    if (path.size() < 2)
-        return true;  // no telePoint to land at; keep waiting
-    PathNodePoint const& tele = path[1];
-
-    // Sanity gates: never "disembark" onto another transport-route point
-    // (a mid-ocean ship waypoint in world coords — the observed
-    // fell-off-mid-ride bug), and never to a landing farther than
-    // reactDistance — a real dock is adjacent when the ship arrives.
-    if (tele.type == PathNodeType::NODE_TRANSPORT ||
-        tele.point.GetMapId() != bot->GetMapId() ||
-        bot->GetExactDist(tele.point.GetPositionX(), tele.point.GetPositionY(),
-                          tele.point.GetPositionZ()) > sPlayerbotAIConfig.ReactDistance)
-        return false;  // keep riding — MoveTo2's on-transport exit-scan owns the hop-off
-
-    transport->RemovePassenger(bot);
-    bot->StopMovingOnCurrentPos();
-    bool const teleported = bot->TeleportTo(tele.point.GetMapId(),
-                                            tele.point.GetPositionX(),
-                                            tele.point.GetPositionY(),
-                                            tele.point.GetPositionZ(),
-                                            bot->GetOrientation());
-    if (!teleported)
-        return true;  // try again next tick
-
-    lastMove.lastCompletedTransportEntry = lastMove.lastTransportEntry;
-    lastMove.lastTransportEntry = 0;
     return false;
 }
 
@@ -2832,46 +2898,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
         }
 
         case PathNodeType::NODE_TRANSPORT:
-        {
-            // Disembark: head is a transport node and bot is on one.
-            // RemovePassenger + TeleportTo the next-step world position.
-            if (!hasNext)
-                return false;
-
-            Transport* transport = bot->GetTransport();
-            if (!transport)
-                return false;
-
-            PathNodePoint const& dst = path[1];
-            // Sanity gates (mirror WaitForTransport): dst must be a real
-            // world landing, not another transport-route point, and must
-            // be adjacent — this exact teleport dropped riders onto a
-            // mid-ocean ship waypoint at z=0 in testing. Consume the tick
-            // (still riding) instead of teleporting.
-            // Decline (return false) so MoveTo2 falls through to its
-            // on-transport exit-scan instead of consuming the tick.
-            if (dst.type == PathNodeType::NODE_TRANSPORT ||
-                dst.point.GetMapId() != bot->GetMapId() ||
-                bot->GetExactDist(dst.point.GetPositionX(), dst.point.GetPositionY(),
-                                  dst.point.GetPositionZ()) > sPlayerbotAIConfig.ReactDistance)
-                return false;
-            transport->RemovePassenger(bot);
-            bot->StopMovingOnCurrentPos();
-            bool const teleported = bot->TeleportTo(dst.point.GetMapId(),
-                                                    dst.point.GetPositionX(),
-                                                    dst.point.GetPositionY(),
-                                                    dst.point.GetPositionZ(),
-                                                    bot->GetOrientation());
-            {
-                LastMovement& lm = AI_VALUE(LastMovement&, "last movement");
-                lm.lastCompletedTransportEntry = lm.lastTransportEntry ? lm.lastTransportEntry : cur.entry;
-                lm.lastTransportEntry = 0;
-            }
-            // Throttle re-evaluation after disembark so the post-teleport
-            // state settles.
-            botAI->SetNextCheckDelay(1000);
-            return teleported;
-        }
+            return false;
 
         default:
             break;
@@ -2906,8 +2933,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                 std::max(next.point.GetPositionZ(), bot->GetPositionZ()));
             if (transport && transport->GetEntry() == next.entry)
             {
-                bool const boarded = BoardTransport(transport);
-                if (boarded)
+                if (BoardTransport(transport) == TransportStep::Done)
                     AI_VALUE(LastMovement&, "last movement").lastTransportEntry = next.entry;
             }
             else
@@ -3015,6 +3041,13 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
     }
 }
 
+bool MovementAction::IsStandingOnTransport(Transport* transport, Unit* unit)
+{
+    float z;
+    return transport && unit &&
+           GetHullHeight(transport, unit->GetPositionX(), unit->GetPositionY(), unit->GetPositionZ(), 1.0f, z);
+}
+
 // GetTransportForPos with a small vertical tolerance — deck height varies and an
 // exact-z probe often misses the hull.
 Transport* MovementAction::GetTransportForPosTolerant(Map* map, WorldObject* ref, uint32 phaseMask, float x, float y,
@@ -3082,52 +3115,202 @@ bool MovementAction::FindBoardingPointOnTransport(Map* map, Transport* expectedT
     return true;
 }
 
-// Puts the bot on the transport: AddPassenger if already standing on the deck,
-// otherwise teleport-snap to a boarding point (there is no walkable deck navmesh).
-bool MovementAction::BoardTransport(Transport* transport)
+bool MovementAction::IsTransportStopped(Transport* transport)
 {
-    if (!transport)
+    uint32 const now = getMSTime();
+    if (dockingTransport != transport->GetGUID() || dockingPos.GetExactDist(transport) > 0.01f)
+    {
+        dockingTransport = transport->GetGUID();
+        dockingPos.Relocate(transport);
+        dockingSinceMs = now;
         return false;
+    }
 
-    Map* map = bot->GetMap();
-    if (!map)
-        return false;
+    return getMSTimeDiff(dockingSinceMs, now) >= 500;
+}
+
+WorldPosition MovementAction::GetStopDock(Transport* transport)
+{
+    if (stopDockSinceMs != dockingSinceMs)
+    {
+        stopDock =
+            sTravelNodeMap.GetTransportDock(WorldPosition(transport), transport->GetEntry(), TRANSPORT_BOARD_DISTANCE);
+        stopDockSinceMs = dockingSinceMs;
+    }
+
+    return stopDock;
+}
+
+MovementAction::TransportStep MovementAction::BoardTransport(Transport* transport)
+{
+    if (!transport || !bot->GetMap())
+        return TransportStep::NotReady;
 
     // Farther out the bot still has the walk to the dock ahead of it. Horizontal only: a zeppelin's
     // origin hangs 40-60y over the dock at the foot of its tower.
     if (bot->GetExactDist2d(transport) > TRANSPORT_BOARD_DISTANCE)
-        return false;
-
-    // Clean state first: AddPassenger deadlocks the map on a stale transport pointer.
-    if (!ClearTransportState(transport))
-        return true;
-
-    // Check if bot is already on the transport surface (walked into range).
-    float probeZ = std::max(bot->GetPositionZ(), transport->GetPositionZ());
-    Transport* surface = GetTransportForPosTolerant(map, bot, bot->GetPhaseMask(), bot->GetPositionX(),
-        bot->GetPositionY(), probeZ);
-
-    // Otherwise put the bot on the deck centre: there is no deck mmap to walk onto. The move is
-    // immediate, since a same-map teleport only lands on the client's ack and the passenger offset
-    // would be taken from the pier.
-    if (surface != transport)
     {
-        TransportDeckOffset const deck = GetTransportDeckOffset(transport->GetEntry());
-        float x = deck.x;
-        float y = deck.y;
-        float z = deck.z;
-        transport->CalculatePassengerPosition(x, y, z);
-        bot->UpdatePosition(x, y, z, bot->GetOrientation());
+        boardStepping = false;
+        return TransportStep::NotReady;
     }
 
-    transport->AddPassenger(bot, true);
-    // A spline still running would carry the bot off the deck.
-    bot->GetMotionMaster()->Clear();
-    bot->StopMoving();
-    bot->SendMovementFlagUpdate();
-    EmitDebugMove("Transport:board", surface == transport ? "on-surface" : "deck", bot->GetPositionX(),
-                  bot->GetPositionY(), bot->GetPositionZ());
-    return true;
+    if (!ClearTransportState(transport))
+    {
+        WorldPosition& boardedAt = AI_VALUE(LastMovement&, "last movement").rideBoardedAt;
+        if (!IsSet(boardedAt))
+            boardedAt = WorldPosition(transport);
+        boardStepping = false;
+        return TransportStep::Done;
+    }
+
+    if (bot->isMoving())
+        return TransportStep::Walking;
+
+    if (!IsTransportStopped(transport))
+    {
+        boardStepping = false;
+        return TransportStep::NotReady;
+    }
+
+    if (boardStepping)
+    {
+        if (bot->GetExactDist2d(boardTarget.GetPositionX(), boardTarget.GetPositionY()) < 1.5f &&
+            IsStandingOnTransport(transport, bot))
+        {
+            transport->AddPassenger(bot, true);
+            bot->StopMovingOnCurrentPos();
+
+            if (IsSelfBot(bot))
+                bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                                bot->GetOrientation(), TELE_TO_NOT_LEAVE_TRANSPORT);
+
+            EmitDebugMove("Transport:board", "deck", bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+            AI_VALUE(LastMovement&, "last movement").rideBoardedAt = WorldPosition(transport);
+            boardStepping = false;
+            return TransportStep::Done;
+        }
+
+        if (bot->GetPositionZ() < boardTarget.GetPositionZ() - 3.0f)
+        {
+            boardStepping = false;
+        }
+        else
+        {
+            WalkStraight(bot, boardTarget);
+            return TransportStep::Walking;
+        }
+    }
+
+    WorldPosition const dock = GetStopDock(transport);
+    if (!IsSet(dock))
+        return TransportStep::NotReady;
+
+    Position deck;
+    if (!FindDeckPoint(transport, dock.GetPositionX(), dock.GetPositionY(), dock.GetPositionZ(), deck))
+        return TransportStep::NotReady;
+
+    Position meshEnd;
+    if (!FindMeshEnd(bot, dock.GetPositionX(), dock.GetPositionY(), dock.GetPositionZ(), deck, meshEnd))
+        return TransportStep::NotReady;
+
+    if (meshEnd.GetPositionZ() < dock.GetPositionZ() - 2.0f)
+        return TransportStep::NotReady;
+
+    if (bot->GetExactDist2d(meshEnd.GetPositionX(), meshEnd.GetPositionY()) > 1.5f ||
+        std::fabs(bot->GetPositionZ() - meshEnd.GetPositionZ()) > 2.0f)
+    {
+        bot->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+        bot->GetMotionMaster()->MovePoint(0, meshEnd.GetPositionX(), meshEnd.GetPositionY(), meshEnd.GetPositionZ(),
+                                          FORCED_MOVEMENT_NONE, 0.0f, 0.0f, true, false);
+        return TransportStep::Walking;
+    }
+
+    float const gap = bot->GetExactDist2d(deck.GetPositionX(), deck.GetPositionY());
+    if (gap > TRANSPORT_STEP_ACROSS)
+        return TransportStep::NotReady;
+
+    boardTarget = deck;
+    boardStepping = true;
+    WalkStraight(bot, deck);
+    return TransportStep::Walking;
+}
+
+MovementAction::TransportStep MovementAction::LeaveTransport(Transport* transport, WorldPosition const& landing)
+{
+    if (!transport || landing.GetMapId() != bot->GetMapId())
+        return TransportStep::NotReady;
+
+    if (transport->GetExactDist2d(landing.GetPositionX(), landing.GetPositionY()) > TRANSPORT_BOARD_DISTANCE)
+        return TransportStep::NotReady;
+
+    auto detach = [this, transport](char const* why)
+    {
+        transport->RemovePassenger(bot, true);
+        bot->StopMovingOnCurrentPos();
+
+        if (IsSelfBot(bot))
+            bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                            bot->GetOrientation());
+
+        return TransportStep::Done;
+    };
+
+    bool const onDeck = IsStandingOnTransport(transport, bot);
+    bool const moving = bot->isMoving();
+    bool const stopped = IsTransportStopped(transport);
+
+    Position deck;
+    Position edge;
+    bool const haveDeck =
+        FindDeckPoint(transport, landing.GetPositionX(), landing.GetPositionY(), landing.GetPositionZ(), deck);
+    bool const haveEdge =
+        haveDeck &&
+        FindMeshEnd(bot, landing.GetPositionX(), landing.GetPositionY(), landing.GetPositionZ(), deck, edge) &&
+        edge.GetPositionZ() >= landing.GetPositionZ() - 2.0f;
+    float const toEdge = haveEdge ? bot->GetExactDist2d(edge.GetPositionX(), edge.GetPositionY()) : -1.0f;
+    float const toDeck = haveDeck ? bot->GetExactDist2d(deck.GetPositionX(), deck.GetPositionY()) : -1.0f;
+
+    float const toLanding = bot->GetExactDist2d(landing.GetPositionX(), landing.GetPositionY());
+    if (!onDeck)
+    {
+        if (haveEdge && toEdge < 3.0f)
+            return detach("reached the dock edge");
+
+        if (toLanding < 3.0f)
+            return detach("reached the landing");
+
+        if (bot->GetPositionZ() < landing.GetPositionZ() - 3.0f)
+            return detach("in the water");
+    }
+
+    if (moving)
+        return TransportStep::Walking;
+
+    if (!stopped)
+        return TransportStep::NotReady;
+
+    if (!haveEdge)
+        return TransportStep::NotReady;
+
+    if (toEdge < 1.0f)
+    {
+        if (onDeck && toLanding > 1.0f)
+        {
+            WalkStraight(bot, landing);
+            return TransportStep::Walking;
+        }
+
+        return detach("at the dock edge");
+    }
+
+    if (toEdge > TRANSPORT_STEP_ACROSS && toDeck > 1.5f)
+    {
+        WalkStraight(bot, deck);
+        return TransportStep::Walking;
+    }
+
+    WalkStraight(bot, edge);
+    return TransportStep::Walking;
 }
 
 // Leaves the bot without a transport unless it really is a passenger of exceptTransport (then false).
@@ -3154,6 +3337,110 @@ bool MovementAction::ClearTransportState(Transport* exceptTransport)
     return true;
 }
 
+bool MovementAction::RideTransport(Transport* trans)
+{
+    LastMovement& lastMove = AI_VALUE(LastMovement&, "last movement");
+
+    if (!IsSet(lastMove.rideBoardedAt))
+        lastMove.rideBoardedAt = WorldPosition(trans);
+    if (!lastMove.lastTransportEntry)
+        lastMove.lastTransportEntry = trans->GetEntry();
+
+    bool const stopped = IsTransportStopped(trans);
+
+    WorldPosition const& boardedAt = lastMove.rideBoardedAt;
+    auto const atBoardingStop = [&boardedAt](float x, float y)
+    { return boardedAt.GetExactDist2d(x, y) < BOARDING_STOP_RADIUS; };
+
+    if (lastMove.rideSettled && (!stopped || atBoardingStop(trans->GetPositionX(), trans->GetPositionY())))
+        return false;
+
+    WorldPosition const dock = stopped ? GetStopDock(trans) : WorldPosition();
+    bool const haveDock = IsSet(dock);
+    bool const boardingStop =
+        haveDock && boardedAt.GetMapId() == dock.GetMapId() && atBoardingStop(dock.GetPositionX(), dock.GetPositionY());
+    bool const onDeck = IsStandingOnTransport(trans, bot);
+    bool const moving = bot->isMoving();
+
+    if (!stopped || !haveDock)
+        return false;
+
+    if (boardingStop)
+    {
+        if (moving)
+            return false;
+
+        Position edgeDeck;
+        if (!FindDeckPoint(trans, dock.GetPositionX(), dock.GetPositionY(), dock.GetPositionZ(), edgeDeck))
+            return false;
+
+        float const toDock = trans->GetExactDist2d(dock.GetPositionX(), dock.GetPositionY());
+        Position deck = edgeDeck;
+        if (toDock >= 1.0f)
+        {
+            Position const from = onDeck ? bot->GetPosition() : edgeDeck;
+
+            float const deckLevel = from.GetPositionZ() - 0.1f;
+            float const cx = trans->GetPositionX();
+            float const cy = trans->GetPositionY();
+            Position walkFrom = from;
+            for (uint32 draw = 0; draw < RIDE_SPOT_DRAWS; ++draw)
+            {
+                float const bearing = frand(-float(M_PI), float(M_PI));
+                float const ux = std::cos(bearing);
+                float const uy = std::sin(bearing);
+                if (from.GetExactDist2d(cx, cy) < RIDE_SPOT_CENTRE_CLEAR)
+                    walkFrom.Relocate(cx + ux * RIDE_SPOT_CENTRE_CLEAR, cy + uy * RIDE_SPOT_CENTRE_CLEAR,
+                                      from.GetPositionZ());
+
+                Position spot;
+                float spotZ;
+                char const* reject = nullptr;
+                if (!FindDeckPoint(trans, cx + ux * TRANSPORT_BOARD_DISTANCE, cy + uy * TRANSPORT_BOARD_DISTANCE,
+                                   deckLevel, spot, 0.0f, frand(RIDE_SPOT_MIN_DEPTH, RIDE_SPOT_MAX_DEPTH)))
+                    reject = "no deck on that bearing";
+                else if (!GetHullHeight(trans, spot.GetPositionX(), spot.GetPositionY(), deckLevel, 1.5f, spotZ) ||
+                         std::fabs(spotZ - deckLevel) > 1.5f)
+                    reject = "off the bot's level";
+                else
+                {
+                    spot.m_positionZ = spotZ + 0.1f;
+                    if (!IsDeckWalkClear(trans, walkFrom, spot))
+                        reject = "hull in the way";
+                }
+
+                if (!reject)
+                {
+                    deck = spot;
+                    break;
+                }
+            }
+        }
+
+        lastMove.rideSettled = true;
+        if (onDeck && bot->GetExactDist2d(deck.GetPositionX(), deck.GetPositionY()) < 1.5f)
+            return false;
+
+        WalkStraight(bot, deck);
+        return true;
+    }
+
+    TransportStep const step = LeaveTransport(trans, dock);
+    if (step == TransportStep::NotReady)
+        return false;
+
+    if (step == TransportStep::Done)
+    {
+        lastMove.lastCompletedTransportEntry = trans->GetEntry();
+        lastMove.lastTransportEntry = 0;
+        lastMove.rideBoardedAt = WorldPosition();
+        lastMove.rideSettled = false;
+        botAI->SetNextCheckDelay(1000);
+    }
+
+    return true;
+}
+
 // Path-aware movement pipeline: resolves a TravelPath (graph or mmap), handles
 // transports/portals/taxis along it, clips it, and dispatches the next leg.
 bool MovementAction::MoveTo2(WorldPosition endPos,
@@ -3166,6 +3453,10 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
         return false;
 
     UpdateMovementState();
+
+    if (Transport* ride = bot->GetTransport(); IsTravelRide(ride))
+        return botAI->CanMove() && RideTransport(ride);
+
     if (!IsMovingAllowed())
         return false;
 
@@ -3261,56 +3552,6 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
     }
 
     // 11. TRANSPORT LOGISTICS.  Approaching a dock: ship present → board; absent → wait.
-    // Mid-ride: disembark when the cached path says the stop has been reached.
-    if (onTransport)
-    {
-        Transport* trans = bot->GetTransport();
-
-        if (!lastMove.lastTransportEntry)
-            lastMove.lastTransportEntry = trans->GetEntry();
-
-        // Get the exit point details for the transport.
-        PathNodePoint const* exitP = nullptr;
-        bool seenOurTransport = false;
-        for (PathNodePoint const& p : lastMove.lastPath.GetPathRef())
-        {
-            if (p.type == PathNodeType::NODE_TRANSPORT &&
-                (!p.entry || p.entry == trans->GetEntry()))
-            {
-                seenOurTransport = true;
-                continue;
-            }
-            if (seenOurTransport && p.isWalkable())
-            {
-                exitP = &p;
-                break;
-            }
-        }
-
-        constexpr float EXIT_HOP_DISTANCE = 30.0f;
-        if (exitP && exitP->point.GetMapId() == bot->GetMapId() &&
-            bot->GetExactDist(exitP->point.GetPositionX(),
-                              exitP->point.GetPositionY(),
-                              exitP->point.GetPositionZ()) < EXIT_HOP_DISTANCE)
-        {
-            trans->RemovePassenger(bot);
-            bot->StopMovingOnCurrentPos();
-            if (bot->TeleportTo(exitP->point.GetMapId(),
-                                exitP->point.GetPositionX(),
-                                exitP->point.GetPositionY(),
-                                exitP->point.GetPositionZ(),
-                                bot->GetOrientation()))
-            {
-                lastMove.lastCompletedTransportEntry = lastMove.lastTransportEntry;
-                lastMove.lastTransportEntry = 0;
-                botAI->SetNextCheckDelay(1000);
-                return true;
-            }
-        }
-
-        // Mid-ride, not at the exit yet: nothing to dispatch this tick.
-        return false;
-    }
 
     // Transport boarding.
     PathNodePoint const* boardP = nullptr;
@@ -3328,26 +3569,30 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
 
     if (boardP)
     {
-        Transport* dockShip = GetTransportForPosTolerant(
-            bot->GetMap(), bot, bot->GetPhaseMask(),
-            boardP->point.GetPositionX(), boardP->point.GetPositionY(),
-            std::max(boardP->point.GetPositionZ(), bot->GetPositionZ()));
+        TransportStep step = TransportStep::NotReady;
+        Transport* dockShip = GetTransportForPosTolerant(bot->GetMap(), bot, bot->GetPhaseMask(),
+                                                         boardP->point.GetPositionX(), boardP->point.GetPositionY(),
+                                                         std::max(boardP->point.GetPositionZ(), bot->GetPositionZ()));
         if (dockShip && dockShip->GetEntry() == boardP->entry)
+            step = BoardTransport(dockShip);
+        if (step == TransportStep::Done)
         {
-            bool const boarded = BoardTransport(dockShip);
-            if (boarded)
-            {
-                lastMove.lastTransportEntry = boardP->entry;
-                botAI->SetNextCheckDelay(1000);
-                return true;
-            }
+            lastMove.lastTransportEntry = boardP->entry;
+            botAI->SetNextCheckDelay(1000);
+            return true;
         }
-        else
+
+        if (step == TransportStep::Walking)
+            return true;
+
         {
-            // Ship absent: keep only the dry prefix of the walk.
             std::vector<PathNodePoint> dry;
             for (PathNodePoint const& p : path.GetPathRef())
             {
+                if (p.type == PathNodeType::NODE_TRANSPORT && !dry.empty() &&
+                    dry.back().type == PathNodeType::NODE_TRANSPORT)
+                    break;
+
                 WorldPosition wp = p.point;
                 if (wp.isInWater())
                     break;

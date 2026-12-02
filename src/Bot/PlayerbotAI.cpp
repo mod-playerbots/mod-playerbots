@@ -432,12 +432,17 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
         // that stale position transiently misses the model — which used
         // to RemovePassenger a mid-ocean rider and drop it overboard.
         LastMovement& lastMove = aiObjectContext->GetValue<LastMovement&>("last movement")->Get();
-        bool const intentionalRide = bot->GetTransport() && lastMove.lastTransportEntry &&
-                                     bot->GetTransport()->GetEntry() == lastMove.lastTransportEntry;
-        if (!intentionalRide)
+        Transport* const transport = bot->GetTransport();
+        bool const intentionalRide =
+            transport && lastMove.lastTransportEntry && transport->GetEntry() == lastMove.lastTransportEntry;
+        bool const shipPassenger = transport && transport->IsMotionTransport() && transport->GetPassengers().count(bot);
+        if (!intentionalRide && !shipPassenger)
         {
             Transport* newTransport = bot->GetMap()->GetTransportForPos(bot->GetPhaseMask(), bot->GetPositionX(),
                                                                         bot->GetPositionY(), bot->GetPositionZ(), bot);
+
+            if (newTransport && newTransport->IsMotionTransport() && !bot->GetMap()->Instanceable())
+                newTransport = nullptr;
 
             if (newTransport != bot->GetTransport())
             {
@@ -450,6 +455,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
                 bot->StopMovingOnCurrentPos();
             }
         }
+
+        if (!bot->GetTransport() && bot->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING))
+            bot->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
     }
 
     // Update the bot's group status (moved to helper function)

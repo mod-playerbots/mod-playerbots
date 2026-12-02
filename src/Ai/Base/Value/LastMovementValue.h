@@ -44,6 +44,8 @@ public:
         holdDurationMs = other.holdDurationMs;
         lastTransportEntry = other.lastTransportEntry;
         lastCompletedTransportEntry = other.lastCompletedTransportEntry;
+        rideBoardedAt = other.rideBoardedAt;
+        rideSettled = other.rideSettled;
         return *this;
     };
 
@@ -81,6 +83,8 @@ public:
     // route points come into range. Sticky until the next ride completes
     // (a same-ship round trip within one order is the accepted blind spot).
     uint32 lastCompletedTransportEntry{0};
+    WorldPosition rideBoardedAt;
+    bool rideSettled{false};
     time_t flightRefusedUntil{0};
 };
 

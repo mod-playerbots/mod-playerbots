@@ -17,6 +17,7 @@
 #include "PlayerbotsDatabase.h"
 #include "BudgetValues.h"
 #include "ConditionMgr.h"
+#include "DatabaseEnv.h"
 #include "LastMovementValue.h"
 #include "MapMgr.h"
 #include "ModelIgnoreFlags.h"
@@ -45,6 +46,7 @@ namespace
     constexpr uint32 DISPLAY_ID_MOONSPRAY = 7087;
     constexpr uint32 CHEAT_GOLD_BUDGET = 10000000;
     constexpr float FLIGHT_MASTER_HANDOFF_DISTANCE = 20.0f;
+    constexpr float TRANSPORT_DOCK_REACHED_DISTANCE = 5.0f;
     constexpr float AREA_TRIGGER_EXIT_ADJACENT_DISTANCE = 20.0f;
 
     constexpr uint32 MIN_STRUCTURAL_WALK_LINKS = 3;
@@ -1050,6 +1052,9 @@ bool TravelPath::UpcomingSpecialMovement(Player* bot, float maxDist, bool onTran
         if (!onTransport)
         {
             // prevP = dock, startP = where transport will stop.
+            if (startPos.distance(prevP->point) > TRANSPORT_DOCK_REACHED_DISTANCE)
+                return false;
+
             cutTo(*prevP, false);
             return true;
         }
@@ -1706,6 +1711,56 @@ TravelNodeRoute TravelNodeMap::FindRouteNearestNodes(WorldPosition startPos, Wor
     return TravelNodeRoute();
 }
 
+WorldPosition TravelNodeMap::GetTransportDock(WorldPosition const& shipPos, uint32 entry, float maxDist)
+{
+    std::shared_lock<std::shared_timed_mutex> guard(m_nMapMtx, std::try_to_lock);
+    if (!guard.owns_lock())
+        return WorldPosition();
+
+    TravelNode* best = nullptr;
+    float bestDist = maxDist;
+    for (TravelNode* node : _nodes)
+    {
+        WorldPosition const* pos = node->getPosition();
+        if (pos->GetMapId() != shipPos.GetMapId())
+            continue;
+
+        float const dist = pos->GetExactDist2d(&shipPos);
+        if (dist >= bestDist)
+            continue;
+
+        bool onRoute = false;
+        bool boards = false;
+        for (auto const& [to, link] : *node->getLinks())
+        {
+            if (link->getPathType() != TravelNodePathType::transport)
+                continue;
+
+            if (link->getPathObject() == entry)
+            {
+                onRoute = true;
+                break;
+            }
+
+            if (link->getPathObject())
+                continue;
+
+            for (auto const& toLink : *to->getLinks())
+                if (toLink.second->getPathType() == TravelNodePathType::transport &&
+                    toLink.second->getPathObject() == entry)
+                    boards = true;
+        }
+
+        if (boards && !onRoute)
+        {
+            best = node;
+            bestDist = dist;
+        }
+    }
+
+    return best ? *best->getPosition() : WorldPosition();
+}
+
 TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
     WorldPosition destination, Unit* bot)
 {
@@ -2131,6 +2186,8 @@ bool TravelNodeMap::FindPierWaitPoint(Map* map, WorldPosition stop, WorldPositio
 
 void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::string const dockName)
 {
+    WorldPosition const deckPos = exitPos;
+
     // Settle the exit position onto the sampled ground height, falling back to
     // the raw offset position if the ground can't be sampled.
     if (Map* map = exitPos.getMap())
@@ -2148,6 +2205,8 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
         // A stop with no pier in boarding range keeps the settled position.
         if (exitPos.isInWater())
             FindPierWaitPoint(map, *node->getPosition(), exitPos);
+        else if (dockName == "dock" && deckPos.GetPositionZ() - exitPos.GetPositionZ() > 5.0f)
+            FindPierWaitPoint(map, deckPos, exitPos);
     }
 
     // A hand-placed node named "<ship node name><dockName>" within 75y overrides
@@ -2180,12 +2239,31 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
 
     if (!curated.empty())
     {
-        auto const dry =
-            std::find_if(curated.begin(), curated.end(), [](TravelNode* n) { return !n->getPosition()->isInWater(); });
-        TravelNode* n = dry != curated.end() ? *dry : curated.front();
+        WorldPosition const stopPos = *node->getPosition();
+        TravelNode* n = nullptr;
+        for (TravelNode* c : curated)
+        {
+            if (c->getPosition()->isInWater())
+                continue;
+            if (!n || c->getPosition()->distance(stopPos) < n->getPosition()->distance(stopPos))
+                n = c;
+        }
+        if (!n)
+            n = curated.front();
 
         if (n->getPosition()->isInWater() && !exitPos.isInWater())
             n->setPoint(exitPos);
+
+        if (dockName == "dock" && !exitPos.isInWater() &&
+            n->getPosition()->GetPositionZ() < exitPos.GetPositionZ() - 5.0f)
+        {
+            LOG_INFO("playerbots",
+                     "-- dock '{}' moved from the tower foot (z {:.1f}) to the platform ({:.1f},{:.1f},{:.1f})",
+                     n->getName(), n->getPosition()->GetPositionZ(), exitPos.GetPositionX(), exitPos.GetPositionY(),
+                     exitPos.GetPositionZ());
+            n->removeLinkTo(nullptr, true);
+            n->setPoint(exitPos);
+        }
 
         for (TravelNode* copy : curated)
             if (copy != n && copy->getPosition()->isInWater())
@@ -2200,6 +2278,20 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
         travelPath.setPath({nodePos, dockPos});
         node->setPathTo(n, travelPath, true);
         node->setLinked(true);
+
+        bool walkLinked = false;
+        for (auto const& link : *n->getLinks())
+        {
+            if (link.second->getPathType() == TravelNodePathType::walk)
+            {
+                walkLinked = true;
+                break;
+            }
+        }
+
+        if (!walkLinked)
+            n->setLinked(false);
+
         return;
     }
 
@@ -2230,6 +2322,15 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
 
 void TravelNodeMap::generateTransportNodes()
 {
+    std::unordered_set<uint32> spawnedTransports;
+    if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT entry FROM transports"))
+    {
+        do
+        {
+            spawnedTransports.insert(result->Fetch()[0].Get<uint32>());
+        } while (result->NextRow());
+    }
+
     for (auto const& itr : *sObjectMgr->GetGameObjectTemplates())
     {
         uint32 const entry = itr.first;
@@ -2325,7 +2426,7 @@ void TravelNodeMap::generateTransportNodes()
                 ppath.clear();
             }
         }
-        else  // Boats / zeppelins (taxi-path transports)
+        else if (spawnedTransports.count(entry))  // Boats / zeppelins (taxi-path transports)
         {
             // Loop over the path and connect stop locations.
             for (auto& p : path)
