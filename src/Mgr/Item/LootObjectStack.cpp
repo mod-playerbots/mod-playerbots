@@ -6,6 +6,8 @@
 
 #include "LootObjectStack.h"
 
+#include <set>
+
 #include "LootMgr.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
@@ -139,49 +141,23 @@ void LootObject::Refresh(Player* bot, ObjectGuid lootGUID)
         if (lootEntry == 0)
             return;
 
-        // Check the main loot template
-        if (LootTemplate const* lootTemplate = LootTemplates_Gameobject.GetLootFor(lootEntry))
+        // If the gameobject carries only quest items the bot has a quest for but does not need,
+        // skip it. Enumerate the template instead of rolling it once: a single unlucky roll must
+        // not make the gameobject look like it holds only quest items.
+        if (!neededQuestItem && hasAnyQuestItems)
         {
-            Loot loot;
-            lootTemplate->Process(loot, LootTemplates_Gameobject, 1, bot);
-
-            for (LootItem const& item : loot.items)
+            if (LootTemplate const* lootTemplate = LootTemplates_Gameobject.GetLootFor(lootEntry))
             {
-                uint32 itemId = item.itemid;
-                if (!itemId)
-                    continue;
+                std::set<uint32> itemIds;
+                lootTemplate->CollectItemIds(itemIds);
 
-                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
-                if (!proto)
-                    continue;
-
-                if (proto->Class != ITEM_CLASS_QUEST)
+                for (uint32 itemId : itemIds)
                 {
-                    onlyHasQuestItems = false;
-                    break;
-                }
-
-                // If this item references another loot table, process it
-                if (LootTemplate const* refLootTemplate = LootTemplates_Reference.GetLootFor(itemId))
-                {
-                    Loot refLoot;
-                    refLootTemplate->Process(refLoot, LootTemplates_Reference, 1, bot);
-
-                    for (LootItem const& refItem : refLoot.items)
+                    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+                    if (proto && proto->Class != ITEM_CLASS_QUEST)
                     {
-                        uint32 refItemId = refItem.itemid;
-                        if (!refItemId)
-                            continue;
-
-                        ItemTemplate const* refProto = sObjectMgr->GetItemTemplate(refItemId);
-                        if (!refProto)
-                            continue;
-
-                        if (refProto->Class != ITEM_CLASS_QUEST)
-                        {
-                            onlyHasQuestItems = false;
-                            break;
-                        }
+                        onlyHasQuestItems = false;
+                        break;
                     }
                 }
             }
