@@ -89,7 +89,7 @@ namespace
         {
             case SPELLMOD_DAMAGE:
                 for (uint8 e = 0; e < MAX_SPELL_EFFECTS; ++e)
-                    if (IsDirectDamageEffect(ability->Effects[e]))
+                    if (IsDirectDamageEffect(ability->Effects[e]) || ability->Effects[e].Effect == SPELL_EFFECT_HEAL)
                         return true;
                 return false;
             case SPELLMOD_DOT:
