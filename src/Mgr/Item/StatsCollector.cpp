@@ -258,9 +258,7 @@ void StatsCollector::CollectSpellStats(uint32 spellId, float multiplier, Millise
                     coverage =
                         std::min(1.0f, (float)spellInfo->GetDuration() / (spellInfo->GetDuration() + spellCooldown.count()));
 
-                // Do not mutate `multiplier`: a spell with several APPLY_AURA effects would otherwise
-                // get its coverage applied once per effect (e.g. Deathbringer's Will buffs carry a
-                // TRANSFORM visual + the stat aura).
+                // Do not store coverage in multiplier. Each aura effect must get the coverage one time only.
                 HandleApplyAura(effectInfo, spellInfo, multiplier * coverage, canNextTrigger, triggerCooldown,
                                 spellCooldown.count() <= 0);
                 break;
@@ -387,11 +385,7 @@ void StatsCollector::CollectEnchantStats(SpellItemEnchantmentEntry const* enchan
     }
 }
 
-/// @todo Special case for some spell that hard to calculate, like trinket, relic, etc.
-
-// Classes whose Death's Choice / Deathbringer's Will proc buff is Strength.
-// The core script (spell_item_death_choice / spell_item_deathbringers_will_*) picks the buff
-// from max(str, agi) or a per-class pool; Strength users get the STR variant.
+// This function uses the class to select the buff. The core script compares STR with AGI.
 static bool UsesStrengthProcBuff(uint32 cls)
 {
     return cls == CLASS_WARRIOR || cls == CLASS_PALADIN || cls == CLASS_DEATH_KNIGHT;
@@ -399,31 +393,27 @@ static bool UsesStrengthProcBuff(uint32 cls)
 
 constexpr uint32 ScriptedProcClassMask(uint32 cls) { return cls >= 1 && cls <= 32 ? (1u << (cls - 1)) : 0; }
 
-// Fixed script-cast proc buffs: the DBC has TriggerSpell = 0 and the core script picks the
-// buff. Each row maps one proc spell to one buff, optionally narrowed by class and role; the
-// ICD is applied by CollectScriptedProcBuff and the multiplier encodes proc chance/uptime.
-// Add a row for similar items, not a new branch. Scripts that pick a buff from live state
-// (highest stat, per-class pools, stack-to-trigger) stay in SpecialSpellFilter below.
+// Proc buffs that a core script casts (the DBC TriggerSpell is 0). The scripts that select the buff
+// from the current stats stay in SpecialSpellFilter.
 struct ScriptedProcValue
 {
     uint32 procSpellId;
-    uint32 buffSpellId;     // 0 = apply directStat/directValue below
-    uint32 classMask;       // 0 = any class
-    CollectorType role;     // 0 = any role
-    float multiplier;       // proc chance / uptime
+    uint32 buffSpellId;     // 0 = use directStat and directValue
+    uint32 classMask;       // 0 = all classes
+    CollectorType role;     // 0 = all roles
+    float multiplier;       // proc chance or uptime
     StatsType directStat = STATS_TYPE_MAX;
     float directValue = 0.0f;
 };
 
 constexpr ScriptedProcValue SCRIPTED_PROC_VALUES[] = {
-    // Idol of Mutilation: the core script (spell_druid.cpp) casts Agile (+200 agility) in
-    // cat form or Evasion (+200 dodge rating) in bear form; the proc chance is 70%.
+    // Idol of Mutilation: Agile in cat form, Evasion in bear form, 70% proc chance.
     {67353, 67355, ScriptedProcClassMask(CLASS_DRUID), CollectorType::MELEE_DMG, 0.7f},
     {67353, 67354, ScriptedProcClassMask(CLASS_DRUID), CollectorType::MELEE_TANK, 0.7f},
-    // Shadowmourne: soul fragment stack heuristic and Chaos Bane's ~40% uptime.
+    // Shadowmourne: Soul Fragment uses the stack heuristic. Chaos Bane has approximately 40% uptime.
     {71903, 71905, 0, CollectorType(0), 1.0f},
     {71903, 73422, 0, CollectorType(0), 0.4f},
-    // Val'anyr: 10% on heal -> absorb shield, approximated as +100 heal power.
+    // Val'anyr: a 10% proc on heal gives an absorb shield. This row values it as +100 heal power.
     {64415, 0, 0, CollectorType::SPELL_HEAL, 1.0f, STATS_TYPE_HEAL_POWER, 100.0f},
 };
 
@@ -463,7 +453,7 @@ void StatsCollector::CollectStackTriggerProc(uint32 procSpellId, uint32 triggerS
     if (SpellProcEntry const* entry = sSpellMgr->GetSpellProcEntry(procSpellId))
         icd = entry->Cooldown;
 
-    // Stacks required to fire the trigger = the proc aura's amount (base points + die side).
+    // The amount of the proc aura is the number of stacks that the trigger spell needs.
     uint32 stacks = uint32(std::max(AverageValue(procInfo->Effects[0], procInfo), 1.0f));
     Milliseconds cycle = icd * stacks;
     if (cycle <= 0ms)
@@ -472,6 +462,7 @@ void StatsCollector::CollectStackTriggerProc(uint32 procSpellId, uint32 triggerS
     CollectSpellStats(triggerSpellId, 1.0f, cycle);
 }
 
+/// @todo Special case for some spell that hard to calculate, like trinket, relic, etc.
 bool StatsCollector::SpecialSpellFilter(uint32 spellId)
 {
     if (ApplyScriptedProcValues(spellId))
@@ -480,14 +471,14 @@ bool StatsCollector::SpecialSpellFilter(uint32 spellId)
     // trinket
     switch (spellId)
     {
-        case 60764:  // Totem of Splintering: enhancement-shaman relic (dummy aura), worthless for casters
+        case 60764:  // Totem of Splintering: enhancement shaman relic (dummy aura). It has no value for casters.
             if (type_ & (CollectorType::SPELL))
                 return true;
             break;
-        case 27521:  // Insightful Earthstorm Diamond: 5% mana proc, below the collector's low-chance gate
+        case 27521:  // Insightful Earthstorm Diamond: 5% mana proc. The collector ignores a proc with this low chance.
             stats[STATS_TYPE_MANA_REGENERATION] += 20;
             return true;
-        case 55381:  // Insightful Earthsiege Diamond: 5% mana proc, below the collector's low-chance gate
+        case 55381:  // Insightful Earthsiege Diamond: 5% mana proc. The collector ignores a proc with this low chance.
             stats[STATS_TYPE_MANA_REGENERATION] += 40;
             return true;
         case 39442:  // Darkmoon Card: Wrath
@@ -498,35 +489,31 @@ bool StatsCollector::SpecialSpellFilter(uint32 spellId)
             if (type_ & CollectorType::MELEE)
                 stats[STATS_TYPE_ATTACK_POWER] += 120;
             return true;
-        case 67702:  // Death's Verdict (normal): spell_item_death_choice casts +450 STR or AGI
-                     // (67708/67703), max(str, agi)
+        case 67702:  // Death's Verdict (normal): +450 STR or AGI (67708/67703)
             CollectScriptedProcBuff(67702, UsesStrengthProcBuff(cls_) ? 67708 : 67703);
             return true;
         case 67771:  // Death's Verdict (heroic): +510 STR or AGI (67773/67772)
             CollectScriptedProcBuff(67771, UsesStrengthProcBuff(cls_) ? 67773 : 67772);
             return true;
-        case 71406:  // Tiny Abomination in a Jar: 8 motes (50% on hit) -> Manifest Anger (71433/71434), a normalized
-                     // weapon-damage attack with no fixed DBC value; approximated as AP (paladins gain more from it)
+        case 71406:  // Tiny Abomination in a Jar: the mote attack has no DBC value. This case uses an approximate AP.
             if (cls_ == CLASS_PALADIN)
                 stats[STATS_TYPE_ATTACK_POWER] += 700;
             else
                 stats[STATS_TYPE_ATTACK_POWER] += 500;
             return true;
-        case 71545:  // Tiny Abomination in a Jar (heroic): 7 motes to trigger
+        case 71545:  // Tiny Abomination in a Jar (heroic)
             if (cls_ == CLASS_PALADIN)
                 stats[STATS_TYPE_ATTACK_POWER] += 800;
             else
                 stats[STATS_TYPE_ATTACK_POWER] += 600;
             return true;
-        case 67712:  // Reign of the Dead (normal): spell_item_trinket_stack - mote 67713 (3 stacks)
-                     // -> Pillar of Flame 67714
+        case 67712:  // Reign of the Dead (normal): the motes cast Pillar of Flame
             CollectStackTriggerProc(67712, 67714);
             return true;
-        case 67758:  // Reign of the Dead (heroic): mote 67759 -> Pillar of Flame 67760
+        case 67758:  // Reign of the Dead (heroic)
             CollectStackTriggerProc(67758, 67760);
             return true;
-        case 57345:  // Darkmoon Card: Greatness - script casts the caster's highest stat
-                     // (60229 STR/60233 AGI/60234 INT/60235 SPI)
+        case 57345:  // Darkmoon Card: Greatness: the buff increases the highest of STR/AGI/INT/SPI
         {
             uint32 buff = 60234;
             if (player_)
@@ -555,7 +542,7 @@ bool StatsCollector::SpecialSpellFilter(uint32 spellId)
             CollectScriptedProcBuff(57345, buff);
             return true;
         }
-        case 71519:  // Deathbringer's Will (normal): per-class pool of 3 random buffs -> value = average of the pool
+        case 71519:  // Deathbringer's Will (normal): a random buff from a class pool. The value is the pool average.
         case 71562:  // Deathbringer's Will (heroic)
         {
             bool heroic = spellId == 71562;
@@ -586,12 +573,12 @@ bool StatsCollector::SpecialSpellFilter(uint32 spellId)
                     addPool(agi, speed, power);
                     break;
                 case CLASS_DRUID:
-                    // The druid pool is melee stats; a balance/resto collector cannot use it.
+                    // The proc occurs only on physical attacks. Balance and restoration druids cannot cause it.
                     if (type_ & CollectorType::MELEE)
                         addPool(str, agi, speed);
                     break;
                 default:
-                    break;  // priest/mage/warlock: script does not proc
+                    break;  // priest/mage/warlock: the script does not cast a buff
             }
             return true;
         }
@@ -1064,9 +1051,7 @@ void StatsCollector::HandleApplyAura(SpellEffectInfo const& effectInfo, SpellInf
             stats[STATS_TYPE_STAMINA] += val * multiplier / 15;
             break;
         case SPELL_AURA_MOD_POWER_COST_SCHOOL:
-            // Flat mana-cost reduction (e.g. Spark of Hope); stored negative in the DBC,
-            // so negate to add as mana saved per cast. Only credit reductions that cover
-            // every magic school; school-specific masks need spec-aware weights.
+            // The DBC value is negative. Only all-magic masks count; one school needs spec-aware weights.
             if ((effectInfo.MiscValue & SPELL_SCHOOL_MASK_MAGIC) != SPELL_SCHOOL_MASK_MAGIC)
                 break;
             stats[STATS_TYPE_MANA_REGENERATION] += -val * multiplier;
