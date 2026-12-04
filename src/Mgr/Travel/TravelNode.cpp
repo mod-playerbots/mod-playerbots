@@ -1711,7 +1711,7 @@ TravelNodeRoute TravelNodeMap::FindRouteNearestNodes(WorldPosition startPos, Wor
     return TravelNodeRoute();
 }
 
-WorldPosition TravelNodeMap::GetTransportDock(WorldPosition const& shipPos, uint32 entry, float maxDist)
+WorldPosition TravelNodeMap::GetTransportDock(WorldPosition const& shipPos, uint32 entry, float maxDist, bool level)
 {
     std::shared_lock<std::shared_timed_mutex> guard(m_nMapMtx, std::try_to_lock);
     if (!guard.owns_lock())
@@ -1725,7 +1725,7 @@ WorldPosition TravelNodeMap::GetTransportDock(WorldPosition const& shipPos, uint
         if (pos->GetMapId() != shipPos.GetMapId())
             continue;
 
-        float const dist = pos->GetExactDist2d(&shipPos);
+        float const dist = level ? pos->GetExactDist(&shipPos) : pos->GetExactDist2d(&shipPos);
         if (dist >= bestDist)
             continue;
 
@@ -2360,12 +2360,19 @@ void TravelNodeMap::generateTransportNodes()
 
             TransportPathContainer const& aPath = animation->Path;
 
-            for (GameObjectData const* goData : WorldPosition().getGameObjectsNear(0, entry))
+            std::vector<GameObjectData const*> spawns;
+            for (auto const& [guid, goData] : sObjectMgr->GetAllGOData())
+                if (goData.id == entry)
+                    spawns.push_back(&goData);
+
+            for (GameObjectData const* goData : spawns)
             {
                 prevNode = nullptr;
                 WorldPosition basePos(goData->mapid, goData->posX, goData->posY, goData->posZ, goData->orientation);
                 WorldPosition lPos = WorldPosition();
                 uint32 timeStart = 0;
+                TravelNode* firstNode = nullptr;
+                uint32 firstTime = 0;
 
                 for (auto const& kf : aPath)
                 {
@@ -2403,6 +2410,8 @@ void TravelNodeMap::generateTransportNodes()
                         {
                             ppath.push_back(pos);
                             timeStart = p->TimeSeg;
+                            firstNode = node;
+                            firstTime = p->TimeSeg;
                         }
                         else
                         {
@@ -2421,6 +2430,15 @@ void TravelNodeMap::generateTransportNodes()
                     }
 
                     lPos = pos;
+                }
+
+                if (prevNode && firstNode && prevNode != firstNode)
+                {
+                    ppath.push_back(*firstNode->getPosition());
+                    float const totalTime = (animation->TotalTime - timeStart + firstTime) / 1000.0f;
+                    TravelNodePath travelPath(0.1f, totalTime, (uint8)TravelNodePathType::transport, entry, true);
+                    travelPath.setPath(ppath);
+                    prevNode->setPathTo(firstNode, travelPath);
                 }
 
                 ppath.clear();

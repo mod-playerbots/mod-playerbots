@@ -266,10 +266,12 @@ protected:
         Done
     };
     TransportStep BoardTransport(Transport* transport);
+    TransportStep BoardLift(uint32 entry);
     TransportStep LeaveTransport(Transport* transport, WorldPosition const& landing);
     bool RideTransport(Transport* transport);
     bool IsTravelRide(Transport* transport);
     bool ClearTransportState(Transport* exceptTransport);
+    void ClearRideState();
 
 protected:
     struct CheckAngle

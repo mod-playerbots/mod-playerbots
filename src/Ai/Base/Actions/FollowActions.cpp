@@ -14,9 +14,118 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "Transport.h"
+#include "TransportMgr.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
+
+namespace
+{
+constexpr float LIFT_MIN_TRAVEL = 8.0f;
+constexpr float LIFT_LEVEL_HEIGHT = 8.0f;
+constexpr float LIFT_FOLLOW_RANGE = 40.0f;
+constexpr float LIFT_WAIT_DISTANCE = 10.0f;
+
+bool IsLift(Transport* transport)
+{
+    if (!transport || !transport->IsStaticTransport())
+        return false;
+
+    TransportAnimation const* animation = sTransportMgr->GetTransportAnimInfo(transport->GetEntry());
+    if (!animation || animation->Path.empty())
+        return false;
+
+    float low = animation->Path.begin()->second->Z;
+    float high = low;
+    for (auto const& [time, node] : animation->Path)
+    {
+        low = std::min(low, node->Z);
+        high = std::max(high, node->Z);
+    }
+
+    return high - low >= LIFT_MIN_TRAVEL;
+}
+}  // namespace
+
+bool FollowAction::FollowOnLift(Player* master)
+{
+    Transport* const masterRide = master->GetTransport();
+    Transport* const botRide = bot->GetTransport();
+
+    if (IsLift(botRide))
+    {
+        if (masterRide == botRide)
+            return true;
+
+        if (master->GetExactDist2d(botRide) < LIFT_FOLLOW_RANGE &&
+            std::fabs(master->GetPositionZ() - bot->GetPositionZ()) > LIFT_LEVEL_HEIGHT)
+            return true;
+
+        float const dx = master->GetPositionX() - botRide->GetPositionX();
+        float const dy = master->GetPositionY() - botRide->GetPositionY();
+        float const len = std::sqrt(dx * dx + dy * dy);
+        float const reach = std::min(len, 20.0f);
+        WorldPosition landing(master);
+        if (len > 0.5f)
+            landing = WorldPosition(bot->GetMapId(), botRide->GetPositionX() + dx / len * reach,
+                                    botRide->GetPositionY() + dy / len * reach, master->GetPositionZ());
+
+        if (LeaveTransport(botRide, landing) == TransportStep::Done)
+            ClearRideState();
+
+        return true;
+    }
+
+    Transport* lift = nullptr;
+    if (IsLift(masterRide))
+    {
+        if (bot->GetExactDist2d(masterRide) < LIFT_FOLLOW_RANGE)
+            lift = masterRide;
+    }
+    else if (std::fabs(master->GetPositionZ() - bot->GetPositionZ()) > LIFT_LEVEL_HEIGHT)
+    {
+        float best = LIFT_FOLLOW_RANGE;
+        for (Transport* transport : bot->GetMap()->GetAllTransports())
+        {
+            if (!transport->IsStaticTransport() || master->GetExactDist2d(transport) > LIFT_FOLLOW_RANGE)
+                continue;
+
+            float const dist = bot->GetExactDist2d(transport);
+            if (dist >= best || !bot->InSamePhase(transport) || !IsLift(transport))
+                continue;
+
+            best = dist;
+            lift = transport;
+        }
+    }
+
+    if (!lift)
+        return false;
+
+    float const toLift = bot->GetExactDist2d(lift);
+    if (toLift > LIFT_WAIT_DISTANCE)
+    {
+        float const k = LIFT_WAIT_DISTANCE * 0.8f / toLift;
+        MoveTo(bot->GetMapId(), lift->GetPositionX() + (bot->GetPositionX() - lift->GetPositionX()) * k,
+               lift->GetPositionY() + (bot->GetPositionY() - lift->GetPositionY()) * k, bot->GetPositionZ());
+        return true;
+    }
+
+    switch (BoardLift(lift->GetEntry()))
+    {
+        case TransportStep::Done:
+            AI_VALUE(LastMovement&, "last movement").lastTransportEntry = lift->GetEntry();
+            break;
+        case TransportStep::NotReady:
+            if (bot->isMoving())
+                bot->StopMoving();
+            break;
+        default:
+            break;
+    }
+
+    return true;
+}
 
 bool FollowAction::Execute(Event /*event*/)
 {
@@ -43,6 +152,9 @@ bool FollowAction::Execute(Event /*event*/)
                 master->GetPositionX(), master->GetPositionY(), master->GetPositionZ());
             masterOnTransport = (transport != nullptr);
         }
+
+        if (FollowOnLift(master))
+            return true;
 
         // Ignore static transports (elevators/trams): only keep boats/zeppelins here.
         if (transport && transport->IsStaticTransport())

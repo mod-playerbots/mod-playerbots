@@ -19,6 +19,9 @@ public:
     bool Execute(Event event) override;
     bool isUseful() override;
     bool CanDeadFollow(Unit* target);
+
+private:
+    bool FollowOnLift(Player* master);
 };
 
 #endif
