@@ -174,8 +174,6 @@ public:
         creators["divine spirit on party"] = &PriestAiObjectContextInternal::divine_spirit_on_party;
         creators["power word: shield"] = &PriestAiObjectContextInternal::power_word_shield;
         creators["power word: shield on party"] = &PriestAiObjectContextInternal::power_word_shield_on_party;
-        creators["power word: shield on almost full health below"] =
-            &PriestAiObjectContextInternal::power_word_shield_on_almost_full_health_below;
         creators["power word: shield on not full"] = &PriestAiObjectContextInternal::power_word_shield_on_not_full;
         creators["renew"] = &PriestAiObjectContextInternal::renew;
         creators["renew on party"] = &PriestAiObjectContextInternal::renew_on_party;
@@ -281,10 +279,6 @@ private:
     static Action* power_word_shield_on_party(PlayerbotAI* botAI)
     {
         return new CastPowerWordShieldOnPartyAction(botAI);
-    }
-    static Action* power_word_shield_on_almost_full_health_below(PlayerbotAI* botAI)
-    {
-        return new CastPowerWordShieldOnAlmostFullHealthBelowAction(botAI);
     }
     static Action* power_word_shield_on_not_full(PlayerbotAI* botAI) { return new CastPowerWordShieldOnNotFullAction(botAI); }
     static Action* renew(PlayerbotAI* botAI) { return new CastRenewAction(botAI); }

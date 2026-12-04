@@ -10,6 +10,14 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
+namespace
+{
+bool CannotBeHealed(Unit* unit)
+{
+    return unit && unit->GetMaxNegativeAuraModifier(SPELL_AURA_MOD_HEALING_PCT) <= -100;
+}
+}  // namespace
+
 class IsTargetOfHealingSpell : public SpellEntryPredicate
 {
 public:
@@ -42,6 +50,21 @@ Unit* PartyMemberToHeal::Calculate()
 
     bool isRaid = group->isRaidGroup();
     MinValueCalculator calc(100);
+    // When there is no qualified target to heal, then heal the unhealable target anyway. This allows application of
+    // shields. To prevent actual heals on the target, use a multiplier in the raid strategy.
+    MinValueCalculator lastResort(100);
+    auto const probe = [&](float probeValue, Unit* unit)
+    {
+        if (probeValue >= calc.minValue)
+            return;
+
+        bool const isLastResort = IsLastResort(unit);
+        if (isLastResort && (calc.param || probeValue >= lastResort.minValue))
+            return;
+
+        if (Check(unit))
+            (isLastResort ? lastResort : calc).probe(probeValue, unit);
+    };
 
     // If focus heal targets strategy is active, only heal those targets
     if (botAI->HasStrategy("focus heal targets", BOT_STATE_COMBAT))
@@ -65,12 +88,11 @@ Unit* PartyMemberToHeal::Calculate()
                 else
                     probeValue = health + player->GetDistance2d(bot) / 10.0f;
 
-                if (probeValue < calc.minValue && Check(player))
-                    calc.probe(probeValue, player);
+                probe(probeValue, player);
             }
         }
 
-        return (Unit*)calc.param;
+        return static_cast<Unit*>(calc.param ? calc.param : lastResort.param);
     }
 
     for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
@@ -98,9 +120,7 @@ Unit* PartyMemberToHeal::Calculate()
                     player->GetDistance2d(bot) <= sPlayerbotAIConfig.HealDistance && player->IsInWorld() &&
                     player->GetMap() == bot->GetMap())
                     probeValue -= carrierPriority;
-                // delay Check player to here for better performance
-                if (probeValue < calc.minValue && Check(player))
-                    calc.probe(probeValue, player);
+                probe(probeValue, player);
             }
         }
 
@@ -111,29 +131,13 @@ Unit* PartyMemberToHeal::Calculate()
             float probeValue = 100.0f;
             if (isRaid || health < sPlayerbotAIConfig.MediumHealth)
                 probeValue = health + 30.0f;
-            // delay Check pet to here for better performance
-            if (probeValue < calc.minValue && Check(pet))
-            {
-                calc.probe(probeValue, pet);
-            }
-        }
-
-        Unit* charm = player->GetCharm();
-        if (charm && charm->IsAlive())
-        {
-            float health = charm->GetHealthPct();
-            float probeValue = 100.0f;
-            if (isRaid || health < sPlayerbotAIConfig.MediumHealth)
-                probeValue = health + 30.0f;
-            // delay Check charm to here for better performance
-            if (probeValue < calc.minValue && Check(charm))
-            {
-                calc.probe(probeValue, charm);
-            }
+            probe(probeValue, pet);
         }
     }
-    return static_cast<Unit*>(calc.param);
+    return static_cast<Unit*>(calc.param ? calc.param : lastResort.param);
 }
+
+bool PartyMemberToHeal::IsLastResort(Unit* unit) { return CannotBeHealed(unit); }
 
 bool PartyMemberToHeal::Check(Unit* player)
 {
@@ -143,6 +147,14 @@ bool PartyMemberToHeal::Check(Unit* player)
     return player->GetMapId() == bot->GetMapId() && !player->IsCharmed() &&
            bot->GetDistance2d(player) < sPlayerbotAIConfig.HealDistance * 2 && bot->IsWithinLOSInMap(player);
 }
+
+bool PartyMemberToShield::Check(Unit* player)
+{
+    return PartyMemberToHeal::Check(player) &&
+           !botAI->HasAnyAuraOf(player, "weakened soul", "power word: shield", nullptr);
+}
+
+bool PartyMemberToShield::IsLastResort(Unit* /*unit*/) { return false; }
 
 Unit* HealerLowMana::Calculate()
 {
