@@ -1203,7 +1203,7 @@ TravelNodeRoute TravelNodeMap::getRoute(TravelNode* start, TravelNode* goal, Pla
         else
             startStub->currentGold = bot->GetMoney();
 
-        if (!bot->HasSpellCooldown(8690) && bot->IsAlive())
+        if (!bot->GetSpellHistory()->HasCooldown(8690) && bot->IsAlive())
         {
             AiObjectContext* context = botAI->GetAiObjectContext();
 
@@ -1373,7 +1373,7 @@ TravelNodeRoute TravelNodeMap::getRoute(WorldPosition startPos, WorldPosition en
         }
     }
 
-    if (bot && !bot->HasSpellCooldown(8690))
+    if (bot && !bot->GetSpellHistory()->HasCooldown(8690))
     {
         startPath.clear();
         TravelNode* botNode = TravelNodeMap::instance().teleportNodes[bot->GetGUID()][0];
