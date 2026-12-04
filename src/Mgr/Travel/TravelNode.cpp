@@ -19,6 +19,7 @@
 #include "ConditionMgr.h"
 #include "DatabaseEnv.h"
 #include "LastMovementValue.h"
+#include "Map.h"
 #include "MapMgr.h"
 #include "ModelIgnoreFlags.h"
 #include "PathGenerator.h"
@@ -313,7 +314,14 @@ TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postP
         (endNode->getAreaTriggerId() || endNode->isTransport() ||
          endNode->isPortal() || endNode->hasStructuralIncoming()))
     {
-        if (endPos->isPathTo(path, 20.0f))
+        Map* map = endPos->getMap();
+        bool const bridgeClear =
+            !path.empty() &&
+            (!map || map->isInLineOfSight(path.back().GetPositionX(), path.back().GetPositionY(),
+                                          path.back().GetPositionZ() + 2.0f, endPos->GetPositionX(),
+                                          endPos->GetPositionY(), endPos->GetPositionZ() + 2.0f, PHASEMASK_NORMAL,
+                                          LINEOFSIGHT_CHECK_VMAP, VMAP::ModelIgnoreFlags::Nothing));
+        if (bridgeClear && endPos->isPathTo(path, 20.0f))
         {
             if (path.back().distance(endPos) > 1.0f)
             {
@@ -776,6 +784,25 @@ void TravelNode::print([[maybe_unused]] bool printFailed)
     }
 }
 
+static bool IsStubThroughGround(WorldPosition a, WorldPosition b)
+{
+    WorldPosition upper = a.GetPositionZ() >= b.GetPositionZ() ? a : b;
+    WorldPosition lower = a.GetPositionZ() >= b.GetPositionZ() ? b : a;
+    Map* map = upper.getMap();
+    if (!map)
+        return false;
+
+    float const drop = upper.GetPositionZ() - lower.GetPositionZ();
+    float const ground = map->GetHeight(PHASEMASK_NORMAL, lower.GetPositionX(), lower.GetPositionY(),
+                                        upper.GetPositionZ() + 2.0f, true, drop + 5.0f);
+    if (ground > INVALID_HEIGHT && ground > lower.GetPositionZ() + 3.0f)
+        return true;
+
+    return !map->isInLineOfSight(upper.GetPositionX(), upper.GetPositionY(), upper.GetPositionZ() + 2.0f,
+                                 lower.GetPositionX(), lower.GetPositionY(), lower.GetPositionZ() + 2.0f,
+                                 PHASEMASK_NORMAL, LINEOFSIGHT_CHECK_VMAP, VMAP::ModelIgnoreFlags::Nothing);
+}
+
 // Returns true when a path looks like a navmesh artifact no player could actually
 // walk: giant segment jumps, blind straight lines, near-vertical steps, or deep water.
 bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float endpointDistance)
@@ -838,6 +865,9 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
             float stubRun = path.front().GetExactDist2d(path[1].GetPositionX(), path[1].GetPositionY());
             if (path.size() <= 3 || stubRun > MAX_STUB_RUN || isSteep(path[1], path[2]))
                 return true;
+
+            if (IsStubThroughGround(path.front(), path[1]))
+                return true;
         }
 
         WorldPosition const& c = path.back();
@@ -846,6 +876,9 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
         {
             float stubRun = c.GetExactDist2d(d.GetPositionX(), d.GetPositionY());
             if (path.size() <= 3 || stubRun > MAX_STUB_RUN || isSteep(d, path[path.size() - 3]))
+                return true;
+
+            if (IsStubThroughGround(d, c))
                 return true;
         }
     }
@@ -2602,6 +2635,24 @@ void TravelNodeMap::generateNodes()
     generatePortalNodes();
 }
 
+static bool IsDockedTransportStop(TravelNode* node)
+{
+    bool rides = false;
+    bool docked = false;
+    for (auto const& link : *node->getLinks())
+    {
+        if (link.second->getPathType() != TravelNodePathType::transport)
+            continue;
+
+        if (link.second->getPathObject())
+            rides = true;
+        else
+            docked = true;
+    }
+
+    return rides && docked;
+}
+
 void TravelNodeMap::generateWalkPathMap(uint32 mapId)
 {
     std::vector<TravelNode*> mapNodes = TravelNodeMap::instance().getNodes(WorldPosition(mapId, 1, 1));
@@ -2621,6 +2672,12 @@ void TravelNodeMap::generateWalkPathMap(uint32 mapId)
             continue;
 
         ++processed;
+
+        if (IsDockedTransportStop(startNode))
+        {
+            startNode->setLinked(true);
+            continue;
+        }
         WorldPosition* p = startNode->getPosition();
         if (processed % 50 == 0 || processed == total)
             LOG_INFO("playerbots", "-- walkpaths: map {} {}/{}", mapId, processed, total);
@@ -2633,7 +2690,7 @@ void TravelNodeMap::generateWalkPathMap(uint32 mapId)
 
         for (auto& endNode : TravelNodeMap::instance().getNodes(*startNode->getPosition(), 2000.0f))
         {
-            if (endNode->isTransport() && endNode->isLinked())
+            if ((endNode->isTransport() && endNode->isLinked()) || IsDockedTransportStop(endNode))
                 continue;
 
             if (startNode == endNode)
