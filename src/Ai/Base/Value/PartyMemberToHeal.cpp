@@ -55,7 +55,7 @@ Unit* PartyMemberToHeal::Calculate()
     MinValueCalculator lastResort(100);
     auto const probe = [&](float probeValue, Unit* unit)
     {
-        if (probeValue >= calc.minValue)
+        if (probeValue >= calc.minValue || !unit->IsInMap(bot))
             return;
 
         bool const isLastResort = IsLastResort(unit);
