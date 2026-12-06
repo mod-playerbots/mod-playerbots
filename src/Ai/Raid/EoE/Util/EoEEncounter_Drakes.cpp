@@ -7,6 +7,7 @@
 #include "EoEEncounter_Drakes.h"
 #include "CreatureAI.h"
 #include "EoEEncounter_Malygos.h"
+#include "Map.h"
 #include "Playerbots.h"
 #include "RaidInstanceState.h"
 #include "SpellAuraEffects.h"
@@ -216,8 +217,7 @@ void GetDrakeHealerGuids(PlayerbotAI* botAI, std::vector<ObjectGuid>& out)
     cached.at = now;
     cached.guids.clear();
 
-    uint8 const wanted =
-        bot->GetRaidDifficulty() == RAID_DIFFICULTY_25MAN_NORMAL ? DRAKE_HEALERS_25MAN : DRAKE_HEALERS_10MAN;
+    uint8 const wanted = bot->GetMap()->Is25ManRaid() ? DRAKE_HEALERS_25MAN : DRAKE_HEALERS_10MAN;
 
     std::vector<ObjectGuid> healers;
     std::vector<ObjectGuid> others;
