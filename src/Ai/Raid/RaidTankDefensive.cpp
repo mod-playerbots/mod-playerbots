@@ -121,7 +121,7 @@ TankDefensive const* FindReadyTankDefensive(Player* bot, bool physicalOnly, uint
                 continue;
         }
 
-        if (bot->HasSpell(entry.spellId) && bot->GetSpellCooldownDelay(entry.spellId) <= withinMs)
+        if (bot->HasSpell(entry.spellId) && bot->GetSpellHistory()->GetRemainingCooldown(entry.spellId) <= withinMs)
             return &entry;
     }
 

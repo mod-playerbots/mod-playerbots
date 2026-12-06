@@ -195,7 +195,7 @@ bool CoverReady(Player* member, CoverSpec const& spec, RaidPredictedHit const& h
 
     uint32 const spellId = CoverSpellId(member, spec);
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || member->HasSpellCooldown(spellId) || !CanPay(member, info) ||
+    if (!info || member->GetSpellHistory()->HasCooldown(spellId) || !CanPay(member, info) ||
         info->CheckShapeshift(member->GetShapeshiftForm()) != SPELL_CAST_OK)
         return false;
 
@@ -305,7 +305,7 @@ bool ItemCoolingDown(Player* bot, Item* item)
     ItemTemplate const* proto = item->GetTemplate();
     for (uint8 i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
         if (proto->Spells[i].SpellTrigger == ITEM_SPELLTRIGGER_ON_USE && proto->Spells[i].SpellId > 0 &&
-            bot->HasSpellCooldown(static_cast<uint32>(proto->Spells[i].SpellId)))
+            bot->GetSpellHistory()->HasCooldown(static_cast<uint32>(proto->Spells[i].SpellId)))
             return true;
 
     return false;
@@ -348,7 +348,7 @@ uint32 Castable(PlayerbotAI* botAI, uint32 spellId)
 uint32 ImmunityReady(Player* bot, uint32 spellId)
 {
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
-    if (!info || !bot->HasSpell(spellId) || bot->HasSpellCooldown(spellId) ||
+    if (!info || !bot->HasSpell(spellId) || bot->GetSpellHistory()->HasCooldown(spellId) ||
         (info->ExcludeCasterAuraSpell && bot->HasAura(info->ExcludeCasterAuraSpell)))
         return 0;
 
@@ -450,7 +450,7 @@ RaidCover GetRaidCover(PlayerbotAI* botAI, RaidDefensiveScope const& scope, Raid
 
     // on cooldown is cast: it was dealt only while ready
     uint32 const spellId = CoverSpellId(bot, *spec);
-    return spellId && !bot->HasSpellCooldown(spellId) ? cover : RaidCover::None;
+    return spellId && !bot->GetSpellHistory()->HasCooldown(spellId) ? cover : RaidCover::None;
 }
 
 uint32 RaidCoverSpellId(PlayerbotAI* botAI, RaidCover cover)
