@@ -2295,7 +2295,33 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
     // A tank backs away from its target, which follows it and keeps facing away from the group.
     bool const tanking =
         target && melee && target->GetVictim() == bot && !target->isFrozen() && !target->HasRootAura();
-    float const base = centre.GetAngle(bot);
+    // On the centre every spot is the same walk; start away from the target instead of at angle 0.
+    float const base =
+        target && centre.GetExactDist2d(bot) < 0.5f ? target->GetAngle(bot) : centre.GetAngle(bot);
+
+    auto const fits = [&](Position const& spot)
+    {
+        if (std::any_of(otherAreas.begin(), otherAreas.end(),
+                        [&](Position const& other) { return other.GetExactDist(spot) < radius; }) ||
+            !CheckLastFlee(bot->GetAngle(&spot), infoList))
+            return false;
+
+        if (tanking)
+        {
+            // Stay on the tank's side of the target and no closer to it.
+            float turn = Position::NormalizeOrientation(target->GetAngle(&spot) - target->GetAngle(bot));
+            if (turn > float(M_PI))
+                turn = 2 * float(M_PI) - turn;
+            return turn <= float(M_PI) / 2 + 0.01f && spot.GetExactDist2d(target) >= bot->GetExactDist2d(target);
+        }
+        if (target)
+        {
+            float const reach = spot.GetExactDist(target) - target->GetCombatReach();
+            return melee ? spot.GetExactDist(target) <= bot->GetMeleeRange(target)
+                         : reach <= sPlayerbotAIConfig.SpellDistance && reach >= sPlayerbotAIConfig.TooCloseDistance;
+        }
+        return true;
+    };
 
     for (float offset : AREA_EXIT_ANGLES)
     {
@@ -2303,38 +2329,19 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
         float y = centre.GetPositionY() + std::sin(base + offset) * exitDistance;
         float z = bot->GetPositionZ();
         Position spot(x, y, z);
-        float const moveAngle = bot->GetAngle(&spot);
-        if (std::any_of(otherAreas.begin(), otherAreas.end(),
-                        [&](Position const& other) { return other.GetExactDist(spot) < radius; }) ||
-            !CheckLastFlee(moveAngle, infoList))
+        if (!fits(spot) || !bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(),
+                                                                           bot->GetPositionY(), bot->GetPositionZ(),
+                                                                           x, y, z))
             continue;
 
-        if (tanking)
-        {
-            float turn = Position::NormalizeOrientation(moveAngle - target->GetAngle(bot));
-            if (turn > float(M_PI))
-                turn = 2 * float(M_PI) - turn;
-            if (turn > float(M_PI) / 2)
-                continue;
-        }
-        else if (target)
-        {
-            float const reach = spot.GetExactDist(target) - target->GetCombatReach();
-            if (melee ? spot.GetExactDist(target) > bot->GetMeleeRange(target)
-                      : reach > sPlayerbotAIConfig.SpellDistance || reach < sPlayerbotAIConfig.TooCloseDistance)
-                continue;
-        }
-
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), x, y, z))
-            continue;
+        // A wall can cut the spot short, so check it again where it ended up.
         spot.Relocate(x, y, z);
-        if (spot.GetExactDist(centre) < radius)  // cut short by a wall
+        if (spot.GetExactDist(centre) < radius || !fits(spot))
             continue;
 
         if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT))
         {
-            RecordFlee(centre, radius, moveAngle);
+            RecordFlee(centre, radius, bot->GetAngle(&spot));
             return true;
         }
     }
