@@ -123,21 +123,16 @@ bool TauntLands(Unit* victim, float dist, bool swarm)
            (!swarm && victim && victim->GetHealthPct() < ANUBARAK_TAUNT_RESCUE_PCT);
 }
 
-bool TryBurrowerPickup(PlayerbotAI* botAI, Player* bot, AnubarakBurrowerPick const& pick, bool& tooFar)
+bool TryBurrowerPickup(PlayerbotAI* botAI, Player* bot, AnubarakBurrowerPick const& pick)
 {
-    tooFar = false;
     float stop = 0.0f;
     bool const swarm = GetAnubarakPhase(botAI) == AnubarakPhase::Swarm;
     Creature* boss = GetAnubarak(bot);
     bool const bossOnRescue = boss && pick.rescue && boss->GetVictim() == pick.rescue;
     if (pick.rescue && pick.rescue != bot && !bossOnRescue && botAI->CanCastSpell("righteous defense", pick.rescue) &&
-        AnubarakSpellInReach(botAI, bot, pick.rescue, "righteous defense", stop))
-    {
-        if (TauntLands(pick.rescue, pick.rescueFar, swarm))
-            return botAI->CastSpell("righteous defense", pick.rescue);
-
-        tooFar = true;
-    }
+        AnubarakSpellInReach(botAI, bot, pick.rescue, "righteous defense", stop) &&
+        TauntLands(pick.rescue, pick.rescueFar, swarm))
+        return botAI->CastSpell("righteous defense", pick.rescue);
 
     bool const bossClear =
         !boss || bot->GetExactDist2d(boss) > ANUBARAK_SIDE_SHOUT_REACH + boss->GetCombatReach();
@@ -149,10 +144,6 @@ bool TryBurrowerPickup(PlayerbotAI* botAI, Player* bot, AnubarakBurrowerPick con
     bool const lands = TauntLands(pick.loose->GetVictim(), bot->GetExactDist2d(pick.loose), swarm);
     if (lands && TryClassTaunt(botAI, bot, pick.loose))
         return true;
-
-    for (char const* taunt : CLASS_TAUNTS)
-        if (!lands && botAI->CanCastSpell(taunt, pick.loose))
-            tooFar = true;
 
     AnubarakGripDuty grip;
     bool const gripOwed = GetAnubarakGripDuty(bot, grip);
@@ -439,8 +430,7 @@ bool AnubarakAssistTankHoldBurrowerAction::Execute(Event /*event*/)
     if (!target)
         return false;
 
-    bool tooFar = false;
-    if (pick.loose && TryBurrowerPickup(botAI, bot, pick, tooFar))
+    if (pick.loose && TryBurrowerPickup(botAI, bot, pick))
         return true;
 
     if (Attack(target))
