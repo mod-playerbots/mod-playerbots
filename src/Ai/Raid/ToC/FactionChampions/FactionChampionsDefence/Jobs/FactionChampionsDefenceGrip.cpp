@@ -150,8 +150,6 @@ void UpdateGrip(FactionChampionsDefenceState& state, PlayerbotAI* botAI, std::ve
     if (FactionChampionsPack(botAI, anchor, centre))
         target = GripCandidate(botAI, champions, killTarget, centre);
 
-    ObjectGuid const heldBy = duty.dk;
-    ObjectGuid const heldOn = duty.target;
     if (!duty.dk.IsEmpty())
     {
         auto const holder = FindMember(members, duty.dk);
@@ -183,22 +181,13 @@ void UpdateGrip(FactionChampionsDefenceState& state, PlayerbotAI* botAI, std::ve
     }
 
     if (!dk)
-    {
-        if (!heldBy.IsEmpty())
-            state.grips.erase(heldBy);
-
         return;
-    }
 
     duty.fromHere = fromHere;
     duty.dk = dk->GetGUID();
     duty.target = target->GetGUID();
     duty.stand = fromHere ? dk->GetPosition() : stand;
     duty.sinceMs = now;
-    if (!heldBy.IsEmpty() && (heldBy != duty.dk || heldOn != duty.target))
-        state.grips.erase(heldBy);
-
-    state.grips[duty.dk] = duty.target;
 }
 
 void UpdateGuard(FactionChampionsDefenceState& state, Player* bot, std::vector<Unit*> const& champions, uint32 now)

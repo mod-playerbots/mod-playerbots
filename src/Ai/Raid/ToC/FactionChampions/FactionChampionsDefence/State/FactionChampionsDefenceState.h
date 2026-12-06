@@ -105,7 +105,6 @@ struct FactionChampionsDefenceState
     std::unordered_map<ObjectGuid, uint32> predicted;
     std::unordered_map<ObjectGuid, uint32> predictedPhysical;
     std::unordered_map<ObjectGuid, ObjectGuid> totemKillers;
-    std::unordered_map<ObjectGuid, ObjectGuid> grips;
     std::unordered_map<ObjectGuid, KickDuty> kicks;
     GripDuty grip;
     std::unordered_map<ObjectGuid, WallDuty> walls;
