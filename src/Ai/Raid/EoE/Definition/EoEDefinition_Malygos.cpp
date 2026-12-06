@@ -52,6 +52,8 @@ bool MalygosGateOpen(PlayerbotAI* botAI, uint32 encounterId)
     return drake && drake->GetEntry() == NPC_WYRMREST_SKYTALON;
 }
 
+constexpr EncounterGate MalygosGate{&MalygosGateOpen, &BossStateGateLive, nullptr};
+
 void DefineMalygos(EncounterBuilder& e)
 {
     e.Node<MalygosTrigger, MalygosPositionAction>(ACTION_MOVE);
@@ -133,6 +135,6 @@ void DefineMalygos(EncounterBuilder& e)
 
 EncounterDefinition const& EoEMalygosDefinition()
 {
-    static EncounterDefinition const definition(EOE_DATA_MALYGOS, &MalygosGateOpen, &DefineMalygos);
+    static EncounterDefinition const definition(EOE_DATA_MALYGOS, MalygosGate, &DefineMalygos);
     return definition;
 }
