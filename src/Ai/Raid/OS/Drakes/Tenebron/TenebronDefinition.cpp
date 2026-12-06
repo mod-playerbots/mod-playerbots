@@ -28,7 +28,8 @@ void DefineTenebron(EncounterBuilder& e)
 {
     e.Node(
         "tenebron fissure",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeFissureTrigger(botAI, "tenebron fissure", SoloDrake::Tenebron); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeFissureTrigger(botAI, "tenebron fissure", SoloDrake::Tenebron); },
         "tenebron avoid fissure",
         [](PlayerbotAI* botAI) -> Action*
         { return new DrakeFissureDodgeAction(botAI, "tenebron avoid fissure", SoloDrake::Tenebron); },
@@ -43,13 +44,16 @@ void DefineTenebron(EncounterBuilder& e)
         ACTION_RAID + 7);
     e.Node(
         "tenebron main tank",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeMainTankTrigger(botAI, "tenebron main tank", SoloDrake::Tenebron); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeMainTankTrigger(botAI, "tenebron main tank", SoloDrake::Tenebron); },
         "tenebron main tank",
-        [](PlayerbotAI* botAI) -> Action* { return new DrakeMainTankAction(botAI, "tenebron main tank", SoloDrake::Tenebron); },
+        [](PlayerbotAI* botAI) -> Action*
+        { return new DrakeMainTankAction(botAI, "tenebron main tank", SoloDrake::Tenebron); },
         ACTION_RAID + 4);
     e.Node(
         "tenebron target",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeTargetTrigger(botAI, "tenebron target", SoloDrake::Tenebron); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeTargetTrigger(botAI, "tenebron target", SoloDrake::Tenebron); },
         "tenebron attack target",
         [](PlayerbotAI* botAI) -> Action*
         { return new DrakeAttackTargetAction(botAI, "tenebron attack target", SoloDrake::Tenebron); },

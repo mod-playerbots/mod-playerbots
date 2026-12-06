@@ -377,8 +377,8 @@ bool SartharionOffTankHoldAction::Execute(Event /*event*/)
 {
     if (Unit* stray = OffTankTauntTarget(bot))
     {
-        if (stray->GetDiminishing(DIMINISHING_TAUNT) < DIMINISHING_LEVEL_3 && EncounterHelpers::ClassTauntReady(botAI) &&
-            EncounterHelpers::CastClassTaunt(botAI, stray))
+        if (stray->GetDiminishing(DIMINISHING_TAUNT) < DIMINISHING_LEVEL_3 &&
+            EncounterHelpers::ClassTauntReady(botAI) && EncounterHelpers::CastClassTaunt(botAI, stray))
             return true;
     }
     else if (EncounterHelpers::ClassTauntReady(botAI))

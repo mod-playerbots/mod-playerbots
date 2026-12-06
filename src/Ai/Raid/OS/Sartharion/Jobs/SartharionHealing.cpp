@@ -287,7 +287,8 @@ void InterruptForGuardianSpirit(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        PlayerbotAI* memberAI = member && member->IsAlive() && member->IsInMap(bot) ? GET_PLAYERBOT_AI(member) : nullptr;
+        PlayerbotAI* memberAI =
+            member && member->IsAlive() && member->IsInMap(bot) ? GET_PLAYERBOT_AI(member) : nullptr;
         Player* tank = memberAI ? GuardianSpiritTank(member) : nullptr;
         if (!tank || member->GetSpellHistory()->HasCooldown(SPELL_GUARDIAN_SPIRIT) || !CastOutlastsBreath(member, left))
             continue;

@@ -28,7 +28,8 @@ void DefineVesperon(EncounterBuilder& e)
 {
     e.Node(
         "vesperon fissure",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeFissureTrigger(botAI, "vesperon fissure", SoloDrake::Vesperon); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeFissureTrigger(botAI, "vesperon fissure", SoloDrake::Vesperon); },
         "vesperon avoid fissure",
         [](PlayerbotAI* botAI) -> Action*
         { return new DrakeFissureDodgeAction(botAI, "vesperon avoid fissure", SoloDrake::Vesperon); },
@@ -46,7 +47,8 @@ void DefineVesperon(EncounterBuilder& e)
         [](PlayerbotAI* botAI) -> Trigger*
         { return new DrakeMainTankTrigger(botAI, "vesperon main tank", SoloDrake::Vesperon); },
         "vesperon main tank",
-        [](PlayerbotAI* botAI) -> Action* { return new DrakeMainTankAction(botAI, "vesperon main tank", SoloDrake::Vesperon); },
+        [](PlayerbotAI* botAI) -> Action*
+        { return new DrakeMainTankAction(botAI, "vesperon main tank", SoloDrake::Vesperon); },
         ACTION_RAID + 4);
     e.Node(
         "vesperon portal enter",
@@ -66,7 +68,8 @@ void DefineVesperon(EncounterBuilder& e)
         ACTION_RAID + 1, EncounterRow::Mover);
     e.Node(
         "vesperon target",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeTargetTrigger(botAI, "vesperon target", SoloDrake::Vesperon); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeTargetTrigger(botAI, "vesperon target", SoloDrake::Vesperon); },
         "vesperon attack target",
         [](PlayerbotAI* botAI) -> Action*
         { return new DrakeAttackTargetAction(botAI, "vesperon attack target", SoloDrake::Vesperon); },

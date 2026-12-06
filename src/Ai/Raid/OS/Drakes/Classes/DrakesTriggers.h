@@ -83,7 +83,10 @@ class TenebronMeleeBreathTrigger : public DrakeMeleeBreathTrigger
 public:
     static constexpr char const* Name = "tenebron melee breath";
 
-    TenebronMeleeBreathTrigger(PlayerbotAI* botAI) : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Tenebron) {}
+    TenebronMeleeBreathTrigger(PlayerbotAI* botAI)
+        : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Tenebron)
+    {
+    }
 };
 
 class ShadronMeleeBreathTrigger : public DrakeMeleeBreathTrigger
@@ -91,7 +94,10 @@ class ShadronMeleeBreathTrigger : public DrakeMeleeBreathTrigger
 public:
     static constexpr char const* Name = "shadron melee breath";
 
-    ShadronMeleeBreathTrigger(PlayerbotAI* botAI) : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Shadron) {}
+    ShadronMeleeBreathTrigger(PlayerbotAI* botAI)
+        : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Shadron)
+    {
+    }
 };
 
 class VesperonMeleeBreathTrigger : public DrakeMeleeBreathTrigger
@@ -99,7 +105,10 @@ class VesperonMeleeBreathTrigger : public DrakeMeleeBreathTrigger
 public:
     static constexpr char const* Name = "vesperon melee breath";
 
-    VesperonMeleeBreathTrigger(PlayerbotAI* botAI) : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Vesperon) {}
+    VesperonMeleeBreathTrigger(PlayerbotAI* botAI)
+        : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Vesperon)
+    {
+    }
 };
 
 #endif

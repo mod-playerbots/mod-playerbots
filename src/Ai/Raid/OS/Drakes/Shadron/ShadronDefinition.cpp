@@ -28,7 +28,8 @@ void DefineShadron(EncounterBuilder& e)
 {
     e.Node(
         "shadron fissure",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeFissureTrigger(botAI, "shadron fissure", SoloDrake::Shadron); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeFissureTrigger(botAI, "shadron fissure", SoloDrake::Shadron); },
         "shadron avoid fissure",
         [](PlayerbotAI* botAI) -> Action*
         { return new DrakeFissureDodgeAction(botAI, "shadron avoid fissure", SoloDrake::Shadron); },
@@ -43,9 +44,11 @@ void DefineShadron(EncounterBuilder& e)
         ACTION_RAID + 7);
     e.Node(
         "shadron main tank",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeMainTankTrigger(botAI, "shadron main tank", SoloDrake::Shadron); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeMainTankTrigger(botAI, "shadron main tank", SoloDrake::Shadron); },
         "shadron main tank",
-        [](PlayerbotAI* botAI) -> Action* { return new DrakeMainTankAction(botAI, "shadron main tank", SoloDrake::Shadron); },
+        [](PlayerbotAI* botAI) -> Action*
+        { return new DrakeMainTankAction(botAI, "shadron main tank", SoloDrake::Shadron); },
         ACTION_RAID + 4);
     e.Node(
         "shadron portal enter",
@@ -57,14 +60,16 @@ void DefineShadron(EncounterBuilder& e)
         ACTION_RAID + 1, EncounterRow::Mover);
     e.Node(
         "shadron realm exit",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeRealmExitTrigger(botAI, "shadron realm exit", SoloDrake::Shadron); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeRealmExitTrigger(botAI, "shadron realm exit", SoloDrake::Shadron); },
         "shadron exit twilight portal",
         [](PlayerbotAI* botAI) -> Action*
         { return new DrakePortalAction(botAI, "shadron exit twilight portal", GoId::NormalPortal); },
         ACTION_RAID + 1, EncounterRow::Mover);
     e.Node(
         "shadron target",
-        [](PlayerbotAI* botAI) -> Trigger* { return new DrakeTargetTrigger(botAI, "shadron target", SoloDrake::Shadron); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new DrakeTargetTrigger(botAI, "shadron target", SoloDrake::Shadron); },
         "shadron attack target",
         [](PlayerbotAI* botAI) -> Action*
         { return new DrakeAttackTargetAction(botAI, "shadron attack target", SoloDrake::Shadron); },
