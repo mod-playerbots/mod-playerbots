@@ -15,8 +15,8 @@
 class Player;
 class PlayerbotAI;
 
-// Weakest tank cooldown the bot can cast now, by cooldown length, or 0 when none is castable or one is
-// already running. physicalOnly skips Anti-Magic Shell for a hit it would be wasted on.
+// Weakest tank cooldown the bot can cast and pay for now, by cooldown length, or 0 when none is or one
+// already running lasts past the hit. physicalOnly skips Anti-Magic Shell for a hit it would be wasted on.
 uint32 NextTankDefensive(PlayerbotAI* botAI, Player* bot, bool physicalOnly = false);
 
 // Same pick for an incoming magic hit, any role. needMs is how far off the hit is, so a button that
