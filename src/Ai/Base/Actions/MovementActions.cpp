@@ -1904,7 +1904,9 @@ bool AvoidAoeAction::Execute(Event /*event*/)
 namespace
 {
 constexpr float AREA_EXIT_MARGIN = 1.5f;
-constexpr float AREA_EXIT_ANGLES[] = {0.0f, float(M_PI) / 4, -float(M_PI) / 4, float(M_PI) / 2, -float(M_PI) / 2};
+// Measured from the centre's angle to the bot, so each spot is a longer walk than the one before.
+constexpr float AREA_EXIT_ANGLES[] = {0.0f,           float(M_PI) / 4,     -float(M_PI) / 4,     float(M_PI) / 2,
+                                      -float(M_PI) / 2, float(M_PI) * 3 / 4, -float(M_PI) * 3 / 4, float(M_PI)};
 
 void PruneFleeInfo(std::list<FleeInfo>& infoList)
 {
@@ -2293,51 +2295,46 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
     // A tank backs away from its target, which follows it and keeps facing away from the group.
     bool const tanking =
         target && melee && target->GetVictim() == bot && !target->isFrozen() && !target->HasRootAura();
-    // Other melee head for the edge nearest their target; ranged head straight out.
-    float base = centre.GetAngle(bot);
-    if (tanking)
-        base = target->GetAngle(bot);
-    else if (target && melee)
-        base = centre.GetAngle(target);
+    float const base = centre.GetAngle(bot);
 
-    std::vector<Position> spots;
     for (float offset : AREA_EXIT_ANGLES)
     {
         float x = centre.GetPositionX() + std::cos(base + offset) * exitDistance;
         float y = centre.GetPositionY() + std::sin(base + offset) * exitDistance;
         float z = bot->GetPositionZ();
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), x, y, z))
-            continue;
-
-        // Cut short by a wall, inside another area, or back the way it just fled.
-        Position const spot(x, y, z);
-        if (spot.GetExactDist(centre) < radius ||
-            std::any_of(otherAreas.begin(), otherAreas.end(),
+        Position spot(x, y, z);
+        float const moveAngle = bot->GetAngle(&spot);
+        if (std::any_of(otherAreas.begin(), otherAreas.end(),
                         [&](Position const& other) { return other.GetExactDist(spot) < radius; }) ||
-            !CheckLastFlee(bot->GetAngle(&spot), infoList))
+            !CheckLastFlee(moveAngle, infoList))
             continue;
 
-        if (target && !tanking)
+        if (tanking)
+        {
+            float turn = Position::NormalizeOrientation(moveAngle - target->GetAngle(bot));
+            if (turn > float(M_PI))
+                turn = 2 * float(M_PI) - turn;
+            if (turn > float(M_PI) / 2)
+                continue;
+        }
+        else if (target)
         {
             float const reach = spot.GetExactDist(target) - target->GetCombatReach();
             if (melee ? spot.GetExactDist(target) > bot->GetMeleeRange(target)
                       : reach > sPlayerbotAIConfig.SpellDistance || reach < sPlayerbotAIConfig.TooCloseDistance)
                 continue;
         }
-        spots.push_back(spot);
-    }
 
-    if (target && !melee)
-        std::stable_sort(spots.begin(), spots.end(), [&](Position const& a, Position const& b)
-                         { return a.GetExactDist(target) > b.GetExactDist(target); });
+        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                                                            bot->GetPositionZ(), x, y, z))
+            continue;
+        spot.Relocate(x, y, z);
+        if (spot.GetExactDist(centre) < radius)  // cut short by a wall
+            continue;
 
-    for (Position const& spot : spots)
-    {
-        if (MoveTo(bot->GetMapId(), spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ(), false, false,
-                   true, false, MovementPriority::MOVEMENT_COMBAT))
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT))
         {
-            RecordFlee(centre, radius, bot->GetAngle(&spot));
+            RecordFlee(centre, radius, moveAngle);
             return true;
         }
     }
