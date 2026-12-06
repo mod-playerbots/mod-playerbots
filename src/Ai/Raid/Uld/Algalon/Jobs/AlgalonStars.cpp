@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -138,16 +137,10 @@ struct StarBlackout
     char const* label;
 };
 
-struct MergedBlackout
-{
-    StarSpan span;
-    std::string label;
-};
-
 struct StarPlan
 {
     std::vector<StarBlackout> blackouts;
-    std::vector<MergedBlackout> merged;
+    std::vector<StarSpan> merged;
     bool hadDeath = false;
     int32 lastDeath = 0;
     std::vector<std::pair<AlgalonScanUnit const*, int32>> deaths;
@@ -205,16 +198,10 @@ StarPlan PlanStars(AlgalonEncounterState const& state, uint32 now)
         if (blackout.span.to < 0)
             continue;
 
-        if (plan.merged.empty() || blackout.span.from > plan.merged.back().span.to)
-        {
-            plan.merged.push_back({blackout.span, blackout.label});
-            continue;
-        }
-
-        MergedBlackout& last = plan.merged.back();
-        last.span.to = std::max(last.span.to, blackout.span.to);
-        if (last.label.find(blackout.label) == std::string::npos)
-            last.label += std::string("+") + blackout.label;
+        if (plan.merged.empty() || blackout.span.from > plan.merged.back().to)
+            plan.merged.push_back(blackout.span);
+        else
+            plan.merged.back().to = std::max(plan.merged.back().to, blackout.span.to);
     }
 
     plan.hadDeath = state.lastStarDeathMs != 0;
@@ -318,8 +305,8 @@ bool SerialDue(StarPlan const& plan, AlgalonEncounterState const& state, Group* 
 
     int32 budget = static_cast<int32>((index + 1) * ULDUAR_ALGALON_STAR_SERIAL_SECONDS * IN_MILLISECONDS) +
                    static_cast<int32>(TeamWalkSeconds(state, group, star) * IN_MILLISECONDS);
-    for (MergedBlackout const& blackout : plan.merged)
-        budget += std::max(0, std::min(death, blackout.span.to) - std::max(0, blackout.span.from));
+    for (StarSpan const& blackout : plan.merged)
+        budget += std::max(0, std::min(death, blackout.to) - std::max(0, blackout.from));
 
     return death <= budget;
 }

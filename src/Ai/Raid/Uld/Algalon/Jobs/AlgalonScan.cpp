@@ -7,7 +7,6 @@
 #include "AlgalonScan.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <limits>
 #include <list>
 #include <string>
