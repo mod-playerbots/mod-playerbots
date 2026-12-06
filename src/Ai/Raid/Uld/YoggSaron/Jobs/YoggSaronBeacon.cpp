@@ -395,11 +395,15 @@ Unit* YoggSaronBeaconDragGuardian(PlayerbotAI* botAI, bool claim)
               });
 
     std::vector<std::vector<unsigned>> ranks;
+    ranks.reserve(marked.size());
     for (Creature* mark : marked)
     {
-        std::vector<unsigned>& row = ranks.emplace_back();
+        std::vector<unsigned> row;
+        row.reserve(draggers.size());
         for (auto const& [cover, dragger] : draggers)
             row.push_back(YoggSaronDragRank(*state, dragger, cover, mark));
+
+        ranks.push_back(std::move(row));
     }
 
     std::vector<size_t> const pairs = YoggSaronDragPairs::Pair(ranks);
