@@ -419,7 +419,7 @@ bool KologarnRubbleSlowdownTrigger::IsActive()
     if (!currentSkullUnit || !currentSkullUnit->IsAlive() || currentSkullUnit->GetEntry() != NPC_RUBBLE)
         return false;
 
-    if (bot->HasSpellCooldown(SPELL_FROST_TRAP))
+    if (bot->GetSpellHistory()->HasCooldown(SPELL_FROST_TRAP))
         return false;
 
     return true;
