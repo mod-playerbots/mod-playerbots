@@ -379,6 +379,9 @@ void ComposeRingSeparated(ThorimEncounterState& state, Unit* orb, float coneBear
             return;
         }
 
+        if (depth >= picks.size())
+            return;
+
         for (size_t index = from; index < offsets.size(); ++index)
         {
             float const turned = turn(order[depth], offsets[index]);
