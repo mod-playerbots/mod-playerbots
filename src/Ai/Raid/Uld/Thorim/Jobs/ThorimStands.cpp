@@ -78,11 +78,7 @@ bool TryGetThorimPhase2Spot(PlayerbotAI* botAI, Player* bot, ThorimPhase2Role ro
             return true;
         }
 
-        uint8 orbIndex = 0;
-        bool stepped = false;
-        bool exited = false;
-        bool waiting = false;
-        ThorimRangedSpot(botAI, bot, boss, slot, position, orbIndex, stepped, exited, waiting);
+        ThorimRangedSpot(botAI, bot, boss, slot, position);
 
         ThorimFrostNovaStep(botAI, bot, boss, position);
         return true;

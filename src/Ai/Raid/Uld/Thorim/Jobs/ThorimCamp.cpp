@@ -135,17 +135,15 @@ static bool ThorimCampConeStep(Player* bot, Unit* boss, Unit* orb, Position cons
 }
 
 static bool ThorimCampConeStepOrExit(Player* bot, Unit* boss, Unit* orb, Position const& shelter, bool shelterInCone,
-                                     Position& out, bool& exited)
+                                     Position& out)
 {
-    exited = false;
     HazardSweepCache sweep;
     if (ThorimCampConeStep(bot, boss, orb, shelter, out, getMSTime(), shelterInCone, &sweep))
         return true;
 
     float const reach = shelterInCone ? ULDUAR_THORIM_CAMP_CONE_EXIT_RADIUS
                                       : std::min(ULDUAR_THORIM_CAMP_CONE_STEP_RADIUS, bot->GetExactDist2d(&shelter));
-    exited = ThorimCampConeSearch(bot, boss, orb, shelter, reach, out, &sweep);
-    return exited;
+    return ThorimCampConeSearch(bot, boss, orb, shelter, reach, out, &sweep);
 }
 
 bool ThorimCampWalkTarget(PlayerbotAI* botAI, Player* bot, Unit* boss, Unit* orb, Position const& shelter,
@@ -161,8 +159,7 @@ bool ThorimCampWalkTarget(PlayerbotAI* botAI, Player* bot, Unit* boss, Unit* orb
         return false;
 
     Position step;
-    bool exited = false;
-    if (!ThorimCampConeStepOrExit(bot, boss, orb, shelter, shelterInCone, step, exited))
+    if (!ThorimCampConeStepOrExit(bot, boss, orb, shelter, shelterInCone, step))
         return false;
 
     out = step;
@@ -314,13 +311,9 @@ Position const& RangedSpot(uint8 slot)
     return *spots[std::min<uint8>(slot, ULDUAR_THORIM_RANGED_SLOTS - 1)];
 }
 
-bool ThorimRangedSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, uint8 slot, Position& out, uint8& orbIndex,
-                      bool& stepped, bool& exited, bool& waiting)
+bool ThorimRangedSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, uint8 slot, Position& out)
 {
     out = RangedSpot(slot);
-    stepped = false;
-    exited = false;
-    waiting = false;
 
     Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_LIGHTNING_ORB_VISUAL);
 
@@ -338,7 +331,6 @@ bool ThorimRangedSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, uint8 slot, P
         held.sheltered = false;
         held.stepSoughtMs = 0;
         held.stepped = false;
-        held.exited = false;
         held.chainChecked = false;
         held.chainWait = false;
 
@@ -368,8 +360,6 @@ bool ThorimRangedSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, uint8 slot, P
     if (ThorimCampChainWait(botAI, bot, boss, orb, slot, shelter, held))
     {
         out = bot->GetPosition();
-        orbIndex = held.orbIndex;
-        waiting = true;
         return true;
     }
 
@@ -383,15 +373,11 @@ bool ThorimRangedSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, uint8 slot, P
                               !ThorimWalkBeatsCone(bot, shelter, getMSTime())))
         {
             held.stepSoughtMs = getMSTime();
-            held.stepped =
-                ThorimCampConeStepOrExit(bot, boss, orb, shelter, shelterInCone, held.step, held.exited);
+            held.stepped = ThorimCampConeStepOrExit(bot, boss, orb, shelter, shelterInCone, held.step);
         }
     }
 
     out = held.stepped ? held.step : shelter;
-    orbIndex = held.orbIndex;
-    stepped = held.stepped;
-    exited = held.stepped && held.exited;
     return true;
 }
 
