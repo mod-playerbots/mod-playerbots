@@ -175,7 +175,7 @@ bool TowardChaser(Player* bot, Vec dir, std::vector<Unit*> const& chasers)
                        });
 }
 
-bool KiteHop(PlayerbotAI* botAI, Player* bot, std::vector<Unit*> const& chasers, Position& hop, bool& shortHop)
+bool KiteHop(PlayerbotAI* botAI, Player* bot, std::vector<Unit*> const& chasers, Position& hop)
 {
     float sumX = 0.0f;
     float sumY = 0.0f;
@@ -228,10 +228,7 @@ bool KiteHop(PlayerbotAI* botAI, Player* bot, std::vector<Unit*> const& chasers,
         for (float step : KITE_STEPS)
         {
             if (bestHop(step, closing))
-            {
-                shortHop = step != KITE_STEPS.front();
                 return true;
-            }
         }
     }
 
@@ -264,8 +261,7 @@ void BreakChasedCasts(BallState& state, PlayerbotAI* botAI, std::vector<Player*>
                                                    chaser->GetSpeed(MOVE_RUN) * leftSec;
                                         });
         Position hop;
-        bool shortHop = false;
-        if (!caught || !KiteFree(botAI, member) || !KiteHop(memberAI, member, chasers, hop, shortHop))
+        if (!caught || !KiteFree(botAI, member) || !KiteHop(memberAI, member, chasers, hop))
             continue;
 
         state.castBreaks[member->GetGUID()] = now;
@@ -487,13 +483,8 @@ bool FactionChampionsKite(PlayerbotAI* botAI, Position& spot)
     }
 
     Position best;
-    bool shortHop = false;
-    if (!KiteHop(botAI, bot, chasers, best, shortHop))
+    if (!KiteHop(botAI, bot, chasers, best))
         return false;
-
-    float nearest = std::numeric_limits<float>::max();
-    for (Unit* chaser : chasers)
-        nearest = std::min(nearest, bot->GetExactDist2d(chaser));
 
     mine->kite = Run{now, best};
     spot = best;
