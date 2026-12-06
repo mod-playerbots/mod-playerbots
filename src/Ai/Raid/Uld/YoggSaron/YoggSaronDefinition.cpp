@@ -194,7 +194,7 @@ void DefineYoggSaron(EncounterBuilder& e)
     e.Multiplier<YoggSaronSaveManaHoldMultiplier>(Family::Spell);
     e.Multiplier<YoggSaronRaidSaveHoldMultiplier>(Family::Spell);
     e.Block("yogg-saron exit poison hold", Role::NonTank, YoggSaronExitPoisonHeld, 0,
-            {"instant poison", "instant poison off hand", "deadly poison", "Deadly Poison Main Hand"});
+            {"instant poison", "instant poison off hand", "deadly poison"});
 
     e.Block("yogg-saron stack food guard multiplier", Role::Any, YoggSaronInsideRing, 0, {"eat", "drink"});
 
