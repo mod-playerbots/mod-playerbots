@@ -8,17 +8,18 @@
 #include "RaidDirectTargeting.h"
 #include "ToCData.h"
 #include "ToCDefinitions.h"
-#include "ToCHelpers_FactionChampionsDefence.h"
-#include "ToCHelpers_Staging.h"
-#include "ToCMultipliers_Shared.h"
+#include "FactionChampions.h"
+#include "ToCSharedMultipliers.h"
+#include "ToCRaidWide.h"
 
 void RaidTrialOfTheCrusaderStrategy::OnTick()
 {
-    // before triggers, so the generic pull's multiplier never sees it armed
+    for (EncounterDefinition const* encounter : ToCEncounterDefinitions())
+        encounter->OnTick(botAI);
+
     TrialOfTheCrusaderHelpers::FactionChampionsTakePullRequest(botAI);
     TrialOfTheCrusaderHelpers::UpdateToCStagingPark(botAI);
 
-    // once per strategy object, so a player's later rti order sticks until the strategy is rebuilt
     if (_legacyRtiChecked)
         return;
 
@@ -31,8 +32,6 @@ void RaidTrialOfTheCrusaderStrategy::InitTriggers(std::vector<TriggerNode*>& tri
     for (EncounterDefinition const* encounter : ToCEncounterDefinitions())
         encounter->AddTriggerNodes(triggers);
 
-    // the chat command's own trigger, which no row can register: a tank bot takes the pull too, and the
-    // chain opens once either way
     triggers.push_back(new TriggerNode("pull", {
         NextAction("faction champions chain request", ACTION_RAID + 4.7f) }));
 }
