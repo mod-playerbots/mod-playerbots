@@ -39,15 +39,9 @@ enum UlduarIronAssemblyIds
     SPELL_OVERWHELMING_POWER_25_MAN = 61888,
     NPC_IRON_ASSEMBLY_RUNE_OF_POWER = 33705,
     SPELL_RUNE_OF_POWER_PULSE = 61974,
-    SPELL_OVERLOAD_DAMAGE = 61878,
-    SPELL_LIGHTNING_TENDRILS_DAMAGE_10_MAN = 61886,
-    SPELL_LIGHTNING_TENDRILS_DAMAGE_25_MAN = 63485,
-    SPELL_MELTDOWN = 61889,
 };
 
-inline constexpr float ULDUAR_IRON_ASSEMBLY_OVERLOAD_RADIUS = 20.0f;
 inline constexpr float ULDUAR_IRON_ASSEMBLY_OVERLOAD_CLEARANCE = 25.0f;
-inline constexpr float ULDUAR_IRON_ASSEMBLY_TENDRILS_RADIUS = 18.0f;
 inline constexpr float ULDUAR_IRON_ASSEMBLY_TENDRILS_CLEARANCE = 28.0f;
 
 inline constexpr float ULDUAR_IRON_ASSEMBLY_RUNE_OF_DEATH_RADIUS = 13.0f;
@@ -64,8 +58,6 @@ inline constexpr float ULDUAR_IRON_ASSEMBLY_RUNE_DETOUR_STEP = 0.7854f;
 
 inline constexpr uint8 ULDUAR_IRON_ASSEMBLY_STACK_SHIFT_HEADINGS = 8;
 inline constexpr float ULDUAR_IRON_ASSEMBLY_STACK_SHIFT_RADIUS = 25.0f;
-
-inline constexpr float ULDUAR_IRON_ASSEMBLY_MELTDOWN_RADIUS = 15.0f;
 
 inline constexpr uint32 ULDUAR_IRON_ASSEMBLY_MELTDOWN_SWAP_LEAD_MS = 10000;
 inline constexpr uint32 ULDUAR_IRON_ASSEMBLY_MELTDOWN_WALK_SLACK_MS = 1000;
@@ -202,7 +194,7 @@ bool IronAssemblyHasEitherAura(Unit const* unit, uint32 first, uint32 second);
 bool IronAssemblyMemberCounts(Player* member, uint32 instanceId);
 uint32 IronAssemblyOverwhelmingPowerLeftMs(Unit const* unit);
 bool IronAssemblySwappedOut(Player* member, Unit* steelbreaker);
-Position IronAssemblyStackPoint(PlayerbotAI* botAI, bool& brundirLast);
+Position IronAssemblyStackPoint(PlayerbotAI* botAI);
 bool IronAssemblyBotInHall(Player* bot);
 bool IronAssemblyTargetsEngaged(IronAssemblyTargets const& targets);
 bool IronAssemblyCouncilAtFullHealth(IronAssemblyTargets const& targets);

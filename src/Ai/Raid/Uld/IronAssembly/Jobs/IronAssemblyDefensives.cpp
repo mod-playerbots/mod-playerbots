@@ -17,7 +17,6 @@
 #include "Unit.h"
 
 #include <algorithm>
-#include <cstdio>
 
 namespace UldIronAssembly
 {

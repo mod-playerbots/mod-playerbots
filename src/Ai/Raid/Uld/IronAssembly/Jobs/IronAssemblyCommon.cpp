@@ -78,10 +78,9 @@ bool IronAssemblySwappedOut(Player* member, Unit* steelbreaker)
     return holder && holder != member && holder->GetGroup() == member->GetGroup() && PlayerbotAI::IsTank(holder);
 }
 
-Position IronAssemblyStackPoint(PlayerbotAI* botAI, bool& brundirLast)
+Position IronAssemblyStackPoint(PlayerbotAI* botAI)
 {
-    brundirLast = IronAssemblyBrundirIsLast(botAI);
-    if (brundirLast)
+    if (IronAssemblyBrundirIsLast(botAI))
         return IronAssemblyPositionAt(ULDUAR_IRON_ASSEMBLY_BRUNDIR_BEARING,
                                       ULDUAR_IRON_ASSEMBLY_BRUNDIR_LAST_STACK_RADIUS);
 

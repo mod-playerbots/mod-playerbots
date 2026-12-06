@@ -146,18 +146,10 @@ void EnsureIronAssemblySpreadSlot(IronAssemblyEncounterState& state, PlayerbotAI
     state.spreadSlots[bot->GetGUID()] = ULDUAR_IRON_ASSEMBLY_SPREAD_SLOTS;
 }
 
-enum class IronAssemblyStackShift : uint8
-{
-    None,
-    Rune,
-    Overload,
-};
-
 struct IronAssemblyStackHazard
 {
     Position centre;
     float clearance;
-    IronAssemblyStackShift kind;
 };
 
 static void GatherIronAssemblyStackHazards(PlayerbotAI* botAI, Position const& stack,
@@ -168,17 +160,11 @@ static void GatherIronAssemblyStackHazards(PlayerbotAI* botAI, Position const& s
     for (Position const& rune : swept)
         if (rune.GetExactDist2d(stack.GetPositionX(), stack.GetPositionY()) <
             ULDUAR_IRON_ASSEMBLY_RUNE_OF_DEATH_SEARCH_RADIUS)
-        {
-            hazards.push_back({rune, ULDUAR_IRON_ASSEMBLY_RUNE_OF_DEATH_CLEARANCE,
-                               IronAssemblyStackShift::Rune});
-        }
+            hazards.push_back({rune, ULDUAR_IRON_ASSEMBLY_RUNE_OF_DEATH_CLEARANCE});
 
     Unit* brundir = GetIronAssemblyMember(botAI, NPC_BRUNDIR);
     if (brundir && IronAssemblyOverloadActive(brundir))
-    {
-        hazards.push_back({brundir->GetPosition(), ULDUAR_IRON_ASSEMBLY_OVERLOAD_CLEARANCE,
-                           IronAssemblyStackShift::Overload});
-    }
+        hazards.push_back({brundir->GetPosition(), ULDUAR_IRON_ASSEMBLY_OVERLOAD_CLEARANCE});
 }
 
 static bool IsIronAssemblyStackSpotClear(Position const& spot,
@@ -191,11 +177,8 @@ static bool IsIronAssemblyStackSpotClear(Position const& spot,
     return true;
 }
 
-static Position DisplaceIronAssemblyStackPoint(PlayerbotAI* botAI, Position const& stack, int8& latch,
-                                               IronAssemblyStackShift& shift)
+static Position DisplaceIronAssemblyStackPoint(PlayerbotAI* botAI, Position const& stack, int8& latch)
 {
-    shift = IronAssemblyStackShift::None;
-
     std::vector<IronAssemblyStackHazard> hazards;
     GatherIronAssemblyStackHazards(botAI, stack, hazards);
 
@@ -203,18 +186,6 @@ static Position DisplaceIronAssemblyStackPoint(PlayerbotAI* botAI, Position cons
     {
         latch = -1;
         return stack;
-    }
-
-    float worst = 0.0f;
-    for (IronAssemblyStackHazard const& hazard : hazards)
-    {
-        float const bite =
-            hazard.clearance - hazard.centre.GetExactDist2d(stack.GetPositionX(), stack.GetPositionY());
-        if (bite > worst)
-        {
-            worst = bite;
-            shift = hazard.kind;
-        }
     }
 
     if (latch >= 0 && latch < ULDUAR_IRON_ASSEMBLY_STACK_SHIFT_HEADINGS)
@@ -251,7 +222,6 @@ static Position DisplaceIronAssemblyStackPoint(PlayerbotAI* botAI, Position cons
     if (bestHeading < 0)
     {
         latch = -1;
-        shift = IronAssemblyStackShift::None;
         return stack;
     }
 
@@ -261,9 +231,7 @@ static Position DisplaceIronAssemblyStackPoint(PlayerbotAI* botAI, Position cons
 
 void UpdateIronAssemblyStackShift(IronAssemblyEncounterState& state, PlayerbotAI* botAI)
 {
-    bool brundirLast = false;
-    IronAssemblyStackShift shift = IronAssemblyStackShift::None;
-    DisplaceIronAssemblyStackPoint(botAI, IronAssemblyStackPoint(botAI, brundirLast), state.stackShiftHeading, shift);
+    DisplaceIronAssemblyStackPoint(botAI, IronAssemblyStackPoint(botAI), state.stackShiftHeading);
 }
 
 using IronAssemblyRingMask = std::array<bool, ULDUAR_IRON_ASSEMBLY_SPREAD_RING_SAMPLES>;
@@ -412,13 +380,11 @@ bool IronAssemblyOnRuneOfPower(PlayerbotAI* botAI)
 
 static bool DeriveIronAssemblyRaidSpot(PlayerbotAI* botAI, Player* bot, Position& position, float& tolerance)
 {
-    bool brundirLast = false;
-    Position const opening = IronAssemblyStackPoint(botAI, brundirLast);
+    Position const opening = IronAssemblyStackPoint(botAI);
 
     IronAssemblyEncounterState const* state = IronAssemblyStateOf(bot);
     int8 latch = state ? state->stackShiftHeading : -1;
-    IronAssemblyStackShift shift = IronAssemblyStackShift::None;
-    Position const stack = DisplaceIronAssemblyStackPoint(botAI, opening, latch, shift);
+    Position const stack = DisplaceIronAssemblyStackPoint(botAI, opening, latch);
 
     IronAssemblyTargets targets;
     GatherIronAssemblyTargets(botAI, targets);
