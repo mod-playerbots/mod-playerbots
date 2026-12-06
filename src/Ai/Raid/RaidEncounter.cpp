@@ -166,37 +166,82 @@ namespace
         }
     }
 
+    class CaresActionIndex
+    {
+    public:
+        explicit CaresActionIndex(PlayerbotAI* owner) : _owner(owner) {}
+
+        PlayerbotAI* Owner() const { return _owner; }
+
+        std::size_t Of(Action* action)
+        {
+            if (!_hasLast || action != _lastAction)
+            {
+                _lastIndex = _index.try_emplace(action, _index.size()).first->second;
+                _lastAction = action;
+                _hasLast = true;
+            }
+
+            return _lastIndex;
+        }
+
+    private:
+        PlayerbotAI* _owner;
+        std::unordered_map<Action*, std::size_t> _index;
+        Action* _lastAction = nullptr;
+        std::size_t _lastIndex = 0;
+        bool _hasLast = false;
+    };
+
     // Which of one definition's multipliers care about each action, for one bot. Actions live as long as
     // the bot's AI and multipliers are rebuilt with every strategy change, so an Action* never goes stale
     // inside one of these.
     class CaresTable
     {
     public:
-        explicit CaresTable(std::vector<Rules::CaresSlot> slots) : _slots(std::move(slots)) {}
+        CaresTable(std::vector<Rules::CaresSlot> slots, std::shared_ptr<CaresActionIndex> index)
+            : _slots(std::move(slots)), _index(std::move(index))
+        {
+        }
+
+        std::shared_ptr<CaresActionIndex> const& Index() const { return _index; }
 
         bool Cares(Action* action, std::size_t slot)
         {
-            if (!_lastBits || action != _lastAction)
+            if (!_hasLast || action != _lastAction)
             {
-                auto found = _bits.find(action);
-                if (found == _bits.end())
+                std::size_t const index = _index->Of(action);
+                if (index >= _bits.size())
+                    _bits.resize(index + 1);
+
+                Bits& bits = _bits[index];
+                if (!bits.known)
                 {
-                    uint64 const bits = Rules::CaresBits(_slots, ClassifyAction(action), action->getName());
-                    found = _bits.emplace(action, bits).first;
+                    bits.value = Rules::CaresBits(_slots, ClassifyAction(action), action->getName());
+                    bits.known = true;
                 }
 
                 _lastAction = action;
-                _lastBits = &found->second;
+                _lastBits = bits.value;
+                _hasLast = true;
             }
 
-            return (*_lastBits >> slot) & 1;
+            return (_lastBits >> slot) & 1;
         }
 
     private:
+        struct Bits
+        {
+            uint64 value = 0;
+            bool known = false;
+        };
+
         std::vector<Rules::CaresSlot> _slots;
-        std::unordered_map<Action*, uint64> _bits;
+        std::shared_ptr<CaresActionIndex> _index;
+        std::vector<Bits> _bits;
         Action* _lastAction = nullptr;
-        uint64 const* _lastBits = nullptr;
+        uint64 _lastBits = 0;
+        bool _hasLast = false;
     };
 
     // Bound to its definition's CaresTable by EncounterDefinition::AddMultipliers
@@ -212,6 +257,8 @@ namespace
             _table = std::move(table);
             _slot = slot;
         }
+
+        std::shared_ptr<CaresActionIndex> const& ActionIndex() const { return _table->Index(); }
 
     protected:
         bool Cares(Action* action) { return _table->Cares(action, _slot); }
@@ -552,6 +599,20 @@ void EncounterDefinition::AddMultipliers(PlayerbotAI* botAI, std::vector<Multipl
     for (MultiplierCreator const& make : _multipliers)
         made.push_back(static_cast<EncounterMultiplier*>(make(botAI)));
 
+    std::shared_ptr<CaresActionIndex> index;
+    for (Multiplier* multiplier : multipliers)
+    {
+        auto* const bound = dynamic_cast<EncounterMultiplier*>(multiplier);
+        if (bound && bound->ActionIndex()->Owner() == botAI)
+        {
+            index = bound->ActionIndex();
+            break;
+        }
+    }
+
+    if (!index)
+        index = std::make_shared<CaresActionIndex>(botAI);
+
     // A table holds one bit per multiplier, so a definition past MAX_CARES_SLOTS gets another one
     for (std::size_t first = 0; first < made.size(); first += Rules::MAX_CARES_SLOTS)
     {
@@ -560,7 +621,7 @@ void EncounterDefinition::AddMultipliers(PlayerbotAI* botAI, std::vector<Multipl
         for (std::size_t i = first; i < end; ++i)
             slots.push_back(made[i]->Slot());
 
-        auto const table = std::make_shared<CaresTable>(std::move(slots));
+        auto const table = std::make_shared<CaresTable>(std::move(slots), index);
         for (std::size_t i = first; i < end; ++i)
             made[i]->Bind(table, i - first);
     }
