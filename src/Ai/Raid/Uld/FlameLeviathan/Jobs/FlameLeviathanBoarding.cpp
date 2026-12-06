@@ -91,7 +91,8 @@ void FlameLeviathanDealSeats(Player* bot, std::unordered_map<ObjectGuid, FlameLe
             open.emplace_back(member, FlameLeviathanSeatRole(member));
     }
 
-    std::sort(open.begin(), open.end(), [](auto const& a, auto const& b) { return a.first->GetGUID() < b.first->GetGUID(); });
+    std::sort(open.begin(), open.end(),
+              [](auto const& a, auto const& b) { return a.first->GetGUID() < b.first->GetGUID(); });
 
     std::vector<FlameLeviathanSeat> plan(open.size(), FlameLeviathanSeat::None);
     auto const take = [&](FlameLeviathanSeat kind, std::optional<SeatRole> role)

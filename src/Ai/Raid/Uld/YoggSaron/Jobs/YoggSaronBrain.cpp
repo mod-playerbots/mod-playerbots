@@ -194,7 +194,8 @@ void ScanYoggSaronBrainSpotSight(YoggSaronEncounterState& state, Player* bot)
         if (state.brainSpotSight[index] >= 0)
             continue;
 
-        Position const eye(spot->GetPositionX(), spot->GetPositionY(), spot->GetPositionZ() + bot->GetCollisionHeight());
+        Position const eye(spot->GetPositionX(), spot->GetPositionY(),
+                           spot->GetPositionZ() + bot->GetCollisionHeight());
         Position const hit = brain->GetHitSpherePointFor(eye);
         state.brainSpotSight[index] =
             brain->GetMap()->isInLineOfSight(eye.GetPositionX(), eye.GetPositionY(), eye.GetPositionZ(),

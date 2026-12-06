@@ -114,7 +114,8 @@ YoggSaronDragCover YoggSaronDraggerCover(Player* member, uint32 withinMs)
         return YoggSaronDragCover::Tank;
 
     if (member->getClass() == CLASS_HUNTER)
-        return member->HasAura(SPELL_DETERRENCE) || member->GetSpellHistory()->GetRemainingCooldown(SPELL_DETERRENCE) <= withinMs
+        return member->HasAura(SPELL_DETERRENCE) ||
+                       member->GetSpellHistory()->GetRemainingCooldown(SPELL_DETERRENCE) <= withinMs
                    ? YoggSaronDragCover::Covered
                    : YoggSaronDragCover::Bare;
 
@@ -166,7 +167,8 @@ std::vector<Player*> YoggSaronBeaconDraggerOrder(Player* bot, std::list<Creature
             continue;
 
         uint32 const taunt = YoggSaronTauntSpellId(member);
-        if (!taunt || !member->HasSpell(taunt) || member->GetSpellHistory()->GetRemainingCooldown(taunt) > tauntWithinMs)
+        if (!taunt || !member->HasSpell(taunt) ||
+            member->GetSpellHistory()->GetRemainingCooldown(taunt) > tauntWithinMs)
             continue;
 
         bool const staged = state && state->beaconStages.count(member->GetGUID());
@@ -182,7 +184,8 @@ std::vector<Player*> YoggSaronBeaconDraggerOrder(Player* bot, std::list<Creature
                  (member->getClass() == CLASS_PALADIN || member->getClass() == CLASS_DEATH_KNIGHT))
             (YoggSaronDraggerCover(member, tauntWithinMs) == YoggSaronDragCover::Covered ? backups : bareBackups)
                 .push_back(member);
-        else if (member->getClass() == CLASS_HUNTER && member->GetSpellHistory()->GetRemainingCooldown(SPELL_DETERRENCE) > tauntWithinMs)
+        else if (member->getClass() == CLASS_HUNTER &&
+                 member->GetSpellHistory()->GetRemainingCooldown(SPELL_DETERRENCE) > tauntWithinMs)
             coolingHunters.push_back(member);
         else if (member->getClass() == CLASS_HUNTER)
             hunters.push_back(member);

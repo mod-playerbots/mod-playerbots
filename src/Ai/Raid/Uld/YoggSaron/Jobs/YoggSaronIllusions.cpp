@@ -664,8 +664,8 @@ Unit* YoggSaronLinkedTentacle(Player* bot, std::vector<Unit*> const& mobs, YoggS
         return nullptr;
 
     ObjectGuid const partnerTarget = partner->GetTarget();
-    auto const mob =
-        std::find_if(mobs.begin(), mobs.end(), [partnerTarget](Unit* unit) { return unit->GetGUID() == partnerTarget; });
+    auto const mob = std::find_if(mobs.begin(), mobs.end(),
+                                  [partnerTarget](Unit* unit) { return unit->GetGUID() == partnerTarget; });
 
     return mob != mobs.end() ? *mob : nullptr;
 }

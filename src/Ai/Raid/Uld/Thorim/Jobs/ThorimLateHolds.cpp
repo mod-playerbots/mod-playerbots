@@ -146,13 +146,14 @@ uint32 ExternalSpellId(PlayerbotAI* casterAI, ThorimHoldExternal const& external
 bool ExternalReady(Player* member, ThorimHoldExternal const& external, Player* holder, uint32 instanceId)
 {
     PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-    if (!memberAI || member == holder || !MemberCounts(member, instanceId) || member->getClass() != external.playerClass ||
-        !PlayerbotAI::IsHeal(member))
+    if (!memberAI || member == holder || !MemberCounts(member, instanceId) ||
+        member->getClass() != external.playerClass || !PlayerbotAI::IsHeal(member))
         return false;
 
     uint32 const spellId = ExternalSpellId(memberAI, external);
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || !member->HasSpell(spellId) || member->GetSpellHistory()->HasCooldown(spellId) || !CanPayHoldSpell(member, info))
+    if (!info || !member->HasSpell(spellId) || member->GetSpellHistory()->HasCooldown(spellId) ||
+        !CanPayHoldSpell(member, info))
         return false;
 
     return member->IsWithinCombatRange(holder, info->GetMaxRange(true, member)) && member->IsWithinLOSInMap(holder);
@@ -342,7 +343,8 @@ std::vector<std::string> ThorimLateHoldExternalNames()
 std::vector<uint32> ThorimLateHoldCooldowns(PlayerbotAI* botAI, Player* bot)
 {
     std::vector<uint32> ready;
-    ThorimEncounterState const* state = bot && bot->IsAlive() && PlayerbotAI::IsTank(bot) ? ThorimStateOf(bot) : nullptr;
+    ThorimEncounterState const* state =
+        bot && bot->IsAlive() && PlayerbotAI::IsTank(bot) ? ThorimStateOf(bot) : nullptr;
     if (!state || !ThorimPhase2Active(botAI))
         return ready;
 

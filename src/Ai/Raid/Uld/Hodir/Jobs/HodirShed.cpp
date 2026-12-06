@@ -225,8 +225,10 @@ bool GetHodirShedHop(PlayerbotAI* botAI, Player* bot, Position& out, uint32& fli
     float const dx = std::cos(latched->axis) * ULDUAR_HODIR_SHED_HOP_HALF;
     float const dy = std::sin(latched->axis) * ULDUAR_HODIR_SHED_HOP_HALF;
     std::array<Position, 2> ends = {
-        ValidateStaticFloorPoint(bot, Position(home.GetPositionX() + dx, home.GetPositionY() + dy, home.GetPositionZ())),
-        ValidateStaticFloorPoint(bot, Position(home.GetPositionX() - dx, home.GetPositionY() - dy, home.GetPositionZ()))};
+        ValidateStaticFloorPoint(bot,
+                                 Position(home.GetPositionX() + dx, home.GetPositionY() + dy, home.GetPositionZ())),
+        ValidateStaticFloorPoint(bot,
+                                 Position(home.GetPositionX() - dx, home.GetPositionY() - dy, home.GetPositionZ()))};
 
     if (bot->GetExactDist2d(&ends[1]) > bot->GetExactDist2d(&ends[0]))
         std::swap(ends[0], ends[1]);

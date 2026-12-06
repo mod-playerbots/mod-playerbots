@@ -265,9 +265,9 @@ bool GetHodirStormGather(PlayerbotAI* botAI, Player* bot, HodirStormGather& out)
         return false;
 
     int32 const period = pulse->GetAmplitude();
-    out.msToPulse = (static_cast<int32>(ULDUAR_HODIR_STORM_GATHER_TICK) - static_cast<int32>(pulse->GetTickNumber()) - 1) *
-                        period +
-                    std::clamp(pulse->GetPeriodicTimer(), 0, period);
+    out.msToPulse =
+        (static_cast<int32>(ULDUAR_HODIR_STORM_GATHER_TICK) - static_cast<int32>(pulse->GetTickNumber()) - 1) * period +
+        std::clamp(pulse->GetPeriodicTimer(), 0, period);
 
     out.msToWalk = out.msToPulse - HodirStormWalkMs(bot, out.dist) - ULDUAR_HODIR_STORM_GATHER_LEAD_MS;
     return true;

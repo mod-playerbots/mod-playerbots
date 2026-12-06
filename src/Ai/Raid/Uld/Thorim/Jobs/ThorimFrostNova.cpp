@@ -127,8 +127,8 @@ bool ThorimFrostNovaClearSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, Thori
         }
 
         Position const found = FindNearestPositionClearOfHazards(
-            bot, hazards, ULDUAR_THORIM_FROST_NOVA_STEP_SEARCH, ULDUAR_THORIM_SWEEP_STEP, ULDUAR_THORIM_SWEEP_ANGLE_STEP,
-            &prefer, accept, &cache);
+            bot, hazards, ULDUAR_THORIM_FROST_NOVA_STEP_SEARCH, ULDUAR_THORIM_SWEEP_STEP,
+            ULDUAR_THORIM_SWEEP_ANGLE_STEP, &prefer, accept, &cache);
         if (found != Position())
         {
             out = found;

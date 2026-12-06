@@ -187,7 +187,8 @@ bool VezaxSpellInReach(PlayerbotAI* botAI, Player* bot, char const* spell, Unit*
 {
     uint32 const spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || bot->GetSpellHistory()->HasCooldown(spellId) || info->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK)
+    if (!info || bot->GetSpellHistory()->HasCooldown(spellId) ||
+        info->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK)
         return false;
 
     if (info->PowerType < MAX_POWERS &&

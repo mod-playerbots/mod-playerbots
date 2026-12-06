@@ -99,9 +99,9 @@ float XT002TargetGuardMultiplier::GetValue(Action* action)
         action,
         [action]
         {
-            static std::set<std::string> const encounterMovers = {"xt002 raid position action",
-                                                                  "xt002 debuff carrier action",
-                                                                  "xt002 avoid hazard action", "xt002 bomb heal action"};
+            static std::set<std::string> const encounterMovers = {
+                "xt002 raid position action", "xt002 debuff carrier action", "xt002 avoid hazard action",
+                "xt002 bomb heal action"};
             static std::set<std::string> const retargets = {"xt002 set dps priority action",
                                                             "xt002 pummeller taunt action",
                                                             "xt002 redirect threat action"};

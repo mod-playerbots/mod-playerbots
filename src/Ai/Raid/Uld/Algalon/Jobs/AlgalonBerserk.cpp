@@ -58,7 +58,8 @@ bool ShieldReadyWithin(Player* paladin, int32 withinMs)
         return aura && aura->GetDuration() > withinMs;
     };
 
-    return static_cast<int64>(paladin->GetSpellHistory()->GetRemainingCooldown(SPELL_ALGALON_DIVINE_SHIELD)) <= withinMs &&
+    return static_cast<int64>(paladin->GetSpellHistory()->GetRemainingCooldown(SPELL_ALGALON_DIVINE_SHIELD)) <=
+               withinMs &&
            !outlasts(SPELL_ALGALON_FORBEARANCE) && !outlasts(SPELL_ALGALON_AVENGING_WRATH_MARKER);
 }
 

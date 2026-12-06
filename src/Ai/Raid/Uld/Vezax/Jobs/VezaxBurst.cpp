@@ -110,7 +110,8 @@ bool TryGetVezaxAnimusDueIn(VezaxEncounterState const& state, uint32 now, int64&
     if (state.vaporSummons)
     {
         since = getMSTimeDiff(state.vaporSummonMs, now);
-        vaporsLeft = state.vaporSummons >= ULDUAR_VEZAX_ANIMUS_VAPORS ? 0 : ULDUAR_VEZAX_ANIMUS_VAPORS - state.vaporSummons;
+        vaporsLeft =
+            state.vaporSummons >= ULDUAR_VEZAX_ANIMUS_VAPORS ? 0 : ULDUAR_VEZAX_ANIMUS_VAPORS - state.vaporSummons;
     }
     else if (state.engageMs)
         since = getMSTimeDiff(state.engageMs, now);

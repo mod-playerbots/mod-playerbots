@@ -123,7 +123,8 @@ FlameLeviathanSeat FlameLeviathanSeatOf(Player* member)
         case NPC_VEHICLE_CHOPPER:
             if (seat == 0)
                 return FlameLeviathanSeat::ChopperDriver;
-            return seat == ULDUAR_FL_CHOPPER_REAR_SEAT ? FlameLeviathanSeat::ChopperPassenger : FlameLeviathanSeat::None;
+            return seat == ULDUAR_FL_CHOPPER_REAR_SEAT ? FlameLeviathanSeat::ChopperPassenger
+                                                       : FlameLeviathanSeat::None;
         case NPC_FL_SEAT:
             return FlameLeviathanSeat::LeviathanSeat;
         default:

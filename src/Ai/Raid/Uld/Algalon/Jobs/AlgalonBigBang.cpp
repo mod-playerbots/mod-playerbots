@@ -403,7 +403,8 @@ bool AlgalonTankCaughtOut(Player* bot)
 
 bool AlgalonCanDisperse(Player* bot)
 {
-    return bot && bot->HasSpell(SPELL_ALGALON_DISPERSION) && !bot->GetSpellHistory()->HasCooldown(SPELL_ALGALON_DISPERSION);
+    return bot && bot->HasSpell(SPELL_ALGALON_DISPERSION) &&
+           !bot->GetSpellHistory()->HasCooldown(SPELL_ALGALON_DISPERSION);
 }
 
 bool IsAlgalonBigBangSoakDue(PlayerbotAI* botAI, Player* bot)

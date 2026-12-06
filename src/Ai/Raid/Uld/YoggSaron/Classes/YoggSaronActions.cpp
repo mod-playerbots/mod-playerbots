@@ -1128,8 +1128,8 @@ bool YoggSaronReprisalRegroupAction::Execute(Event /*event*/)
     float const stop = seen ? ULDUAR_YOGG_SARON_REPRISAL_REGROUP_STOP : ULDUAR_YOGG_SARON_REPRISAL_REGROUP_SIGHT_STOP;
 
     float const angle = healer->GetAngle(bot);
-    Position const spot(healer->GetPositionX() + std::cos(angle) * stop, healer->GetPositionY() + std::sin(angle) * stop,
-                        healer->GetPositionZ());
+    Position const spot(healer->GetPositionX() + std::cos(angle) * stop,
+                        healer->GetPositionY() + std::sin(angle) * stop, healer->GetPositionZ());
 
     YoggSaronReleaseStalledWalk(botAI);
 

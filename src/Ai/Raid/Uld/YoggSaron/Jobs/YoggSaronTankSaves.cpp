@@ -109,7 +109,8 @@ bool CanPaySave(Player* caster, SpellInfo const* info)
 
 bool ButtonReady(Player* tank, TankButton const& row)
 {
-    if (row.playerClass != tank->getClass() || !tank->HasSpell(row.spellId) || tank->GetSpellHistory()->HasCooldown(row.spellId))
+    if (row.playerClass != tank->getClass() || !tank->HasSpell(row.spellId) ||
+        tank->GetSpellHistory()->HasCooldown(row.spellId))
         return false;
 
     if (row.spellId == SPELL_DIVINE_PROTECTION &&
@@ -204,7 +205,8 @@ bool CanGiveSave(Player* member, RaidSave const& row, Player* tank)
     PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
     uint32 const spellId = memberAI ? SaveSpellId(memberAI, row) : 0;
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || !member->HasSpell(spellId) || member->GetSpellHistory()->HasCooldown(spellId) || !CanPaySave(member, info))
+    if (!info || !member->HasSpell(spellId) || member->GetSpellHistory()->HasCooldown(spellId) ||
+        !CanPaySave(member, info))
         return false;
 
     if (row.playerClass == CLASS_PALADIN &&

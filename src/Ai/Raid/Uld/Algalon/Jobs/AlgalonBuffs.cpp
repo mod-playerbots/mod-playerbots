@@ -54,11 +54,13 @@ Player* ElectShadowAuraPaladin(Group* group, ObjectGuid const& current)
         if (!lowest || member->GetGUID() < lowest->GetGUID())
             lowest = member;
 
-        if (!member->GetSpellHistory()->HasCooldown(SPELL_ALGALON_AURA_MASTERY) && (!ready || member->GetGUID() < ready->GetGUID()))
+        if (!member->GetSpellHistory()->HasCooldown(SPELL_ALGALON_AURA_MASTERY) &&
+            (!ready || member->GetGUID() < ready->GetGUID()))
             ready = member;
     }
 
-    if (kept && (kept->HasAura(SPELL_ALGALON_AURA_MASTERY) || !kept->GetSpellHistory()->HasCooldown(SPELL_ALGALON_AURA_MASTERY)))
+    if (kept && (kept->HasAura(SPELL_ALGALON_AURA_MASTERY) ||
+                 !kept->GetSpellHistory()->HasCooldown(SPELL_ALGALON_AURA_MASTERY)))
         return kept;
 
     if (ready)

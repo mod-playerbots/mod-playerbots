@@ -273,11 +273,13 @@ bool FlameLeviathanVehicleAction::FirstAidKit()
     _sight.Invalidate();
     if (!botAI->CastVehicleSpell(SPELL_FL_FIRST_AID_KIT, _vehicleBase) || !passenger->HasAura(SPELL_FL_FIRST_AID_KIT))
     {
-        _vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_FIRST_AID_KIT, 0, Milliseconds(ULDUAR_FL_FIRST_AID_KIT_RETRY_MS));
+        _vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_FIRST_AID_KIT, 0,
+                                                     Milliseconds(ULDUAR_FL_FIRST_AID_KIT_RETRY_MS));
         return false;
     }
 
-    _vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_FIRST_AID_KIT, 0, Milliseconds(ULDUAR_FL_FIRST_AID_KIT_COOLDOWN_MS));
+    _vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_FIRST_AID_KIT, 0,
+                                                 Milliseconds(ULDUAR_FL_FIRST_AID_KIT_COOLDOWN_MS));
 
     return true;
 }
@@ -613,11 +615,13 @@ bool FlameLeviathanInterruptVentsAction::Execute(Event /*event*/)
 
     if (FlameLeviathanIsVentChanneling(boss))
     {
-        vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_ELECTROSHOCK, 0, Milliseconds(ULDUAR_FL_ELECTROSHOCK_RETRY_MS));
+        vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_ELECTROSHOCK, 0,
+                                                    Milliseconds(ULDUAR_FL_ELECTROSHOCK_RETRY_MS));
         return true;
     }
 
-    vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_ELECTROSHOCK, 0, Milliseconds(ULDUAR_FL_ELECTROSHOCK_COOLDOWN_MS));
+    vehicleBase->GetSpellHistory()->AddCooldown(SPELL_FL_ELECTROSHOCK, 0,
+                                                Milliseconds(ULDUAR_FL_ELECTROSHOCK_COOLDOWN_MS));
     return true;
 }
 

@@ -624,9 +624,9 @@ bool GetAlgalonKiteSpot(Player* bot, Unit* constellation, Position& spot)
         if (!kite.hasSpot)
         {
             bool const staging = kite.stage == AlgalonKiteStage::Stage || kite.stage == AlgalonKiteStage::Wait;
-            kite.hasSpot = KiteSpotNear(*state, *hole, staging ? toward : away,
-                                        staging ? ULDUAR_ALGALON_KITE_STAGE_OFFSET : ULDUAR_ALGALON_BLACK_HOLE_KITE_OFFSET,
-                                        kite.spot);
+            kite.hasSpot = KiteSpotNear(
+                *state, *hole, staging ? toward : away,
+                staging ? ULDUAR_ALGALON_KITE_STAGE_OFFSET : ULDUAR_ALGALON_BLACK_HOLE_KITE_OFFSET, kite.spot);
         }
 
         if (kite.hasSpot && bot->GetExactDist2d(kite.spot) <= ULDUAR_ALGALON_SLOT_TOLERANCE &&

@@ -160,8 +160,8 @@ bool YoggSaronKickInReach(PlayerbotAI* botAI, char const* spell, Unit* caster)
     Player* bot = botAI->GetBot();
     uint32 const id = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
     SpellInfo const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
-    if (!info || bot->GetSpellHistory()->HasCooldown(id) || info->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK ||
-        !bot->HasItemFitToSpellRequirements(info))
+    if (!info || bot->GetSpellHistory()->HasCooldown(id) ||
+        info->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK || !bot->HasItemFitToSpellRequirements(info))
         return false;
 
     if (info->PowerType < MAX_POWERS &&

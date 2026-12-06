@@ -51,5 +51,8 @@ void FlameLeviathanClaimSeat(Player* bot, Unit* demolisher)
     state.catapultLastSend[demolisher->GetGUID()] = ++state.catapultSendSeq;
 }
 
-void FlameLeviathanTakeCrate(Player* bot, Unit* crate) { FlameLeviathanStateFor(bot).cratesTaken.insert(crate->GetGUID()); }
+void FlameLeviathanTakeCrate(Player* bot, Unit* crate)
+{
+    FlameLeviathanStateFor(bot).cratesTaken.insert(crate->GetGUID());
+}
 }

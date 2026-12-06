@@ -192,7 +192,8 @@ bool RingSpotBeatsTheDeadband(PlayerbotAI* botAI, Player* bot, Position const& s
         if (Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_LIGHTNING_ORB_VISUAL))
         {
             float const coneBearing = BearingFromBoss(boss, orb->GetPositionX(), orb->GetPositionY());
-            spotInCone = InLightningChargeCone(BearingFromBoss(boss, spot.GetPositionX(), spot.GetPositionY()), coneBearing);
+            spotInCone =
+                InLightningChargeCone(BearingFromBoss(boss, spot.GetPositionX(), spot.GetPositionY()), coneBearing);
             if (!spotInCone &&
                 InLightningChargeCone(BearingFromBoss(boss, bot->GetPositionX(), bot->GetPositionY()), coneBearing))
                 return true;
@@ -905,8 +906,9 @@ bool ThorimRingBlizzardStep(PlayerbotAI* botAI, Player* bot, Position& out)
         for (HazardCircle& circle : circles)
             circle.second = zoneClearance;
 
-        Position const spot = FindNearestPositionClearOfHazards(bot, circles, lastRadius, ULDUAR_THORIM_SWEEP_STEP,
-                                                                ULDUAR_THORIM_SWEEP_ANGLE_STEP, &ring, coneExit, &cache);
+        Position const spot =
+            FindNearestPositionClearOfHazards(bot, circles, lastRadius, ULDUAR_THORIM_SWEEP_STEP,
+                                              ULDUAR_THORIM_SWEEP_ANGLE_STEP, &ring, coneExit, &cache);
         if (spot != Position())
         {
             out = spot;
