@@ -17,7 +17,7 @@
 
 namespace UldMimiron
 {
-struct MimironObsState
+struct MimironTickState
 {
     uint32 scanMs = 0;
 };
@@ -86,7 +86,7 @@ struct MimironMine
 
 struct MimironState
 {
-    MimironObsState obs;
+    MimironTickState tick;
     MimironFightState fight;
     MimironHandoverState handover;
     std::unordered_map<ObjectGuid, MimironMine> mine;

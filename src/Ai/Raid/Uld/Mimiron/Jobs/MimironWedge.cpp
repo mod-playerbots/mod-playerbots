@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <vector>
 
 #include "EncounterHelpers.h"
@@ -184,7 +183,7 @@ bool MimironSlotSeesFocus(Position const& slot, Unit* focus)
 void UpdateMimironCampTurn(MimironFightState& state, Position const& anchor, Unit* focus, uint32 count)
 {
     if (!focus || (state.campTurnScanMs &&
-                   GetMSTimeDiffToNow(state.campTurnScanMs) < ULDUAR_MIMIRON_OBS_SCAN_INTERVAL_MS))
+                   GetMSTimeDiffToNow(state.campTurnScanMs) < ULDUAR_MIMIRON_SCAN_INTERVAL_MS))
         return;
 
     state.campTurnScanMs = getMSTime();
@@ -272,7 +271,7 @@ void SettleMimironWedgeOffFire(PlayerbotAI* botAI, Player* bot, Unit* vx001, Mim
 void UpdateMimironStackAnchor(MimironFightState& state, PlayerbotAI* botAI)
 {
     if (state.stackScanMs &&
-        GetMSTimeDiffToNow(state.stackScanMs) < ULDUAR_MIMIRON_OBS_SCAN_INTERVAL_MS)
+        GetMSTimeDiffToNow(state.stackScanMs) < ULDUAR_MIMIRON_SCAN_INTERVAL_MS)
         return;
 
     state.stackScanMs = getMSTime();

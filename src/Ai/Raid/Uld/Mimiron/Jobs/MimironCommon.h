@@ -248,7 +248,7 @@ inline constexpr float ULDUAR_MIMIRON_ROOM_SEARCH_RANGE = 100.0f;
 
 inline constexpr float ULDUAR_MIMIRON_PHASE4_DISPERSE_DISTANCE = 4.0f;
 
-inline constexpr uint32 ULDUAR_MIMIRON_OBS_SCAN_INTERVAL_MS = 250;
+inline constexpr uint32 ULDUAR_MIMIRON_SCAN_INTERVAL_MS = 250;
 
 inline constexpr uint32 ULDUAR_MIMIRON_STORM_COOLDOWN_LOW_COUNT = 6;
 

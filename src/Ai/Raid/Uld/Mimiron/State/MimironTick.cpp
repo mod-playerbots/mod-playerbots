@@ -30,13 +30,13 @@ namespace UldMimiron
 {
 namespace
 {
-void TickMimironObs(MimironState& state, PlayerbotAI* botAI, Player* bot)
+void TickMimironScan(MimironState& state, PlayerbotAI* botAI, Player* bot)
 {
-    MimironObsState& obs = state.obs;
-    if (obs.scanMs && GetMSTimeDiffToNow(obs.scanMs) < ULDUAR_MIMIRON_OBS_SCAN_INTERVAL_MS)
+    MimironTickState& tick = state.tick;
+    if (tick.scanMs && GetMSTimeDiffToNow(tick.scanMs) < ULDUAR_MIMIRON_SCAN_INTERVAL_MS)
         return;
 
-    obs.scanMs = getMSTime();
+    tick.scanMs = getMSTime();
     UpdateMimironSeedClock(state.handover, botAI, bot);
 
     Unit* leviathanMkII = GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII);
@@ -69,12 +69,12 @@ bool MimironTick(PlayerbotAI* botAI)
 
     UldTargetReadScope const share(botAI);
     MimironState& state = mimironStates.For(bot->GetInstanceId());
-    uint32 const lastScanMs = state.obs.scanMs;
-    TickMimironObs(state, botAI, bot);
+    uint32 const lastScanMs = state.tick.scanMs;
+    TickMimironScan(state, botAI, bot);
 
     if (BossStateGateLive(botAI, ULD_BOSS_MIMIRON))
         TickMimironFight(state.fight, botAI, bot);
 
-    return state.obs.scanMs != lastScanMs;
+    return state.tick.scanMs != lastScanMs;
 }
 }

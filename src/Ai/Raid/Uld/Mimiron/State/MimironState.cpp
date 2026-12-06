@@ -34,7 +34,7 @@ MimironState const* MimironStateOf(Player* bot)
         return nullptr;
 
     MimironState const* state = mimironStates.Find(bot->GetInstanceId());
-    if (!state || !state->obs.scanMs || GetMSTimeDiffToNow(state->obs.scanMs) > MIMIRON_SCAN_STALE_MS)
+    if (!state || !state->tick.scanMs || GetMSTimeDiffToNow(state->tick.scanMs) > MIMIRON_SCAN_STALE_MS)
         return nullptr;
 
     return state;

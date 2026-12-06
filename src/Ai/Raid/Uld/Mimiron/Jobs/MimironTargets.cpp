@@ -51,7 +51,7 @@ bool IsMimironPhase4Handover(Player* bot)
 void ScanMimironFireBots(MimironFightState& state, Player* bot)
 {
     if (state.fireBotScanMs &&
-        GetMSTimeDiffToNow(state.fireBotScanMs) < ULDUAR_MIMIRON_OBS_SCAN_INTERVAL_MS)
+        GetMSTimeDiffToNow(state.fireBotScanMs) < ULDUAR_MIMIRON_SCAN_INTERVAL_MS)
         return;
 
     state.fireBotScanMs = getMSTime();

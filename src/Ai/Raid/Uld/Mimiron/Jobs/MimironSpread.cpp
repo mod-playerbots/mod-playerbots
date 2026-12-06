@@ -7,7 +7,6 @@
 #include "MimironSpread.h"
 
 #include <cmath>
-#include <cstdio>
 #include <string>
 
 #include "AiObjectContext.h"
@@ -129,7 +128,7 @@ void UpdateMimironPhase4TankSpot(MimironFightState& state, PlayerbotAI* botAI)
     Position const live = state.tankSpotPickedMs ? state.tankSpot : ULDUAR_MIMIRON_PHASE4_TANK_SPOT;
 
     if (state.tankSpotScanMs &&
-        GetMSTimeDiffToNow(state.tankSpotScanMs) < ULDUAR_MIMIRON_OBS_SCAN_INTERVAL_MS)
+        GetMSTimeDiffToNow(state.tankSpotScanMs) < ULDUAR_MIMIRON_SCAN_INTERVAL_MS)
         return;
 
     state.tankSpotScanMs = getMSTime();
