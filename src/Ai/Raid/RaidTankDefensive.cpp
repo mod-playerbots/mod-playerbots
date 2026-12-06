@@ -229,6 +229,16 @@ uint32 ReadyTankDefensiveSpell(Player* bot, bool physicalOnly, uint32 withinMs, 
     return entry ? entry->spellId : 0;
 }
 
+uint8 ReadyTankDefensiveCount(Player* bot, bool physicalOnly)
+{
+    uint8 ready = 0;
+    for (TankDefensive const& entry : TANK_DEFENSIVES)
+        if (bot && TankDefensiveReady(bot, entry, physicalOnly, 0, 0))
+            ++ready;
+
+    return ready;
+}
+
 bool IsMagicOnlyTankDefensive(uint32 spellId)
 {
     for (TankDefensive const& entry : TANK_DEFENSIVES)
@@ -266,6 +276,18 @@ bool IsHeldTankDefensive(std::string const& actionName)
             return true;
     }
     return false;
+}
+
+std::vector<std::string> HeldTankDefensiveNames()
+{
+    std::vector<std::string> names;
+    for (TankDefensive const& entry : TANK_DEFENSIVES)
+    {
+        if (entry.tank)
+            names.push_back(entry.castName);
+    }
+
+    return names;
 }
 
 std::vector<std::string> HeldMagicDefensiveNames()
