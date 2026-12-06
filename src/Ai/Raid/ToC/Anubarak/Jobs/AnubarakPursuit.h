@@ -431,15 +431,6 @@ inline std::array<Point, 2> PairSpots(Point north, Point south, float maxApart, 
     return spots;
 }
 
-inline float TeleportBuyS(float circleDist, float range, float reach, float spikeSpeed, float kiterSpeed)
-{
-    if (circleDist > range || circleDist <= reach)
-        return 0.0f;
-
-    float const closing = std::max(spikeSpeed - kiterSpeed, 1.0f);
-    return (circleDist - reach) / closing;
-}
-
 inline float BoostLeadS(float gap, float boostSpeed, float spikeSpeed, float reach, float margin, float capS)
 {
     float const need = reach + margin - gap;
