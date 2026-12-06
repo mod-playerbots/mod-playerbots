@@ -32,7 +32,17 @@ bool OnInstanceOf(Player const* player, Player const* bot)
 
 bool IsRaidDpsBot(Player* bot)
 {
-    return bot && !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsTank(bot, true) && !PlayerbotAI::IsHeal(bot);
+    if (!bot)
+        return false;
+
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    if (botAI ? botAI->ContainsStrategy(STRATEGY_TYPE_TANK) : PlayerbotAI::IsTank(bot, true))
+        return false;
+
+    if (PlayerbotAI::IsTank(bot, true))
+        return false;
+
+    return botAI ? !botAI->ContainsStrategy(STRATEGY_TYPE_HEAL) : !PlayerbotAI::IsHeal(bot, true);
 }
 
 Player* GetRaidLeaderOnInstance(PlayerbotAI* botAI)
