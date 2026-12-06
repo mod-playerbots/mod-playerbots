@@ -1548,7 +1548,7 @@ bool IllidariCouncilInterruptCircleOfHealingAction::Execute(Event /*event*/)
             uint32 const counterspell = Id(BtSpells::SPELL_COUNTERSPELL);
             bool const inRange = bot->IsWithinCombatRange(malande, COUNTERSPELL_RANGE);
             if (inRange && bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
-                !bot->HasSpellCooldown(counterspell))
+                !bot->GetSpellHistory()->HasCooldown(counterspell))
             {
                 bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
                 return true;
@@ -1593,7 +1593,7 @@ bool IllidariCouncilInterruptCircleOfHealingAction::CastWarriorInterrupt(Unit* m
         return false;
 
     constexpr uint32 pummelRageCost = 100; // 10 rage
-    if (!bot->HasSpell(pummel) || bot->HasSpellCooldown(pummel) ||
+    if (!bot->HasSpell(pummel) || bot->GetSpellHistory()->HasCooldown(pummel) ||
         bot->GetPower(POWER_RAGE) < pummelRageCost)
     {
         return false;

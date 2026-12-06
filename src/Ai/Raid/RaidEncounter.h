@@ -15,20 +15,28 @@
 
 #include "Multiplier.h"
 #include "RaidEncounterRules.h"
+#include "RaidInstanceState.h"
 #include "Trigger.h"
 
 class Action;
 class PlayerbotAI;
 
-// Says whether a boss's mechanics may run. A raid strategy registers every boss at once, so without a
-// gate they'd all run on every pull.
-using EncounterGate = bool (*)(PlayerbotAI* botAI, uint32 encounterId);
+// Open: the encounter's mechanics may run. Live: the encounter itself is in progress. Between pulls:
+// what EncounterBuilder::BetweenPulls items also need, null on a gate that has no such window. A raid
+// strategy registers every boss at once, so without a gate every boss's mechanics run on every pull.
+struct EncounterGate
+{
+    bool (*open)(PlayerbotAI* botAI, uint32 encounterId);
+    bool (*live)(PlayerbotAI* botAI, uint32 encounterId);
+    bool (*betweenPulls)(PlayerbotAI* botAI, uint32 encounterId);
+};
 
-// Keyed by the InstanceScript boss index, rule in RaidEncounterRules::GateOpen. Gate on the fight, not
-// the unit: an add a boss calls in (Sartharion's drakes) never starts an encounter of its own.
+// Keyed by the InstanceScript boss index, rules in RaidEncounterRules::FightLive and BetweenPulls. Gate on
+// the fight, not the unit: an add a boss calls in (Sartharion's drakes) never starts an encounter of its own.
 bool BossStateGateOpen(PlayerbotAI* botAI, uint32 encounterId);
-// The encounter itself is in progress. Unlike the open gate, false while nothing is engaged.
 bool BossStateGateLive(PlayerbotAI* botAI, uint32 encounterId);
+bool BossStateGateBetweenPulls(PlayerbotAI* botAI, uint32 encounterId);
+inline constexpr EncounterGate BossStateGate{&BossStateGateOpen, &BossStateGateLive, &BossStateGateBetweenPulls};
 
 // Non-zero only inside a gated trigger's Check, unique per trigger pass. Triggers don't change the
 // world, so a read cached under one id holds for that pass; actions and multipliers always get 0.
@@ -38,7 +46,8 @@ uint32 EncounterTriggerPassId(PlayerbotAI* botAI);
 class EncounterGatedTrigger : public Trigger
 {
 public:
-    EncounterGatedTrigger(PlayerbotAI* botAI, Trigger* inner, EncounterGate gate, uint32 encounterId);
+    EncounterGatedTrigger(PlayerbotAI* botAI, Trigger* inner, EncounterGate gate, uint32 encounterId,
+                          bool (*where)(PlayerbotAI*));
     ~EncounterGatedTrigger() override;
 
     Event Check() override;
@@ -57,6 +66,7 @@ private:
     Trigger* _inner;
     EncounterGate _gate;
     uint32 _encounterId;
+    bool (*_where)(PlayerbotAI*);
 };
 
 // The only place an Action is mapped to rule families.
@@ -90,8 +100,10 @@ public:
     void AddTriggerNodes(std::vector<TriggerNode*>& triggers) const;
     void AddMultipliers(PlayerbotAI* botAI, std::vector<Multiplier*>& multipliers) const;
 
-    // Housekeeping for Strategy::OnTick. Runs only while the gate is open.
+    // Housekeeping for Strategy::OnTick: the fight-end reset, then the tick while its gate is open.
     void OnTick(PlayerbotAI* botAI) const;
+
+    bool Live(PlayerbotAI* botAI) const { return _gate.live(botAI, _encounterId); }
 
 private:
     friend class EncounterBuilder;
@@ -104,13 +116,19 @@ private:
         ActionCreator makeAction;
         float priority;
         EncounterRow flag;
+        Predicate where;
     };
+
+    void NoteFightEnd(PlayerbotAI* botAI) const;
 
     uint32 _encounterId;
     EncounterGate _gate;
     std::vector<Row> _rows;
     std::vector<MultiplierCreator> _multipliers;  // in declaration order, which is veto order
     TickFn _tick = nullptr;
+    Predicate _tickWhere = nullptr;
+    TickFn _onFightEnd = nullptr;
+    mutable RaidInstanceState<bool> _wasLive;
 };
 
 // What a definition function gets. Rules and multipliers keep the order they're declared in: the
@@ -162,10 +180,25 @@ public:
     template <class M, class... Args>
     void Multiplier(FamilyMask families, Args... args)
     {
-        HandWritten(families, [args...](PlayerbotAI* botAI) -> ::Multiplier* { return new M(botAI, args...); });
+        HandWritten(families, [args...](PlayerbotAI* botAI) -> ::Multiplier* { return new M(botAI, args...); },
+                    false);
+    }
+
+    // As Multiplier, but it only sees actions while the gate is live, so it stays out of the pre-pull.
+    template <class M, class... Args>
+    void LiveMultiplier(FamilyMask families, Args... args)
+    {
+        HandWritten(families, [args...](PlayerbotAI* botAI) -> ::Multiplier* { return new M(botAI, args...); },
+                    true);
     }
 
     void Tick(EncounterDefinition::TickFn tick);
+
+    // where runs on every check of these items between pulls: a position against a constant, the
+    // bot's own state or a lookup by guid, never a search.
+    void BetweenPulls(Predicate where, EncounterDefinition::Define define);
+
+    void OnFightEnd(EncounterDefinition::TickFn reset);
 
 private:
     friend class EncounterDefinition;
@@ -174,10 +207,11 @@ private:
 
     void AddRule(char const* name, RoleMask roles, Predicate predicate, RaidEncounterRules::Rule rule,
                  bool moverRows);
-    void HandWritten(FamilyMask families, EncounterDefinition::MultiplierCreator make);
+    void HandWritten(FamilyMask families, EncounterDefinition::MultiplierCreator make, bool live);
 
     EncounterDefinition& _definition;
     std::vector<std::shared_ptr<RaidEncounterRules::Rule>> _moverRules;  // filled once define returns
+    Predicate _where = nullptr;
 };
 
 #endif

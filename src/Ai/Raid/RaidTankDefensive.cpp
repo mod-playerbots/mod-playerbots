@@ -6,11 +6,15 @@
 
 #include "RaidTankDefensive.h"
 
+#include "DBCStores.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "SharedDefines.h"
 #include "SpellAuras.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 
+#include <algorithm>
 #include <array>
 
 namespace
@@ -54,7 +58,64 @@ std::array<TankDefensive, 11> const TANK_DEFENSIVES = { {
     { CLASS_ROGUE, "cloak of shadows", 31224, true, 5000, 90, false },            //  90s
 } };
 
-// The row to cast, or the one already running on the bot (running set), or nullptr
+constexpr uint32 HEALTH_ROW_AFTER_HIT_MS = 3000;
+
+bool RunesReady(Player* bot, SpellInfo const* info, uint32 withinMs)
+{
+    SpellRuneCostEntry const* cost = info->RuneCostID ? sSpellRuneCostStore.LookupEntry(info->RuneCostID) : nullptr;
+    if (!cost || cost->NoRuneCost() || bot->getClass() != CLASS_DEATH_KNIGHT)
+        return true;
+
+    int32 need[RUNE_DEATH];
+    for (uint8 type = 0; type < RUNE_DEATH; ++type)
+        need[type] = static_cast<int32>(cost->RuneCost[type]);
+
+    int32 death = 0;
+    for (uint8 i = 0; i < MAX_RUNES; ++i)
+    {
+        if (bot->GetRuneCooldown(i) > withinMs)
+            continue;
+
+        RuneType const rune = bot->GetCurrentRune(i);
+        if (rune == RUNE_DEATH)
+            ++death;
+        else if (rune < RUNE_DEATH && need[rune] > 0)
+            --need[rune];
+    }
+
+    int32 shortBy = 0;
+    for (int32 const left : need)
+        shortBy += std::max(left, 0);
+
+    return shortBy <= death;
+}
+
+bool CanPayDefensive(Player* bot, uint32 spellId, uint32 withinMs = 0)
+{
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    if (!info || bot->GetCommandStatus(CHEAT_POWER) || info->PowerType == POWER_HEALTH ||
+        info->PowerType >= MAX_POWERS)
+        return true;
+
+    if (info->PowerType == POWER_RUNE && !RunesReady(bot, info, withinMs))
+        return false;
+
+    return withinMs || info->CalcPowerCost(bot, info->GetSchoolMask()) <=
+                           static_cast<int32>(bot->GetPower(Powers(info->PowerType)));
+}
+
+uint32 CoverMs(TankDefensive const& entry, uint32 needMs)
+{
+    return entry.cutPct ? needMs : needMs + HEALTH_ROW_AFTER_HIT_MS;
+}
+
+bool CoversHit(TankDefensive const& entry, Aura const* aura, uint32 needMs)
+{
+    return aura->GetDuration() < 0 || static_cast<uint32>(aura->GetDuration()) >= CoverMs(entry, needMs);
+}
+
+// The row to cast, or the one already running on the bot past the hit (running set), or nullptr. A button
+// still up past the hit means nothing else should go on top of it.
 TankDefensive const* PickDefensive(PlayerbotAI* botAI, Player* bot, bool physicalOnly, bool tankOnly,
                                    uint32 needMs, bool& running)
 {
@@ -71,17 +132,21 @@ TankDefensive const* PickDefensive(PlayerbotAI* botAI, Player* bot, bool physica
         if (tankOnly && !entry.tank)
             continue;
 
-        // one at a time, stacking the next one spends two buttons on one window
-        if (bot->HasAura(entry.AuraSpell()))
+        if (Aura const* aura = bot->GetAura(entry.AuraSpell()))
         {
-            running = true;
-            return &entry;
+            if (CoversHit(entry, aura, needMs))
+            {
+                running = true;
+                return &entry;
+            }
+
+            continue;
         }
 
-        if (entry.windowMs < needMs)
+        if (entry.windowMs < CoverMs(entry, needMs))
             continue;
 
-        if (!weakest && botAI->CanCastSpell(entry.spellId, bot))
+        if (!weakest && botAI->CanCastSpell(entry.spellId, bot) && CanPayDefensive(bot, entry.spellId))
             weakest = &entry;
     }
 
@@ -95,6 +160,26 @@ uint32 NextDefensive(PlayerbotAI* botAI, Player* bot, bool physicalOnly, bool ta
     return picked && !running ? picked->spellId : 0;
 }
 
+bool TankDefensiveReady(Player* bot, TankDefensive const& entry, bool physicalOnly, uint32 withinMs, uint32 needMs)
+{
+    if (!entry.tank || entry.playerClass != bot->getClass() || (physicalOnly && entry.magicOnly) ||
+        entry.windowMs < needMs)
+        return false;
+
+    if (entry.spellId == SPELL_DIVINE_PROTECTION)
+    {
+        for (uint32 const lock : {SPELL_FORBEARANCE, SPELL_AVENGING_WRATH_MARKER})
+        {
+            Aura const* aura = bot->GetAura(lock);
+            if (aura && (aura->GetDuration() < 0 || static_cast<uint32>(aura->GetDuration()) > withinMs))
+                return false;
+        }
+    }
+
+    return bot->HasSpell(entry.spellId) && bot->GetSpellHistory()->GetRemainingCooldown(entry.spellId) <= withinMs &&
+           CanPayDefensive(bot, entry.spellId, withinMs);
+}
+
 // Needs no bot AI, so it answers for a human too
 TankDefensive const* FindReadyTankDefensive(Player* bot, bool physicalOnly, uint32 withinMs, uint32 needMs)
 {
@@ -102,28 +187,8 @@ TankDefensive const* FindReadyTankDefensive(Player* bot, bool physicalOnly, uint
         return nullptr;
 
     for (TankDefensive const& entry : TANK_DEFENSIVES)
-    {
-        if (!entry.tank || entry.playerClass != bot->getClass() || (physicalOnly && entry.magicOnly) ||
-            entry.windowMs < needMs)
-            continue;
-
-        if (entry.spellId == SPELL_DIVINE_PROTECTION)
-        {
-            bool locked = false;
-            for (uint32 const lock : {SPELL_FORBEARANCE, SPELL_AVENGING_WRATH_MARKER})
-            {
-                Aura const* aura = bot->GetAura(lock);
-                locked = locked ||
-                         (aura && (aura->GetDuration() < 0 || static_cast<uint32>(aura->GetDuration()) > withinMs));
-            }
-
-            if (locked)
-                continue;
-        }
-
-        if (bot->HasSpell(entry.spellId) && bot->GetSpellCooldownDelay(entry.spellId) <= withinMs)
+        if (TankDefensiveReady(bot, entry, physicalOnly, withinMs, needMs))
             return &entry;
-    }
 
     return nullptr;
 }
@@ -164,6 +229,16 @@ uint32 ReadyTankDefensiveSpell(Player* bot, bool physicalOnly, uint32 withinMs, 
     return entry ? entry->spellId : 0;
 }
 
+uint8 ReadyTankDefensiveCount(Player* bot, bool physicalOnly)
+{
+    uint8 ready = 0;
+    for (TankDefensive const& entry : TANK_DEFENSIVES)
+        if (bot && TankDefensiveReady(bot, entry, physicalOnly, 0, 0))
+            ++ready;
+
+    return ready;
+}
+
 bool IsMagicOnlyTankDefensive(uint32 spellId)
 {
     for (TankDefensive const& entry : TANK_DEFENSIVES)
@@ -201,6 +276,18 @@ bool IsHeldTankDefensive(std::string const& actionName)
             return true;
     }
     return false;
+}
+
+std::vector<std::string> HeldTankDefensiveNames()
+{
+    std::vector<std::string> names;
+    for (TankDefensive const& entry : TANK_DEFENSIVES)
+    {
+        if (entry.tank)
+            names.push_back(entry.castName);
+    }
+
+    return names;
 }
 
 std::vector<std::string> HeldMagicDefensiveNames()
