@@ -91,7 +91,7 @@ bool IsInSoakBand(Unit* boss, float axis, float x, float y, float halfAngle, flo
     return std::min(offset, 2.0f * static_cast<float>(M_PI) - offset) <= halfAngle;
 }
 
-bool PickSoakSpot(WorldObject* floorFrom, Unit* boss, std::vector<Unit*> const& pools, Position& out, bool& boxed)
+bool PickSoakSpot(WorldObject* floorFrom, Unit* boss, std::vector<Unit*> const& pools, Position& out)
 {
     struct Candidate
     {
@@ -156,7 +156,6 @@ bool PickSoakSpot(WorldObject* floorFrom, Unit* boss, std::vector<Unit*> const& 
             continue;
 
         out = Position(x, y, z);
-        boxed = !candidate.clear;
         return true;
     }
 
@@ -266,10 +265,7 @@ bool GetAuriayaSoakSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, std::vector
             scan.soak = bot->GetPosition();
         }
         else
-        {
-            bool boxed = false;
-            scan.soakFound = PickSoakSpot(bot, boss, pools, scan.soak, boxed);
-        }
+            scan.soakFound = PickSoakSpot(bot, boss, pools, scan.soak);
     }
 
     out = scan.soak;
@@ -278,7 +274,6 @@ bool GetAuriayaSoakSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, std::vector
 
 bool PickAuriayaSoakSpotFromBoss(Unit* boss, std::vector<Unit*> const& pools, Position& out)
 {
-    bool boxed = false;
-    return boss && PickSoakSpot(boss, boss, pools, out, boxed);
+    return boss && PickSoakSpot(boss, boss, pools, out);
 }
 }
