@@ -33,7 +33,7 @@ Player* GetAntiFearWardTarget(PlayerbotAI* botAI, Player* bot)
 
     // cheap gate before the group walk, each CanCastSpell below runs a full CheckCast
     uint32 const spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", "fear ward")->Get();
-    if (!spellId || bot->HasSpellCooldown(spellId))
+    if (!spellId || bot->GetSpellHistory()->HasCooldown(spellId))
         return nullptr;
 
     Player* mainTank = GetGroupMainTank(bot);

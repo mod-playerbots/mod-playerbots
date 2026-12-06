@@ -15,8 +15,8 @@
 class Player;
 class PlayerbotAI;
 
-// Weakest tank cooldown the bot can cast now, by cooldown length, or 0 when none is castable or one is
-// already running. physicalOnly skips Anti-Magic Shell for a hit it would be wasted on.
+// Weakest tank cooldown the bot can cast and pay for now, by cooldown length, or 0 when none is or one
+// already running lasts past the hit. physicalOnly skips Anti-Magic Shell for a hit it would be wasted on.
 uint32 NextTankDefensive(PlayerbotAI* botAI, Player* bot, bool physicalOnly = false);
 
 // Same pick for an incoming magic hit, any role. needMs is how far off the hit is, so a button that
@@ -35,13 +35,15 @@ uint8 BestMagicDefensiveCut(PlayerbotAI* botAI, Player* bot, uint32 needMs);
 char const* ReadyTankDefensive(Player* bot, bool physicalOnly, uint32 withinMs = 0);
 // Same pick as a spell id, skipping a button that runs out within needMs. Works for a human tank too.
 uint32 ReadyTankDefensiveSpell(Player* bot, bool physicalOnly, uint32 withinMs, uint32 needMs);
+uint8 ReadyTankDefensiveCount(Player* bot, bool physicalOnly);
 bool IsMagicOnlyTankDefensive(uint32 spellId);
 // Cast name of a tank button already up on the bot for at least forMs more, or nullptr
 char const* RunningTankDefensive(Player* bot, bool physicalOnly, uint32 forMs);
 
-// For an encounter that holds the class nodes until the window it wants them in. The tank check only
-// matches buttons NextTankDefensive offers, the magic list has every button.
+// For an encounter that holds the class nodes until the window it wants them in. The tank check and list
+// only match buttons NextTankDefensive offers, the magic list has every button.
 bool IsHeldTankDefensive(std::string const& actionName);
+std::vector<std::string> HeldTankDefensiveNames();
 std::vector<std::string> HeldMagicDefensiveNames();
 
 #endif

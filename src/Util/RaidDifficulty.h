@@ -10,15 +10,8 @@
 #include "Map.h"
 #include "Player.h"
 
-// Ask the map, not the player: a group left on 25 Heroic in a raid with no heroic mode (Ulduar,
-// Naxxramas, Eye of Eternity) plays 25 Normal but still reports 25 Heroic, so a 25 Normal check reads it as 10-man.
-inline Difficulty GetRaidMapDifficulty(Player* bot)
-{
-    Map* map = bot ? bot->GetMap() : nullptr;
-    return map ? map->GetDifficulty() : RAID_DIFFICULTY_10MAN_NORMAL;
-}
-
-// True on 25 Normal and 25 Heroic alike.
+// Ask the map, not the player: a group left on 25 Heroic in a raid with no heroic mode (Ulduar, Naxxramas,
+// Eye of Eternity) plays 25 Normal but still reports 25 Heroic. True on 25 Normal and 25 Heroic alike.
 inline bool IsRaid25Man(Player* bot)
 {
     Map* map = bot ? bot->GetMap() : nullptr;

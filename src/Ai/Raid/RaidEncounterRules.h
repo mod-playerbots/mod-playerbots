@@ -205,9 +205,18 @@ struct BossStates
 
 constexpr uint32_t MAX_BOSS_STATES = 64;
 
-// Closed once this encounter is done or while another one is in progress, open otherwise, so pre-pull
-// steps with no boss engaged yet still run. Open outside an instance and for ids the script lacks.
-inline bool GateOpen(BossStates const& states, uint32_t encounterId)
+// Both are open outside an instance and for ids the script lacks.
+inline bool FightLive(BossStates const& states, uint32_t encounterId)
+{
+    if (!states.inInstance || encounterId >= states.encounterCount)
+        return true;
+
+    uint64_t const bit = uint64_t(1) << encounterId;
+    return (states.inProgress & bit) && !(states.done & bit);
+}
+
+// Closed once this encounter is done or while another one is in progress, open otherwise.
+inline bool BetweenPulls(BossStates const& states, uint32_t encounterId)
 {
     if (!states.inInstance || encounterId >= states.encounterCount)
         return true;
