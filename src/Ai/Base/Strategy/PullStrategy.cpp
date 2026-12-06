@@ -167,11 +167,7 @@ bool PullStrategy::CanDoPullAction(Unit* target)
     if (!target->IsInWorld() || target->GetMapId() != bot->GetMapId())
         return false;
 
-    std::string const actionName = GetPullActionNameFor(target);
-    if (actionName.empty())
-        return false;
-
-    if (actionName == "shoot")
+    if (GetPullActionNameFor(target) == "shoot")
     {
         Item const* weapon = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_RANGED);
         if (!weapon || !HasAmmoFor(bot, weapon))
