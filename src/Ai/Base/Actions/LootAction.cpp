@@ -23,8 +23,7 @@
 
 namespace
 {
-// Items some lock accepts as its key, whatever their item class: Blood of Innocents is a quest item. Poor-quality
-// items are left out: no key is gray, but Troll Sweat, trash from Zul'Farrak trolls, is listed for a lock.
+// Blood of Innocents is a quest item, so the item class is ignored. Troll Sweat (gray) is listed for a lock.
 std::unordered_set<uint32> const& GetLockKeyItems()
 {
     static std::unordered_set<uint32> const items = []
@@ -32,10 +31,14 @@ std::unordered_set<uint32> const& GetLockKeyItems()
         std::unordered_set<uint32> keys;
         for (LockEntry const* lock : sLockStore)
             for (uint8 i = 0; i < MAX_LOCK_CASE; ++i)
-                if (lock->Type[i] == LOCK_KEY_ITEM && lock->Index[i])
-                    if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(lock->Index[i]))
-                        if (proto->Quality > ITEM_QUALITY_POOR)
-                            keys.insert(lock->Index[i]);
+            {
+                if (lock->Type[i] != LOCK_KEY_ITEM || !lock->Index[i])
+                    continue;
+
+                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(lock->Index[i]);
+                if (proto && proto->Quality > ITEM_QUALITY_POOR)
+                    keys.insert(lock->Index[i]);
+            }
 
         return keys;
     }();
@@ -43,21 +46,36 @@ std::unordered_set<uint32> const& GetLockKeyItems()
     return items;
 }
 
-// A player with a game client: a regular player (no bot AI) or a SelfBot player.
-bool IsGameClientPlayer(Player* player) { return IsRealPlayer(player) || IsSelfBot(player); }
-
-// True when the bot's master is a player with a game client other than the bot itself. A SelfBot is its own
-// master and loots keys for itself.
+// A SelfBot is its own master and loots keys for itself.
 bool HasOtherGameClientMaster(PlayerbotAI* botAI)
 {
     return botAI->HasGameClientMaster() && botAI->GetMaster() != botAI->GetBot();
 }
 
-// Dungeon keys (Prison Cell Key, Viewing Room Key) belong to the player with a game client the bot follows.
-bool IsKeyForMaster(uint32 itemId, PlayerbotAI* botAI)
+// Unique keys cannot be taken by someone who already holds one.
+bool CanTakeKey(Player* player, uint32 itemId)
+{
+    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+    return proto && (!proto->MaxCount || !player->HasItemCount(itemId, proto->MaxCount, true));
+}
+
+// A dungeon key that a player with a game client in the bot's group can still take.
+bool IsKeyForHuman(uint32 itemId, PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    return bot->GetMap()->IsNonRaidDungeon() && HasOtherGameClientMaster(botAI) && GetLockKeyItems().contains(itemId);
+    Group* group = bot->GetGroup();
+    if (!group || !bot->GetMap()->IsNonRaidDungeon() || !HasOtherGameClientMaster(botAI) ||
+        !GetLockKeyItems().contains(itemId))
+        return false;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && (IsRealPlayer(member) || IsSelfBot(member)) && CanTakeKey(member, itemId))
+            return true;
+    }
+
+    return false;
 }
 }  // namespace
 
@@ -620,7 +638,7 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
     //     proto->Class == ITEM_CLASS_QUEST)
     //{
 
-    if (IsKeyForMaster(itemid, botAI))
+    if (IsKeyForHuman(itemid, botAI))
         return false;
 
     bool canLoot = lootStrategy->CanLoot(proto, context);
@@ -630,8 +648,7 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
     return canLoot;
 }
 
-// A white key is visible only to the round-robin looter until they release the corpse, which a busy bot may do
-// late or never. So at kill time a player with a game client gets the claim on the whole corpse, key included.
+// A white key is visible only to the round-robin looter until they release the corpse, which a busy bot may do late.
 void StoreLootAction::HandOffKeyClaim(Creature* creature)
 {
     if (!creature || !creature->GetMap()->IsNonRaidDungeon() || !creature->loot.roundRobinPlayer)
@@ -642,45 +659,45 @@ void StoreLootAction::HandOffKeyClaim(Creature* creature)
     if (!botAI || !HasOtherGameClientMaster(botAI))
         return;
 
-    // Free for all shows every item to everyone. Master loot only hands out items at or above the threshold,
-    // so a white key stays behind the round-robin claim there just as it does under group loot.
+    // Under master loot a white key stays behind the round-robin claim too.
     Group* group = holder->GetGroup();
     if (!group || group->GetLootMethod() == FREE_FOR_ALL)
         return;
 
     bool const roundRobin = group->GetLootMethod() == ROUND_ROBIN;
-    bool keyHeld = false;
+    uint32 keyId = 0;
     for (LootItem const& item : creature->loot.items)
     {
-        // Free-for-all keys (Crescent Key) give every player a copy of their own, so they need no hand-off.
+        // Free-for-all keys (Crescent Key) give every player their own copy.
         if (!item.is_looted && !item.freeforall && (item.is_underthreshold || roundRobin) &&
-            IsKeyForMaster(item.itemid, botAI) && !IsLootAllowed(item.itemid, botAI))
+            GetLockKeyItems().contains(item.itemid) && !IsLootAllowed(item.itemid, botAI))
         {
-            keyHeld = true;
+            keyId = item.itemid;
             break;
         }
     }
 
-    if (!keyHeld)
+    if (!keyId)
         return;
 
-    Player* heir = nullptr;
+    Player* newLooter = nullptr;
     Player* master = botAI->GetMaster();
-    if (master->GetGroup() == group && master->IsAtLootRewardDistance(creature))
-        heir = master;
+    if (master->GetGroup() == group && master->IsAtLootRewardDistance(creature) && CanTakeKey(master, keyId))
+        newLooter = master;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref && !heir; ref = ref->next())
+    for (GroupReference* ref = group->GetFirstMember(); ref && !newLooter; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && IsGameClientPlayer(member) && member->IsAtLootRewardDistance(creature))
-            heir = member;
+        if (member && (IsRealPlayer(member) || IsSelfBot(member)) && member->IsAtLootRewardDistance(creature) &&
+            CanTakeKey(member, keyId))
+            newLooter = member;
     }
 
-    if (!heir)
+    if (!newLooter)
         return;
 
-    creature->loot.roundRobinPlayer = heir->GetGUID();
-    group->SendLooter(creature, heir);
+    creature->loot.roundRobinPlayer = newLooter->GetGUID();
+    group->SendLooter(creature, newLooter);
     creature->ForceValuesUpdateAtIndex(UNIT_DYNAMIC_FLAGS);
 }
 
