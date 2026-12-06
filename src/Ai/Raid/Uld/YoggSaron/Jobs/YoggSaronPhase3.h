@@ -29,7 +29,7 @@ Unit* YoggSaronPhase3PetLeftover(PlayerbotAI* botAI);
 Unit* YoggSaronPhase3PetYogg(PlayerbotAI* botAI, Creature* pet);
 bool YoggSaronPetLeftoverSpent(PlayerbotAI* botAI, Unit* tentacle);
 
-Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI, char const*& reason);
+Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI);
 
 char const* YoggSaronWarlockSummon(PlayerbotAI* botAI);
 char const* YoggSaronPetAutocastOff(Pet* pet);

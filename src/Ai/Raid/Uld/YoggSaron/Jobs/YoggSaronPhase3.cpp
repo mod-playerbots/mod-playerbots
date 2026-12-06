@@ -117,9 +117,8 @@ bool YoggSaronPhaseThreeStationReaches(Player* bot, Unit* target)
            reach;
 }
 
-Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI, char const*& reason)
+Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI)
 {
-    reason = nullptr;
     Player* bot = botAI->GetBot();
     if (YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(botAI) || YoggThorimKeeperActive(botAI))
         return nullptr;
@@ -131,7 +130,6 @@ Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI, char const*& reason)
     bool const gaze = YoggSaronGazeActive(botAI);
     Creature* yogg = gaze ? YoggSaronNearestCreature(botAI, NPC_YOGG_SARON) : nullptr;
 
-    static constexpr char const* reasons[] = {"hot", "drain", "low"};
     Unit* best = nullptr;
     size_t bestTier = 0;
     for (Creature* guardian : guardians)
@@ -157,9 +155,6 @@ Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI, char const*& reason)
             bestTier = tier;
         }
     }
-
-    if (best)
-        reason = reasons[bestTier];
 
     return best;
 }

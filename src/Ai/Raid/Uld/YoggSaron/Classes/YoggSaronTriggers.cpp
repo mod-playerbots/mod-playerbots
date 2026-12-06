@@ -354,8 +354,7 @@ bool YoggSaronMortalStrikeTrigger::IsActive()
         info->CalcPowerCost(bot, info->GetSchoolMask()) > static_cast<int32>(bot->GetPower(POWER_RAGE)))
         return false;
 
-    char const* reason = nullptr;
-    return YoggSaronMortalStrikeTarget(botAI, reason) != nullptr;
+    return YoggSaronMortalStrikeTarget(botAI) != nullptr;
 }
 
 bool YoggSaronWarlockPetTrigger::IsActive()

@@ -827,8 +827,7 @@ bool YoggSaronDiminishPowerBreakAction::Execute(Event /*event*/)
 
 bool YoggSaronMortalStrikeAction::Execute(Event /*event*/)
 {
-    char const* reason = nullptr;
-    Unit* guardian = YoggSaronMortalStrikeTarget(botAI, reason);
+    Unit* guardian = YoggSaronMortalStrikeTarget(botAI);
     if (!guardian || !botAI->CanCastSpell("mortal strike", guardian) || !botAI->CastSpell("mortal strike", guardian))
         return false;
 

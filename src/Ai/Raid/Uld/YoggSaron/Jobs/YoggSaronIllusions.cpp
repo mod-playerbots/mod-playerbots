@@ -700,15 +700,10 @@ void YoggSaronTickIllusionShare(YoggSaronEncounterState& shared, PlayerbotAI* bo
         return mob != mobs.end() ? *mob : nullptr;
     };
 
-    std::string label;
     if (YoggSaronInduceMadnessWithin(botAI, ULDUAR_YOGG_SARON_SHARE_LIFT_MS))
-    {
         std::for_each(mobs.begin(), mobs.end(), allow);
-        label = "lifted";
-    }
     else if (room == YOGG_SARON_ROOM_ICECROWN)
     {
-        static constexpr char const* names[ULDUAR_YOGG_SARON_ICECROWN_CLUSTER_COUNT] = {"west", "south", "east"};
         uint8 const own = YoggSaronIcecrownClusterOf(state, bot);
 
         std::array<bool, ULDUAR_YOGG_SARON_ICECROWN_CLUSTER_COUNT> live{};
@@ -720,8 +715,6 @@ void YoggSaronTickIllusionShare(YoggSaronEncounterState& shared, PlayerbotAI* bo
             for (Unit* mob : mobs)
                 if (YoggSaronIcecrownClusterAt(mob) == own)
                     allow(mob);
-
-            label = names[own];
         }
         else
         {
@@ -734,19 +727,14 @@ void YoggSaronTickIllusionShare(YoggSaronEncounterState& shared, PlayerbotAI* bo
                     if (YoggSaronIcecrownClusterAt(mob) == cluster)
                         allow(mob);
             }
-
-            label = "orphan";
         }
     }
     else if (room == YOGG_SARON_ROOM_CHAMBER)
     {
-        Unit* first = liveFirst();
-        if (first)
+        if (Unit* first = liveFirst())
             allow(first);
         else
             std::for_each(mobs.begin(), mobs.end(), allow);
-
-        label = first ? "first" : "free";
     }
     else
     {
@@ -786,26 +774,15 @@ void YoggSaronTickIllusionShare(YoggSaronEncounterState& shared, PlayerbotAI* bo
             for (Unit* mob : mobs)
                 if ((onTentacle && mob == target) || !YoggSaronTentacleAttackers(bot, mob, room))
                     allow(mob);
-
-            label = "done";
         }
         else if (first)
-        {
             allow(first);
-            label = "first";
-        }
         else
-        {
             std::for_each(mobs.begin(), mobs.end(), allow);
-            label = stormwind.role == YoggSaronEncounterState::STORMWIND_HELPER ? "helper" : "spare";
-        }
     }
 
     if (Unit* linked = YoggSaronLinkedTentacle(bot, mobs, room, false))
-    {
         share.allowed.assign(1, linked->GetGUID());
-        label = "linked";
-    }
 
     Unit* marked = botAI->GetAiObjectContext()->GetValue<Unit*>("rti target")->Get();
     if (marked && std::find(mobs.begin(), mobs.end(), marked) != mobs.end() &&
@@ -816,20 +793,11 @@ void YoggSaronTickIllusionShare(YoggSaronEncounterState& shared, PlayerbotAI* bo
     if (!mobs.empty() && share.allowed.empty())
     {
         if (Unit* join = YoggSaronTentacleToJoin(botAI, mobs, room))
-        {
             allow(join);
-            label = "joined";
-        }
         else if (Unit* linked = YoggSaronLinkedTentacle(bot, mobs, room, true))
-        {
             allow(linked);
-            label = "linked";
-        }
         else
-        {
             share.staged = true;
-            label = "staged";
-        }
     }
 }
 

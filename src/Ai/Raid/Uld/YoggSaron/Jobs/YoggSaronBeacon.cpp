@@ -71,14 +71,13 @@ struct YoggSaronBeaconLane
 {
     Position const* drag;
     Position const* stage;
-    char const* name;
 };
 
 constexpr uint8 YOGG_SARON_BEACON_LANE_NORTHEAST = 2;
 std::array<YoggSaronBeaconLane, 3> const YOGG_SARON_BEACON_LANES = {
-    {{&ULDUAR_YOGG_SARON_BEACON_DRAG_NORTH, &ULDUAR_YOGG_SARON_BEACON_STAGE_NORTH, "north"},
-     {&ULDUAR_YOGG_SARON_BEACON_DRAG_SOUTH, &ULDUAR_YOGG_SARON_BEACON_STAGE_SOUTH, "south"},
-     {&ULDUAR_YOGG_SARON_BEACON_DRAG_NORTHEAST, &ULDUAR_YOGG_SARON_BEACON_STAGE_NORTHEAST, "northeast"}}};
+    {{&ULDUAR_YOGG_SARON_BEACON_DRAG_NORTH, &ULDUAR_YOGG_SARON_BEACON_STAGE_NORTH},
+     {&ULDUAR_YOGG_SARON_BEACON_DRAG_SOUTH, &ULDUAR_YOGG_SARON_BEACON_STAGE_SOUTH},
+     {&ULDUAR_YOGG_SARON_BEACON_DRAG_NORTHEAST, &ULDUAR_YOGG_SARON_BEACON_STAGE_NORTHEAST}}};
 }
 
 uint32 YoggSaronTauntSpellId(Player* player)
@@ -1069,14 +1068,8 @@ void YoggSaronTickBeacon(YoggSaronEncounterState& state, PlayerbotAI* botAI)
             std::swap(*hunter, lanes[YOGG_SARON_BEACON_LANE_NORTHEAST]);
     }
 
-    std::string names;
     for (size_t i = 0; i < lanes.size(); ++i)
-    {
-        if (!lanes[i])
-            continue;
-
-        state.beaconStages[lanes[i]->GetGUID()] = static_cast<uint8>(i);
-        names += (names.empty() ? "" : " ") + lanes[i]->GetName();
-    }
+        if (lanes[i])
+            state.beaconStages[lanes[i]->GetGUID()] = static_cast<uint8>(i);
 }
 }
