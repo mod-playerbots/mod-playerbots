@@ -464,8 +464,7 @@ BreathBearing const* SlotOf(IcehowlBreathState const& state, ObjectGuid const& g
     return slot != state.slots.end() ? FindBearing(state, slot->second) : nullptr;
 }
 
-bool ResolveBreathStand(PlayerbotAI* botAI, Player* bot, IcehowlBreathState const& state,
-                        IcehowlBreathStand& stand, int32& step)
+bool ResolveBreathStand(PlayerbotAI* botAI, Player* bot, IcehowlBreathState const& state, IcehowlBreathStand& stand)
 {
     BreathBearing const* bearing = SlotOf(state, bot->GetGUID());
     BreathMember const* member = FindMember(state, bot->GetGUID());
@@ -527,7 +526,6 @@ bool ResolveBreathStand(PlayerbotAI* botAI, Player* bot, IcehowlBreathState cons
     stand.bearing = angle;
     stand.bandMin = bandMin;
     stand.bandMax = top;
-    step = bearing->step;
     return true;
 }
 }
@@ -541,8 +539,7 @@ bool GetIcehowlBreathStand(PlayerbotAI* botAI, IcehowlBreathStand& stand)
         return false;
 
     IcehowlBreathState const* state = BreathStateOf(botAI);
-    int32 step = 0;
-    return state && state->spread != BreathSpread::Moving && ResolveBreathStand(botAI, bot, *state, stand, step);
+    return state && state->spread != BreathSpread::Moving && ResolveBreathStand(botAI, bot, *state, stand);
 }
 
 bool IsOnIcehowlBreathStand(IcehowlBreathStand const& stand, float x, float y, float degrees, float yards)
