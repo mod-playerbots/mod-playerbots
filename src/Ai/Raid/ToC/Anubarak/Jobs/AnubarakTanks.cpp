@@ -158,8 +158,8 @@ bool AnubarakSideSpots(Player* bot, Position& spot0, Position& spot1)
     return true;
 }
 
-static bool FarSubmergeSpot(Player* bot, Creature* boss, AnubarakState const& state, std::vector<Position> const& patches,
-                            Position& out, float& clearanceOut)
+static bool FarSubmergeSpot(Player* bot, Creature* boss, AnubarakState const& state,
+                            std::vector<Position> const& patches, Position& out, float& clearanceOut)
 {
     if (!state.raidPointValid || !boss)
         return false;
@@ -197,12 +197,13 @@ static bool FarSubmergeSpot(Player* bot, Creature* boss, AnubarakState const& st
                 if (farFirst && candidate.fromRaid < ANUBARAK_SUBMERGE_FAR_MIN)
                     break;
 
-                bool const blocked =
-                    std::any_of(patches.begin(), patches.end(), [&](Position const& patch)
-                                {
-                                    return Dist2d(candidate.pos, patch) < clearance ||
-                                           SegmentDistance2d(candidate.pos, raid, patch) < ANUBARAK_SPIKE_ROUTE_CLEARANCE;
-                                });
+                bool const blocked = std::any_of(patches.begin(), patches.end(),
+                                                 [&](Position const& patch)
+                                                 {
+                                                     return Dist2d(candidate.pos, patch) < clearance ||
+                                                            SegmentDistance2d(candidate.pos, raid, patch) <
+                                                                ANUBARAK_SPIKE_ROUTE_CLEARANCE;
+                                                 });
                 Position valid;
                 if (blocked || !OnFloor(bot, candidate.pos, valid))
                     continue;
@@ -627,8 +628,9 @@ void RefreshSubmergeSpot(Player* bot, AnubarakState* state)
                 for (Position const& patch : patches)
                     hazards.emplace_back(patch, clearance);
 
-                std::function<bool(float, float)> const accept =
-                    awayFromRaid ? std::function<bool(float, float)>(offRaid) : std::function<bool(float, float)>(onFloor);
+                std::function<bool(float, float)> const accept = awayFromRaid
+                                                                     ? std::function<bool(float, float)>(offRaid)
+                                                                     : std::function<bool(float, float)>(onFloor);
                 Position const spot = FindNearestPositionClearOfHazards(bot, hazards, ANUBARAK_SUBMERGE_SPOT_SEARCH,
                                                                         2.0f, static_cast<float>(M_PI) / 8.0f, &prefer,
                                                                         accept, &cache);

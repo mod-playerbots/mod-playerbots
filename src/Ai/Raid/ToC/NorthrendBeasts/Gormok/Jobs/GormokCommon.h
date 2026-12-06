@@ -49,7 +49,8 @@ static_assert(GORMOK_STOMP_TRIGGER > GORMOK_STOMP_INTERRUPT_RADIUS && GORMOK_STO
 inline constexpr float GORMOK_COMBAT_REACH = 10.5f;
 
 inline constexpr float GORMOK_CARRIER_MELEE_RANGE = 10.0f;
-static_assert(GORMOK_CARRIER_MELEE_RANGE < PlayerMeleeRange(GORMOK_COMBAT_REACH), "the rider stops inside his melee ring");
+static_assert(GORMOK_CARRIER_MELEE_RANGE < PlayerMeleeRange(GORMOK_COMBAT_REACH),
+              "the rider stops inside his melee ring");
 }
 
 #endif

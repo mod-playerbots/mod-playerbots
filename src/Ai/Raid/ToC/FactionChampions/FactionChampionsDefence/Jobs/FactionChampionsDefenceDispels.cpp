@@ -247,7 +247,8 @@ void UpdateCcDispels(FactionChampionsDefenceState& state, std::vector<Member> co
 
                 DispelChoice const choice = CcDispelSpell(dispeller, type);
                 if (!choice.spell || (choice.spell->removesMagic && backfires) ||
-                    dispeller->GetSpellHistory()->HasCooldown(choice.spellId) || !CanPayFor(dispeller, choice.spellId) ||
+                    dispeller->GetSpellHistory()->HasCooldown(choice.spellId) ||
+                    !CanPayFor(dispeller, choice.spellId) ||
                     !dispeller->IsWithinDistInMap(member.player, DISPEL_RANGE) ||
                     !dispeller->IsWithinLOSInMap(member.player))
                     continue;
@@ -287,7 +288,8 @@ void UpdateMassDispel(FactionChampionsDefenceState& state, PlayerbotAI* botAI, s
     {
         Player* player = member.player;
         if (player->getClass() == CLASS_PRIEST && GET_PLAYERBOT_AI(player) && player->HasSpell(SPELL_MASS_DISPEL) &&
-            !player->GetSpellHistory()->HasCooldown(SPELL_MASS_DISPEL) && InControl(player) && CanPayFor(player, SPELL_MASS_DISPEL))
+            !player->GetSpellHistory()->HasCooldown(SPELL_MASS_DISPEL) && InControl(player) &&
+            CanPayFor(player, SPELL_MASS_DISPEL))
             priests.push_back(member);
     }
 

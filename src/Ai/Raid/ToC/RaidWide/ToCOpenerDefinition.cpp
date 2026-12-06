@@ -23,7 +23,8 @@ void DefineOpener(EncounterBuilder& e)
 {
     e.Node(
         "toc opener swing",
-        [](PlayerbotAI* botAI) -> Trigger* { return new RaidOpenerSwingTrigger(botAI, "toc opener swing", TOC_OPENER); },
+        [](PlayerbotAI* botAI) -> Trigger*
+        { return new RaidOpenerSwingTrigger(botAI, "toc opener swing", TOC_OPENER); },
         "toc opener stop swing",
         [](PlayerbotAI* botAI) -> Action*
         { return new RaidOpenerStopSwingAction(botAI, "toc opener stop swing", TOC_OPENER); },
@@ -33,7 +34,8 @@ void DefineOpener(EncounterBuilder& e)
         [](PlayerbotAI* botAI) -> Trigger*
         { return new RaidOpenerRedirectTrigger(botAI, "toc opener redirect", TOC_OPENER); },
         "toc opener redirect",
-        [](PlayerbotAI* botAI) -> Action* { return new RaidOpenerRedirectAction(botAI, "toc opener redirect", TOC_OPENER); },
+        [](PlayerbotAI* botAI) -> Action*
+        { return new RaidOpenerRedirectAction(botAI, "toc opener redirect", TOC_OPENER); },
         ACTION_RAID + 1);
 
     e.Multiplier<RaidOpenerHoldMultiplier>(Family::Spell | Family::Attack, "toc opener hold",

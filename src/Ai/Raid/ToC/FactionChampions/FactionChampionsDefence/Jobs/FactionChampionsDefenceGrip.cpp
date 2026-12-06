@@ -235,7 +235,8 @@ bool FactionChampionsSpellHoldsTarget(uint32 spellId)
 bool FactionChampionsGripGuarded(PlayerbotAI* botAI, Unit* champion)
 {
     FactionChampionsDefenceState const* state = champion ? DefenceOf(botAI) : nullptr;
-    return state && std::find(state->guarded.begin(), state->guarded.end(), champion->GetGUID()) != state->guarded.end();
+    return state &&
+           std::find(state->guarded.begin(), state->guarded.end(), champion->GetGUID()) != state->guarded.end();
 }
 
 bool FactionChampionsGripGuardActive(PlayerbotAI* botAI)

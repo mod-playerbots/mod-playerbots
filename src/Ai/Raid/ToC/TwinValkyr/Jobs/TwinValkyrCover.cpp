@@ -82,8 +82,9 @@ bool SacrificeUp(Player* member)
 bool SacrificeReady(Player* member)
 {
     return member->IsAlive() && member->getClass() == CLASS_PALADIN && GET_PLAYERBOT_AI(member) &&
-           member->HasSpell(SPELL_DIVINE_SACRIFICE) && !member->GetSpellHistory()->HasCooldown(SPELL_DIVINE_SACRIFICE) &&
-           RaidHasDivineGuardian(member) && member->GetHealthPct() >= TWIN_SACRIFICE_MIN_PCT;
+           member->HasSpell(SPELL_DIVINE_SACRIFICE) &&
+           !member->GetSpellHistory()->HasCooldown(SPELL_DIVINE_SACRIFICE) && RaidHasDivineGuardian(member) &&
+           member->GetHealthPct() >= TWIN_SACRIFICE_MIN_PCT;
 }
 
 bool SacrificeTurn(Player* bot)

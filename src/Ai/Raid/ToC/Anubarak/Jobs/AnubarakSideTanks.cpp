@@ -663,7 +663,8 @@ bool AnubarakSideTankAreaAllowed(PlayerbotAI* botAI, std::string const& spellNam
         return false;
 
     std::vector<SideAoeUnit> const units = SideAoeUnits(bot, *state, static_cast<uint8>(side));
-    Unit* aimed = target && target != bot ? target : botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    Unit* aimed =
+        target && target != bot ? target : botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
     if (!spell)
         return std::none_of(units.begin(), units.end(), [&](SideAoeUnit const& unit)
                             {

@@ -390,7 +390,8 @@ static AnubarakState* RefreshColdHeals(PlayerbotAI* botAI, AnubarakState* state)
 
     auto const living = [&healers](ObjectGuid const& guid)
     {
-        return std::any_of(healers.begin(), healers.end(), [&guid](Player* healer) { return healer->GetGUID() == guid; });
+        return std::any_of(healers.begin(), healers.end(),
+                           [&guid](Player* healer) { return healer->GetGUID() == guid; });
     };
     auto const risky = [&atRisk](ObjectGuid const& guid)
     {

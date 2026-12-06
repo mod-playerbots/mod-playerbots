@@ -58,11 +58,13 @@ inline constexpr float ICEHOWL_SPREAD_MELEE_ARC_DEG =
 
 static_assert(2.0f * ICEHOWL_SPREAD_TRIGGER_DEG <= ICEHOWL_SPREAD_MARGIN_DEG,
               "neighbours stay out of each other's breath");
-static_assert(ICEHOWL_SPREAD_ARRIVE_DEG < ICEHOWL_SPREAD_TRIGGER_DEG && ICEHOWL_SPREAD_ARRIVE < ICEHOWL_SPREAD_TRIGGER &&
+static_assert(ICEHOWL_SPREAD_ARRIVE_DEG < ICEHOWL_SPREAD_TRIGGER_DEG &&
+                  ICEHOWL_SPREAD_ARRIVE < ICEHOWL_SPREAD_TRIGGER &&
                   ICEHOWL_SPREAD_MELEE_ARRIVE < ICEHOWL_SPREAD_MELEE_TRIGGER,
               "a walk has to end inside its own trigger");
 static_assert(ICEHOWL_SPREAD_MELEE_MAX + ICEHOWL_SPREAD_MELEE_TRIGGER < ICEHOWL_MELEE_RANGE, "melee stay in reach");
-static_assert(ICEHOWL_SPREAD_MELEE_MIN - ICEHOWL_SPREAD_MELEE_TRIGGER > ICEHOWL_WHIRL_RADIUS, "melee stay out of Whirl");
+static_assert(ICEHOWL_SPREAD_MELEE_MIN - ICEHOWL_SPREAD_MELEE_TRIGGER > ICEHOWL_WHIRL_RADIUS,
+              "melee stay out of Whirl");
 static_assert(ICEHOWL_SPREAD_HEALER_MIN - ICEHOWL_SPREAD_TRIGGER > ICEHOWL_WHIRL_RADIUS, "healers stay out of Whirl");
 static_assert(ICEHOWL_SPREAD_RANGED_MIN - ICEHOWL_SPREAD_TRIGGER > ICEHOWL_RANGED_MIN_RANGE,
               "hunters stay past their minimum range");

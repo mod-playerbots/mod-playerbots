@@ -295,7 +295,8 @@ bool FactionChampionsStepOff(PlayerbotAI* botAI, Position& spot)
     uint32 const now = getMSTime();
     if (mine->step)
     {
-        if (getMSTimeDiff(mine->step->sinceMs, now) < STEP_OFF_MS && bot->GetExactDist2d(&mine->step->spot) > RUN_ARRIVE)
+        if (getMSTimeDiff(mine->step->sinceMs, now) < STEP_OFF_MS &&
+            bot->GetExactDist2d(&mine->step->spot) > RUN_ARRIVE)
         {
             spot = mine->step->spot;
             return true;

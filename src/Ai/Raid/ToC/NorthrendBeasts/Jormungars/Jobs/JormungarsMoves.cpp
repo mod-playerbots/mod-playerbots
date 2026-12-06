@@ -946,7 +946,8 @@ bool WormReachCrossesPool(PlayerbotAI* botAI)
     WormMember const* me = FindMember(*state, self);
     WormRole const role = me ? me->role : RoleOf(bot);
     Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    ReachHazard const hazard = ReachThroughHazard(botAI, bot, *state, role, target, duty, HeldOut(*state, me, duty), now);
+    ReachHazard const hazard =
+        ReachThroughHazard(botAI, bot, *state, role, target, duty, HeldOut(*state, me, duty), now);
     if (hazard == ReachHazard::None)
     {
         if (JormungarsMine* mine = Mine(bot))

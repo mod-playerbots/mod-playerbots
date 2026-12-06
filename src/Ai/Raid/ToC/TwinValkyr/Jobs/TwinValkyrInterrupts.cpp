@@ -52,7 +52,8 @@ char const* TwinReadyInterrupt(Player* bot, Unit* twin)
     auto const ready = [bot, botAI, twin](char const* spell) -> char const*
     {
         uint32 const id = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
-        bool const ok = id && !bot->GetSpellHistory()->HasCooldown(id) && CanAffordSpell(bot, id) && botAI->CanCastSpell(id, twin);
+        bool const ok =
+            id && !bot->GetSpellHistory()->HasCooldown(id) && CanAffordSpell(bot, id) && botAI->CanCastSpell(id, twin);
         return ok ? spell : nullptr;
     };
 

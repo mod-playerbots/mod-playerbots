@@ -110,7 +110,8 @@ float RoomLeft(IcehowlBreathState const& state, BreathBearing const& bearing, Un
     float const angle = BearingAngle(state, bearing.step);
     float const drift = (icehowl->GetPositionX() - state.spot.GetPositionX()) * std::cos(angle) +
                         (icehowl->GetPositionY() - state.spot.GetPositionY()) * std::sin(angle);
-    return std::min(bearing.room - drift, PoolCut(state.pools, icehowl->GetPositionX(), icehowl->GetPositionY(), angle));
+    return std::min(bearing.room - drift,
+                    PoolCut(state.pools, icehowl->GetPositionX(), icehowl->GetPositionY(), angle));
 }
 
 bool RoomRanShort(IcehowlBreathState const& state, Unit* icehowl)

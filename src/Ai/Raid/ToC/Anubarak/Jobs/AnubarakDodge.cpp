@@ -74,8 +74,9 @@ static std::vector<AnubarakPursuit::Point> const& DodgeTrack(Player* bot, Creatu
     std::vector<AnubarakPursuit::Point> track;
     Player* kiter = GetSpikeTarget(bot);
     if (!kiter)
-        track = AnubarakPursuit::MotionTrack(ToPoint(spike->GetPosition()), SpikeMotion(spike, false),
-                                             ANUBARAK_DODGE_TRACK_S, ANUBARAK_DODGE_TRACK_TICKS * AnubarakPursuit::TICK_S);
+        track =
+            AnubarakPursuit::MotionTrack(ToPoint(spike->GetPosition()), SpikeMotion(spike, false),
+                                         ANUBARAK_DODGE_TRACK_S, ANUBARAK_DODGE_TRACK_TICKS * AnubarakPursuit::TICK_S);
     else
     {
         KitePlan const& plan = state.kitePlan;

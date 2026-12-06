@@ -156,7 +156,8 @@ std::array<AnubarakPursuit::Point, 2> PairSpotsOf(Position const& north, Positio
 
 std::array<AnubarakPursuit::Point, 2> HeroicPairSpots()
 {
-    return PairSpotsOf(ANUBARAK_SPHERE_HOMES[ANUBARAK_TANK_HOME_NORTH], ANUBARAK_SPHERE_HOMES[ANUBARAK_TANK_HOME_SOUTH]);
+    return PairSpotsOf(ANUBARAK_SPHERE_HOMES[ANUBARAK_TANK_HOME_NORTH],
+                       ANUBARAK_SPHERE_HOMES[ANUBARAK_TANK_HOME_SOUTH]);
 }
 
 Position SideSpot(AnubarakState const& state, std::vector<Creature*> const& spheres, ObjectGuid const held[2],

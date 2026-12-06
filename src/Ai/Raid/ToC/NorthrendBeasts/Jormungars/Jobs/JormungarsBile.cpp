@@ -167,8 +167,9 @@ void DealBileScatter(PlayerbotAI* botAI, Map* map, JormungarsState& state, uint3
         }
 
         std::function<bool(float, float)> inReach;
-        std::vector<HazardCircle> const healers =
-            member->role == WormRole::Heal ? std::vector<HazardCircle>() : HealerReach(memberAI, player, state, now, 0.0f);
+        std::vector<HazardCircle> const healers = member->role == WormRole::Heal
+                                                      ? std::vector<HazardCircle>()
+                                                      : HealerReach(memberAI, player, state, now, 0.0f);
         Unit* target = memberAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
         if (member->role == WormRole::Ranged && target && target->IsAlive())
         {
@@ -186,7 +187,8 @@ void DealBileScatter(PlayerbotAI* botAI, Map* map, JormungarsState& state, uint3
         if (circles.empty())
             circles.emplace_back(member->pos, 0.0f);
 
-        auto const search = [&](std::vector<HazardCircle> const& hazards, std::function<bool(float, float)> const& accepts)
+        auto const search =
+            [&](std::vector<HazardCircle> const& hazards, std::function<bool(float, float)> const& accepts)
         {
             return FindNearestPositionClearOfHazards(player, hazards, WORM_SEARCH_RADIUS, 2.0f,
                                                      static_cast<float>(M_PI) / 8.0f, &prefer, accepts, &sweep);

@@ -334,7 +334,8 @@ AnubarakPursuit::Pace KiterPace(Player* kiter)
     {
         float const after =
             std::max(now / (1.0f + SpeedBoostPct(aura) / 100.0f), std::min(now, playerBaseMoveSpeed[MOVE_RUN]));
-        return AnubarakPursuit::Pace(after, now, static_cast<float>(std::max(aura->GetDuration(), 0)) / IN_MILLISECONDS);
+        return AnubarakPursuit::Pace(after, now,
+                                     static_cast<float>(std::max(aura->GetDuration(), 0)) / IN_MILLISECONDS);
     }
 
     return AnubarakPursuit::Pace(now);
@@ -483,9 +484,10 @@ AnubarakKitePlanner::KiteWorld KiteWorldFor(Player* kiter, Creature* spike, Anub
     }
 
     w.spike = PursuitSpike(spike);
-    w.lifeS = std::max(AnubarakPursuit::TICK_S,
-                       static_cast<float>(static_cast<int32>(state.submergedMs + ANUBARAK_SPIKE_LIFE_MS - getMSTime())) /
-                           IN_MILLISECONDS);
+    w.lifeS =
+        std::max(AnubarakPursuit::TICK_S,
+                 static_cast<float>(static_cast<int32>(state.submergedMs + ANUBARAK_SPIKE_LIFE_MS - getMSTime())) /
+                     IN_MILLISECONDS);
 
     Creature* tanks[2] = {LatchedTankPatch(kiter, state, 0), LatchedTankPatch(kiter, state, 1)};
     std::vector<Position> const tankSpots = LatchedTankSpots(kiter, state);
@@ -825,8 +827,8 @@ KitePlan& PlanKite(Player* kiter, Creature* spike, AnubarakState& state)
     int const patch = plan.candidate.patch;
     plan.patchGuid = patch >= 0 ? ObjectGuid(w.patches[static_cast<size_t>(patch)].id) : ObjectGuid::Empty;
     if (patch >= 0)
-        plan.patchPos = Position(w.patches[static_cast<size_t>(patch)].pos.x, w.patches[static_cast<size_t>(patch)].pos.y,
-                                 kiter->GetPositionZ());
+        plan.patchPos = Position(w.patches[static_cast<size_t>(patch)].pos.x,
+                                 w.patches[static_cast<size_t>(patch)].pos.y, kiter->GetPositionZ());
 
     return plan;
 }
@@ -846,7 +848,8 @@ bool GetAnubarakKiteStand(Player* bot, AnubarakKiteStand& out)
 
     int const at = PlanTick(plan, bot);
     int const ahead = AnubarakKitePlanner::AheadTick(
-        track, at, static_cast<int>(std::lround(ANUBARAK_KITE_AHEAD_S / AnubarakPursuit::TICK_S)), ANUBARAK_KITE_AHEAD_YD);
+        track, at, static_cast<int>(std::lround(ANUBARAK_KITE_AHEAD_S / AnubarakPursuit::TICK_S)),
+        ANUBARAK_KITE_AHEAD_YD);
     AnubarakPursuit::Point const target = track[static_cast<size_t>(ahead)];
     out.stand = ValidateFloorPoint(bot, Position(target.x, target.y, bot->GetPositionZ()));
 

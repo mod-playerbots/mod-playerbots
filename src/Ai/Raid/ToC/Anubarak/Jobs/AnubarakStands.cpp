@@ -817,13 +817,14 @@ bool GetAnubarakHealerStand(Player* bot, Position& out)
     if (mainTank && mainTank->IsAlive() && Dist2d(centre, mainTank->GetPosition()) > ANUBARAK_HEALER_MAIN_TANK_REACH)
     {
         bool const sides = !split && healers.size() > 1 && index < healers.size() &&
-                           std::any_of(std::begin(state->sideTanks), std::end(state->sideTanks),
-                                       [&](ObjectGuid const& guid)
-                                       {
-                                           Player* tank = guid.IsEmpty() ? nullptr : ObjectAccessor::GetPlayer(*bot, guid);
-                                           return tank && tank->IsAlive() &&
-                                                  Dist2d(centre, tank->GetPosition()) <= ANUBARAK_HEALER_MAIN_TANK_REACH;
-                                       });
+                           std::any_of(
+                               std::begin(state->sideTanks), std::end(state->sideTanks),
+                               [&](ObjectGuid const& guid)
+                               {
+                                   Player* tank = guid.IsEmpty() ? nullptr : ObjectAccessor::GetPlayer(*bot, guid);
+                                   return tank && tank->IsAlive() &&
+                                          Dist2d(centre, tank->GetPosition()) <= ANUBARAK_HEALER_MAIN_TANK_REACH;
+                               });
         bool const follows = !sides || index % 2 == 1;
         if (sides)
         {
@@ -948,8 +949,8 @@ void RefreshBehind(PlayerbotAI* botAI, AnubarakState& state)
     std::vector<Position> const patches = PatchPositions(bot, state);
     bool const lost =
         mine != state.behindStands.end() &&
-        (!OffPatches(mine->second, patches) ||
-         Dist2d(mine->second, BehindBossRef(bot, boss)) > ANUBARAK_BEHIND_RANGED_BOSS_REACH + ANUBARAK_BEHIND_KEEP_SLACK);
+        (!OffPatches(mine->second, patches) || Dist2d(mine->second, BehindBossRef(bot, boss)) >
+                                                   ANUBARAK_BEHIND_RANGED_BOSS_REACH + ANUBARAK_BEHIND_KEEP_SLACK);
     RefreshBehindStands(bot, state, boss, lost);
 }
 }

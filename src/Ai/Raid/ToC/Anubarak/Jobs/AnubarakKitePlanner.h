@@ -476,7 +476,10 @@ inline void PlanHand(CatchWindow& window, int land, Rules const& r)
     window.skipTo = land + ToTick(r.handS - r.handMarginS);
 }
 
-inline bool Caught(Point spike, Point kiter, Rules const& r) { return Dist(spike, kiter) <= r.impaleReach + r.catchMargin; }
+inline bool Caught(Point spike, Point kiter, Rules const& r)
+{
+    return Dist(spike, kiter) <= r.impaleReach + r.catchMargin;
+}
 
 inline bool FailCountsAfterCatch(Run const& run, int catchTick, Spike const& atCatch, Rules const& r)
 {
@@ -975,7 +978,8 @@ inline Candidate HeldCandidate(Candidate const& held, float elapsedS, KiteWorld 
 
     int const ticks = Detail::Ticks(w, r);
     int const at = NearestTick(held.track, w.kiter, static_cast<int>(std::lround(elapsedS / TICK_S)), slackTicks);
-    for (size_t i = static_cast<size_t>(at) + 1; i < held.track.size() && static_cast<int>(c.track.size()) <= ticks; ++i)
+    for (size_t i = static_cast<size_t>(at) + 1; i < held.track.size() && static_cast<int>(c.track.size()) <= ticks;
+         ++i)
         c.track.push_back(held.track[i]);
 
     c.turnTick = held.turnTick >= 0 ? std::max(held.turnTick - at, 0) : -1;

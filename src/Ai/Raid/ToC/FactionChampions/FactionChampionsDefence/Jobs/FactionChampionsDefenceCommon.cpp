@@ -81,7 +81,8 @@ bool IsHunter(uint32 entry)
 
 bool SpellReady(Player* player, uint32 spellId)
 {
-    return spellId && player->HasSpell(spellId) && !player->GetSpellHistory()->HasCooldown(spellId) && CanPayFor(player, spellId);
+    return spellId && player->HasSpell(spellId) && !player->GetSpellHistory()->HasCooldown(spellId) &&
+           CanPayFor(player, spellId);
 }
 
 bool FreeToAct(Player* player) { return InControl(player) && !MidCast(player); }

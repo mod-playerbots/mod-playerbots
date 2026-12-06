@@ -411,8 +411,8 @@ bool FarGripStand(Player* dk, Creature* sphere, Position const& spot, Position& 
     Vec2 toward = Delta(sphere->GetPosition(), spot);
     float const length = Length(toward);
     float const height = sphere->GetPositionZ() - spot.GetPositionZ();
-    float const flat =
-        std::sqrt(std::max(ANUBARAK_GRIP_RANGE * ANUBARAK_GRIP_RANGE - height * height, 0.0f)) - ANUBARAK_GRIP_REACH_MARGIN;
+    float const flat = std::sqrt(std::max(ANUBARAK_GRIP_RANGE * ANUBARAK_GRIP_RANGE - height * height, 0.0f)) -
+                       ANUBARAK_GRIP_REACH_MARGIN;
     if (length < 1.0f || flat < 1.0f)
         return false;
 
@@ -829,8 +829,8 @@ void ComputeDuties(Player* bot, AnubarakState& state)
 
             Position other;
             bool const hasOther = otherOf(side, other);
-            if (Creature* sphere =
-                    SideSphere(state, side, spots[side], hasOther ? &other : nullptr, sideFlying, previous, taken, now, true))
+            if (Creature* sphere = SideSphere(state, side, spots[side], hasOther ? &other : nullptr, sideFlying,
+                                              previous, taken, now, true))
             {
                 needs.emplace_back(SIDE_LABELS[side], sphere);
                 served[side] = true;
@@ -850,8 +850,8 @@ void ComputeDuties(Player* bot, AnubarakState& state)
 
             Position other;
             bool const hasOther = otherOf(side, other);
-            if (Creature* sphere =
-                    SideSphere(state, side, spots[side], hasOther ? &other : nullptr, sideFlying, previous, taken, now, false))
+            if (Creature* sphere = SideSphere(state, side, spots[side], hasOther ? &other : nullptr, sideFlying,
+                                              previous, taken, now, false))
                 needs.emplace_back(SIDE_LABELS[side], sphere);
         }
 

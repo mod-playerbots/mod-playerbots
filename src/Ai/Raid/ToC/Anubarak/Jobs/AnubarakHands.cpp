@@ -89,8 +89,8 @@ ProtectClaim const* DeriveProtection(Player* bot, AnubarakState* state)
                             ReadySpeedBoost(kiter, boost);
     bool const handDue =
         caught && impaleMs <= ANUBARAK_KITE_HAND_LEAD_S * IN_MILLISECONDS &&
-        spikeDist <= ANUBARAK_IMPALE_REACH +
-                         std::max(0.0f, spike->GetSpeed(MOVE_RUN) - KiterRunSpeed(kiter)) * ANUBARAK_KITE_HAND_CLOSE_S &&
+        spikeDist <= ANUBARAK_IMPALE_REACH + std::max(0.0f, spike->GetSpeed(MOVE_RUN) - KiterRunSpeed(kiter)) *
+                                                 ANUBARAK_KITE_HAND_CLOSE_S &&
         KiterRunSpeed(kiter) <= spike->GetSpeed(MOVE_RUN) && !boostFirst;
     claim.spikeInImmunityRange = spikeDist <= ANUBARAK_KITE_IMMUNITY_RANGE;
     claim.spikeFaster = caught;
@@ -99,8 +99,8 @@ ProtectClaim const* DeriveProtection(Player* bot, AnubarakState* state)
     bool const handKite = HandKite(*plan);
     bool const selfHand = handKite && plan->hand == kiterGuid;
     bool const ownPlanned = plan->outcome.ownS >= 0.0f;
-    claim.standReachable =
-        (plan->outcome.ending == Ending::Patch || plan->outcome.ending == Ending::PatchHand) && !claim.spikeInImmunityRange;
+    claim.standReachable = (plan->outcome.ending == Ending::Patch || plan->outcome.ending == Ending::PatchHand) &&
+                           !claim.spikeInImmunityRange;
     bool const teleportPlanned = plan->outcome.teleportS >= 0.0f;
     claim.need = !immune && !forbearance && !selfHand && handDue &&
                  (handKite || (!claim.standReachable && !ownPlanned && !teleportPlanned));
@@ -197,9 +197,10 @@ static bool ShadowSpot(Player* paladin, Player* kiter, Creature* spike, std::vec
 {
     Vec2 const toCenter = Delta(kiter->GetPosition(), ANUBARAK_ROOM_CENTER);
     float const length = Length(toCenter);
-    Position const base = length > ANUBARAK_ESCORT_SHORT
-                              ? Offset(kiter->GetPosition(), {toCenter.x / length, toCenter.y / length}, ANUBARAK_ESCORT_SHORT)
-                              : ANUBARAK_ROOM_CENTER;
+    Position const base =
+        length > ANUBARAK_ESCORT_SHORT
+            ? Offset(kiter->GetPosition(), {toCenter.x / length, toCenter.y / length}, ANUBARAK_ESCORT_SHORT)
+            : ANUBARAK_ROOM_CENTER;
     auto const clear = [&](Position const& raw)
     {
         return Dist2d(raw, spike->GetPosition()) >= spikeClearance &&

@@ -126,7 +126,8 @@ int32 RageKeptOnStanceSwap(Player* warrior)
 bool StanceSwapFor(Player* warrior, uint32 spellId)
 {
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
-    if (!info || !warrior->HasSpell(SPELL_DEFENSIVE_STANCE) || warrior->GetSpellHistory()->HasCooldown(SPELL_DEFENSIVE_STANCE) ||
+    if (!info || !warrior->HasSpell(SPELL_DEFENSIVE_STANCE) ||
+        warrior->GetSpellHistory()->HasCooldown(SPELL_DEFENSIVE_STANCE) ||
         warrior->GetSpellHistory()->HasGlobalCooldown(info) ||
         info->CheckShapeshift(FORM_DEFENSIVESTANCE) != SPELL_CAST_OK)
         return false;

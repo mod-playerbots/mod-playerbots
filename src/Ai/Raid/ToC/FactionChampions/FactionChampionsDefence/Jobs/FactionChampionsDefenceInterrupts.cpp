@@ -60,7 +60,8 @@ char const* ReadyRangedInterrupt(Player* player, PlayerbotAI* botAI, Unit* warlo
     Pet* pet = player->GetPet();
     if (pet && pet->IsAlive() && !pet->HasUnitState(UNIT_STATE_LOST_CONTROL))
         for (uint32 rank : SPELL_LOCK_RANKS)
-            if (pet->HasSpell(rank) && !pet->GetSpellHistory()->HasCooldown(rank) && pet->IsWithinCombatRange(warlock, SPELL_LOCK_RANGE))
+            if (pet->HasSpell(rank) && !pet->GetSpellHistory()->HasCooldown(rank) &&
+                pet->IsWithinCombatRange(warlock, SPELL_LOCK_RANGE))
                 return "spell lock";
 
     return nullptr;

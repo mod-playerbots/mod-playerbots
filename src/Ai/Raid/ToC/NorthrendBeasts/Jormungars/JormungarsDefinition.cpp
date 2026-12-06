@@ -26,7 +26,9 @@ void DefineJormungars(EncounterBuilder& e)
     e.Node(
         "northrend worms dps target",
         [](PlayerbotAI* botAI) -> Trigger*
-        { return new NorthrendBeastsDpsTargetTrigger(botAI, "northrend worms dps target", NorthrendBeastsStem::Worms); },
+        {
+            return new NorthrendBeastsDpsTargetTrigger(botAI, "northrend worms dps target", NorthrendBeastsStem::Worms);
+        },
         "northrend worms dps target",
         [](PlayerbotAI* botAI) -> Action*
         { return new NorthrendBeastsDpsTargetAction(botAI, "northrend worms dps target"); },

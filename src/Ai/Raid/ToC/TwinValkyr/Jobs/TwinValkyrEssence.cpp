@@ -148,7 +148,8 @@ Creature* GetEssencePortal(Player* bot, TwinColour colour, bool fastest)
     auto const walk = [&](TwinPortal const& portal)
     {
         float const there = bot->GetExactDist2d(portal.position);
-        return fastest || stand.role == TwinStandRole::None ? there : there + portal.position.GetExactDist2d(stand.spot);
+        return fastest || stand.role == TwinStandRole::None ? there
+                                                            : there + portal.position.GetExactDist2d(stand.spot);
     };
 
     TwinPortal const* best = nullptr;

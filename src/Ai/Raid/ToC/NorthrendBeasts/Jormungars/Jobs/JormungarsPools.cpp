@@ -53,8 +53,10 @@ Position PushOutOfSlimePools(PlayerbotAI* botAI, Position const& spot)
 
             float const cx = centre.GetPositionX();
             float const cy = centre.GetPositionY();
-            float angle = centre.GetExactDist2d(out) > FEET_CLEARANCE ? centre.GetAngle(&out) : centre.GetAngle(&ARENA_CENTER);
-            Position pushed(cx + circle.second * std::cos(angle), cy + circle.second * std::sin(angle), out.GetPositionZ());
+            float angle =
+                centre.GetExactDist2d(out) > FEET_CLEARANCE ? centre.GetAngle(&out) : centre.GetAngle(&ARENA_CENTER);
+            Position pushed(cx + circle.second * std::cos(angle), cy + circle.second * std::sin(angle),
+                            out.GetPositionZ());
             if (ARENA_CENTER.GetExactDist2d(pushed) > WORM_SPOT_FLOOR_RADIUS)
             {
                 angle = centre.GetAngle(&ARENA_CENTER);

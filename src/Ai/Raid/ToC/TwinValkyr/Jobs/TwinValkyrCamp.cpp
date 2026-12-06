@@ -110,8 +110,8 @@ Position SoakSlot(TwinCamp camp, size_t index, size_t count)
 Position StagingSoakSpot(size_t index, size_t count)
 {
     CampFrame const frame = FrameAt(TWIN_STAGING_SOAK_PORTAL);
-    float const side = TWIN_STAGING_SOAK_SIDE +
-                       TWIN_STAGING_SOAK_SPACING * (static_cast<float>(index) - (static_cast<float>(count) - 1.0f) / 2.0f);
+    float const side = TWIN_STAGING_SOAK_SIDE + TWIN_STAGING_SOAK_SPACING * (static_cast<float>(index) -
+                                                                             (static_cast<float>(count) - 1.0f) / 2.0f);
     return Position(frame.px + frame.ux * TWIN_STAGING_SOAK_IN + frame.wx * side,
                     frame.py + frame.uy * TWIN_STAGING_SOAK_IN + frame.wy * side, TWIN_CAMP_Z);
 }
