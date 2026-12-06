@@ -11,8 +11,6 @@
 #include "Playerbots.h"
 #include "Unit.h"
 
-#include <cstdio>
-
 using namespace EncounterHelpers;
 
 namespace UldFreya
