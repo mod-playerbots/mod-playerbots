@@ -2341,6 +2341,11 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
                                                                            x, y, z))
             continue;
 
+        // The collision check follows the path mesh, which can run down a steep side past a cliff edge. A step
+        // out of a cloud stays on the same ground: nothing steeper than 45 degrees up or down from the bot.
+        if (std::abs(z - bot->GetPositionZ()) > bot->GetExactDist2d(x, y))
+            continue;
+
         // A wall can cut the spot short, so check it again where it ended up.
         spot.Relocate(x, y, z);
         if (spot.GetExactDist(centre) < radius || !fits(spot))
