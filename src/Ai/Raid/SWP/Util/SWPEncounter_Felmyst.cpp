@@ -201,9 +201,8 @@ void AdvanceFelmystFogBreathTracker(Unit* felmyst, FogBreathState& tracker)
             tracker.lastCompletedLane = tracker.armedBreathLane;
             tracker.armedBreathLane = FogLane::None;
 
-            constexpr uint32 thirdBreathWindowMs = 10 * IN_MILLISECONDS;
             if (tracker.completedBreathCount >= FOG_BREATHS_PER_AIR_PHASE)
-                tracker.thirdBreathWindowExpireMs = getMSTime() + thirdBreathWindowMs;
+                tracker.thirdBreathCompletedMs = getMSTime();
         }
 
         tracker.lastDestinationLocation = destinationLocation;
@@ -227,7 +226,8 @@ void AdvanceFelmystFogTracker(Unit* felmyst, FelmystEncounterState& state)
     {
         tracker.lane = lane;
         tracker.phase = FogPhase::Windup;
-        tracker.expireMs = now + fogWindupGraceMs;
+        tracker.phaseStartMs = now;
+        tracker.phaseGraceMs = fogWindupGraceMs;
         state.laneReadThisPhase = true;
     };
 
@@ -243,7 +243,8 @@ void AdvanceFelmystFogTracker(Unit* felmyst, FelmystEncounterState& state)
             return;
 
         tracker.phase = FogPhase::Breath;
-        tracker.expireMs = now + fogRecoveryGraceMs;
+        tracker.phaseStartMs = now;
+        tracker.phaseGraceMs = fogRecoveryGraceMs;
         return;
     }
 
@@ -259,7 +260,8 @@ void AdvanceFelmystFogTracker(Unit* felmyst, FelmystEncounterState& state)
 
     bool const atSide =
         IsFogSideLocation(currentLocation) || IsFogSideLocation(destinationLocation);
-    if (tracker.phase != FogPhase::None && tracker.lane != FogLane::None && tracker.expireMs > now)
+    if (tracker.phase != FogPhase::None && tracker.lane != FogLane::None &&
+        getMSTimeDiff(tracker.phaseStartMs, now) < tracker.phaseGraceMs)
     {
         if (tracker.phase != FogPhase::Windup || atSide)
             tracker.phase = FogPhase::Recovery;
@@ -316,7 +318,7 @@ bool IsPostThirdBreathWindowOpen(FogBreathState const& tracker)
 {
     return tracker.completedBreathCount >= FOG_BREATHS_PER_AIR_PHASE &&
         tracker.lastCompletedLane != FogLane::None &&
-        tracker.thirdBreathWindowExpireMs > getMSTime();
+        getMSTimeDiff(tracker.thirdBreathCompletedMs, getMSTime()) < FOG_THIRD_BREATH_WINDOW_MS;
 }
 
 } // end anonymous namespace
@@ -790,7 +792,8 @@ FogLane GetFelmystFogLaneToClear(Player* player, Unit* felmyst)
 
     FogOfCorruptionState const& fog = state->fogOfCorruption;
     if (fog.phase == FogPhase::None || fog.phase == FogPhase::Recovery ||
-        fog.lane == FogLane::None || fog.expireMs <= getMSTime() ||
+        fog.lane == FogLane::None ||
+        getMSTimeDiff(fog.phaseStartMs, getMSTime()) >= fog.phaseGraceMs ||
         IsFelmystClearOfFogLane(player->GetPositionX(), player->GetPositionY(), fog.lane))
     {
         return FogLane::None;
@@ -954,7 +957,7 @@ bool IsFelmystPetHoldActive(Player* bot)
     return !isRangedPet || !IsFelmystTakeoffFocusActive(felmyst);
 }
 
-void RecordFelmystIncomingEncapsulateTarget(Player* target, uint32 durationMs)
+void RecordFelmystIncomingEncapsulateTarget(Player* target)
 {
     if (!target)
         return;
@@ -963,10 +966,10 @@ void RecordFelmystIncomingEncapsulateTarget(Player* target, uint32 durationMs)
     IncomingEncapsulateState& state = FelmystState(target->GetInstanceId()).incomingEncapsulate;
 
     if (state.targetGuid != target->GetGUID())
-        state.delayMs = now + ENCAPSULATE_DELAY_MS;
+        state.targetRecordedMs = now;
 
     state.targetGuid = target->GetGUID();
-    state.expireMs = now + durationMs;
+    state.refreshedMs = now;
     state.auraObserved = false;
 }
 
@@ -991,10 +994,16 @@ Player* GetFelmystEncapsulateTarget(Player* player)
             return incomingTarget;
         }
 
-        if (!incomingTarget || incomingState.auraObserved || incomingState.expireMs <= now)
+        if (!incomingTarget || incomingState.auraObserved ||
+            getMSTimeDiff(incomingState.refreshedMs, now) >= INCOMING_ENCAPSULATE_EXPIRY_MS)
+        {
             felmystState->incomingEncapsulate = IncomingEncapsulateState{};
+        }
         else
-            return incomingState.delayMs <= now ? incomingTarget : nullptr;
+        {
+            return getMSTimeDiff(incomingState.targetRecordedMs, now) >= ENCAPSULATE_DELAY_MS ?
+                incomingTarget : nullptr;
+        }
     }
 
     Player* closestTarget = nullptr;

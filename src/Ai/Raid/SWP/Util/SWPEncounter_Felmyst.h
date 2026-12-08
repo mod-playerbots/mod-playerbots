@@ -84,8 +84,8 @@ enum class FelmystAirStep : uint8
 struct IncomingEncapsulateState
 {
     ObjectGuid targetGuid = ObjectGuid::Empty;
-    uint32 delayMs = 0;
-    uint32 expireMs = 0;
+    uint32 targetRecordedMs = 0;
+    uint32 refreshedMs = 0;
     bool auraObserved = false;
 };
 
@@ -93,7 +93,8 @@ struct FogOfCorruptionState
 {
     FogLane lane = FogLane::None;
     FogPhase phase = FogPhase::None;
-    uint32 expireMs = 0;
+    uint32 phaseStartMs = 0;
+    uint32 phaseGraceMs = 0;
 };
 
 struct FogBreathState
@@ -102,7 +103,7 @@ struct FogBreathState
     FogLane lastCompletedLane = FogLane::None;
     FogLane armedBreathLane = FogLane::None;
     uint8 completedBreathCount = 0;
-    uint32 thirdBreathWindowExpireMs = 0;
+    uint32 thirdBreathCompletedMs = 0;
 };
 
 struct FogSafeThreshold
@@ -115,6 +116,7 @@ inline constexpr uint32 FELMYST_GROUND_PHASE_DURATION_MS = 60 * IN_MILLISECONDS;
 // Start of air phase: 1s takeoff, then 27s over the takeoff point before flying to a side point.
 inline constexpr uint32 FELMYST_TAKEOFF_HOVER_END_MS = 28 * IN_MILLISECONDS;
 inline constexpr uint8 FOG_BREATHS_PER_AIR_PHASE = 3;
+inline constexpr uint32 FOG_THIRD_BREATH_WINDOW_MS = 10 * IN_MILLISECONDS;
 // How close Felmyst or her flight destination must be to a script point to count as at it.
 inline constexpr float FELMYST_LOCATION_MATCH_DISTANCE = 2.0f;
 
@@ -133,6 +135,8 @@ inline constexpr float FELMYST_MELEE_STACK_ARRIVAL_DISTANCE = 0.25f;
 // Players see Felmyst turn to her Encapsulate target just before the cast. Bots wait this long
 // after the cast begins, or they would move before she has visibly turned.
 inline constexpr uint32 ENCAPSULATE_DELAY_MS = 300;
+// A target recorded when Encapsulate's cast begins is dropped if its aura hasn't appeared by then.
+inline constexpr uint32 INCOMING_ENCAPSULATE_EXPIRY_MS = 3 * IN_MILLISECONDS;
 // Encapsulate (45662) hits friendly units within this distance of its target, center to center.
 inline constexpr float ENCAPSULATE_RADIUS = 20.0f;
 inline constexpr float ENCAPSULATE_CLEARANCE = ENCAPSULATE_RADIUS + 2.0f;
@@ -326,8 +330,7 @@ bool TryGetFelmystLandingApproachDestination(
 bool IsFelmystLandingHoldWindowActive(Player* bot);
 bool IsFelmystLandingDpsHoldActive(Player* bot);
 bool IsFelmystPetHoldActive(Player* bot);
-void RecordFelmystIncomingEncapsulateTarget(
-    Player* target, uint32 durationMs = 3 * IN_MILLISECONDS);
+void RecordFelmystIncomingEncapsulateTarget(Player* target);
 Player* GetFelmystEncapsulateTarget(Player* player);
 bool ShouldMoveAwayFromFelmystEncapsulateTarget(
     Player* player, Unit* felmyst, Player* encapsulateTarget);

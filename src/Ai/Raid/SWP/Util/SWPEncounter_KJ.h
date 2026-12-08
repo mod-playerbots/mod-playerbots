@@ -29,7 +29,7 @@ namespace SwpHelpers
 struct KiljaedenArmageddon
 {
     Position destination;
-    uint32 expireMs = 0;
+    uint32 recordedMs = 0;
 };
 
 // The Hands of the Deceiver, in kill order.

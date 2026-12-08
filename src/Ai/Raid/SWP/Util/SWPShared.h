@@ -211,6 +211,9 @@ inline constexpr float PATH_STEP_DISTANCE = 3.5f;
 inline constexpr float PATH_BACKWARD_STEP_DISTANCE = 2.25f;
 inline constexpr float SWP_ARRIVAL_DISTANCE = 2.0f;
 inline constexpr uint32 MIN_GLOBAL_COOLDOWN_MS = 1000; // Spell.cpp MIN_GCD
+// If a non-tank bot is below this health, assume that an immunity move is being used to survive an
+// imminent danger and thus do not cancel it.
+inline constexpr float KEEP_SELF_IMMUNITY_HEALTH_PCT = 50.0f;
 inline constexpr float SHOCKWAVE_CONE_ARC = static_cast<float>(M_PI) / 2.0f;
 // Brutallus and Felmyst are fought within this 2D distance of DEAD_SCAR_CENTER; Felmyst's vapor
 // routes reach 57 yd from it.

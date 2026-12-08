@@ -59,8 +59,7 @@ bool VolatileFiendSelfDestructsWhenNearTrigger::IsActive()
     if (IsEncounterInProgress(bot, SWP_MAP_ID))
         return false;
 
-    Unit* fiend = GetNearestVolatileFiend(botAI);
-    return fiend && fiend->IsAlive();
+    return GetNearestVolatileFiend(botAI);
 }
 
 bool ApocalypseGuardProtectedByInfernalDefenseTrigger::IsActive()
@@ -190,6 +189,9 @@ bool BrutallusBurnOnNonTankTrigger::IsActiveInEncounter()
 bool FelmystHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
     if (bot->getClass() != CLASS_HUNTER)
+        return false;
+
+    if (!CanUseMisdirection(bot))
         return false;
 
     Unit* felmyst = GetEncounterBoss();

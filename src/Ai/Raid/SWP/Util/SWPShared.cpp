@@ -61,12 +61,16 @@ Unit* GetSwpBoss(Player* bot, SwpBosses boss)
 }
 
 // Ice Block and Divine Shield stop a bot from contributing so should be cancelled; a Holy Paladin's
-// Divine Shield and Cloak of Shadows don't so they can remain for their duration.
+// Divine Shield and Cloak of Shadows don't so they can remain for their duration. A tank cancels at
+// any health, since immunity suppresses its threat and it loses aggro for the duration.
 uint32 GetCancelableSelfImmunity(Player* bot)
 {
     uint32 const spellId = GetSelfImmunitySpell(bot);
-    if (!spellId || bot->getClass() == CLASS_ROGUE || PlayerbotAI::IsHeal(bot))
+    if (!spellId || bot->getClass() == CLASS_ROGUE || PlayerbotAI::IsHeal(bot) ||
+        (!PlayerbotAI::IsTank(bot) && bot->GetHealthPct() < KEEP_SELF_IMMUNITY_HEALTH_PCT))
+    {
         return 0;
+    }
 
     return bot->HasAura(spellId) ? spellId : 0;
 }

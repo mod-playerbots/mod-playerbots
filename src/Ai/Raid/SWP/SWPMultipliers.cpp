@@ -185,7 +185,7 @@ float VolatileFiendRestrictApproachMultiplier::GetValue(Action* action)
         return 1.0f;
 
     Creature* volatileFiend = GetNearestVolatileFiend(botAI);
-    if (!volatileFiend || !volatileFiend->IsAlive())
+    if (!volatileFiend)
         return 1.0f;
 
     return bot->GetExactDist(volatileFiend) < VOLATILE_FIEND_APPROACH_SUPPRESSION_RADIUS ?

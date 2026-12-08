@@ -187,23 +187,21 @@ bool SunwellMisdirectToMainTankAction::Execute(Event /*event*/)
 bool VolatileFiendInterceptAction::Execute(Event /*event*/)
 {
     Creature* fiend = GetNearestVolatileFiend(botAI);
-    return fiend && Attack(fiend);
+    if (!fiend || !fiend->IsSummon() || AI_VALUE(Unit*, "current target") == fiend)
+        return false;
+
+    return Attack(fiend);
 }
 
 bool VolatileFiendInterceptAction::isUseful()
 {
-    if (!IsVolatileFiendInterceptor(bot))
-        return false;
-
-    Creature* fiend = GetNearestVolatileFiend(botAI);
-    return fiend && fiend->IsAlive() && fiend->IsSummon() &&
-        AI_VALUE(Unit*, "current target") != fiend;
+    return IsVolatileFiendInterceptor(bot);
 }
 
 bool VolatileFiendMoveAwayAction::Execute(Event /*event*/)
 {
     Creature* fiend = GetNearestVolatileFiend(botAI);
-    if (!fiend || !fiend->IsAlive())
+    if (!fiend)
         return false;
 
     float const distanceToFiend = bot->GetExactDist(fiend);

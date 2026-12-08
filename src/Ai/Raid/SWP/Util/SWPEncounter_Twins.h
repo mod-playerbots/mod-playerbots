@@ -26,7 +26,7 @@ namespace SwpHelpers
 struct EredarTwinsConflagrationImpact
 {
     ObjectGuid targetGuid;
-    uint32 expireMs = 0;
+    uint32 recordedMs = 0;
 };
 
 // The twins whose threat cap the bot has reached; empty for a twin the bot may still attack.

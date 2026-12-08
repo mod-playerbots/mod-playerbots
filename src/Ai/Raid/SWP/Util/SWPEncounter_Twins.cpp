@@ -422,7 +422,8 @@ ObjectGuid GetEredarTwinsConflagrationTargetGuid(Unit* alythess, Unit* sacrolash
     EredarTwinsEncounterState const* state =
         twin ? FindEredarTwinsState(twin->GetInstanceId()) : nullptr;
     if (!state || !state->conflagrationImpact ||
-        state->conflagrationImpact->expireMs <= getMSTime())
+        getMSTimeDiff(state->conflagrationImpact->recordedMs, getMSTime()) >=
+            CONFLAGRATION_IMPACT_WINDOW_MS)
     {
         return ObjectGuid::Empty;
     }
@@ -468,8 +469,8 @@ Player* FindEredarTwinsStunnedConflagrationTarget(Player* bot)
 // Records a completed Conflagration cast (a Vanish that stops it never completes it).
 void RecordEredarTwinsConflagrationImpact(Player* target)
 {
-    EredarTwinsState(target->GetInstanceId()).conflagrationImpact = EredarTwinsConflagrationImpact{
-        target->GetGUID(), getMSTime() + CONFLAGRATION_IMPACT_WINDOW_MS };
+    EredarTwinsState(target->GetInstanceId()).conflagrationImpact =
+        EredarTwinsConflagrationImpact{ target->GetGUID(), getMSTime() };
 }
 
 // Shared encounter state

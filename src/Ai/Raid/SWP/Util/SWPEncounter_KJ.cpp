@@ -341,7 +341,7 @@ bool IsKiljaedenHandControlClaimed(Unit* hand)
     if (claimItr == state->handControlClaims.end())
         return false;
 
-    if (claimItr->second > getMSTime())
+    if (getMSTimeDiff(claimItr->second, getMSTime()) < HAND_CONTROL_CLAIM_MS)
         return true;
 
     state->handControlClaims.erase(claimItr);
@@ -350,8 +350,7 @@ bool IsKiljaedenHandControlClaimed(Unit* hand)
 
 void ClaimKiljaedenHandControl(Unit* hand)
 {
-    KiljaedenState(hand->GetInstanceId()).handControlClaims[hand->GetGUID()] =
-        getMSTime() + HAND_CONTROL_CLAIM_MS;
+    KiljaedenState(hand->GetInstanceId()).handControlClaims[hand->GetGUID()] = getMSTime();
 }
 
 std::optional<KiljaedenHand> GetKiljaedenHandIdentity(Unit* hand)
@@ -463,8 +462,7 @@ bool TryGetKiljaedenControlledHand(PlayerbotAI* botAI, Unit*& hand)
 void AddKiljaedenArmageddon(uint32 instanceId, Position const& destination)
 {
     PruneExpiredKiljaedenArmageddons(instanceId);
-    KiljaedenState(instanceId).armageddons.push_back(
-        { destination, getMSTime() + ARMAGEDDON_AVOIDANCE_DURATION_MS });
+    KiljaedenState(instanceId).armageddons.push_back({ destination, getMSTime() });
 }
 
 bool IsOutsideKiljaedenArmageddons(uint32 instanceId, Position const& position, uint32 minAgeMs)
@@ -473,11 +471,10 @@ bool IsOutsideKiljaedenArmageddons(uint32 instanceId, Position const& position, 
     if (!state)
         return true;
 
-    // A hazard expires ARMAGEDDON_AVOIDANCE_DURATION_MS after it's recorded.
-    uint32 const latestCountedExpiryMs = getMSTime() + ARMAGEDDON_AVOIDANCE_DURATION_MS - minAgeMs;
+    uint32 const now = getMSTime();
     for (KiljaedenArmageddon const& armageddon : state->armageddons)
     {
-        if (armageddon.expireMs <= latestCountedExpiryMs &&
+        if (getMSTimeDiff(armageddon.recordedMs, now) >= minAgeMs &&
             position.GetExactDist2d(armageddon.destination) < ARMAGEDDON_CLEARANCE)
         {
             return false;
@@ -495,7 +492,7 @@ void PruneExpiredKiljaedenArmageddons(uint32 instanceId)
 
     uint32 const now = getMSTime();
     std::erase_if(state->armageddons, [now](KiljaedenArmageddon const& armageddon) {
-        return armageddon.expireMs <= now;
+        return getMSTimeDiff(armageddon.recordedMs, now) >= ARMAGEDDON_AVOIDANCE_DURATION_MS;
     });
 }
 
