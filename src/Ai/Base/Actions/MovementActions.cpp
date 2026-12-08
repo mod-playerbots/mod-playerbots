@@ -891,7 +891,7 @@ bool MovementAction::IsDuplicateMove(float x, float y, float z)
     LastMovement& lastMove = *context->GetValue<LastMovement&>("last movement");
 
     // heuristic 5s
-    if (lastMove.msTime + sPlayerbotAIConfig.MaxWaitForMove < getMSTime() ||
+    if (getMSTime() - lastMove.msTime > sPlayerbotAIConfig.MaxWaitForMove ||
         lastMove.lastMoveShort.GetExactDist(x, y, z) > 0.01f)
         return false;
 
@@ -906,7 +906,7 @@ bool MovementAction::IsWaitingForLastMove(MovementPriority priority)
         return false;
 
     // heuristic 5s
-    if (lastMove.lastdelayTime + lastMove.msTime > getMSTime())
+    if (getMSTime() - lastMove.msTime < lastMove.lastdelayTime)
         return true;
 
     return false;
@@ -2232,7 +2232,7 @@ bool MovementAction::FleePosition(Position pos, float radius, uint32 minInterval
 {
     std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
 
-    if (!infoList.empty() && infoList.back().timestamp + minInterval > getMSTime())
+    if (!infoList.empty() && getMSTime() - infoList.back().timestamp < minInterval)
         return false;
 
     Position bestPos;
@@ -2252,7 +2252,7 @@ bool MovementAction::FleePosition(Position pos, float radius, uint32 minInterval
             uint32 curTS = getMSTime();
             while (!infoList.empty())
             {
-                if (infoList.size() > 10 || infoList.front().timestamp + 5000 < curTS)
+                if (infoList.size() > 10 || curTS - infoList.front().timestamp > 5000)
                 {
                     infoList.pop_front();
                 }
@@ -2274,7 +2274,7 @@ bool MovementAction::CheckLastFlee(float curAngle, std::list<FleeInfo>& infoList
     curAngle = Position::NormalizeOrientation(curAngle);
     while (!infoList.empty())
     {
-        if (infoList.size() > 10 || infoList.front().timestamp + 5000 < curTS)
+        if (infoList.size() > 10 || curTS - infoList.front().timestamp > 5000)
         {
             infoList.pop_front();
         }
@@ -2286,7 +2286,7 @@ bool MovementAction::CheckLastFlee(float curAngle, std::list<FleeInfo>& infoList
     for (FleeInfo& info : infoList)
     {
         // more than 5 sec
-        if (info.timestamp + 5000 < curTS)
+        if (curTS - info.timestamp > 5000)
         {
             continue;
         }

@@ -7,8 +7,24 @@
 #ifndef PLAYERBOTS_HELPERS_H
 #define PLAYERBOTS_HELPERS_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
+
+/**
+ * Wrap-safe "a is before b" comparison of getMSTime() timestamps.
+ *
+ * getMSTime() is a uint32 of milliseconds since process start and wraps
+ * every ~49.7 days, so plain < on two of them inverts across the wrap.
+ * The modular difference stays correct while the true gap is under
+ * 2^31 ms (~24.8 days); when the stored value is a start time prefer
+ * the plain `getMSTime() - start < window` form instead.
+ *
+ * @param a Timestamp to compare
+ * @param b Timestamp to compare
+ * @return True when a is strictly before b on the modular clock
+ */
+inline bool MsBefore(uint32 a, uint32 b) { return static_cast<int32>(a - b) < 0; }
 
 /**
  * Case-insensitive substring search.

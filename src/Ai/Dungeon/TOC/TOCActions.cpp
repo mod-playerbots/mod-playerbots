@@ -362,10 +362,10 @@ bool ToCMountedAction::CastDefend(Unit* vehicleBase, uint8 belowStacks, uint32 c
 
 bool ToCMountedAction::RefreshDefend(Unit* vehicleBase, uint32 now)
 {
-    if (now < defendCheckAt)
+    if (now - defendCheckStart < JOUST_DEFEND_CHECK_MS)
         return false;
 
-    defendCheckAt = now + JOUST_DEFEND_CHECK_MS;
+    defendCheckStart = now;
     return CastDefend(vehicleBase, DEFEND_MAX_STACKS, UINT32_MAX);
 }
 
@@ -489,8 +489,8 @@ bool ToCMountedAction::StartFlee(Unit* target, std::vector<Unit*> const& hostile
     if (!MoveJoust(JOUST_MOVE_FLEE, x, y, now))
         return false;
 
-    if (!fleeUntil)
-        fleeUntil = now + JOUST_FLEE_TIMEOUT_MS;
+    if (!fleeStart)
+        fleeStart = now;
 
     return true;
 }
@@ -544,7 +544,7 @@ bool ToCMountedAction::Approach(Unit* vehicleBase, Unit* target, uint32 now)
 
 bool ToCMountedAction::KeepMoving(Unit* vehicleBase, JoustMove mode, uint32 now)
 {
-    return moveMode == mode && now < moveRefreshAt && vehicleBase->isMoving() &&
+    return moveMode == mode && now - moveRefreshStart < JOUST_MOVE_REFRESH_MS && vehicleBase->isMoving() &&
            vehicleBase->GetExactDist2d(&moveDest) > JOUST_MOVE_REFRESH_DIST;
 }
 
@@ -558,24 +558,24 @@ bool ToCMountedAction::MoveJoust(JoustMove mode, float x, float y, uint32 now)
 
     moveMode = mode;
     moveDest.Relocate(x, y, z);
-    moveRefreshAt = now + JOUST_MOVE_REFRESH_MS;
+    moveRefreshStart = now;
     return true;
 }
 
 bool ToCMountedAction::ChargeCycle(Unit* vehicleBase, Unit* target, std::vector<Unit*> const& hostiles, float dist,
                                    uint32 now)
 {
-    if (fleeUntil)
+    if (fleeStart)
     {
-        bool done = dist >= JOUST_CHARGE_IDEAL || now > fleeUntil ||
+        bool done = dist >= JOUST_CHARGE_IDEAL || now - fleeStart > JOUST_FLEE_TIMEOUT_MS ||
                     vehicleBase->GetExactDist2d(&moveDest) < JOUST_FLEE_ARRIVAL;
         if (!done && ((moveMode == JOUST_MOVE_FLEE && vehicleBase->isMoving()) || StartFlee(target, hostiles, now)))
             return true;
 
         if (dist < JOUST_CHARGE_MIN)
-            fleeBlockedUntil = now + JOUST_FLEE_TIMEOUT_MS;
+            fleeBlockedStart = now;
 
-        fleeUntil = 0;
+        fleeStart = 0;
     }
 
     if (dist > JOUST_CHARGE_MAX)
@@ -584,7 +584,7 @@ bool ToCMountedAction::ChargeCycle(Unit* vehicleBase, Unit* target, std::vector<
     if (dist >= JOUST_CHARGE_MIN)
         return AimAndCast(vehicleBase, JoustSpellId(vehicleBase, JOUST_SPELL_CHARGE), target);
 
-    return now > fleeBlockedUntil && StartFlee(target, hostiles, now);
+    return now - fleeBlockedStart > JOUST_FLEE_TIMEOUT_MS && StartFlee(target, hostiles, now);
 }
 
 bool ToCMountedAction::Execute(Event /*event*/)
@@ -598,7 +598,7 @@ bool ToCMountedAction::Execute(Event /*event*/)
         return true;
 
     uint32 now = getMSTime();
-    if (now < idleUntil)
+    if (now - idleStart < JOUST_IDLE_SCAN_MS)
         return RefreshDefend(vehicleBase, now);
 
     std::vector<Unit*> hostiles;
@@ -607,7 +607,7 @@ bool ToCMountedAction::Execute(Event /*event*/)
 
     if (Unit* champion = FindTrampleTarget(walking))
     {
-        fleeUntil = 0;
+        fleeStart = 0;
         if (moveMode != JOUST_MOVE_NONE)
         {
             AI_VALUE(LastMovement&, "last movement").Set(nullptr);
@@ -625,9 +625,9 @@ bool ToCMountedAction::Execute(Event /*event*/)
     Unit* target = FindJoustTarget(hostiles);
     if (!target)
     {
-        fleeUntil = 0;
+        fleeStart = 0;
         kiteDir = 0;
-        idleUntil = now + JOUST_IDLE_SCAN_MS;
+        idleStart = now;
         return RefreshDefend(vehicleBase, now);
     }
 
@@ -640,7 +640,7 @@ bool ToCMountedAction::Execute(Event /*event*/)
         return true;
 
     if (chargeWait)
-        fleeUntil = 0;
+        fleeStart = 0;
     else if (ChargeCycle(vehicleBase, target, hostiles, dist, now))
         return true;
 

@@ -6,6 +6,7 @@
 
 #include "SSCHelpers.h"
 #include "EncounterHelpers.h"
+#include "Helpers.h"
 #include "Map.h"
 #include "PathGenerator.h"
 #include "Random.h"
@@ -733,7 +734,7 @@ bool IsLeotherasDpsHoldActive(PlayerbotAI* botAI, Unit* leotheras)
     auto const isJustAfterWhirlwind = [&state, now]()
     {
         std::optional<uint32> const& whirlwindEnd = state.leotherasWhirlwindEndTime;
-        if (!whirlwindEnd || now < *whirlwindEnd)
+        if (!whirlwindEnd || MsBefore(now, *whirlwindEnd))
             return false;
 
         return now - *whirlwindEnd < LEOTHERAS_WHIRLWIND_DPS_HOLD_MS;

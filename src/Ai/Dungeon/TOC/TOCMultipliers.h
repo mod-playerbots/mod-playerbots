@@ -18,7 +18,7 @@ public:
 private:
     bool SpareMountNearby();
 
-    uint32 mountCheckAt = 0;
+    uint32 mountCheckStart = 0;
     bool spareMount = false;
 };
 
