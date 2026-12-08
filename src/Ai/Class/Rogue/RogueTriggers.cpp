@@ -137,6 +137,10 @@ bool OffHandWeaponNoEnchantTrigger::IsActive()
 
 bool RuptureForHungerTrigger::IsActive()
 {
+    // No point applying Rupture if the bot cannot refresh Hunger for Blood.
+    if (!botAI->HasSpell("hunger for blood"))
+        return false;
+
     Aura* hfb = botAI->GetAura("hunger for blood", bot, true, true);
     if (hfb && hfb->GetDuration() > HFB_REFRESH_EARLY_MS)
         return false;

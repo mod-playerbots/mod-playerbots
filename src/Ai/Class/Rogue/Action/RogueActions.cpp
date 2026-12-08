@@ -81,37 +81,20 @@ bool CastTricksOfTheTradeOnMainTankAction::isUseful()
 
 namespace
 {
-Item* FindHighestRankPoison(PlayerbotAI* botAI, bool deadly)
+// Pick the preferred poison type, falling back to the other type so a low-level
+// rogue without Deadly Poison still poisons the off hand (with Instant).
+Item* FindPoison(PlayerbotAI* botAI, bool preferDeadly)
 {
-    static constexpr uint32 deadlyPoisons[] = {
-        DEADLY_POISON_IX, DEADLY_POISON_VIII, DEADLY_POISON_VII, DEADLY_POISON_VI, DEADLY_POISON_V,
-        DEADLY_POISON_IV, DEADLY_POISON_III, DEADLY_POISON_II, DEADLY_POISON
-    };
-    static constexpr uint32 instantPoisons[] = {
-        INSTANT_POISON_IX, INSTANT_POISON_VIII, INSTANT_POISON_VII, INSTANT_POISON_VI, INSTANT_POISON_V,
-        INSTANT_POISON_IV, INSTANT_POISON_III, INSTANT_POISON_II, INSTANT_POISON
-    };
-
-    if (deadly)
-    {
-        for (uint32 id : deadlyPoisons)
-            if (Item* const poison = botAI->FindConsumable(id))
-                return poison;
-    }
-    else
-    {
-        for (uint32 id : instantPoisons)
-            if (Item* const poison = botAI->FindConsumable(id))
-                return poison;
-    }
-
-    return nullptr;
+    Item* const preferred = preferDeadly ? botAI->FindDeadlyPoison() : botAI->FindInstantPoison();
+    if (preferred)
+        return preferred;
+    return preferDeadly ? botAI->FindInstantPoison() : botAI->FindDeadlyPoison();
 }
 }
 
 bool UseDeadlyPoisonAction::Execute(Event /*event*/)
 {
-    Item* const poison = FindHighestRankPoison(botAI, true);
+    Item* const poison = FindPoison(botAI, true);
     if (!poison)
         return false;
 
@@ -121,7 +104,7 @@ bool UseDeadlyPoisonAction::Execute(Event /*event*/)
 
 bool UseInstantPoisonAction::Execute(Event /*event*/)
 {
-    Item* const poison = FindHighestRankPoison(botAI, false);
+    Item* const poison = FindPoison(botAI, false);
     if (!poison)
         return false;
 
@@ -131,7 +114,7 @@ bool UseInstantPoisonAction::Execute(Event /*event*/)
 
 bool UseInstantPoisonOffHandAction::Execute(Event /*event*/)
 {
-    Item* const poison = FindHighestRankPoison(botAI, false);
+    Item* const poison = FindPoison(botAI, false);
     if (!poison)
         return false;
 
@@ -159,7 +142,7 @@ bool UseBestMainHandPoisonAction::Execute(Event /*event*/)
     Item* const oh = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND);
     bool const useDeadly = !oh || GetWeaponDelay(mh) <= GetWeaponDelay(oh);
 
-    Item* const poison = FindHighestRankPoison(botAI, useDeadly);
+    Item* const poison = FindPoison(botAI, useDeadly);
     if (!poison)
         return false;
 
@@ -175,7 +158,7 @@ bool UseBestOffHandPoisonAction::Execute(Event /*event*/)
     Item* const mh = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
     bool const useDeadly = mh && GetWeaponDelay(oh) < GetWeaponDelay(mh);
 
-    Item* const poison = FindHighestRankPoison(botAI, useDeadly);
+    Item* const poison = FindPoison(botAI, useDeadly);
     if (!poison)
         return false;
 
