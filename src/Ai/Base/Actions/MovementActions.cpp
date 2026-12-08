@@ -765,7 +765,7 @@ bool MovementAction::IsTravelRide(Transport* transport)
     if (IsTravelTransport(bot, transport))
         return true;
 
-    return transport && transport->IsStaticTransport() && bot->GetMap() && !bot->GetMap()->Instanceable() &&
+    return transport && transport->IsStaticTransport() &&
            AI_VALUE(LastMovement&, "last movement").lastTransportEntry == transport->GetEntry();
 }
 
