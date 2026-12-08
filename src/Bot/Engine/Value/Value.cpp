@@ -131,7 +131,8 @@ Unit* UnitCalculatedValue::Get()
     }
     else
     {
-        time_t now = getMSTime();
+        // getMSTime() wraps every ~49.7 days: keep uint32 so the compare wraps with it.
+        uint32 now = getMSTime();
         if (!lastCheckTime || now - lastCheckTime >= checkInterval)
         {
             lastCheckTime = now;
