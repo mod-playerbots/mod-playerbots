@@ -2292,9 +2292,12 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
     float const exitDistance = radius + AREA_EXIT_MARGIN;
     Unit* target = AI_VALUE(Unit*, "current target");
     bool const melee = PlayerbotAI::IsMelee(bot);
-    // A tank backs away from its target, which follows it and keeps facing away from the group.
-    bool const tanking =
-        target && melee && target->GetVictim() == bot && !target->isFrozen() && !target->HasRootAura();
+    // A tank backs away from its target, which follows it and keeps facing away from the group. A tank bot
+    // counts even while it has lost aggro for a moment (a tank swap, a pet's taunt), so it never steps toward
+    // the target; other melee count only while the target attacks them and can follow them.
+    bool const tanking = target && melee &&
+                         (PlayerbotAI::IsTank(bot) ||
+                          (target->GetVictim() == bot && !target->isFrozen() && !target->HasRootAura()));
     // On the centre every spot is the same walk; start away from the target instead of at angle 0.
     float const base =
         target && centre.GetExactDist2d(bot) < 0.5f ? target->GetAngle(bot) : centre.GetAngle(bot);
@@ -2306,19 +2309,23 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
             !CheckLastFlee(bot->GetAngle(&spot), infoList))
             return false;
 
-        if (tanking)
+        if (target && melee)
         {
-            // Stay on the tank's side of the target and no closer to it.
+            // Melee take only spots on their side of the target: the tank doesn't walk through the boss and
+            // turn it on the group, and melee behind it don't step round to its front.
             float turn = Position::NormalizeOrientation(target->GetAngle(&spot) - target->GetAngle(bot));
             if (turn > float(M_PI))
                 turn = 2 * float(M_PI) - turn;
-            return turn <= float(M_PI) / 2 + 0.01f && spot.GetExactDist2d(target) >= bot->GetExactDist2d(target);
+            if (turn > float(M_PI) / 2 + 0.01f)
+                return false;
+            // The tank also steps no closer to its target, which follows it; other melee stay in reach.
+            return tanking ? spot.GetExactDist2d(target) >= bot->GetExactDist2d(target)
+                           : spot.GetExactDist(target) <= bot->GetMeleeRange(target);
         }
         if (target)
         {
             float const reach = spot.GetExactDist(target) - target->GetCombatReach();
-            return melee ? spot.GetExactDist(target) <= bot->GetMeleeRange(target)
-                         : reach <= sPlayerbotAIConfig.SpellDistance && reach >= sPlayerbotAIConfig.TooCloseDistance;
+            return reach <= sPlayerbotAIConfig.SpellDistance && reach >= sPlayerbotAIConfig.TooCloseDistance;
         }
         return true;
     };
