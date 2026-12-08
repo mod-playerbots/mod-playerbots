@@ -10,6 +10,7 @@
 #include "EncounterHelpers.h"
 #include "SWPShared.h"
 #include "Trigger.h"
+#include <optional>
 #include <string>
 
 // Shared
@@ -332,17 +333,14 @@ public:
     bool HasEarlyMoveStarted() const;
     bool ResetEarlyMove()
     {
-        if (!_earlyMoveTouchdownMs)
-            return false;
-        _earlyMoveTouchdownMs = 0;
-        return true;
+        return EncounterHelpers::ResetIfSet(_earlyMoveTouchdownMs);
     }
 
 protected:
     bool IsActiveInEncounter() override;
 
 private:
-    uint32 _earlyMoveTouchdownMs = 0;
+    std::optional<uint32> _earlyMoveTouchdownMs;
 };
 
 bool HasFelmystEarlyMoveStarted(PlayerbotAI* botAI);

@@ -12,6 +12,7 @@
 #include "SWPShared.h"
 #include <array>
 #include <limits>
+#include <optional>
 #include <vector>
 
 class Creature;
@@ -117,6 +118,11 @@ inline constexpr uint32 FELMYST_GROUND_PHASE_DURATION_MS = 60 * IN_MILLISECONDS;
 inline constexpr uint32 FELMYST_TAKEOFF_HOVER_END_MS = 28 * IN_MILLISECONDS;
 inline constexpr uint8 FOG_BREATHS_PER_AIR_PHASE = 3;
 inline constexpr uint32 FOG_THIRD_BREATH_WINDOW_MS = 10 * IN_MILLISECONDS;
+// Bots keep moving out of the coming fog lane for up to this long after the lane was last read from
+// Felmyst's position or flight destination, once neither shows it any more.
+inline constexpr uint32 FOG_WINDUP_GRACE_MS = 7 * IN_MILLISECONDS;
+// After Felmyst's breath ends, movement other than fog avoidance stays blocked for this long.
+inline constexpr uint32 FOG_RECOVERY_GRACE_MS = 2500;
 // How close Felmyst or her flight destination must be to a script point to count as at it.
 inline constexpr float FELMYST_LOCATION_MATCH_DISTANCE = 2.0f;
 
@@ -346,16 +352,16 @@ struct FelmystEncounterState
     IncomingEncapsulateState incomingEncapsulate;
     bool encapsulateOccurredThisGroundPhase = false;
     FelmystFlightState lastSeenFlightState = FelmystFlightState::Unknown;
-    uint32 touchdownMs = 0;
-    uint32 takeoffMs = 0;
+    std::optional<uint32> touchdownMs;
+    std::optional<uint32> takeoffMs;
     FelmystAirEnd airPhaseEnd = FelmystAirEnd::None;
     uint8 demonicVaporCount = 0;
     ObjectGuid firstDemonicVaporTargetGuid = ObjectGuid::Empty;
     bool laneReadThisPhase = false;
     FogOfCorruptionState fogOfCorruption;
     FogBreathState fogBreath;
-    uint32 landingDpsWaitStartMs = 0;
-    uint32 landingTouchdownMs = 0;
+    std::optional<uint32> landingDpsWaitStartMs;
+    std::optional<uint32> landingTouchdownMs;
 };
 
 FelmystEncounterState& FelmystState(uint32 instanceId);

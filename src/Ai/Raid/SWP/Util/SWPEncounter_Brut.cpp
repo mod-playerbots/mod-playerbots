@@ -90,11 +90,11 @@ void RouteAroundCrate(Player* bot, Position& destination)
         destination.GetPositionZ());
 }
 
-bool ShouldRebuildAssignments(uint32& lastRebuildMs)
+bool ShouldRebuildAssignments(std::optional<uint32>& lastRebuildMs)
 {
     uint32 const now = getMSTime();
     if (lastRebuildMs &&
-        getMSTimeDiff(lastRebuildMs, now) < BRUTALLUS_ASSIGNMENT_REBUILD_INTERVAL_MS)
+        getMSTimeDiff(*lastRebuildMs, now) < BRUTALLUS_ASSIGNMENT_REBUILD_INTERVAL_MS)
     {
         return false;
     }

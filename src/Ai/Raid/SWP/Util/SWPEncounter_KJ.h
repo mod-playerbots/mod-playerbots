@@ -269,8 +269,8 @@ struct KiljaedenEncounterState
     KiljaedenHandsPlan handsPlan;
     std::unordered_set<ObjectGuid> dragonOrbUsers;
     std::unordered_set<ObjectGuid> trackedArmageddonTargets;
-    uint32 rangedAssignmentRebuildMs = 0;
-    uint32 rangedArmageddonRebuildMs = 0;
+    std::optional<uint32> rangedAssignmentRebuildMs;
+    std::optional<uint32> rangedArmageddonRebuildMs;
     std::optional<uint32> dpsHoldStartMs;
 };
 

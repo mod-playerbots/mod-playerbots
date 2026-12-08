@@ -205,13 +205,13 @@ public:
         if (!_mainTankInPlace && !_placementStartMs)
             return false;
         _mainTankInPlace = false;
-        _placementStartMs = 0;
+        _placementStartMs.reset();
         return true;
     }
 
 private:
     bool _mainTankInPlace = false;
-    uint32 _placementStartMs = 0;
+    std::optional<uint32> _placementStartMs;
 };
 
 class BrutallusPositionMeleeAtRearCenterAction : public MovementAction
@@ -451,7 +451,10 @@ public:
     EredarTwinsAlythessTankMoveOutOfBlazeAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "eredar twins alythess tank move out of blaze") {}
     bool Execute(Event event) override;
-    bool ResetAlythessTankStep() { return EncounterHelpers::ResetIfSet(_alythessTankStep); }
+    bool ResetAlythessTankStep()
+    {
+        return EncounterHelpers::ResetIfSet(_alythessTankStep);
+    }
 
 private:
     std::optional<uint8> _alythessTankStep;

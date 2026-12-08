@@ -12,6 +12,7 @@
 #include "SWPShared.h"
 #include <array>
 #include <cmath>
+#include <optional>
 #include <unordered_map>
 
 class Player;
@@ -164,8 +165,8 @@ struct BrutallusEncounterState
     std::unordered_map<ObjectGuid, uint8> meleeAssignments;
     std::unordered_map<ObjectGuid, uint8> rangedBurnPadAssignments;
     std::unordered_map<ObjectGuid, BrutallusRangedBurnState> rangedBurnStates;
-    uint32 rangedAssignmentRebuildMs = 0;
-    uint32 meleeAssignmentRebuildMs = 0;
+    std::optional<uint32> rangedAssignmentRebuildMs;
+    std::optional<uint32> meleeAssignmentRebuildMs;
 };
 
 BrutallusEncounterState& BrutallusState(uint32 instanceId);

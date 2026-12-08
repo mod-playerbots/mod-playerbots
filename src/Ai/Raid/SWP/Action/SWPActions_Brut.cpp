@@ -49,7 +49,7 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
             _placementStartMs = now;
 
         if (IsBrutallusMainTankInPlace(bot, *brutallus) ||
-            getMSTimeDiff(_placementStartMs, now) >= BRUTALLUS_PLACEMENT_TIMEOUT_MS)
+            getMSTimeDiff(*_placementStartMs, now) >= BRUTALLUS_PLACEMENT_TIMEOUT_MS)
         {
             _mainTankInPlace = true;
             return false;

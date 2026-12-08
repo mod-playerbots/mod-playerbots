@@ -154,10 +154,10 @@ bool IsOutsideArmageddons(
     return true;
 }
 
-bool ShouldRebuildKiljaedenAssignments(uint32& lastRebuildMs, uint32 intervalMs)
+bool ShouldRebuildKiljaedenAssignments(std::optional<uint32>& lastRebuildMs, uint32 intervalMs)
 {
     uint32 const now = getMSTime();
-    if (lastRebuildMs && getMSTimeDiff(lastRebuildMs, now) < intervalMs)
+    if (lastRebuildMs && getMSTimeDiff(*lastRebuildMs, now) < intervalMs)
         return false;
 
     lastRebuildMs = now;

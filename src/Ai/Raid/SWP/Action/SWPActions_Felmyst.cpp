@@ -421,8 +421,8 @@ bool FelmystManageLandingDpsTimerAction::Execute(Event /*event*/)
         if (!state.landingDpsWaitStartMs && !state.landingTouchdownMs)
             return false;
 
-        state.landingDpsWaitStartMs = 0;
-        state.landingTouchdownMs = 0;
+        state.landingDpsWaitStartMs.reset();
+        state.landingTouchdownMs.reset();
         return true;
     };
 
@@ -437,7 +437,7 @@ bool FelmystManageLandingDpsTimerAction::Execute(Event /*event*/)
             return false;
 
         state.landingDpsWaitStartMs = getMSTime();
-        state.landingTouchdownMs = 0;
+        state.landingTouchdownMs.reset();
         return true;
     }
 
@@ -450,7 +450,7 @@ bool FelmystManageLandingDpsTimerAction::Execute(Event /*event*/)
         return true;
     }
 
-    if (GetMSTimeDiffToNow(state.landingTouchdownMs) < FELMYST_GROUNDED_DPS_WAIT_MS)
+    if (GetMSTimeDiffToNow(*state.landingTouchdownMs) < FELMYST_GROUNDED_DPS_WAIT_MS)
         return false;
 
     return clearTimers();

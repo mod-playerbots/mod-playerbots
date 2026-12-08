@@ -142,7 +142,7 @@ using KalecgosTankGuids = std::array<ObjectGuid, KALECGOS_MAX_ROTATION_TANKS>;
 struct KalecgosEncounterState
 {
     std::optional<uint32> encounterStartMs;
-    uint32 activeRiftOpenedMs = 0;
+    std::optional<uint32> activeRiftOpenedMs;
     uint8 activeRiftGroup = KALECGOS_INVALID_GROUP;
     ObjectGuid blastedPlayerGuid = ObjectGuid::Empty;
     ObjectGuid currentTankGuid = ObjectGuid::Empty;
@@ -154,6 +154,10 @@ struct KalecgosEncounterState
     KalecgosTankGuids tankAssignmentGuids{};
     KalecgosTankGuids tankRiftRotationGuids{};
     std::unordered_map<ObjectGuid, uint8> playerToGroup;
+    // Spectral Blasts so far. When a group enters a rift, it records the count, so 0 means the
+    // group has not entered yet.
+    uint32 riftCount = 0;
+    std::array<uint32, KALECGOS_GROUP_COUNT> groupLastRiftCounts{};
 };
 
 KalecgosEncounterState& KalecgosState(uint32 instanceId);

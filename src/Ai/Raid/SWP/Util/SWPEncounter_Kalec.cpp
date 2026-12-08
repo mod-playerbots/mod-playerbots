@@ -26,7 +26,7 @@ namespace
 bool IsActiveRiftOpen(KalecgosEncounterState const& state)
 {
     return state.activeRiftOpenedMs &&
-        getMSTimeDiff(state.activeRiftOpenedMs, getMSTime()) <= SPECTRAL_RIFT_ACTIVE_WINDOW_MS;
+        getMSTimeDiff(*state.activeRiftOpenedMs, getMSTime()) <= SPECTRAL_RIFT_ACTIVE_WINDOW_MS;
 }
 
 bool ClearExpiredActiveRift(KalecgosEncounterState& state)
@@ -34,7 +34,7 @@ bool ClearExpiredActiveRift(KalecgosEncounterState& state)
     if (!state.activeRiftOpenedMs || IsActiveRiftOpen(state))
         return false;
 
-    state.activeRiftOpenedMs = 0;
+    state.activeRiftOpenedMs.reset();
     state.activeRiftGroup = KALECGOS_INVALID_GROUP;
     state.blastedPlayerGuid = ObjectGuid::Empty;
     state.activeRiftOutgoingTankGuid = ObjectGuid::Empty;
@@ -63,7 +63,7 @@ bool CanEnterRiftBeforeExpiry(Player* player, KalecgosEncounterState const& stat
         return true;
 
     uint32 const riftAgeMs = state.activeRiftOpenedMs ?
-        getMSTimeDiff(state.activeRiftOpenedMs, getMSTime()) : 0;
+        getMSTimeDiff(*state.activeRiftOpenedMs, getMSTime()) : 0;
     int32 const riftRemainingMs = static_cast<int32>(SPECTRAL_RIFT_ACTIVE_WINDOW_MS) -
         static_cast<int32>(riftAgeMs) - SPECTRAL_RIFT_ENTRY_MARGIN_MS;
     return exhaustion->GetDuration() <= riftRemainingMs;
@@ -335,15 +335,24 @@ bool GroupHasEligibleEntrant(Player* player, KalecgosEncounterState const& state
     return false;
 }
 
-uint8 GetNextAvailableRiftGroup(Player* player, KalecgosEncounterState const& state)
+// The group that can enter and entered a rift longest ago. Groups that have not entered yet come
+// first, in group order.
+uint8 GetNextRiftGroupInRotation(Player* player, KalecgosEncounterState const& state)
 {
+    uint8 nextGroup = KALECGOS_INVALID_GROUP;
     for (uint8 groupIndex = 0; groupIndex < KALECGOS_GROUP_COUNT; ++groupIndex)
     {
+        if (nextGroup != KALECGOS_INVALID_GROUP &&
+            state.groupLastRiftCounts[groupIndex] >= state.groupLastRiftCounts[nextGroup])
+        {
+            continue;
+        }
+
         if (GroupHasEligibleEntrant(player, state, groupIndex))
-            return groupIndex;
+            nextGroup = groupIndex;
     }
 
-    return KALECGOS_INVALID_GROUP;
+    return nextGroup;
 }
 
 uint8 ResolveActiveRiftGroup(Player* player, KalecgosEncounterState const& state)
@@ -358,7 +367,7 @@ uint8 ResolveActiveRiftGroup(Player* player, KalecgosEncounterState const& state
         return blastedGroup;
     }
 
-    return GetNextAvailableRiftGroup(player, state);
+    return GetNextRiftGroupInRotation(player, state);
 }
 
 uint8 GetLeastFilledGroup(
@@ -610,6 +619,7 @@ void RecordSpectralBlastTarget(Player* player, PlayerbotAI* announcerAI)
 
     KalecgosEncounterState& state = GetPreparedEncounterState(player);
     state.activeRiftOpenedMs = getMSTime();
+    ++state.riftCount;
     state.blastedPlayerGuid = player->GetGUID();
     state.activeRiftGroup = ResolveActiveRiftGroup(player, state);
     AssignKalecgosTankTargetsForActiveRift(player, state);
@@ -657,6 +667,10 @@ void RecordSpectralRealmEnter(Player* player)
         state.activeRiftGroup = ResolveActiveRiftGroup(player, state);
 
     ObjectGuid const guid = player->GetGUID();
+    uint8 const group = GetAssignedGroup(state, guid);
+    if (group != KALECGOS_INVALID_GROUP && group == state.activeRiftGroup)
+        state.groupLastRiftCounts[group] = state.riftCount;
+
     if (!HasKalecgosTankAssignment(state.tankAssignmentGuids, guid))
         return;
 
