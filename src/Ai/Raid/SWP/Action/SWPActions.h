@@ -113,6 +113,9 @@ public:
     KalecgosSurfaceTankPositionDragonAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "kalecgos surface tank position dragon") {}
     bool Execute(Event event) override;
+
+private:
+    bool MoveInFrontOfKalecgos(Unit* kalecgos);
 };
 
 class KalecgosEnterSpectralRiftAction : public MovementAction

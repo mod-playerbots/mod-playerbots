@@ -580,6 +580,35 @@ Creature* GetKalecgosUnit(Player* player, SwpNpcs npc)
     return nullptr;
 }
 
+bool IsInFrontOfKalecgos(Player* bot, Unit* kalecgos)
+{
+    return bot->IsWithinMeleeRange(kalecgos) && kalecgos->HasInArc(KALECGOS_TANK_FRONT_ARC, bot);
+}
+
+Position GetKalecgosFrontPosition(Unit* kalecgos)
+{
+    float const distance = kalecgos->GetCombatReach();
+    float const orientation = kalecgos->GetOrientation();
+    return Position(
+        kalecgos->GetPositionX() + std::cos(orientation) * distance,
+        kalecgos->GetPositionY() + std::sin(orientation) * distance,
+        kalecgos->GetPositionZ());
+}
+
+bool CanDesignatedTankTauntKalecgos(Player* bot, Unit* kalecgos)
+{
+    if (IsInFrontOfKalecgos(bot, kalecgos) ||
+        bot->GetExactDist2d(KALECGOS_TANK_POSITION) <= SWP_ARRIVAL_DISTANCE)
+    {
+        return true;
+    }
+
+    Unit* victim = kalecgos->GetVictim();
+    KalecgosEncounterState const* state = FindKalecgosState(bot->GetInstanceId());
+    return victim && state &&
+        !HasKalecgosTankAssignment(state->tankAssignmentGuids, victim->GetGUID());
+}
+
 bool ShouldEnterKalecgosRift(Player* bot)
 {
     if (!IsRiftCandidate(bot))

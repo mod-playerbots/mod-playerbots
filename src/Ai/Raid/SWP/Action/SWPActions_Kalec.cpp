@@ -116,21 +116,48 @@ bool KalecgosSurfaceTankPositionDragonAction::Execute(Event event)
     if (AI_VALUE(Unit*, "current target") != kalecgos)
         return Attack(kalecgos);
 
+    if (GetKalecgosDesignatedTank(bot) != bot)
+        return MoveInFrontOfKalecgos(kalecgos);
+
+    if (kalecgos->GetVictim() != bot && CanDesignatedTankTauntKalecgos(bot, kalecgos) &&
+        botAI->DoSpecificAction("taunt spell", event, true))
+    {
+        return true;
+    }
+
     float moveX;
     float moveY;
     bool backwards;
-    if (GetStepToPosition(
+    if (!GetStepToPosition(
             bot, KALECGOS_TANK_POSITION, SWP_ARRIVAL_DISTANCE, kalecgos, moveX, moveY, backwards))
     {
-        return MoveTo(
-            SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
-            MovementPriority::MOVEMENT_COMBAT, true, backwards);
+        return false;
     }
 
-    if (GetKalecgosDesignatedTank(bot) != bot || kalecgos->GetVictim() == bot)
+    return MoveTo(
+        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
+}
+
+bool KalecgosSurfaceTankPositionDragonAction::MoveInFrontOfKalecgos(Unit* kalecgos)
+{
+    if (IsInFrontOfKalecgos(bot, kalecgos))
         return false;
 
-    return botAI->DoSpecificAction("taunt spell", event, true);
+    constexpr float arrivalDist = 1.0f;
+    float moveX;
+    float moveY;
+    bool backwards;
+    if (!GetStepToPosition(
+            bot, GetKalecgosFrontPosition(kalecgos), arrivalDist, kalecgos, moveX, moveY,
+            backwards))
+    {
+        return false;
+    }
+
+    return MoveTo(
+        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 // FYI, there is a (Blizzlike) delay of 1s after a player clicks a rift before the next can click.
@@ -177,8 +204,7 @@ bool KalecgosEnterSpectralRiftAction::ShouldTankEnter()
     if (!surfaceTank || surfaceTank == bot)
         return false;
 
-    return surfaceTank->GetExactDist2d(KALECGOS_TANK_POSITION) <= SWP_ARRIVAL_DISTANCE &&
-        kalecgos->GetVictim() == surfaceTank;
+    return kalecgos->GetVictim() == surfaceTank;
 }
 
 bool KalecgosSpreadRangedAction::Execute(Event /*event*/)
