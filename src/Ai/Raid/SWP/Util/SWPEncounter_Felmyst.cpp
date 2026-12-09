@@ -169,7 +169,7 @@ bool IsFogSideLocation(FogLocation location)
     return location == FogLocation::LeftSide || location == FogLocation::RightSide;
 }
 
-// A breath is counted once Felmyst, at the far end of its lane, turns for that end's side point.
+// A breath is counted once Felmyst, at the far end of her lane, turns for that end's side point.
 void AdvanceFelmystFogBreathTracker(Unit* felmyst, FogBreathState& tracker)
 {
     if (IsFelmystLanding(felmyst))

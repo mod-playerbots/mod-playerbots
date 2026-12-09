@@ -626,7 +626,7 @@ bool KiljaedenDragonBuffAndProtectRaidAction::ExecuteDuringDarknessOfAThousandSo
     if (dragon->IsNonMeleeSpellCast(false))
         return false;
 
-    // From 3 yd the stack spans about 39° to each side, so facing it within 7.5° leaves at most a
+    // From 3 yd, the stack spans about 39° to each side, so facing it within 7.5° leaves at most a
     // sliver of the stack outside the cone (45° to each side).
     if (!dragon->HasInArc(KILJAEDEN_DRAGON_BREATH_FACING_ARC, &stackPosition))
     {
