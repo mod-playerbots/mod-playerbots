@@ -137,11 +137,17 @@ bool TradeStatusAction::Execute(Event event)
 void TradeStatusAction::BeginTrade()
 {
     Player* trader = bot->GetTrader();
-    if (!trader || (GET_PLAYERBOT_AI(trader) && !IsSelfBot(trader)))
+    if (!trader)
         return;
 
+    // The core only accepts CMSG_BEGIN_TRADE from the non-initiator side, and
+    // ignores gold, items, and accepts until the window is open, even in bot-to-bot trades.
     WorldPacket p;
     bot->GetSession()->HandleBeginTradeOpcode(p);
+
+    // The inventory listing is only meaningful for a real master.
+    if (GET_PLAYERBOT_AI(trader) && !IsSelfBot(trader))
+        return;
 
     ListItemsVisitor visitor;
     IterateItems(&visitor);
