@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "Define.h"
+
 /**
  * Wrap-safe "a is before b" comparison of getMSTime() timestamps.
  *

@@ -223,16 +223,16 @@ bool SepethreaKiteFlameAction::Execute(Event)
     float const groupDist = haveParty ? bot->GetExactDist2d(px, py) : 1000.0f;
 
     uint32 const nowMs = getMSTime();
-    bool turning = _turnUntilMs != 0 && nowMs < _turnUntilMs;
+    bool turning = _turnStartMs != 0 && nowMs - _turnStartMs < MechanarFlames::KITE_TURN_FAILSAFE_MS;
     if (turning && (leashed || flame->GetGUID() != _turnFlame))
     {
-        _turnUntilMs = 0;
+        _turnStartMs = 0;
         turning = false;
     }
     if (turning && !_turnLateral && dist > MechanarFlames::KITE_THRESHOLD &&
         (by - flame->GetPositionY()) * -_turnEnd > MechanarFlames::KITE_TURN_EXIT_PAST)
     {
-        _turnUntilMs = 0;
+        _turnStartMs = 0;
         turning = false;
     }
     if (!turning && !leashed && std::fabs(fy) >= 0.5f && dist <= MechanarFlames::KITE_TURN_THRESHOLD)
@@ -268,7 +268,7 @@ bool SepethreaKiteFlameAction::Execute(Event)
                 _turnEnd = endSign;
                 _turnFlame = flame->GetGUID();
                 _turnLateral = true;
-                _turnUntilMs = nowMs + MechanarFlames::KITE_TURN_FAILSAFE_MS;
+                _turnStartMs = nowMs;
                 turning = true;
             }
         }
@@ -294,7 +294,7 @@ bool SepethreaKiteFlameAction::Execute(Event)
 
         if (laneClear < MechanarFlames::KITE_TURN_ABORT_CLEAR)
         {
-            _turnUntilMs = 0;
+            _turnStartMs = 0;
             turning = false;
         }
         else
