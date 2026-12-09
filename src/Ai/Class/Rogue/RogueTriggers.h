@@ -23,7 +23,6 @@ public:
     SliceAndDiceTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "slice and dice") {}
 };
 
-// int32 to match Aura::GetDuration() and avoid signed/unsigned comparison errors on Linux/macOS.
 constexpr int32 HFB_REFRESH_EARLY_MS = 5 * IN_MILLISECONDS;
 
 class HungerForBloodTrigger : public BuffTrigger

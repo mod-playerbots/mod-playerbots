@@ -13,6 +13,8 @@ namespace
 {
 constexpr uint32 SPELL_STEALTH = 1784;
 constexpr uint32 SPELL_SPRINT_RANK_1 = 2983;
+constexpr uint32 SPELL_HUNGER_FOR_BLOOD = 51662;
+constexpr uint32 SPELL_HUNGER_FOR_BLOOD_AURA = 63848;
 }
 
 // bool AdrenalineRushTrigger::isPossible()
@@ -137,11 +139,10 @@ bool OffHandWeaponNoEnchantTrigger::IsActive()
 
 bool RuptureForHungerTrigger::IsActive()
 {
-    // No point applying Rupture if the bot cannot refresh Hunger for Blood.
-    if (!botAI->HasSpell("hunger for blood"))
+    if (!bot->HasSpell(SPELL_HUNGER_FOR_BLOOD))
         return false;
 
-    Aura* hfb = botAI->GetAura("hunger for blood", bot, true, true);
+    Aura* hfb = bot->GetAura(SPELL_HUNGER_FOR_BLOOD_AURA, bot->GetGUID());
     if (hfb && hfb->GetDuration() > HFB_REFRESH_EARLY_MS)
         return false;
 

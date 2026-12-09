@@ -161,12 +161,6 @@ public:
         creators["envenom"] = &RogueAiObjectContextInternal::envenom;
         creators["tricks of the trade on main tank"] =
             &RogueAiObjectContextInternal::tricks_of_the_trade_on_main_tank;
-        creators["use instant poison on main hand"] =
-            &RogueAiObjectContextInternal::use_instant_poison;
-        creators["use deadly poison on off hand"] =
-            &RogueAiObjectContextInternal::use_deadly_poison;
-        creators["use instant poison on off hand"] =
-            &RogueAiObjectContextInternal::use_instant_poison_off_hand;
         creators["use best main hand poison"] =
             &RogueAiObjectContextInternal::use_best_main_hand_poison;
         creators["use best off hand poison"] =
@@ -224,18 +218,6 @@ private:
     static Action* tricks_of_the_trade_on_main_tank(PlayerbotAI* botAI)
     {
         return new CastTricksOfTheTradeOnMainTankAction(botAI);
-    }
-    static Action* use_instant_poison(PlayerbotAI* botAI)
-    {
-        return new UseInstantPoisonAction(botAI);
-    }
-    static Action* use_deadly_poison(PlayerbotAI* botAI)
-    {
-        return new UseDeadlyPoisonAction(botAI);
-    }
-    static Action* use_instant_poison_off_hand(PlayerbotAI* botAI)
-    {
-        return new UseInstantPoisonOffHandAction(botAI);
     }
     static Action* use_best_main_hand_poison(PlayerbotAI* botAI)
     {

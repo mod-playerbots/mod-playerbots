@@ -152,34 +152,6 @@ public:
     bool isUseful() override;
 };
 
-class UseDeadlyPoisonAction : public UseItemAction
-{
-public:
-    UseDeadlyPoisonAction(PlayerbotAI* botAI) : UseItemAction(botAI, "deadly poison") {}
-
-    bool Execute(Event event) override;
-    bool isPossible() override { return true; }
-};
-
-class UseInstantPoisonAction : public UseItemAction
-{
-public:
-    UseInstantPoisonAction(PlayerbotAI* botAI) : UseItemAction(botAI, "instant poison") {}
-
-    bool Execute(Event event) override;
-    bool isPossible() override { return true; }
-};
-
-class UseInstantPoisonOffHandAction : public UseItemAction
-{
-public:
-    UseInstantPoisonOffHandAction(PlayerbotAI* botAI)
-        : UseItemAction(botAI, "instant poison off hand") {}
-
-    bool Execute(Event event) override;
-    bool isPossible() override { return true; }
-};
-
 class UseBestMainHandPoisonAction : public UseItemAction
 {
 public:

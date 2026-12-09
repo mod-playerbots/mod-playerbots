@@ -22,7 +22,6 @@ bool ImbueWithPoisonAction::Execute(Event /*event*/)
     if (bot->getStandState() != UNIT_STAND_STATE_STAND)
         bot->SetStandState(UNIT_STAND_STATE_STAND);
 
-    // Shared lookup keeps the rank lists in one place (PlayerbotAI).
     Item* const deadlyPoison = botAI->FindDeadlyPoison();
     Item* const instantPoison = botAI->FindInstantPoison();
 

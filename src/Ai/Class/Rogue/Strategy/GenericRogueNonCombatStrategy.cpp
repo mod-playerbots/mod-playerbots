@@ -20,8 +20,6 @@ void GenericRogueNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& trig
     triggers.push_back(new TriggerNode("enemy flagcarrier near",
                                        { NextAction("sprint", ACTION_EMERGENCY + 2) }));
 
-    // Use the same speed-based poison selection as the combat strategy so the
-    // choice stays consistent whether the bot is in or out of combat.
     triggers.push_back(
         new TriggerNode("main hand weapon no enchant",
                         { NextAction("use best main hand poison", ACTION_HIGH) }));

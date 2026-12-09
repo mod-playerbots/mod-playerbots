@@ -81,8 +81,6 @@ bool CastTricksOfTheTradeOnMainTankAction::isUseful()
 
 namespace
 {
-// Pick the preferred poison type, falling back to the other type so a low-level
-// rogue without Deadly Poison still poisons the off hand (with Instant).
 Item* FindPoison(PlayerbotAI* botAI, bool preferDeadly)
 {
     Item* const preferred = preferDeadly ? botAI->FindDeadlyPoison() : botAI->FindInstantPoison();
@@ -90,36 +88,6 @@ Item* FindPoison(PlayerbotAI* botAI, bool preferDeadly)
         return preferred;
     return preferDeadly ? botAI->FindInstantPoison() : botAI->FindDeadlyPoison();
 }
-}
-
-bool UseDeadlyPoisonAction::Execute(Event /*event*/)
-{
-    Item* const poison = FindPoison(botAI, true);
-    if (!poison)
-        return false;
-
-    return UseItem(poison, ObjectGuid::Empty,
-                   bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND));
-}
-
-bool UseInstantPoisonAction::Execute(Event /*event*/)
-{
-    Item* const poison = FindPoison(botAI, false);
-    if (!poison)
-        return false;
-
-    return UseItem(poison, ObjectGuid::Empty,
-                   bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND));
-}
-
-bool UseInstantPoisonOffHandAction::Execute(Event /*event*/)
-{
-    Item* const poison = FindPoison(botAI, false);
-    if (!poison)
-        return false;
-
-    return UseItem(poison, ObjectGuid::Empty,
-                   bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND));
 }
 
 namespace

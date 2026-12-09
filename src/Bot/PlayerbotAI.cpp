@@ -5695,8 +5695,6 @@ Item* PlayerbotAI::FindConsumable(uint32 itemId) const
         });
 }
 
-// Find the highest-rank poison of a given type in one inventory pass.
-// The rank lists are ordered IX -> I; finding an earlier entry wins.
 Item* PlayerbotAI::FindHighestRankPoison(bool deadly) const
 {
     static std::vector<uint32> const deadlyPoisonIds = {
@@ -5720,7 +5718,7 @@ Item* PlayerbotAI::FindHighestRankPoison(bool deadly) const
                 break;
             }
         }
-        return false;  // keep scanning: a higher rank may be in a later slot
+        return false;
     });
 
     return best;
