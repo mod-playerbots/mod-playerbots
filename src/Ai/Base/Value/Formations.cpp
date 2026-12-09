@@ -7,6 +7,7 @@
 #include "Formations.h"
 #include "Arrow.h"
 #include "Event.h"
+#include "LiquidUtils.h"
 #include "Map.h"
 #include "PlayerbotRepository.h"
 #include "Playerbots.h"
@@ -50,6 +51,21 @@ bool ValidateTargetContext(Unit* a, Unit* b)
 
 WorldLocation MoveAheadFormation::GetLocation()
 {
+    WorldLocation spot = GetSpotLocation();
+    Player* master = GetMaster();
+    if (Formation::IsNullLocation(spot) || !master)
+        return spot;
+
+    // If the spot is in harmful liquid and the master is not, use the position of the master. It is safe.
+    if (!ai::liquid::IsHarmful(master->GetLiquidData()) && IsInHarmfulLiquid(spot))
+        return WorldLocation(master->GetMapId(), master->GetPositionX(), master->GetPositionY(),
+                             master->GetPositionZ());
+
+    return spot;
+}
+
+WorldLocation MoveAheadFormation::GetSpotLocation()
+{
     Player* master = GetMaster();
     if (!ValidateTargetContext(master, bot))
         return Formation::NullLocation;
@@ -82,6 +98,21 @@ WorldLocation MoveAheadFormation::GetLocation()
     // z += CONTACT_DISTANCE;
     // bot->UpdateAllowedPositionZ(x, y, z);
     return WorldLocation(master->GetMapId(), x, y, z);
+}
+
+bool MoveAheadFormation::IsInHarmfulLiquid(WorldLocation const& spot)
+{
+    // Follow asks for the spot on each tick. Query the terrain again only after the spot moves.
+    constexpr float RECHECK_DISTANCE = 0.5f;
+
+    if (_checkedSpot.GetMapId() != spot.GetMapId() || _checkedSpot.GetExactDist(spot) > RECHECK_DISTANCE)
+    {
+        _checkedSpot = spot;
+        _checkedSpotHarmful =
+            ai::liquid::IsHarmfulAt(bot, spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ());
+    }
+
+    return _checkedSpotHarmful;
 }
 
 class MeleeFormation : public FollowFormation

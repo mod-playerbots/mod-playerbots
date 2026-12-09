@@ -71,6 +71,10 @@ void WorldPacketHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
 
     // loot roll
     triggers.push_back(new TriggerNode("very often", { NextAction("loot roll", relevance) }));
+
+    // This strategy runs in and out of combat, so the bot leaves lava in both states.
+    triggers.push_back(
+        new TriggerNode("harmful liquid", { NextAction("move out of harmful liquid", ACTION_EMERGENCY + 5) }));
 }
 
 WorldPacketHandlerStrategy::WorldPacketHandlerStrategy(PlayerbotAI* botAI) : PassThroughStrategy(botAI)
