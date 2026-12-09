@@ -577,7 +577,7 @@ bool UseTrinketAction::UseTrinket(Item* item)
                 auto const categoryCooldownItr = trinketCategoryCooldownStarts.find(itemSpellCategory);
                 if (categoryCooldownItr != trinketCategoryCooldownStarts.end())
                 {
-                    if (now - categoryCooldownItr->second < static_cast<uint32>(itemSpellCategoryCooldown))
+                    if (now - categoryCooldownItr->second.first < categoryCooldownItr->second.second)
                         return false;
 
                     trinketCategoryCooldownStarts.erase(categoryCooldownItr);
@@ -666,7 +666,7 @@ bool UseTrinketAction::UseTrinket(Item* item)
 
         if (itemSpellCategory && itemSpellCategoryCooldown > 0)
         {
-            trinketCategoryCooldownStarts[itemSpellCategory] = now;
+            trinketCategoryCooldownStarts[itemSpellCategory] = {now, static_cast<uint32>(itemSpellCategoryCooldown)};
         }
     }
 

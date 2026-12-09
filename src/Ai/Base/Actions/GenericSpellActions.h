@@ -363,7 +363,8 @@ protected:
 
 private:
     std::unordered_map<uint64, uint32> trinketItemCooldownStarts;
-    std::unordered_map<uint32, uint32> trinketCategoryCooldownStarts;
+    // (start, window): on-use items sharing a category can carry different cooldowns.
+    std::unordered_map<uint32, std::pair<uint32, uint32>> trinketCategoryCooldownStarts;
 };
 
 class CastSpellOnEnemyHealerAction : public CastSpellAction
