@@ -64,7 +64,8 @@ bool VolatileFiendSelfDestructsWhenNearTrigger::IsActive()
 
 bool ApocalypseGuardProtectedByInfernalDefenseTrigger::IsActive()
 {
-    if (bot->getClass() != CLASS_PALADIN && bot->getClass() != CLASS_PRIEST)
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_PALADIN && botClass != CLASS_PRIEST)
         return false;
 
     return !IsEncounterInProgress(bot, SWP_MAP_ID) && GetInfernalDefenseGuard(botAI);
@@ -184,6 +185,15 @@ bool BrutallusBurnOnNonTankTrigger::IsActiveInEncounter()
     return HasBrutallusBurn(bot) && !IsBrutallusTank(bot);
 }
 
+bool BrutallusIsEnragedTrigger::IsActiveInEncounter()
+{
+    if (bot->getClass() != CLASS_ROGUE)
+        return false;
+
+    Unit* brutallus = GetEncounterBoss();
+    return brutallus && brutallus->HasAura(Id(SwpSpells::SPELL_BERSERK));
+}
+
 // Felmyst
 
 bool FelmystHunterShouldMisdirectTrigger::IsActiveInEncounter()
@@ -244,8 +254,9 @@ bool FelmystMeleeShouldStayTogetherTrigger::IsActiveInEncounter()
 
 bool FelmystEncapsulateOnMageOrPaladinTrigger::IsActiveInEncounter()
 {
-    bool const isMage = bot->getClass() == CLASS_MAGE;
-    if (!isMage && bot->getClass() != CLASS_PALADIN)
+    uint8 const botClass = bot->getClass();
+    bool const isMage = botClass == CLASS_MAGE;
+    if (!isMage && botClass != CLASS_PALADIN)
         return false;
 
     if (!bot->HasAura(Id(SwpSpells::SPELL_ENCAPSULATE)))
@@ -257,6 +268,18 @@ bool FelmystEncapsulateOnMageOrPaladinTrigger::IsActiveInEncounter()
     // A Paladin should not bubble if it is actively tanking, or assigned to tank, Felmyst.
     Unit* felmyst = GetEncounterBoss();
     return felmyst && felmyst->GetVictim() != bot && !PlayerbotAI::IsMainTank(bot);
+}
+
+// Vanish interrupts Encapsulate during its 1s cast.
+bool FelmystEncapsulateTargetingRogueTrigger::IsActiveInEncounter()
+{
+    if (bot->getClass() != CLASS_ROGUE || bot->HasAura(Id(SwpSpells::SPELL_ENCAPSULATE)) ||
+        bot->GetSpellHistory()->HasCooldown(Id(SwpSpells::SPELL_VANISH_RANK_1)))
+    {
+        return false;
+    }
+
+    return GetFelmystEncapsulateTarget(bot) == bot;
 }
 
 bool FelmystNearEncapsulatedPlayerTrigger::IsActiveInEncounter()
@@ -514,6 +537,21 @@ bool EredarTwinsShouldManagePetAggressionTrigger::IsActiveInEncounter()
     return IsMinionStanceWrongForHold(bot, IsEredarTwinsStartHoldWindowActive(bot));
 }
 
+// Vanish interrupts the Conflagration cast, so a rogue that can Vanish does not need to run. In the
+// very unlikely event that the rogue cannot Vanish during the cast but does while the missile is
+// in-flight, the missile still lands and damages party members in range, but the rogue is not
+// damaged or disoriented due to Vanish's SPELL_EFFECT_SANCTUARY, so it is still worth the cooldown.
+bool EredarTwinsConflagrationTargetingRogueTrigger::IsActiveInEncounter()
+{
+    if (bot->getClass() != CLASS_ROGUE || bot->HasAura(Id(SwpSpells::SPELL_CONFLAGRATION)) ||
+        bot->GetSpellHistory()->HasCooldown(Id(SwpSpells::SPELL_VANISH_RANK_1)))
+    {
+        return false;
+    }
+
+    return IsEredarTwinsConflagrationTarget(bot, FindAlythess(bot), FindSacrolash(bot));
+}
+
 bool EredarTwinsActiveConflagrationTargetTrigger::IsActiveInEncounter()
 {
     return IsEredarTwinsConflagrationTarget(bot, FindAlythess(bot), FindSacrolash(bot));
@@ -624,10 +662,11 @@ bool MuruEntranceShouldBeGuardedTrigger::IsActiveInEncounter()
 
 bool MuruDarkFiendsSpawnedTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() == CLASS_PRIEST)
+    uint8 const botClass = bot->getClass();
+    if (botClass == CLASS_PRIEST)
         return IsMuruDarkFiendInSpellReach(botAI, Id(SwpSpells::SPELL_DISPEL_MAGIC_RANK_1));
 
-    return bot->getClass() == CLASS_SHAMAN &&
+    return botClass == CLASS_SHAMAN &&
         IsMuruDarkFiendInSpellReach(botAI, Id(SwpSpells::SPELL_PURGE_RANK_1));
 }
 
@@ -815,7 +854,7 @@ bool KiljaedenFireBloomOnImmunityClassTrigger::IsActiveInEncounter()
     return kiljaeden && CanClearKiljaedenFireBloomWithImmunity(bot, kiljaeden);
 }
 
-bool KiljaedenCastsDarknessOfAThousandSoulsTrigger::IsActiveInEncounter()
+bool KiljaedenCastingDarknessOfAThousandSoulsTrigger::IsActiveInEncounter()
 {
     if (HasKiljaedenDragonAura(bot))
         return false;

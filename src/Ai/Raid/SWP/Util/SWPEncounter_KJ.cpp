@@ -110,7 +110,8 @@ void BuildKiljaedenHandsPlan(PlayerbotAI* botAI, KiljaedenHandsPlan& plan)
             continue;
 
         ObjectGuid const guid = member->GetGUID();
-        if (member->getClass() == CLASS_HUNTER)
+        uint8 const memberClass = member->getClass();
+        if (memberClass == CLASS_HUNTER)
         {
             plan.misdirectAssignments[guid] =
                 static_cast<KiljaedenHand>(misdirectCount++ % KILJAEDEN_HAND_COUNT);
@@ -120,7 +121,7 @@ void BuildKiljaedenHandsPlan(PlayerbotAI* botAI, KiljaedenHandsPlan& plan)
         {
             // Assign class by class in group order: the 1st on the east Hand (the last to die),
             // the 2nd on the west Hand, and so on.
-            uint8& count = sideHandClassCounts[member->getClass()];
+            uint8& count = sideHandClassCounts[memberClass];
             plan.handControlAssignments[guid] =
                 count++ % 2 == 0 ? KiljaedenHand::East : KiljaedenHand::West;
         }

@@ -328,7 +328,8 @@ bool FelmystCcUnyieldingDeadAction::Execute(Event /*event*/)
 
 bool FelmystCcUnyieldingDeadAction::isUseful()
 {
-    if (bot->getClass() != CLASS_MAGE && bot->getClass() != CLASS_HUNTER)
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_MAGE && botClass != CLASS_HUNTER)
         return false;
 
     for (ObjectGuid const& guid : context->GetValue<GuidVector>("attackers")->RefGet())

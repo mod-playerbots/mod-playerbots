@@ -280,17 +280,6 @@ bool EredarTwinsSetPetStanceAction::ResetPetStance()
     return restored;
 }
 
-// Vanish ends the Conflagration cast immediately so a rogue that can Vanish does not need to run.
-bool EredarTwinsVanishFromConflagrationAction::Execute(Event /*event*/)
-{
-    return botAI->CanCastSpell("vanish", bot) && botAI->CastSpell("vanish", bot);
-}
-
-bool EredarTwinsVanishFromConflagrationAction::isUseful()
-{
-    return bot->getClass() == CLASS_ROGUE;
-}
-
 bool EredarTwinsConflagrationTargetMoveFromGroupAction::Execute(Event /*event*/)
 {
     Position const& position = bot->GetPositionZ() > EREDAR_TWINS_BALCONY_Z ?

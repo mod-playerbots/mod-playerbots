@@ -74,6 +74,16 @@ protected:
     float GetValueInEncounter(Action* action) override;
 };
 
+class SunwellSaveCloakOfShadowsMultiplier : public SunwellEncounterMultiplier
+{
+public:
+    SunwellSaveCloakOfShadowsMultiplier(PlayerbotAI* botAI)
+        : SunwellEncounterMultiplier(botAI, "sunwell save cloak of shadows") {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
+};
+
 // Trash
 
 class VolatileFiendRestrictApproachMultiplier : public Multiplier

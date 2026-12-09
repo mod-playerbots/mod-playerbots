@@ -77,6 +77,8 @@ public:
 
         creators["brutallus burn on non-tank"] = &RaidSwpTriggerContext::brutallus_burn_on_non_tank;
 
+        creators["brutallus is enraged"] = &RaidSwpTriggerContext::brutallus_is_enraged;
+
         // Felmyst
         creators["felmyst hunter should misdirect"] =
             &RaidSwpTriggerContext::felmyst_hunter_should_misdirect;
@@ -92,6 +94,9 @@ public:
 
         creators["felmyst encapsulate on mage or paladin"] =
             &RaidSwpTriggerContext::felmyst_encapsulate_on_mage_or_paladin;
+
+        creators["felmyst encapsulate targeting rogue"] =
+            &RaidSwpTriggerContext::felmyst_encapsulate_targeting_rogue;
 
         creators["felmyst near encapsulated player"] =
             &RaidSwpTriggerContext::felmyst_near_encapsulated_player;
@@ -161,6 +166,9 @@ public:
 
         creators["eredar twins should manage pet aggression"] =
             &RaidSwpTriggerContext::eredar_twins_should_manage_pet_aggression;
+
+        creators["eredar twins conflagration targeting rogue"] =
+            &RaidSwpTriggerContext::eredar_twins_conflagration_targeting_rogue;
 
         creators["eredar twins active conflagration target"] =
             &RaidSwpTriggerContext::eredar_twins_active_conflagration_target;
@@ -258,8 +266,8 @@ public:
         creators["kil'jaeden fire bloom on immunity class"] =
             &RaidSwpTriggerContext::kiljaeden_fire_bloom_on_immunity_class;
 
-        creators["kil'jaeden casts darkness of a thousand souls"] =
-            &RaidSwpTriggerContext::kiljaeden_casts_darkness_of_a_thousand_souls;
+        creators["kil'jaeden casting darkness of a thousand souls"] =
+            &RaidSwpTriggerContext::kiljaeden_casting_darkness_of_a_thousand_souls;
 
         creators["kil'jaeden dragon orb is active"] =
             &RaidSwpTriggerContext::kiljaeden_dragon_orb_is_active;
@@ -361,6 +369,10 @@ private:
     {
         return new BrutallusBurnOnNonTankTrigger(botAI);
     }
+    static Trigger* brutallus_is_enraged(PlayerbotAI* botAI)
+    {
+        return new BrutallusIsEnragedTrigger(botAI);
+    }
 
     // Felmyst
     static Trigger* felmyst_hunter_should_misdirect(PlayerbotAI* botAI)
@@ -382,6 +394,10 @@ private:
     static Trigger* felmyst_encapsulate_on_mage_or_paladin(PlayerbotAI* botAI)
     {
         return new FelmystEncapsulateOnMageOrPaladinTrigger(botAI);
+    }
+    static Trigger* felmyst_encapsulate_targeting_rogue(PlayerbotAI* botAI)
+    {
+        return new FelmystEncapsulateTargetingRogueTrigger(botAI);
     }
     static Trigger* felmyst_near_encapsulated_player(PlayerbotAI* botAI)
     {
@@ -476,6 +492,10 @@ private:
     static Trigger* eredar_twins_should_manage_pet_aggression(PlayerbotAI* botAI)
     {
         return new EredarTwinsShouldManagePetAggressionTrigger(botAI);
+    }
+    static Trigger* eredar_twins_conflagration_targeting_rogue(PlayerbotAI* botAI)
+    {
+        return new EredarTwinsConflagrationTargetingRogueTrigger(botAI);
     }
     static Trigger* eredar_twins_active_conflagration_target(PlayerbotAI* botAI)
     {
@@ -613,9 +633,9 @@ private:
     {
         return new KiljaedenFireBloomOnImmunityClassTrigger(botAI);
     }
-    static Trigger* kiljaeden_casts_darkness_of_a_thousand_souls(PlayerbotAI* botAI)
+    static Trigger* kiljaeden_casting_darkness_of_a_thousand_souls(PlayerbotAI* botAI)
     {
-        return new KiljaedenCastsDarknessOfAThousandSoulsTrigger(botAI);
+        return new KiljaedenCastingDarknessOfAThousandSoulsTrigger(botAI);
     }
     static Trigger* kiljaeden_dragon_orb_is_active(PlayerbotAI* botAI)
     {

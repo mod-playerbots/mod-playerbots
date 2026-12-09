@@ -516,15 +516,6 @@ private:
     std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
 };
 
-class EredarTwinsVanishFromConflagrationAction : public Action
-{
-public:
-    EredarTwinsVanishFromConflagrationAction(PlayerbotAI* botAI)
-        : Action(botAI, "eredar twins vanish from conflagration") {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
 class EredarTwinsConflagrationTargetMoveFromGroupAction : public MovementAction
 {
 public:

@@ -533,10 +533,11 @@ Unit* FindMuruFuryMageToSpellsteal(PlayerbotAI* botAI)
 // Disarm needs Defensive Stance.
 uint32 GetReadyBerserkerDisarm(Player* bot)
 {
+    uint8 const botClass = bot->getClass();
     uint32 spellId = 0;
-    if (bot->getClass() == CLASS_ROGUE)
+    if (botClass == CLASS_ROGUE)
         spellId = Id(SwpSpells::SPELL_DISMANTLE);
-    else if (bot->getClass() == CLASS_WARRIOR && bot->GetShapeshiftForm() == FORM_DEFENSIVESTANCE)
+    else if (botClass == CLASS_WARRIOR && bot->GetShapeshiftForm() == FORM_DEFENSIVESTANCE)
         spellId = Id(SwpSpells::SPELL_DISARM);
 
     if (!spellId || !bot->HasSpell(spellId) || bot->GetSpellHistory()->HasCooldown(spellId))

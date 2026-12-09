@@ -244,6 +244,17 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
+class BrutallusIsEnragedTrigger : public SunwellEncounterTrigger
+{
+public:
+    BrutallusIsEnragedTrigger(PlayerbotAI* botAI)
+        : SunwellEncounterTrigger(
+            botAI, "brutallus is enraged", SwpHelpers::SwpBosses::DATA_BRUTALLUS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
 // Felmyst
 
 class FelmystHunterShouldMisdirectTrigger : public SunwellEncounterTrigger
@@ -297,6 +308,17 @@ public:
     FelmystEncapsulateOnMageOrPaladinTrigger(PlayerbotAI* botAI)
         : SunwellEncounterTrigger(
             botAI, "felmyst encapsulate on mage or paladin", SwpHelpers::SwpBosses::DATA_FELMYST) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
+class FelmystEncapsulateTargetingRogueTrigger : public SunwellEncounterTrigger
+{
+public:
+    FelmystEncapsulateTargetingRogueTrigger(PlayerbotAI* botAI)
+        : SunwellEncounterTrigger(
+            botAI, "felmyst encapsulate targeting rogue", SwpHelpers::SwpBosses::DATA_FELMYST) {}
 
 protected:
     bool IsActiveInEncounter() override;
@@ -571,6 +593,18 @@ public:
     EredarTwinsShouldManagePetAggressionTrigger(PlayerbotAI* botAI)
         : SunwellEncounterTrigger(
             botAI, "eredar twins should manage pet aggression",
+            SwpHelpers::SwpBosses::DATA_EREDAR_TWINS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
+class EredarTwinsConflagrationTargetingRogueTrigger : public SunwellEncounterTrigger
+{
+public:
+    EredarTwinsConflagrationTargetingRogueTrigger(PlayerbotAI* botAI)
+        : SunwellEncounterTrigger(
+            botAI, "eredar twins conflagration targeting rogue",
             SwpHelpers::SwpBosses::DATA_EREDAR_TWINS) {}
 
 protected:
@@ -951,12 +985,12 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
-class KiljaedenCastsDarknessOfAThousandSoulsTrigger : public SunwellEncounterTrigger
+class KiljaedenCastingDarknessOfAThousandSoulsTrigger : public SunwellEncounterTrigger
 {
 public:
-    KiljaedenCastsDarknessOfAThousandSoulsTrigger(PlayerbotAI* botAI)
+    KiljaedenCastingDarknessOfAThousandSoulsTrigger(PlayerbotAI* botAI)
         : SunwellEncounterTrigger(
-            botAI, "kil'jaeden casts darkness of a thousand souls",
+            botAI, "kil'jaeden casting darkness of a thousand souls",
             SwpHelpers::SwpBosses::DATA_KILJAEDEN) {}
 
 protected:

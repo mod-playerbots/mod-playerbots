@@ -89,6 +89,9 @@ void RaidSwpStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("brutallus remove burn", ACTION_EMERGENCY + 2),
           NextAction("brutallus isolate burn", ACTION_EMERGENCY + 1) }));
 
+    triggers.push_back(new TriggerNode("brutallus is enraged",
+        { NextAction("evasion", ACTION_EMERGENCY + 10) }));
+
     // Felmyst
     triggers.push_back(new TriggerNode("felmyst hunter should misdirect",
         { NextAction("felmyst misdirect to main tank", ACTION_RAID + 1) }));
@@ -104,6 +107,9 @@ void RaidSwpStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     triggers.push_back(new TriggerNode("felmyst encapsulate on mage or paladin",
         { NextAction("felmyst remove encapsulate", ACTION_EMERGENCY + 7) }));
+
+    triggers.push_back(new TriggerNode("felmyst encapsulate targeting rogue",
+        { NextAction("vanish", ACTION_EMERGENCY + 7) }));
 
     triggers.push_back(new TriggerNode("felmyst near encapsulated player",
         { NextAction("felmyst run away from encapsulated player", ACTION_EMERGENCY + 7) }));
@@ -178,10 +184,12 @@ void RaidSwpStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("eredar twins should manage pet aggression",
         { NextAction("eredar twins set pet stance", ACTION_RAID + 4) }));
 
+    triggers.push_back(new TriggerNode("eredar twins conflagration targeting rogue",
+        { NextAction("vanish", ACTION_EMERGENCY + 11) }));
+
     triggers.push_back(new TriggerNode("eredar twins active conflagration target",
-        { NextAction("eredar twins vanish from conflagration", ACTION_EMERGENCY + 11),
-          NextAction(
-              "eredar twins conflagration target move from group", ACTION_EMERGENCY + 10) }));
+        { NextAction(
+            "eredar twins conflagration target move from group", ACTION_EMERGENCY + 10) }));
 
     triggers.push_back(new TriggerNode("eredar twins conflagration target is stunned",
         { NextAction("eredar twins dispel conflagration target", ACTION_EMERGENCY + 11) }));
@@ -284,7 +292,7 @@ void RaidSwpStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("kil'jaeden fire bloom on immunity class",
         { NextAction("kil'jaeden remove fire bloom", ACTION_EMERGENCY + 11) }));
 
-    triggers.push_back(new TriggerNode("kil'jaeden casts darkness of a thousand souls",
+    triggers.push_back(new TriggerNode("kil'jaeden casting darkness of a thousand souls",
         { NextAction("kil'jaeden stack for shield of the blue", ACTION_EMERGENCY + 10) }));
 
     triggers.push_back(new TriggerNode("kil'jaeden dragon orb is active",
@@ -303,6 +311,7 @@ void RaidSwpStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new SunwellNoDrinkingInEncounterMultiplier(botAI));
     multipliers.push_back(new SunwellControlMisdirectionMultiplier(botAI));
     multipliers.push_back(new SunwellDelayDpsCooldownsMultiplier(botAI));
+    multipliers.push_back(new SunwellSaveCloakOfShadowsMultiplier(botAI));
 
     // Trash
     multipliers.push_back(new VolatileFiendRestrictApproachMultiplier(botAI));
@@ -376,11 +385,10 @@ void AppendApocalypseGuardInfernalDefenseExclusions(
     PlayerbotAI* botAI, AiObjectContext* context, GuidSet& exclusions)
 {
     Player* bot = botAI->GetBot();
-    if (PlayerbotAI::IsTank(bot) || bot->getClass() == CLASS_PALADIN ||
-        bot->getClass() == CLASS_PRIEST)
-    {
+    uint8 const botClass = bot->getClass();
+
+    if (PlayerbotAI::IsTank(bot) || botClass == CLASS_PALADIN || botClass == CLASS_PRIEST)
         return;
-    }
 
     for (auto const& guid : context->GetValue<GuidVector>("attackers")->RefGet())
     {

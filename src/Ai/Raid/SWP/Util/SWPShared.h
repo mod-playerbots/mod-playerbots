@@ -53,48 +53,49 @@ enum class SwpSpells : uint32
     SPELL_INFERNAL_DEFENSE              = 46287, // At 20% health; immune to all but holy damage
 
     // Kalecgos
-    SPELL_SPECTRAL_EXHAUSTION           = 44867,
+    SPELL_KALECGOS_BANISH               = 44836, // Kalecgos and Sathrovarr at 1%
     SPELL_SPECTRAL_BLAST_PORTAL         = 44866,
+    SPELL_SPECTRAL_EXHAUSTION           = 44867,
     SPELL_ARCANE_BUFFET                 = 45018,
     SPELL_CURSE_OF_BOUNDLESS_AGONY      = 45032,
     SPELL_CURSE_OF_BOUNDLESS_AGONY_JUMP = 45034, // Cast on the next player when the curse ends
     SPELL_TELEPORT_SPECTRAL             = 46019,
     SPELL_SPECTRAL_REALM                = 46021,
-    SPELL_KALECGOS_BANISH               = 44836, // Kalecgos and Sathrovarr at 1%
 
     // Brutallus
+    SPELL_BERSERK                       = 26662, // Enrage after 6 minutes
     SPELL_METEOR_SLASH                  = 45150, // 120° cone
     SPELL_BURN                          = 46394, // Spread radius is 2 yd, no combat reaches added
 
     // Felmyst
     SPELL_SUMMON_DEMONIC_VAPOR          = 45391,
-    SPELL_ENCAPSULATE                   = 45661,
-    SPELL_GAS_NOVA                      = 45855,
     SPELL_FELMYST_SPEED_BURST           = 45495,
+    SPELL_ENCAPSULATE                   = 45661,
     SPELL_FOG_OF_CORRUPTION_CHARM       = 45717,
+    SPELL_GAS_NOVA                      = 45855,
 
     // Eredar Twins
+    SPELL_SHADOWFURY                    = 45270, // Shadow Image; the stun is magic and dispellable
     SPELL_CONFLAGRATION                 = 45342,
     SPELL_FLAME_TOUCHED                 = 45348,
-    SPELL_FLAME_SEAR                    = 46771,
     SPELL_EMPOWER                       = 45366,
-    SPELL_SHADOWFURY                    = 45270, // Shadow Image; the stun is magic and dispellable
+    SPELL_FLAME_SEAR                    = 46771,
 
     // M'uru
     SPELL_DARKNESS                      = 45996,
     SPELL_DARKNESS_PRE_EFFECT           = 45999,
-    SPELL_VOID_ZONE_VISUAL              = 46265,
     SPELL_SHADOW_BOLT_VOLLEY            = 46082,
     SPELL_FEL_FIREBALL                  = 46101,
     SPELL_SPELL_FURY                    = 46102,
     SPELL_FLURRY                        = 46160,
+    SPELL_VOID_ZONE_VISUAL              = 46265,
 
     // Kil'jaeden <The Deceiver>
     SPELL_FIRE_BLOOM                    = 45641,
+    SPELL_VENGEANCE_OF_THE_BLUE_FLIGHT  = 45839,
     SPELL_SHIELD_OF_THE_BLUE            = 45848,
     SPELL_DRAGON_BREATH_HASTE           = 45856,
     SPELL_DRAGON_BREATH_REVITALIZE      = 45860,
-    SPELL_VENGEANCE_OF_THE_BLUE_FLIGHT  = 45839,
     SPELL_DARKNESS_OF_A_THOUSAND_SOULS  = 46605,
     SPELL_SHADOW_SPIKE                  = 46680,
 
@@ -120,6 +121,7 @@ enum class SwpSpells : uint32
 
     // Rogue
     SPELL_KICK                          = 1766,
+    SPELL_VANISH_RANK_1                 = 1856, // All ranks share one category cooldown
     SPELL_DISMANTLE                     = 51722,
 
     // Shaman
@@ -128,8 +130,8 @@ enum class SwpSpells : uint32
     SPELL_WIND_SHEAR                    = 57994,
 
     // Warlock
-    SPELL_METAMORPHOSIS                 = 47241,
     SPELL_SHADOWFURY_RANK_1             = 30283,
+    SPELL_METAMORPHOSIS                 = 47241,
 
     // Warlock (Felhunter)
     SPELL_SPELL_LOCK_RANK_1             = 19244,
@@ -161,7 +163,7 @@ enum class SwpNpcs : uint32
 
     // Felmyst
     NPC_FELMYST                  = 25038,
-    NPC_DEMONIC_VAPOR            = 25265, // Felmyst's beam targets it as it chases a player
+    NPC_DEMONIC_VAPOR            = 25265, // The beam targets this trigger NPC as it chases a player
     NPC_DEMONIC_VAPOR_TRAIL      = 25267,
     NPC_UNYIELDING_DEAD          = 25268,
 
@@ -250,10 +252,12 @@ inline constexpr float VOLATILE_FIEND_APPROACH_SUPPRESSION_RADIUS =
     VOLATILE_FIEND_AGGRO_RADIUS + 5.0f;
 inline constexpr float VOLATILE_FIEND_SEARCH_RADIUS = 35.0f;
 
-// The smallest sphere holding every point of the gauntlet fiends' path and their summoner.
-inline Position const GAUNTLET_CENTER = { 1628.0f, 536.0f, 59.6f };
+// GAUNTLET_PATH_RADIUS around GAUNTLET_CENTER measures the smallest sphere holding every point of
+// the gauntlet fiends' path and their Shadowsword Commander summoner.
 inline constexpr float GAUNTLET_PATH_RADIUS = 82.4f;
 inline constexpr float GAUNTLET_RADIUS = GAUNTLET_PATH_RADIUS + VOLATILE_FIEND_AGGRO_RADIUS;
+
+inline Position const GAUNTLET_CENTER = { 1628.0f, 536.0f, 59.6f };
 
 bool IsNearGauntlet(Player* bot);
 GuidVector FindGauntletVolatileFiendGuids(Player* bot);

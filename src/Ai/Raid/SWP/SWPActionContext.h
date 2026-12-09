@@ -170,9 +170,6 @@ public:
         creators["eredar twins set pet stance"] =
             &RaidSwpActionContext::eredar_twins_set_pet_stance;
 
-        creators["eredar twins vanish from conflagration"] =
-            &RaidSwpActionContext::eredar_twins_vanish_from_conflagration;
-
         creators["eredar twins conflagration target move from group"] =
             &RaidSwpActionContext::eredar_twins_conflagration_target_move_from_group;
 
@@ -520,10 +517,6 @@ private:
     static Action* eredar_twins_set_pet_stance(PlayerbotAI* botAI)
     {
         return new EredarTwinsSetPetStanceAction(botAI);
-    }
-    static Action* eredar_twins_vanish_from_conflagration(PlayerbotAI* botAI)
-    {
-        return new EredarTwinsVanishFromConflagrationAction(botAI);
     }
     static Action* eredar_twins_conflagration_target_move_from_group(PlayerbotAI* botAI)
     {

@@ -43,8 +43,9 @@ namespace
 
 bool IsRepositionAction(Player* bot, Action* action)
 {
-    return (bot->getClass() == CLASS_HUNTER && dynamic_cast<CastDisengageAction*>(action)) ||
-        (bot->getClass() == CLASS_MAGE && dynamic_cast<CastBlinkBackAction*>(action));
+    uint8 const botClass = bot->getClass();
+    return (botClass == CLASS_HUNTER && dynamic_cast<CastDisengageAction*>(action)) ||
+        (botClass == CLASS_MAGE && dynamic_cast<CastBlinkBackAction*>(action));
 }
 
 bool IsKillingSpree(Player* bot, Action* action)
@@ -166,6 +167,27 @@ float SunwellDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     }
 
     return 1.0f;
+}
+
+float SunwellSaveCloakOfShadowsMultiplier::GetValueInEncounter(Action* action)
+{
+    if (bot->getClass() != CLASS_ROGUE || !dynamic_cast<CastCloakOfShadowsAction*>(action))
+        return 1.0f;
+
+    std::optional<uint32> const bossId = GetBossInProgress(bot, SWP_MAP_ID);
+    if (!bossId)
+        return 1.0f;
+
+    switch (static_cast<SwpBosses>(*bossId))
+    {
+        case SwpBosses::DATA_KALECGOS:
+        case SwpBosses::DATA_BRUTALLUS:
+        case SwpBosses::DATA_EREDAR_TWINS:
+        case SwpBosses::DATA_KILJAEDEN:
+            return 0.0f;
+        default:
+            return 1.0f;
+    }
 }
 
 // Trash
@@ -709,7 +731,8 @@ float MuruHoldDpsOnMuruMultiplier::GetValueInEncounter(Action* action)
 
 float MuruLetMagesStealSpellFuryMultiplier::GetValueInEncounter(Action* action)
 {
-    if (bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_SHAMAN)
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_HUNTER && botClass != CLASS_SHAMAN)
         return 1.0f;
 
     if (!dynamic_cast<CastPurgeAction*>(action) &&
