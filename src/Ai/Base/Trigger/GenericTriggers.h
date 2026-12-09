@@ -950,6 +950,14 @@ public:
     bool IsActive() override { return !bot->IsAlive() && bot->GetUInt32Value(PLAYER_SELF_RES_SPELL); }
 };
 
+class ResurrectPendingTrigger : public Trigger
+{
+public:
+    ResurrectPendingTrigger(PlayerbotAI* botAI) : Trigger(botAI, "resurrect request pending") {}
+
+    bool IsActive() override { return bot->isResurrectRequested(); }
+};
+
 class NewPetTrigger : public Trigger
 {
 public:
