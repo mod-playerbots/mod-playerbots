@@ -262,7 +262,7 @@ Player* GetNearestPlayerInRadius(Player* bot, float radius);
 // Major dps cooldowns, including Bloodlust. Primarily for use when it is desirable for bots to save
 // cooldowns for particular phases (or for the pull, e.g., until BOSS_ENGAGED_HEALTH_PCT).
 bool IsDpsCooldownAction(Player* bot, Action* action);
-// Includes both single-target and AoE taunts.
+// Includes both single-target and AoE taunts, for any spec (Arms casts Mocking Blow).
 bool IsTauntAction(Player* bot, Action* action);
 // These abilities (e.g., Avenger's Shield) can be problematic on the pull for a council-type boss.
 // Covers tanks only.

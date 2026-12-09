@@ -861,7 +861,8 @@ Player* GetNearestPlayerInRadius(Player* bot, float radius)
 
 bool IsDpsCooldownAction(Player* bot, Action* action)
 {
-    if (bot->getClass() == CLASS_SHAMAN && // Before dps gate to capture Resto
+    uint8 const botClass = bot->getClass();
+    if (botClass == CLASS_SHAMAN && // Before dps gate to capture Resto
         (dynamic_cast<CastBloodlustAction*>(action) || dynamic_cast<CastHeroismAction*>(action)))
     {
         return true;
@@ -874,7 +875,7 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
         return true;
 
     bool isClassCooldown = false;
-    switch (bot->getClass())
+    switch (botClass)
     {
         case CLASS_DEATH_KNIGHT:
         {
@@ -964,9 +965,6 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
 
 bool IsTauntAction(Player* bot, Action* action)
 {
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
-
     switch (bot->getClass())
     {
         case CLASS_DEATH_KNIGHT:
@@ -987,7 +985,8 @@ bool IsTauntAction(Player* bot, Action* action)
         case CLASS_WARRIOR:
         {
             return dynamic_cast<CastTauntAction*>(action) ||
-                dynamic_cast<CastChallengingShoutAction*>(action);
+                dynamic_cast<CastChallengingShoutAction*>(action) ||
+                dynamic_cast<CastMockingBlowAction*>(action);
         }
         default:
             return false;
