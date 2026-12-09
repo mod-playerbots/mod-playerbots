@@ -1207,66 +1207,41 @@ bool TravelPath::makeShortCut(WorldPosition startPos, float maxDist, Unit* bot)
     if (fullPath.empty())
         return false;
 
-    float maxDistSq = maxDist * maxDist;
-    float minDist = -1;
-    float totalDist = fullPath.begin()->point.sqDistance(startPos);
-    std::vector<PathNodePoint> newPath;
-    WorldPosition firstNode;
-
-    for (auto& p : fullPath)  // cycle over the full path
+    float bestDistSq = maxDist * maxDist;
+    auto best = fullPath.end();
+    auto firstNode = fullPath.end();
+    for (auto p = fullPath.begin(); p != fullPath.end(); ++p)
     {
-        // Walkability filter: portals/transports/taxis aren't valid
-        // anchor points — picking one as the new start of the trimmed
-        // path would leave the bot anchored on a hop.
-        if (p.point.GetMapId() == startPos.GetMapId() && p.isWalkable())
+        if (!p->isWalkable())
+            break;
+
+        if (p->type == PathNodeType::NODE_PREPATH || p->point.GetMapId() != startPos.GetMapId())
+            continue;
+
+        if (firstNode == fullPath.end())
+            firstNode = p;
+
+        float const distSq = p->point.sqDistance(startPos);
+        if (distSq <= bestDistSq)
         {
-            float curDist = p.point.sqDistance(startPos);
-
-            if (&p != &fullPath.front())
-                totalDist += p.point.sqDistance(std::prev(&p)->point);
-
-            if (curDist <
-                sPlayerbotAIConfig.TooCloseDistance *
-                    sPlayerbotAIConfig.TooCloseDistance)  // We are on the path. This is a good starting point
-            {
-                minDist = curDist;
-                totalDist = curDist;
-                newPath.clear();
-            }
-
-            // Only look at the part after the first node and in the same map.
-            if (p.type != PathNodeType::NODE_PREPATH)
-            {
-                if (!firstNode)
-                    firstNode = p.point;
-
-                if (minDist == -1 || curDist < minDist ||
-                    (curDist < maxDistSq && curDist < totalDist / 2))  // Start building from the last closest point or
-                                                                       // a point that is close but far on the path.
-                {
-                    minDist = curDist;
-                    totalDist = curDist;
-                    newPath.clear();
-                }
-            }
+            bestDistSq = distSq;
+            best = p;
         }
-
-        newPath.push_back(p);
     }
 
-    if (newPath.empty() || minDist > maxDistSq || newPath.front().point.GetMapId() != startPos.GetMapId())
-    {
-        clear();
+    if (best == fullPath.end())
         return false;
-    }
 
-    WorldPosition beginPos = newPath.begin()->point;
+    auto const next = std::next(best);
+    if (next != fullPath.end() && next->isWalkable() && startPos.projectOnSegment(best->point, next->point) > 0.0f)
+        best = next;
 
-    // The old path seems to be the best — either the closest walkable
-    // point IS the original front, or it's within tooCloseDistance.
-    if (newPath.front() == fullPath.front() ||
-        beginPos.distance(firstNode) < sPlayerbotAIConfig.TooCloseDistance)
+    WorldPosition beginPos = best->point;
+
+    if (best == firstNode || beginPos.distance(firstNode->point) < sPlayerbotAIConfig.TooCloseDistance)
         return false;
+
+    std::vector<PathNodePoint> const newPath(best, fullPath.end());
 
     // We are (nearly) on the new path. Just follow the rest.
     if (beginPos.distance(startPos) < sPlayerbotAIConfig.TooCloseDistance)
@@ -1281,7 +1256,7 @@ bool TravelPath::makeShortCut(WorldPosition startPos, float maxDist, Unit* bot)
     std::vector<WorldPosition> toPath = startPos.getPathTo(beginPos, bot);
 
     // We can not reach the new begin position. Follow the complete path.
-    if (!beginPos.isPathTo(toPath))
+    if (!beginPos.isPathTo(toPath, sPlayerbotAIConfig.TooCloseDistance))
         return false;
 
     // Move to the new path and continue.

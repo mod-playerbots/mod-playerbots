@@ -2708,9 +2708,17 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
     float const maxDistChange = totalDistance * 0.1f;
 
     // 8.1 Check if the bot has a path cached and if it is still usable (same map or on a transport).
-    bool const cacheUsable = !lastMove.lastPath.empty() &&
-        (bot->GetTransport() ||
-         lastMove.lastPath.getFront().GetMapId() == startPos.GetMapId());
+    float const joinDistSq = sPlayerbotAIConfig.ReactDistance * sPlayerbotAIConfig.ReactDistance;
+    auto const nearCache = [&]()
+    {
+        for (PathNodePoint const& p : lastMove.lastPath.GetPathRef())
+            if (p.point.GetMapId() == startPos.GetMapId() && p.point.GetExactDistSq(startPos) <= joinDistSq)
+                return true;
+        return false;
+    };
+    bool const cacheUsable =
+        !lastMove.lastPath.empty() &&
+        (bot->GetTransport() || (lastMove.lastPath.getFront().GetMapId() == startPos.GetMapId() && nearCache()));
 
     // 10% reuse: cached path's tail close enough to new dest? Return as-is.
     if (cacheUsable &&
@@ -3687,7 +3695,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
             }
         }
         // Found an anchor, lets path to it.
-        if (anchor)
+        if (IsSet(anchor))
         {
             uint32 const bridgeSteps = sPlayerbotAIConfig.TravelNodeProbeSteps
                                            ? sPlayerbotAIConfig.TravelNodeProbeSteps : 10;
