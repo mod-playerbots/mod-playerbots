@@ -37,8 +37,8 @@ inline constexpr uint8 KALECGOS_MAX_ROTATION_TANKS = 4;
 // Non-tank bots are sorted into this many groups, with decursers and healers spread evenly.
 inline constexpr uint8 KALECGOS_GROUP_COUNT = 4;
 
-// Rotation tanks that are not the designated tank move inside this arc in front of Kalecgos so that
-// when it is their turn to take over, they can taunt without turning him toward the raid.
+// Rotation tanks move inside this arc in front of Kalecgos until they hold him, so that they can
+// taunt him without turning him toward the raid.
 inline constexpr float KALECGOS_TANK_FRONT_ARC = static_cast<float>(M_PI) / 2.0f;
 // Spectral Blast hits everyone else within 10 yd of the blasted player's center, pets included.
 inline constexpr float KALECGOS_SPECTRAL_BLAST_HAZARD_RADIUS = 10.0f;
