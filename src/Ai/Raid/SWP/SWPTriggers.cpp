@@ -42,10 +42,7 @@ bool SunwellAuraToRemoveTrigger::IsActive()
 
 bool SunwellHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!CanUseMisdirection(bot))
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     Unit* boss = GetEncounterBoss();
@@ -198,10 +195,7 @@ bool BrutallusIsEnragedTrigger::IsActiveInEncounter()
 
 bool FelmystHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!CanUseMisdirection(bot))
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     Unit* felmyst = GetEncounterBoss();
@@ -443,13 +437,7 @@ bool EredarTwinsShouldLeaveBalconyTrigger::IsActiveInEncounter()
 // Hunters misdirect all through phase 1 and not in phase 2.
 bool EredarTwinsHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!CanUseMisdirection(bot))
-        return false;
-
-    return FindSacrolash(bot);
+    return bot->getClass() == CLASS_HUNTER && CanUseMisdirection(bot) && FindSacrolash(bot);
 }
 
 bool EredarTwinsSacrolashShouldBeTankedTrigger::IsActiveInEncounter()
@@ -570,10 +558,7 @@ bool EredarTwinsConflagrationTargetIsStunnedTrigger::IsActiveInEncounter()
 
 bool MuruHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!CanUseMisdirection(bot))
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     Unit* voidSentinel = FindThreatTarget(bot, "void sentinel");
@@ -784,10 +769,7 @@ bool KiljaedenHandsShouldBeTankedSeparatelyTrigger::IsActiveInEncounter()
 
 bool KiljaedenHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!CanUseMisdirection(bot))
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     Unit* hand = nullptr;
