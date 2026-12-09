@@ -119,10 +119,15 @@ bool KalecgosSurfaceTankPositionDragonAction::Execute(Event event)
     if (GetKalecgosDesignatedTank(bot) != bot)
         return MoveInFrontOfKalecgos(kalecgos);
 
-    if (kalecgos->GetVictim() != bot && CanDesignatedTankTauntKalecgos(bot, kalecgos) &&
-        botAI->DoSpecificAction("taunt spell", event, true))
+    if (kalecgos->GetVictim() != bot)
     {
-        return true;
+        if (CanDesignatedTankTauntKalecgos(bot, kalecgos) &&
+            botAI->DoSpecificAction("taunt spell", event, true))
+        {
+            return true;
+        }
+
+        return MoveInFrontOfKalecgos(kalecgos);
     }
 
     float moveX;
