@@ -88,10 +88,7 @@ Item* FindPoison(PlayerbotAI* botAI, bool preferDeadly)
         return preferred;
     return preferDeadly ? botAI->FindInstantPoison() : botAI->FindDeadlyPoison();
 }
-}
 
-namespace
-{
 uint32 GetWeaponDelay(Item const* item)
 {
     if (!item)
