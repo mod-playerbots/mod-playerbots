@@ -20,4 +20,11 @@ public:
     bool IsActive() override;
 };
 
+class HorInterruptAoeTrigger : public Trigger
+{
+public:
+    explicit HorInterruptAoeTrigger(PlayerbotAI* botAI) : Trigger(botAI, "hor interrupt aoe", 1) {}
+    bool IsActive() override;
+};
+
 #endif

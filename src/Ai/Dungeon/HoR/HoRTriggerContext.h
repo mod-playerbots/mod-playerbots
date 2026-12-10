@@ -16,10 +16,12 @@ public:
     WotlkDungeonHoRTriggerContext()
     {
         creators["hor escape phase"] = &WotlkDungeonHoRTriggerContext::hor_escape_phase;
+        creators["hor interrupt aoe"] = &WotlkDungeonHoRTriggerContext::hor_interrupt_aoe;
     }
 
 private:
     static Trigger* hor_escape_phase(PlayerbotAI* botAI) { return new HorEscapeTrigger(botAI); } // NOSONAR S5025
+    static Trigger* hor_interrupt_aoe(PlayerbotAI* botAI) { return new HorInterruptAoeTrigger(botAI); } // NOSONAR S5025
 };
 
 #endif

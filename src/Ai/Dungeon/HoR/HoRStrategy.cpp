@@ -19,6 +19,12 @@ void WotlkDungeonHoRStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
             NextAction("hor escape attack", ACTION_RAID + 3),
             NextAction("hor escape follow", ACTION_MOVE + 2),
         }));
+
+    triggers.push_back(new TriggerNode(
+        "hor interrupt aoe",
+        {
+            NextAction("hor interrupt aoe", ACTION_INTERRUPT + 5),
+        }));
 }
 
 void WotlkDungeonHoRStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
