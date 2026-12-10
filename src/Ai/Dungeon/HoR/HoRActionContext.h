@@ -19,12 +19,14 @@ public:
         creators["hor escape attack"] = &WotlkDungeonHoRActionContext::hor_escape_attack;
         creators["hor escape tank"] = &WotlkDungeonHoRActionContext::hor_escape_tank;
         creators["hor escape follow"] = &WotlkDungeonHoRActionContext::hor_escape_follow;
+        creators["hor interrupt aoe"] = &WotlkDungeonHoRActionContext::hor_interrupt_aoe;
     }
 
 private:
     static Action* hor_escape_attack(PlayerbotAI* botAI) { return new HorEscapeAttackAction(botAI); } // NOSONAR S5025
     static Action* hor_escape_tank(PlayerbotAI* botAI) { return new HorEscapeTankAction(botAI); } // NOSONAR S5025
     static Action* hor_escape_follow(PlayerbotAI* botAI) { return new HorEscapeFollowAction(botAI); } // NOSONAR S5025
+    static Action* hor_interrupt_aoe(PlayerbotAI* botAI) { return new HorInterruptAoeAction(botAI); } // NOSONAR S5025
 };
 
 #endif

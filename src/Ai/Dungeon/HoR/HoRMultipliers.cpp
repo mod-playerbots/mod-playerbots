@@ -17,8 +17,15 @@ float HorEscapeMultiplier::GetValue(Action* action)
 
     // Our own escape actions and following the leader are always allowed.
     if (dynamic_cast<HorEscapeAttackAction*>(action) || dynamic_cast<HorEscapeTankAction*>(action) ||
-        dynamic_cast<HorEscapeFollowAction*>(action) || dynamic_cast<FollowAction*>(action))
+        dynamic_cast<HorEscapeFollowAction*>(action) || dynamic_cast<HorInterruptAoeAction*>(action) ||
+        dynamic_cast<FollowAction*>(action))
         return 1.0f;
+
+    for (char const* name : HOR_INTERRUPT_SPELLS)
+    {
+        if (action->getName() == name)
+            return 0.0f;
+    }
 
     // Take over the standard target-choosing pipeline while the chase runs.
     if (dynamic_cast<TankAssistAction*>(action) || dynamic_cast<AggressiveTargetAction*>(action) ||

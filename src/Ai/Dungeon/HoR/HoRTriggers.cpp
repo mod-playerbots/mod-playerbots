@@ -9,3 +9,5 @@
 #include "Playerbots.h"
 
 bool HorEscapeTrigger::IsActive() { return HorEscapeActive(botAI); }
+
+bool HorInterruptAoeTrigger::IsActive() { return HorFindAoeCaster(botAI) != nullptr; }

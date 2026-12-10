@@ -18,6 +18,13 @@ constexpr uint32 NPC_HOR_RAGING_GHOUL = 36940;  // Melee trash
 constexpr uint32 NPC_HOR_WITCH_DOCTOR = 36941;  // Ranged caster -> interrupt target
 constexpr uint32 NPC_HOR_ABOMINATION  = 37069;  // Cleaving elite -> tank faces away from group
 
+constexpr uint32 SPELL_HOR_SHADOW_BOLT_VOLLEY = 70145;
+
+inline constexpr char const* HOR_INTERRUPT_SPELLS[] = {
+    "kick", "pummel", "shield bash", "wind shear", "mind freeze",
+    "counterspell", "spell lock", "silencing shot", "strangulate"
+};
+
 // True while the escape event is running: the Lich King is spawned, alive and
 // in combat. During the roleplay intro he stands on the platform but is not in
 // combat, so the bots keep their normal behaviour until the chase begins.
@@ -27,6 +34,8 @@ bool HorEscapeActive(PlayerbotAI* botAI);
 // DPS order: Witch Doctor (ranged caster) > Abomination > Ghoul.
 // Tank order: Abomination (hold away from group) > Witch Doctor > Ghoul.
 Unit* HorFindPriorityMob(PlayerbotAI* botAI, bool forTank);
+
+Unit* HorFindAoeCaster(PlayerbotAI* botAI);
 
 // DPS/healer/ranged tank: attack the priority mob, mark the Witch Doctor with
 // the skull icon so every bot focuses the interrupt target.
@@ -46,6 +55,15 @@ class HorEscapeTankAction : public AttackAction // NOSONAR S110
 {
 public:
     explicit HorEscapeTankAction(PlayerbotAI* botAI) : AttackAction(botAI, "hor escape tank") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+class HorInterruptAoeAction : public Action
+{
+public:
+    explicit HorInterruptAoeAction(PlayerbotAI* botAI) : Action(botAI, "hor interrupt aoe") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;

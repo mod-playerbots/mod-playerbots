@@ -70,6 +70,29 @@ Unit* HorFindPriorityMob(PlayerbotAI* botAI, bool forTank)
     return nullptr;
 }
 
+Unit* HorFindAoeCaster(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    auto const& attackers = botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->Get();
+    for (ObjectGuid const guid : attackers)
+    {
+        Unit* unit = botAI->GetUnit(guid);
+        if (!unit || unit->GetEntry() != NPC_HOR_WITCH_DOCTOR || !unit->IsAlive())
+            continue;
+
+        if (bot->GetExactDist2d(unit) > 60.0f)
+            continue;
+
+        if (Spell* spell = unit->GetCurrentSpell(CURRENT_GENERIC_SPELL))
+        {
+            SpellInfo const* info = spell->GetSpellInfo();
+            if (info && info->Id == SPELL_HOR_SHADOW_BOLT_VOLLEY)
+                return unit;
+        }
+    }
+    return nullptr;
+}
+
 bool HorEscapeAttackAction::Execute(Event /*event*/)
 {
     Unit* target = HorFindPriorityMob(botAI, false);
@@ -141,6 +164,27 @@ bool HorEscapeTankAction::isUseful()
 
     Unit* abomination = bot->FindNearestCreature(NPC_HOR_ABOMINATION, 60.0f);
     return (abomination && abomination->IsAlive()) || HorFindPriorityMob(botAI, false);
+}
+
+bool HorInterruptAoeAction::Execute(Event /*event*/)
+{
+    Unit* caster = HorFindAoeCaster(botAI);
+    if (!caster)
+        return false;
+
+    for (char const* name : HOR_INTERRUPT_SPELLS)
+    {
+        if (!botAI->CanCastSpell(name, caster))
+            continue;
+        if (botAI->CastSpell(name, caster))
+            return true;
+    }
+    return false;
+}
+
+bool HorInterruptAoeAction::isUseful()
+{
+    return HorFindAoeCaster(botAI) != nullptr;
 }
 
 bool HorEscapeFollowAction::Execute(Event /*event*/)
