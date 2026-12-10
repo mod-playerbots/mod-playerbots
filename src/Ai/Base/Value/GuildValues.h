@@ -11,10 +11,10 @@
 
 class PlayerbotAI;
 
-class PetitionSignsValue : public SingleCalculatedValue<uint8>
+class PetitionSignsValue : public CalculatedValue<uint8>
 {
 public:
-    PetitionSignsValue(PlayerbotAI* botAI) : SingleCalculatedValue<uint8>(botAI, "petition signs") {}
+    PetitionSignsValue(PlayerbotAI* botAI) : CalculatedValue<uint8>(botAI, "petition signs") {}
 
     uint8 Calculate();
 };

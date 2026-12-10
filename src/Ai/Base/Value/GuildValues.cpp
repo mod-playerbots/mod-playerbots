@@ -5,6 +5,7 @@
  */
 
 #include "GuildValues.h"
+#include "PetitionMgr.h"
 #include "Playerbots.h"
 
 uint8 PetitionSignsValue::Calculate()
@@ -16,7 +17,6 @@ uint8 PetitionSignsValue::Calculate()
     if (petitions.empty())
         return 0;
 
-    QueryResult result = CharacterDatabase.Query("SELECT playerguid FROM petition_sign WHERE petitionguid = {}",
-                                                 petitions.front()->GetGUID().GetCounter());
-    return result ? (uint8)result->GetRowCount() : 0;
+    Signatures const* signatures = sPetitionMgr->GetSignature(petitions.front()->GetGUID());
+    return signatures ? (uint8)signatures->signatureMap.size() : 0;
 }
