@@ -42,6 +42,7 @@ bool TradeAction::Execute(Event event)
             WorldPacket packet(CMSG_INITIATE_TRADE);
             packet << player->GetGUID();
             bot->GetSession()->HandleInitiateTradeOpcode(packet);
+            _pendingText = text;
             return true;
         }
         else if (player->GetTrader() != bot)
@@ -75,6 +76,16 @@ bool TradeAction::Execute(Event event)
     }
 
     return true;
+}
+
+bool TradeAction::PlacePendingItems()
+{
+    if (_pendingText.empty())
+        return false;
+
+    std::string const text = _pendingText;
+    _pendingText.clear();
+    return Execute(Event("trade", text));
 }
 
 bool TradeAction::TradeItem(Item const* item, int8 slot)

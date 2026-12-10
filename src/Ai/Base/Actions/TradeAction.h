@@ -19,10 +19,17 @@ public:
 
     bool Execute(Event event) override;
 
+    // Items and gold cannot be placed until the core opens the trade window
+    // after the handshake, so the first trade call only initiates; the offer
+    // is remembered and replayed once the window is open.
+    bool PlacePendingItems();
+    void ClearPendingItems() { _pendingText.clear(); }
+
 private:
     bool TradeItem(Item const* item, int8 slot);
 
     static std::map<std::string, uint32> slots;
+    std::string _pendingText;
 };
 
 #endif

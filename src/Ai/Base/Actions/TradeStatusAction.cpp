@@ -5,6 +5,7 @@
  */
 
 #include "TradeStatusAction.h"
+#include "AiObjectContext.h"
 #include "CraftValue.h"
 #include "Event.h"
 #include "GuildTaskMgr.h"
@@ -16,6 +17,7 @@
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
 #include "SetCraftAction.h"
+#include "TradeAction.h"
 
 bool TradeStatusAction::Execute(Event event)
 {
@@ -130,6 +132,19 @@ bool TradeStatusAction::Execute(Event event)
 
         BeginTrade();
         return true;
+    }
+    else if (status == TRADE_STATUS_OPEN_WINDOW)
+    {
+        // The window is open now: place the items/gold the bot could not add
+        // when it initiated the trade (matching the client's trade-show replay).
+        if (TradeAction* tradeAction = dynamic_cast<TradeAction*>(botAI->GetAiObjectContext()->GetAction("trade")))
+            tradeAction->PlacePendingItems();
+        return true;
+    }
+    else if (status == TRADE_STATUS_TRADE_CANCELED)
+    {
+        if (TradeAction* tradeAction = dynamic_cast<TradeAction*>(botAI->GetAiObjectContext()->GetAction("trade")))
+            tradeAction->ClearPendingItems();
     }
     return false;
 }
