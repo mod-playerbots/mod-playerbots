@@ -253,9 +253,6 @@ public:
     bool IsActive() override;
 };
 
-// A boss or a whole pack has picked a non-tank bot as its victim: the bot has
-// pulled aggro and should pop its personal defensive / threat-drop ability
-// right away instead of waiting for its health to drop or for two mobs.
 class EnemyLookingAtNonTankTrigger : public Trigger
 {
 public:
@@ -263,10 +260,6 @@ public:
     bool IsActive() override;
 };
 
-// Shared logic for "the current tank has stacked the swap debuff too high".
-// Encounter specific triggers subclass this with the right spell and stack
-// count; the off tank then taunts the boss over via the existing "taunt spell"
-// action.
 class TankSwapTriggerBase : public Trigger
 {
 public:

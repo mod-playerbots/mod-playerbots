@@ -38,7 +38,6 @@ bool HolyWrathUndeadAoeTrigger::IsActive()
 {
     if (!bot->IsInCombat())
         return false;
-    // Fast reject: not enough enemies around at all.
     if (AI_VALUE(uint8, "aoe count") < 3)
         return false;
 
@@ -61,7 +60,6 @@ bool HolyWrathUndeadAoeTrigger::IsActive()
         if (proto->type != CREATURE_TYPE_UNDEAD && proto->type != CREATURE_TYPE_DEMON)
             continue;
 
-        // Holy Wrath (48817) is a 15 yard self-centered AoE.
         if (unit->GetExactDist2d(bot) <= 15.0f)
             ++undeadOrDemonInRadius;
     }
@@ -113,15 +111,11 @@ bool HolyShieldSuddenDropTrigger::IsActive()
 {
     uint8 const health = AI_VALUE2(uint8, "health", "self target");
 
-    // Sudden collapse: 60% or more of max health gone since the last check.
     bool const suddenDrop = lastHealthPct > health && lastHealthPct - health >= 60;
     lastHealthPct = health;
 
     if (!suddenDrop)
         return false;
 
-    // Only holy paladins benefit: they keep healing through Divine Shield.
-    // Prot / ret paladins lose their attacks while immune and the tank guard
-    // inside IsHeal covers protection anyway.
     return PlayerbotAI::IsHeal(bot);
 }
