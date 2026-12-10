@@ -36,6 +36,43 @@ bool GetGroupCenter(Player* bot, float& cx, float& cy)
     cy /= count;
     return true;
 }
+
+bool GetTankSpot(Player* bot, Unit* abomination, float& tx, float& ty)
+{
+    float cx = 0.0f;
+    float cy = 0.0f;
+    if (!GetGroupCenter(bot, cx, cy))
+        return false;
+
+    float dx = abomination->GetPositionX() - cx;
+    float dy = abomination->GetPositionY() - cy;
+    float len = std::sqrt(dx * dx + dy * dy);
+    if (len <= 1.0f)
+        return false;
+
+    dx /= len;
+    dy /= len;
+    tx = abomination->GetPositionX() + dx * 2.0f;
+    ty = abomination->GetPositionY() + dy * 2.0f;
+    return true;
+}
+
+bool TankIsOpposite(Player* bot, Unit* abomination, float tx, float ty)
+{
+    if (bot->GetExactDist2d(tx, ty) > 1.0f)
+        return false;
+
+    float cx = 0.0f;
+    float cy = 0.0f;
+    if (!GetGroupCenter(bot, cx, cy))
+        return false;
+
+    float toBotX = bot->GetPositionX() - abomination->GetPositionX();
+    float toBotY = bot->GetPositionY() - abomination->GetPositionY();
+    float awayX = abomination->GetPositionX() - cx;
+    float awayY = abomination->GetPositionY() - cy;
+    return toBotX * awayX + toBotY * awayY > 0.0f;
+}
 }
 
 bool HorEscapeActive(PlayerbotAI* botAI)
@@ -124,32 +161,21 @@ bool HorEscapeTankAction::Execute(Event /*event*/)
     Unit* abomination = bot->FindNearestCreature(NPC_HOR_ABOMINATION, 60.0f);
     if (abomination && abomination->IsAlive())
     {
-        // Pull the abomination first so it sticks to the tank.
+        bool attacked = false;
         if (bot->GetTarget() != abomination->GetGUID())
-            Attack(abomination);
+            attacked = Attack(abomination);
 
-        // Position: stand on the far side of the abomination (relative to the
-        // group center) so its cleave cone faces away from the group.
-        float cx = 0.0f;
-        float cy = 0.0f;
-        if (!GetGroupCenter(bot, cx, cy))
-            return true;
+        float tx = 0.0f;
+        float ty = 0.0f;
+        if (!GetTankSpot(bot, abomination, tx, ty))
+            return attacked;
 
-        float dx = abomination->GetPositionX() - cx;
-        float dy = abomination->GetPositionY() - cy;
-        float len = std::sqrt(dx * dx + dy * dy);
-        if (len <= 1.0f)
-            return true;
-
-        float tx = abomination->GetPositionX() + dx / len * 2.0f;
-        float ty = abomination->GetPositionY() + dy / len * 2.0f;
-        if (bot->GetExactDist2d(tx, ty) <= 3.0f)
-            return true;
+        if (TankIsOpposite(bot, abomination, tx, ty))
+            return attacked;
 
         return MoveTo(bot->GetMapId(), tx, ty, abomination->GetPositionZ());
     }
 
-    // No abomination up: tanks join the priority kill (Witch Doctor first).
     Unit* target = HorFindPriorityMob(botAI, false);
     if (target)
         return Attack(target);
