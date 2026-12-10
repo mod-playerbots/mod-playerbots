@@ -106,11 +106,6 @@ float IccAddsDbsMultiplier::GetValue(Action* action)
 // Gunship
 float IccGunshipMultiplier::GetValue(Action* action)
 {
-    // Detect gunship encounter via hostile enemy captain nearby.
-    // The captains spawn under several entries depending on difficulty and
-    // side, so a single hardcoded entry would silently miss half the modes.
-    // Known entries (creature table, map 631): Saurfang 37187 / 32315 / 36939,
-    // Muradin 36948 / 37200 / 38607.
     static constexpr uint32 saurfangEntries[] = {37187, 32315, 36939};
     static constexpr uint32 muradinEntries[] = {36948, 37200, 38607};
 

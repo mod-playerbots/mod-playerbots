@@ -3034,13 +3034,8 @@ bool YoggSaronPhase3PositioningAction::Execute(Event /*event*/)
     return false;
 }
 
-//
-// XT-002 Deconstructor
-//
-
 bool Xt002MoveAwayBombAction::Execute(Event /*event*/)
 {
-    // Find the closest group member and put distance between us.
     Player* nearest = nullptr;
     float minDist = 99999.0f;
 
@@ -3061,7 +3056,6 @@ bool Xt002MoveAwayBombAction::Execute(Event /*event*/)
         }
     }
 
-    // Already isolated enough: Searing Light has a 10y radius, Gravity Bomb 12y.
     if (!nearest || minDist >= 20.0f)
         return false;
 
@@ -3103,7 +3097,6 @@ bool Xt002AttackHeartAction::Execute(Event /*event*/)
 
 bool Xt002AttackHeartAction::isUseful()
 {
-    // Tanks keep the boss and the Pummelers, healers keep healing.
     if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
         return false;
 
@@ -3121,13 +3114,8 @@ bool Xt002AttackHeartAction::isUseful()
     return false;
 }
 
-//
-// Algalon the Observer
-//
-
 bool AlgalonEnterBlackHoleAction::Execute(Event /*event*/)
 {
-    // Get inside the closest black hole; the portal is the only safe spot.
     Unit* hole = bot->FindNearestCreature(NPC_BLACK_HOLE, 120.0f);
     if (!hole || !hole->IsAlive())
         return false;
@@ -3144,7 +3132,6 @@ bool AlgalonEnterBlackHoleAction::isUseful()
     if (!boss->HasUnitState(UNIT_STATE_CASTING) || !boss->FindCurrentSpellBySpellId(SPELL_ALGALON_BIG_BANG))
         return false;
 
-    // Nothing to do if there is no hole up (should not happen during the cast).
     return bot->FindNearestCreature(NPC_BLACK_HOLE, 120.0f) != nullptr;
 }
 
@@ -3166,7 +3153,6 @@ bool AlgalonAttackConstellationAction::Execute(Event /*event*/)
 
 bool AlgalonAttackConstellationAction::isUseful()
 {
-    // Tanks stay on the boss (phase punches), healers heal.
     if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
         return false;
 

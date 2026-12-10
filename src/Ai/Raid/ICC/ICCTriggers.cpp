@@ -1100,14 +1100,8 @@ bool IccLichKingSpiritBombTrigger::IsActive()
     return IccLichKingSpiritBombAction::IsBombThreatActive(botAI, bot);
 }
 
-//
-// Tank swaps
-//
-
 bool IccLichKingSoulReaperSwapTrigger::IsActive()
 {
-    // Runs on the off tank: the current victim stacks Soul Reaper, and this
-    // bot taunts to relieve it once the stacks get dangerous.
     if (!PlayerbotAI::IsTank(bot) || bot->GetMapId() != 631)
         return false;
 

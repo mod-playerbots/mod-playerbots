@@ -192,10 +192,6 @@ bool EmalonFallFromFloorAction::isUseful()
     return emalonFallFromFloorTrigger.IsActive();
 }
 
-//
-// Toravon the Ice Watcher
-//
-
 bool VoAToravonFrozenOrbAction::Execute(Event /*event*/)
 {
     if (bot->GetMapId() != 624)
@@ -218,7 +214,6 @@ bool VoAToravonFrozenOrbAction::Execute(Event /*event*/)
     if (!orb)
         return false;
 
-    // Skull the orb so every DPS focuses it.
     if (Group* group = bot->GetGroup())
     {
         ObjectGuid currentSkull = group->GetTargetIcon(7);
@@ -231,13 +226,10 @@ bool VoAToravonFrozenOrbAction::Execute(Event /*event*/)
 
 bool VoAToravonFrozenOrbAction::isUseful()
 {
-    // Tanks never chase the orb: moving the boss turns its breath into the
-    // raid. Their target value excludes orbs (RaidVoAStrategy::
-    // AppendTargetExclusions), so this action must not fire for them either.
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    if (bot->GetMapId() != 624)  // Vault of Archavon only
+        if (bot->GetMapId() != 624)
         return false;
 
     Unit* boss = AI_VALUE2(Unit*, "find target", "toravon the ice watcher");

@@ -141,13 +141,9 @@ bool EmalonFallFromFloorTrigger::IsActive()
     return bot->GetPositionZ() < 80.0f;
 }
 
-//
-// Toravon the Ice Watcher
-//
-
 bool VoAToravonFrozenOrbTrigger::IsActive()
 {
-    if (bot->GetMapId() != 624)  // Vault of Archavon only
+        if (bot->GetMapId() != 624)
         return false;
 
     Unit* boss = AI_VALUE2(Unit*, "find target", "toravon the ice watcher");

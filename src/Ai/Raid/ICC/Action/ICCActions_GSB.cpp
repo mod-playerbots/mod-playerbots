@@ -545,12 +545,9 @@ bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
 
     // Non-tank rocket jump logic
 
-    // DPS and healers may only cross after the main tank is already on the
-    // enemy ship: jumping first means landing next to the captain and dying.
     if (!botOnEnemyShip && !IsMainTankOnEnemyShip(side))
         return false;
 
-    // Never leave the friendly ship without a healer.
     if (!botOnEnemyShip && PlayerbotAI::IsHeal(bot) && IsOnlyHealerOnFriendlyShip(side))
         return false;
 
@@ -793,8 +790,6 @@ bool IccGunshipRocketJumpAction::IsMainTankOnEnemyShip(GunshipSide side) const
     if (!group)
         return false;
 
-    // The captains spawn under several entries depending on difficulty and
-    // side; the single base constant would miss most modes.
     static constexpr uint32 saurfangEntries[] = {37187, 32315, 36939};
     static constexpr uint32 muradinEntries[] = {36948, 37200, 38607};
 
@@ -830,8 +825,6 @@ bool IccGunshipRocketJumpAction::IsOnlyHealerOnFriendlyShip(GunshipSide side) co
     if (!group)
         return false;
 
-    // Count the healers still standing on our own ship (i.e. not next to the
-    // enemy captain). If this bot is the last one, it has to stay.
     Position const& waitPos = (side == GunshipSide::ALLY) ? ICC_GUNSHIP_ROCKET_JUMP_ALLY2 : ICC_GUNSHIP_ROCKET_JUMP_HORDE2;
     float const friendlyThreshold = 40.0f;
 

@@ -49,13 +49,6 @@ public:
     bool isUseful() override;
 };
 
-//
-// Toravon the Ice Watcher
-//
-
-// DPS/healer only: burn the ice orb and mark it with the skull so the whole
-// group focuses it. Tanks are handled by the tank target exclusion - they must
-// not move, or the boss turns and its breath sweeps the raid.
 class VoAToravonFrozenOrbAction : public AttackAction
 {
 public:
