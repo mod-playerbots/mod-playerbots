@@ -16,7 +16,7 @@ class PlayerbotAI;
 class HorEscapeTrigger : public Trigger
 {
 public:
-    HorEscapeTrigger(PlayerbotAI* botAI) : Trigger(botAI, "hor escape phase", 2) {}
+    explicit HorEscapeTrigger(PlayerbotAI* botAI) : Trigger(botAI, "hor escape phase", 2) {}
     bool IsActive() override;
 };
 

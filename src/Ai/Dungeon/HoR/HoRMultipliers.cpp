@@ -26,7 +26,7 @@ float HorEscapeMultiplier::GetValue(Action* action)
         return 0.0f;
 
     // Never attack the Lich King - the event is a chase, not a kill.
-    if (AttackAction* attack = dynamic_cast<AttackAction*>(action))
+    if (auto attack = dynamic_cast<AttackAction*>(action))
     {
         Unit* target = attack->GetTarget();
         if (target && target->GetEntry() == NPC_HOR_LICH_KING)

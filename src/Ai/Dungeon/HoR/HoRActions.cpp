@@ -12,6 +12,32 @@
 #include "Playerbots.h"
 #include <cmath>
 
+namespace
+{
+bool GetGroupCenter(Player* bot, float& cx, float& cy)
+{
+    uint32 count = 0;
+    if (Group* group = bot->GetGroup())
+    {
+        for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+        {
+            Player* member = itr->GetSource();
+            if (!member || member == bot || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
+                continue;
+            cx += member->GetPositionX();
+            cy += member->GetPositionY();
+            ++count;
+        }
+    }
+    if (!count)
+        return false;
+
+    cx /= count;
+    cy /= count;
+    return true;
+}
+}
+
 bool HorEscapeActive(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
@@ -81,39 +107,23 @@ bool HorEscapeTankAction::Execute(Event /*event*/)
 
         // Position: stand on the far side of the abomination (relative to the
         // group center) so its cleave cone faces away from the group.
-        float cx = 0.0f, cy = 0.0f;
-        uint32 count = 0;
-        if (Group* group = bot->GetGroup())
-        {
-            for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-            {
-                Player* member = itr->GetSource();
-                if (!member || member == bot || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
-                    continue;
-                cx += member->GetPositionX();
-                cy += member->GetPositionY();
-                ++count;
-            }
-        }
+        float cx = 0.0f;
+        float cy = 0.0f;
+        if (!GetGroupCenter(bot, cx, cy))
+            return true;
 
-        if (count > 0)
-        {
-            cx /= count;
-            cy /= count;
-            float dx = abomination->GetPositionX() - cx;
-            float dy = abomination->GetPositionY() - cy;
-            float len = std::sqrt(dx * dx + dy * dy);
-            if (len > 1.0f)
-            {
-                dx /= len;
-                dy /= len;
-                float tx = abomination->GetPositionX() + dx * 2.0f;
-                float ty = abomination->GetPositionY() + dy * 2.0f;
-                if (bot->GetExactDist2d(tx, ty) > 3.0f)
-                    return MoveTo(bot->GetMapId(), tx, ty, abomination->GetPositionZ());
-            }
-        }
-        return true;
+        float dx = abomination->GetPositionX() - cx;
+        float dy = abomination->GetPositionY() - cy;
+        float len = std::sqrt(dx * dx + dy * dy);
+        if (len <= 1.0f)
+            return true;
+
+        float tx = abomination->GetPositionX() + dx / len * 2.0f;
+        float ty = abomination->GetPositionY() + dy / len * 2.0f;
+        if (bot->GetExactDist2d(tx, ty) <= 3.0f)
+            return true;
+
+        return MoveTo(bot->GetMapId(), tx, ty, abomination->GetPositionZ());
     }
 
     // No abomination up: tanks join the priority kill (Witch Doctor first).

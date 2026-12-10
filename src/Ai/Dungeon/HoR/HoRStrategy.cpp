@@ -23,5 +23,5 @@ void WotlkDungeonHoRStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
 void WotlkDungeonHoRStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
-    multipliers.push_back(new HorEscapeMultiplier(botAI));
+    multipliers.push_back(new HorEscapeMultiplier(botAI)); // NOSONAR S5025
 }

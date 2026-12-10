@@ -12,8 +12,8 @@
 class WotlkDungeonHoRStrategy : public Strategy
 {
 public:
-    WotlkDungeonHoRStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
-    std::string const getName() override { return "wotlk-hor"; }
+    explicit WotlkDungeonHoRStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
+    std::string getName() override { return "wotlk-hor"; }
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;
     void InitMultipliers(std::vector<Multiplier*>& multipliers) override;
 };

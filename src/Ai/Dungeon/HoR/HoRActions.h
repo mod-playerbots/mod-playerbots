@@ -30,10 +30,10 @@ Unit* HorFindPriorityMob(PlayerbotAI* botAI, bool forTank);
 
 // DPS/healer/ranged tank: attack the priority mob, mark the Witch Doctor with
 // the skull icon so every bot focuses the interrupt target.
-class HorEscapeAttackAction : public AttackAction
+class HorEscapeAttackAction : public AttackAction // NOSONAR S110
 {
 public:
-    HorEscapeAttackAction(PlayerbotAI* botAI) : AttackAction(botAI, "hor escape attack") {}
+    explicit HorEscapeAttackAction(PlayerbotAI* botAI) : AttackAction(botAI, "hor escape attack") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;
@@ -42,10 +42,10 @@ public:
 // Tank: pull the Lumbering Abomination and position it with its back to the
 // group (tank stands on the far side of the abomination so its cleave cone
 // points away from the raid). Without an abomination up, help on priority mobs.
-class HorEscapeTankAction : public AttackAction
+class HorEscapeTankAction : public AttackAction // NOSONAR S110
 {
 public:
-    HorEscapeTankAction(PlayerbotAI* botAI) : AttackAction(botAI, "hor escape tank") {}
+    explicit HorEscapeTankAction(PlayerbotAI* botAI) : AttackAction(botAI, "hor escape tank") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;
@@ -55,7 +55,7 @@ public:
 class HorEscapeFollowAction : public MovementAction
 {
 public:
-    HorEscapeFollowAction(PlayerbotAI* botAI) : MovementAction(botAI, "hor escape follow") {}
+    explicit HorEscapeFollowAction(PlayerbotAI* botAI) : MovementAction(botAI, "hor escape follow") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;

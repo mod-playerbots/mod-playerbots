@@ -19,7 +19,7 @@ public:
     }
 
 private:
-    static Trigger* hor_escape_phase(PlayerbotAI* botAI) { return new HorEscapeTrigger(botAI); }
+    static Trigger* hor_escape_phase(PlayerbotAI* botAI) { return new HorEscapeTrigger(botAI); } // NOSONAR S5025
 };
 
 #endif
