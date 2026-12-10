@@ -62,6 +62,12 @@ bool MaraudonMoveAwayFromPoisonShockAction::Execute(Event /*event*/)
     return false;
 }
 
+// A queued step can run after the target or the group changed, so the trigger's gate runs again.
+bool MaraudonMoveAwayFromPoisonShockAction::isUseful()
+{
+    return ShouldLeavePoisonShock(bot, AI_VALUE(bool, "maraudon ranged dps near"), AI_VALUE(Unit*, "current target"));
+}
+
 bool MaraudonSetPetStanceAction::Execute(Event /*event*/)
 {
     Unit* target = AI_VALUE(Unit*, "current target");

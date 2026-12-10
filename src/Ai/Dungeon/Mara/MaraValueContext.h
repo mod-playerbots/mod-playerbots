@@ -54,7 +54,7 @@ protected:
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (member && member->IsInWorld() && member->IsAlive() && member->GetMapId() == bot->GetMapId() &&
+            if (member && member->IsInWorld() && member->IsAlive() && member->GetMap() == bot->GetMap() &&
                 bot->GetDistance(member) <= sPlayerbotAIConfig.SightDistance && PlayerbotAI::IsRangedDps(member))
                 return true;
         }

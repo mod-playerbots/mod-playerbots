@@ -271,6 +271,8 @@ struct SavedMinionStance
     uint32 petNumber;
     ReactStates reactState;
 };
+// True if the unit is a living pet or guardian with pet controls.
+bool IsControllableMinion(Unit* unit);
 // True if the bot has a living pet or guardian with pet controls. Totems are in m_Controlled too,
 // so this, not m_Controlled.empty(), is the cheap first check for a pet trigger.
 bool HasControllableMinion(Player* bot);

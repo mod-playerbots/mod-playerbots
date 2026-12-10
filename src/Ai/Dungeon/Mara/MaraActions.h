@@ -17,6 +17,7 @@ public:
     MaraudonMoveAwayFromPoisonShockAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "maraudon move away from poison shock") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 
 private:
     uint32 _lastStep = 0;

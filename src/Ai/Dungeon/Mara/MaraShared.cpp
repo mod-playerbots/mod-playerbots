@@ -6,9 +6,11 @@
 
 #include "MaraShared.h"
 #include "Creature.h"
+#include "EncounterHelpers.h"
 #include "ObjectAccessor.h"
 #include "Pet.h"
 #include "Player.h"
+#include "PlayerbotAI.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include <algorithm>
@@ -106,6 +108,18 @@ bool IsSpotNearIdleEnemy(Player* bot, GuidVector const& units, Position const& s
     });
 }
 
+bool ShouldLeavePoisonShock(Player* bot, bool rangedDpsNear, Unit* target)
+{
+    if (!PlayerbotAI::IsMelee(bot))
+        return true;
+
+    if (!rangedDpsNear)
+        return false;
+
+    // The tank holding another mob beside a sludge takes the pulse rather than leave it.
+    return !PlayerbotAI::IsTank(bot) || !target || HasPoisonShock(target);
+}
+
 bool IsHazardTarget(Unit* target, std::vector<Position> const& clouds)
 {
     return HasPoisonShock(target) || IsInNoxiousCloud(target, clouds);
@@ -113,7 +127,11 @@ bool IsHazardTarget(Unit* target, std::vector<Position> const& clouds)
 
 bool ShouldHoldPets(Player* bot, Unit* target, std::vector<Position> const& clouds)
 {
-    // Also a pet standing in a cloud of its own accord: called back, it walks out.
-    return (target && IsHazardTarget(target, clouds)) || IsInNoxiousCloud(bot->GetPet(), clouds);
+    if (target && IsHazardTarget(target, clouds))
+        return true;
+
+    // Also a pet or guardian standing in a cloud of its own accord: called back, it walks out.
+    return std::any_of(bot->m_Controlled.begin(), bot->m_Controlled.end(), [&](Unit* minion)
+                       { return EncounterHelpers::IsControllableMinion(minion) && IsInNoxiousCloud(minion, clouds); });
 }
 }

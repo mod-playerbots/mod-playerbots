@@ -47,6 +47,9 @@ bool IsSpotNearPoisonShock(Player* bot, GuidVector const& attackers, Position co
 
 bool IsSpotNearIdleEnemy(Player* bot, GuidVector const& units, Position const& spot);
 
+// Melee leave a sludge only to a ranged damage dealer nearby; everyone else steps away.
+bool ShouldLeavePoisonShock(Player* bot, bool rangedDpsNear, Unit* target);
+
 bool IsHazardTarget(Unit* target, std::vector<Position> const& clouds);
 
 bool ShouldHoldPets(Player* bot, Unit* target, std::vector<Position> const& clouds);

@@ -18,15 +18,7 @@ bool MaraudonPoisonShockTrigger::IsActive()
     if (!GetNearestPoisonShockMob(bot, attackers, PoisonShockRadius() + POISON_SHOCK_MARGIN))
         return false;
 
-    if (!PlayerbotAI::IsMelee(bot))
-        return true;
-
-    if (!AI_VALUE(bool, "maraudon ranged dps near"))
-        return false;
-
-    // The tank holding another mob beside a sludge takes the pulse rather than leave it.
-    Unit* target = AI_VALUE(Unit*, "current target");
-    return !PlayerbotAI::IsTank(bot) || !target || HasPoisonShock(target);
+    return ShouldLeavePoisonShock(bot, AI_VALUE(bool, "maraudon ranged dps near"), AI_VALUE(Unit*, "current target"));
 }
 
 bool MaraudonPetHazardTrigger::IsActive()
