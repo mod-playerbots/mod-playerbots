@@ -18,7 +18,7 @@ class PlayerbotAI;
 class HorEscapeMultiplier : public Multiplier
 {
 public:
-    HorEscapeMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "hor escape multiplier") {}
+    explicit HorEscapeMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "hor escape multiplier") {}
     float GetValue(Action* action) override;
 };
 

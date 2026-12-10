@@ -22,9 +22,9 @@ public:
     }
 
 private:
-    static Action* hor_escape_attack(PlayerbotAI* botAI) { return new HorEscapeAttackAction(botAI); }
-    static Action* hor_escape_tank(PlayerbotAI* botAI) { return new HorEscapeTankAction(botAI); }
-    static Action* hor_escape_follow(PlayerbotAI* botAI) { return new HorEscapeFollowAction(botAI); }
+    static Action* hor_escape_attack(PlayerbotAI* botAI) { return new HorEscapeAttackAction(botAI); } // NOSONAR S5025
+    static Action* hor_escape_tank(PlayerbotAI* botAI) { return new HorEscapeTankAction(botAI); } // NOSONAR S5025
+    static Action* hor_escape_follow(PlayerbotAI* botAI) { return new HorEscapeFollowAction(botAI); } // NOSONAR S5025
 };
 
 #endif
