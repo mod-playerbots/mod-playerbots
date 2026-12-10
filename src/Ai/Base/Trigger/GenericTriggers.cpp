@@ -177,7 +177,6 @@ bool MediumThreatTrigger::IsActive()
 
 bool EnemyLookingAtNonTankTrigger::IsActive()
 {
-    // Tanks are supposed to be looked at - nothing to save here.
     if (PlayerbotAI::IsTank(bot))
         return false;
 
@@ -190,12 +189,9 @@ bool EnemyLookingAtNonTankTrigger::IsActive()
         if (!attacker || !attacker->IsAlive())
             continue;
 
-        // Only when the mob actually picked the bot as its victim.
         if (attacker->GetVictim() != bot)
             continue;
 
-        // A single wandering trash mob is not worth a defensive ability; a
-        // pack, a boss or an elite is.
         if (pack)
             return true;
 
@@ -753,11 +749,6 @@ bool TankSwapTriggerBase::IsActive()
     if (!boss || !boss->IsAlive() || !boss->IsInCombat())
         return false;
 
-    // This trigger runs on the OFF tank. The current victim accumulates the
-    // swap debuff; when its stacks reach the threshold, this bot (not the
-    // victim) taunts to take the boss over. Requiring victim != bot keeps the
-    // current tank from pointlessly taunting itself and matches the "taunt
-    // spell" action, which only works when the target is held by someone else.
     Unit* victim = boss->GetVictim();
     if (!victim || victim == bot)
         return false;

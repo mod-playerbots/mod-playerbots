@@ -1,8 +1,3 @@
-/*
- * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
- * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
- * or (at your option) any later version.
- */
 
 #ifndef PLAYERBOTS_RAIDTOCACTIONS_H
 #define PLAYERBOTS_RAIDTOCACTIONS_H
@@ -13,15 +8,6 @@
 
 class PlayerbotAI;
 
-//
-// Twin Val'kyr (encounter 4)
-//
-// Touch of Light (67297) is cast on players carrying the Dark Essence, and
-// Touch of Darkness (67282) on players carrying the Light Essence. The debuff
-// is removed by touching the portal of the opposite colour, after which the
-// player has to go back to their original portal and return to their spot.
-// Tanks never get a Touch (the bosses pick only non-victims), and they must
-// never move because the twin follows its victim - hence the tank guard.
 class TocTwinValkyrTouchAction : public MovementAction
 {
 public:
@@ -40,8 +26,8 @@ private:
     };
 
     Phase phase = PHASE_IDLE;
-    uint32 cleansingPortalEntry = 0;  // portal that removes the current Touch
-    uint32 originalPortalEntry = 0;   // portal carrying the original essence
+        uint32 cleansingPortalEntry = 0;
+        uint32 originalPortalEntry = 0;
     Position originalSpot;
 
     bool HasLightTouch() const;
@@ -51,13 +37,6 @@ private:
     Unit* FindPortal(uint32 entry) const;
 };
 
-//
-// Twin Val'kyr: while a healer is busy running the portal dance, the hybrids
-// that can off-heal (retribution paladin, cat druid) switch to their offheal
-// strategy so the group is not left without heals. The toggle is automatic:
-// it turns on when any healing-class group member carries a Touch and off
-// again once the touches are gone.
-//
 class TocOffhealAction : public Action
 {
 public:
@@ -71,10 +50,6 @@ private:
     bool GroupHasBetterOffhealer() const;
 };
 
-//
-// Icehowl: Ferocious Butt picks a random target and the boss charges its lane.
-// The picked player sidesteps, the rest of the raid clears the lane.
-//
 class TocIcehowlDodgeAction : public MovementAction
 {
 public:
@@ -84,11 +59,6 @@ public:
     bool isUseful() override;
 };
 
-//
-// Anub'arak submerge: tank walks north (up), the raid walks south (down) so the
-// boss breaks its own spikes on the southern frost spheres, holy paladins
-// follow the tank. On surfacing everybody returns to the middle.
-//
 class TocAnubSubmergeAction : public MovementAction
 {
 public:
@@ -98,12 +68,6 @@ public:
     bool isUseful() override;
 };
 
-//
-// Lord Jaraxxus: the Nether Portal and the Infernal Volcano do not attack, so
-// nobody targets them on their own. Ranged/caster dps and the tanks stay on the
-// boss; melee interrupt classes also stay on the boss so Fel Fireball keeps
-// getting kicked - only the rest of the dps swaps to the portal/volcano.
-//
 class TocJaraxxusAddsAction : public AttackAction
 {
 public:
@@ -116,12 +80,6 @@ private:
     static bool HasInterruptMelee(Player* player);
 };
 
-//
-// Gormok's two jormungar (Acidmaw / Dreadscale): the tank holding Dreadscale
-// carries Burning Bite. Burning damage removes Paralytic Toxin from a poisoned
-// player, so that tank has to walk over them, then drag the boss away from the
-// raid so its Burning Spray does not hit the group.
-//
 class TocBurningBileAction : public MovementAction
 {
 public:

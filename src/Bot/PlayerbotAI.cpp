@@ -1850,7 +1850,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
             strategyName = "wotlk-dtk";  // Drak'Tharon Keep
             break;
         case 649:
-            strategyName = "toc";  // Trial of the Crusader (raid)
+                        strategyName = "toc";
             break;
         case 601:
             strategyName = "wotlk-an";  // Azjol-Nerub

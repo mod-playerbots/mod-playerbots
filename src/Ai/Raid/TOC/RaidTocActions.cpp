@@ -1,8 +1,3 @@
-/*
- * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
- * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
- * or (at your option) any later version.
- */
 
 #include "RaidTocActions.h"
 #include "AiFactory.h"
@@ -13,14 +8,13 @@
 
 namespace
 {
-    // Twin Val'kyr encounter (Trial of the Crusader, 4th boss).
-    constexpr uint32 NPC_LIGHTBANE = 34497;        // Fjola Lightbane
-    constexpr uint32 NPC_DARKBANE = 34496;         // Eydis Darkbane
+        constexpr uint32 NPC_LIGHTBANE = 34497;
+        constexpr uint32 NPC_DARKBANE = 34496;
     constexpr uint32 NPC_LIGHT_ESSENCE_PORTAL = 34568;
     constexpr uint32 NPC_DARK_ESSENCE_PORTAL = 34567;
 
-    constexpr uint32 SPELL_TOUCH_OF_LIGHT = 67297;     // cast by Lightbane on dark-essence players
-    constexpr uint32 SPELL_TOUCH_OF_DARKNESS = 67282;  // cast by Darkbane on light-essence players
+        constexpr uint32 SPELL_TOUCH_OF_LIGHT = 67297;
+        constexpr uint32 SPELL_TOUCH_OF_DARKNESS = 67282;
 
     constexpr uint32 SPELL_LIGHT_ESSENCE = 65686;
     constexpr uint32 SPELL_LIGHT_ESSENCE_2 = 65811;
@@ -51,7 +45,6 @@ bool TocTwinValkyrTouchAction::Execute(Event /*event*/)
         case PHASE_IDLE:
             if (HasLightTouch())
             {
-                // Touch of Light sits on dark essence -> cleanse on the light portal.
                 originalSpot.Relocate(bot->GetPosition());
                 cleansingPortalEntry = NPC_LIGHT_ESSENCE_PORTAL;
                 originalPortalEntry = NPC_DARK_ESSENCE_PORTAL;
@@ -59,7 +52,6 @@ bool TocTwinValkyrTouchAction::Execute(Event /*event*/)
             }
             else if (HasDarkTouch())
             {
-                // Touch of Darkness sits on light essence -> cleanse on the dark portal.
                 originalSpot.Relocate(bot->GetPosition());
                 cleansingPortalEntry = NPC_DARK_ESSENCE_PORTAL;
                 originalPortalEntry = NPC_LIGHT_ESSENCE_PORTAL;
@@ -68,7 +60,6 @@ bool TocTwinValkyrTouchAction::Execute(Event /*event*/)
             break;
 
         case PHASE_TO_CLEANSING_PORTAL:
-            // Touching the opposite portal removes the debuff.
             if (!HasLightTouch() && !HasDarkTouch())
             {
                 phase = PHASE_TO_ORIGINAL_PORTAL;
@@ -79,7 +70,6 @@ bool TocTwinValkyrTouchAction::Execute(Event /*event*/)
             break;
 
         case PHASE_TO_ORIGINAL_PORTAL:
-            // Take the original essence back.
             if ((originalPortalEntry == NPC_LIGHT_ESSENCE_PORTAL && HasLightEssence()) ||
                 (originalPortalEntry == NPC_DARK_ESSENCE_PORTAL && HasDarkEssence()))
             {
@@ -104,8 +94,6 @@ bool TocTwinValkyrTouchAction::Execute(Event /*event*/)
 
 bool TocTwinValkyrTouchAction::isUseful()
 {
-    // Tanks never get a Touch and must stay planted or the twins turn with
-    // them, so only non-tanks run the portal dance.
     if (PlayerbotAI::IsTank(bot))
         return false;
 
@@ -139,9 +127,6 @@ bool TocOffhealAction::HealerHasTouch() const
 
 bool TocOffhealAction::GroupHasBetterOffhealer() const
 {
-    // Elemental shamans and balance druids heal as part of their normal dps
-    // rotation. When one of them is around, ret paladins and cat druids should
-    // not sacrifice their damage to off-heal - their priority is lower.
     Group* group = bot->GetGroup();
     if (!group)
         return false;
@@ -166,16 +151,12 @@ bool TocOffhealAction::GroupHasBetterOffhealer() const
 
 bool TocOffhealAction::Execute(Event /*event*/)
 {
-    // Only hybrids that actually own an offheal strategy can help: retribution
-    // paladins and cat druids. Tanks and real healers are not touched.
     if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
         return false;
 
     if (bot->getClass() != CLASS_PALADIN && bot->getClass() != CLASS_DRUID)
         return false;
 
-    // Elemental shaman / balance druid outrank us: if one is present, leave
-    // the healing to them and keep doing damage.
     if (GroupHasBetterOffhealer())
         return false;
 
@@ -184,9 +165,6 @@ bool TocOffhealAction::Execute(Event /*event*/)
 
     if (needOffheal && !hasOffheal)
     {
-        // Switching the strategy makes the heal actions outrank the current
-        // damage cast, which interrupts it - the hybrid starts healing right
-        // away instead of finishing the spell.
         botAI->ChangeStrategy("+offheal", BOT_STATE_COMBAT);
     }
     else if (!needOffheal && hasOffheal)
@@ -199,14 +177,12 @@ bool TocOffhealAction::Execute(Event /*event*/)
 
 bool TocOffhealAction::isUseful()
 {
-    // Only during the Twin Val'kyr encounter (the strategy is gated by map).
     return bot->GetMapId() == 649 && !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) &&
            (bot->getClass() == CLASS_PALADIN || bot->getClass() == CLASS_DRUID);
 }
 
 bool TocIcehowlDodgeAction::Execute(Event /*event*/)
 {
-    // Look the boss up by name: TOC uses different entries per difficulty.
     Unit* icehowl = AI_VALUE2(Unit*, "find target", "icehowl");
     if (!icehowl || !icehowl->IsAlive())
         return false;
@@ -215,8 +191,6 @@ bool TocIcehowlDodgeAction::Execute(Event /*event*/)
 
     if (bot->HasAura(SPELL_FEROCIOUS_BUTT))
     {
-        // Picked: sidestep perpendicular to the boss direction so the charge
-        // lane misses us. Pick one side consistently (always the bot's right).
         float const toBoss = bot->GetAngle(icehowl);
         float const sideAngle = toBoss + M_PI_2;
         float const dist = 14.0f;
@@ -225,7 +199,6 @@ bool TocIcehowlDodgeAction::Execute(Event /*event*/)
         return MoveTo(bot->GetMapId(), x, y, bot->GetPositionZ());
     }
 
-    // Not picked: clear the charge lane by moving away from the target.
     Player* picked = nullptr;
     float minDist = 9999.0f;
     if (Group* group = bot->GetGroup())
@@ -248,7 +221,6 @@ bool TocIcehowlDodgeAction::Execute(Event /*event*/)
     if (!picked)
         return false;
 
-    // Stand at least 20 yards away from the picked player.
     if (minDist >= 20.0f)
         return false;
 
@@ -266,23 +238,19 @@ bool TocIcehowlDodgeAction::isUseful()
 
 bool TocAnubSubmergeAction::Execute(Event /*event*/)
 {
-    // Arena reference points from the boss script's AnubLocs (frost spheres).
-    // "Down" is south (lower y), where the raid baits the spikes; the tank goes
-    // the other way so the boss breaks the northern spheres.
     constexpr float CENTER_X = 752.0f;
     constexpr float CENTER_Y = 137.0f;
     constexpr float OFFSET = 32.0f;
 
     float targetX = CENTER_X;
-    float targetY = CENTER_Y - OFFSET;  // raid default: south
+        float targetY = CENTER_Y - OFFSET;
 
     if (PlayerbotAI::IsTank(bot))
     {
-        targetY = CENTER_Y + OFFSET;  // tank: north
+                targetY = CENTER_Y + OFFSET;
     }
     else if (PlayerbotAI::IsHeal(bot))
     {
-        // Holy paladin sticks with the tank so it does not die alone.
         if (Unit* tank = AI_VALUE(Unit*, "main tank"))
         {
             targetX = tank->GetPositionX();
@@ -315,17 +283,15 @@ bool TocAnubSubmergeAction::isUseful()
 
 bool TocJaraxxusAddsAction::HasInterruptMelee(Player* player)
 {
-    // Melee classes with a kick: their job is to keep Fel Fireball interrupted,
-    // so they must not be pulled off the boss by a portal swap.
     if (!PlayerbotAI::IsMelee(player))
         return false;
 
     switch (player->getClass())
     {
-        case CLASS_WARRIOR:      // Pummel / Shield Bash
-        case CLASS_ROGUE:        // Kick
-        case CLASS_DEATH_KNIGHT: // Mind Freeze
-        case CLASS_PALADIN:      // Rebuke
+                case CLASS_WARRIOR:
+                case CLASS_ROGUE:
+                case CLASS_DEATH_KNIGHT:
+                case CLASS_PALADIN:
             return true;
         default:
             return false;
@@ -334,7 +300,6 @@ bool TocJaraxxusAddsAction::HasInterruptMelee(Player* player)
 
 bool TocJaraxxusAddsAction::Execute(Event /*event*/)
 {
-    // Portal first: the Mistress of Pain it spawns heals the encounter.
     Unit* add = nullptr;
     for (uint32 entry : {34825 /* Nether Portal */, 34813 /* Infernal Volcano */})
     {
@@ -351,7 +316,6 @@ bool TocJaraxxusAddsAction::Execute(Event /*event*/)
     if (!add)
         return false;
 
-    // Skull it so the swap is coordinated.
     if (Group* group = bot->GetGroup())
     {
         ObjectGuid currentSkull = group->GetTargetIcon(7);
@@ -367,12 +331,9 @@ bool TocJaraxxusAddsAction::isUseful()
     if (bot->GetMapId() != 649)
         return false;
 
-    // Tanks hold the boss, of course.
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    // Melee interrupt classes stay on the boss so the Fel Fireball keeps being
-    // kicked instead of the whole group wiping to an uninterrupted cast.
     if (HasInterruptMelee(bot))
         return false;
 
@@ -390,15 +351,8 @@ bool TocJaraxxusAddsAction::isUseful()
     return false;
 }
 
-//
-// Jormungar pair: carry the Burning Bite over a poisoned player, then drag the
-// boss away from the raid.
-//
-
 bool TocBurningBileAction::Execute(Event /*event*/)
 {
-    // Paralytic Toxin (any difficulty variant) marks the player that needs the
-    // burning tank to walk over them.
     static constexpr uint32 PARALYTIC_TOXIN[] = {66823, 67618, 67619, 67620};
     static constexpr uint32 SPELL_BURNING_BITE = 66879;
 
@@ -409,7 +363,6 @@ bool TocBurningBileAction::Execute(Event /*event*/)
     if (!group)
         return false;
 
-    // 1) Somebody is paralysed: walk over them so the fire burns the toxin off.
     Player* poisoned = nullptr;
     for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
     {
@@ -433,8 +386,6 @@ bool TocBurningBileAction::Execute(Event /*event*/)
     if (poisoned)
         return MoveNear(poisoned, 2.0f);
 
-    // 2) Nobody poisoned: keep the boss away from the raid so Burning Spray
-    //    does not hit the group.
     Player* nearest = nullptr;
     float minDist = 99999.0f;
     for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
@@ -462,7 +413,6 @@ bool TocBurningBileAction::isUseful()
     if (bot->GetMapId() != 649)
         return false;
 
-    // Only the tank holding Dreadscale carries Burning Bite.
     if (!PlayerbotAI::IsTank(bot))
         return false;
 

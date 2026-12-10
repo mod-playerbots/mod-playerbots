@@ -11,10 +11,8 @@
 
 namespace
 {
-    // Trial of the Crusader debuffs that force the healer to pump heals into a
-    // specific player ahead of everything else.
-    constexpr uint32 SPELL_TOC_INCINERATE_FLESH = 66237;  // Lord Jaraxxus: absorbs healing, detonates on the raid if not healed through
-    constexpr uint32 SPELL_TOC_IMPALE = 65919;            // Anub'arak: heavy bleed on the impaled player
+        constexpr uint32 SPELL_TOC_INCINERATE_FLESH = 66237;
+        constexpr uint32 SPELL_TOC_IMPALE = 65919;
 }
 
 class IsTargetOfHealingSpell : public SpellEntryPredicate
@@ -108,11 +106,6 @@ Unit* PartyMemberToHeal::Calculate()
                     player->GetMap() == bot->GetMap())
                     probeValue -= carrierPriority;
 
-                // Trial of the Crusader: Incinerate Flesh absorbs healing and
-                // blows up the whole raid when it expires unhealed, so the
-                // victim must be healed through even at full health - give it
-                // absolute priority. Impale is a heavy bleed and gets the next
-                // priority.
                 if (botAI->HasStrategy("toc", BOT_STATE_COMBAT))
                 {
                     if (player->HasAura(SPELL_TOC_INCINERATE_FLESH))
