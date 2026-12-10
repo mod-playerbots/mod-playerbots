@@ -320,10 +320,11 @@ static uint32 GetWornBestQuality(Player* player)
     return best;
 }
 
-// AutoGearMatchOnly / AutoGearMatchQuality restrict non-GM players only.
-static bool IsAutoGearRestricted(Player* master)
+// AutoGearMatchOnly / AutoGearMatchQuality restrict non-GM players only. What counts is who gave the
+// command: a GM may command another player's bot, and keeps the full command there too.
+static bool IsAutoGearRestricted(Player* commander)
 {
-    return !master || !master->GetSession() || master->GetSession()->GetSecurity() <= SEC_PLAYER;
+    return !commander || !commander->GetSession() || commander->GetSession()->GetSecurity() <= SEC_PLAYER;
 }
 
 bool BisGearAction::RunAutogearFallback(uint16 effectiveIlvl)
@@ -369,7 +370,7 @@ bool BisGearAction::Execute(Event event)
 
     // BiS sets ignore the commanding player's gear, so they are off while autogear is held to it.
     if ((sPlayerbotAIConfig.AutoGearMatchOnly || sPlayerbotAIConfig.AutoGearMatchQuality) &&
-        IsAutoGearRestricted(GetMaster()))
+        IsAutoGearRestricted(event.getOwner() ? event.getOwner() : GetMaster()))
     {
         botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
             "bis_match_only_refused_error", "bis is not allowed, I can only match your gear. Use autogear instead.",
@@ -621,7 +622,7 @@ bool AutoGearAction::Execute(Event event)
     // become the caps, so every form of the command below can only ask for that or less.
     bool const matchOnly = sPlayerbotAIConfig.AutoGearMatchOnly;
     bool const matchQuality = sPlayerbotAIConfig.AutoGearMatchQuality;
-    if ((matchOnly || matchQuality) && IsAutoGearRestricted(GetMaster()))
+    if ((matchOnly || matchQuality) && IsAutoGearRestricted(event.getOwner() ? event.getOwner() : GetMaster()))
     {
         Player* master = GetMaster();
         if (!master)
@@ -631,16 +632,18 @@ bool AutoGearAction::Execute(Event event)
             return false;
         }
 
-        uint32 const masterIlvl = GetWornItemLevelAverage(master);
-        if (masterIlvl == 0)
-        {
-            botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                "autogear_master_no_gear_error", "You have no gear equipped for me to match.", {}));
-            return false;
-        }
-
         if (matchOnly)
+        {
+            uint32 const masterIlvl = GetWornItemLevelAverage(master);
+            if (masterIlvl == 0)
+            {
+                botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                    "autogear_master_no_gear_error", "You have no gear equipped for me to match.", {}));
+                return false;
+            }
+
             ilvlCap = (ilvlCap == 0) ? masterIlvl : std::min(ilvlCap, masterIlvl);
+        }
 
         if (matchQuality)
             qualityCap = std::min(qualityCap, std::max<uint32>(GetWornBestQuality(master), ITEM_QUALITY_NORMAL));
