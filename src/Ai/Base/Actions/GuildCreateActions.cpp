@@ -9,10 +9,12 @@
 #include "BudgetValues.h"
 #include "Event.h"
 #include "GuildMgr.h"
+#include "PetitionMgr.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
+#include <unordered_set>
 
 bool BuyPetitionAction::Execute(Event /*event*/)
 {
@@ -129,21 +131,7 @@ bool PetitionOfferAction::Execute(Event event)
     data << petitions.front()->GetGUID();
     data << guid;
 
-    QueryResult result =
-        CharacterDatabase.Query("SELECT playerguid FROM petition_sign WHERE player_account = {} AND petitionguid = {}",
-                                player->GetSession()->GetAccountId(), petitions.front()->GetGUID().GetCounter());
-    if (result)
-    {
-        return false;
-    }
-
     bot->GetSession()->HandleOfferPetitionOpcode(data);
-
-    result = CharacterDatabase.Query("SELECT playerguid FROM petition_sign WHERE petitionguid = {}",
-                                     petitions.front()->GetGUID().GetCounter());
-    uint8 signs = result ? (uint8)result->GetRowCount() : 0;
-
-    context->GetValue<uint8>("petition signs")->Set(signs);
 
     return true;
 }
@@ -153,6 +141,16 @@ bool PetitionOfferAction::isUseful() { return !bot->GetGuildId(); }
 bool PetitionOfferNearbyAction::Execute(Event /*event*/)
 {
     uint32 found = 0;
+
+    // Collect accounts that already signed an active petition once, so the
+    // player loop below stays a single pass. The core refuses a second
+    // signature from the same account, and the petition_sign DB rows are not a
+    // reliable source (the core stores petition_id there, leaving petitionguid
+    // at 0), so read the live in-memory store instead.
+    std::unordered_set<uint32> signedAccounts;
+    for (auto const& petition : *sPetitionMgr->GetSignatureStore())
+        for (auto const& signature : petition.second.signatureMap)
+            signedAccounts.insert(signature.second);
 
     GuidVector nearGuids = botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest friendly players")->Get();
     for (auto& i : nearGuids)
@@ -166,6 +164,9 @@ bool PetitionOfferNearbyAction::Execute(Event /*event*/)
             continue;
 
         if (player->GetGuildIdInvited())
+            continue;
+
+        if (!player->GetSession() || signedAccounts.count(player->GetSession()->GetAccountId()))
             continue;
 
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);

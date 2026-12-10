@@ -7,6 +7,7 @@
 #include "PetitionSignAction.h"
 #include "ArenaTeam.h"
 #include "Event.h"
+#include "PetitionMgr.h"
 #include "Playerbots.h"
 
 bool PetitionSignAction::Execute(Event event)
@@ -19,15 +20,13 @@ bool PetitionSignAction::Execute(Event event)
     bool isArena = false;
     p >> petitionGuid >> inviter;
 
-    QueryResult result =
-        CharacterDatabase.Query("SELECT `type` FROM `petition` WHERE `petitionguid` = {}", petitionGuid.GetCounter());
-    if (!result)
+    Petition const* petition = sPetitionMgr->GetPetition(petitionGuid);
+    if (!petition)
     {
         return false;
     }
 
-    Field* fields = result->Fetch();
-    uint32 type = fields[0].Get<uint32>();
+    uint32 type = petition->petitionType;
 
     bool accept = true;
 
@@ -55,15 +54,6 @@ bool PetitionSignAction::Execute(Event event)
             botAI->TellError("Sorry, I am invited to a guild already");
             accept = false;
         }
-
-        // check for same acc id
-        /*if (QueryResult* result = CharacterDatabase.Query("SELECT playerguid FROM petition_sign WHERE player_account =
-        {} AND petitionguid = {}'", bot->GetSession()->GetAccountId(), petitionGuid.GetCounter()))
-        {
-            botAI->TellError("Sorry, I already signed this pettition");
-            accept = false;
-        }
-        */
     }
 
     Player* _inviter = ObjectAccessor::FindPlayer(inviter);
