@@ -253,6 +253,30 @@ public:
     bool IsActive() override;
 };
 
+class EnemyLookingAtNonTankTrigger : public Trigger
+{
+public:
+    EnemyLookingAtNonTankTrigger(PlayerbotAI* botAI) : Trigger(botAI, "enemy looking at non tank", 1) {}
+    bool IsActive() override;
+};
+
+class TankSwapTriggerBase : public Trigger
+{
+public:
+    TankSwapTriggerBase(PlayerbotAI* botAI, std::string const name, uint32 spellId, uint8 minStacks,
+                        char const* bossName)
+        : Trigger(botAI, name, 1), spellId(spellId), minStacks(minStacks), bossName(bossName)
+    {
+    }
+
+    bool IsActive() override;
+
+private:
+    uint32 spellId;
+    uint8 minStacks;
+    std::string bossName;
+};
+
 class LowTankThreatTrigger : public Trigger
 {
 public:

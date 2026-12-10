@@ -10,6 +10,12 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
+namespace
+{
+        constexpr uint32 SPELL_TOC_INCINERATE_FLESH = 66237;
+        constexpr uint32 SPELL_TOC_IMPALE = 65919;
+}
+
 class IsTargetOfHealingSpell : public SpellEntryPredicate
 {
 public:
@@ -98,6 +104,15 @@ Unit* PartyMemberToHeal::Calculate()
                     player->GetDistance2d(bot) <= sPlayerbotAIConfig.HealDistance && player->IsInWorld() &&
                     player->GetMap() == bot->GetMap())
                     probeValue -= carrierPriority;
+
+                if (botAI->HasStrategy("toc", BOT_STATE_COMBAT))
+                {
+                    if (player->HasAura(SPELL_TOC_INCINERATE_FLESH))
+                        probeValue = 0.0f;
+                    else if (player->HasAura(SPELL_TOC_IMPALE))
+                        probeValue -= 25.0f;
+                }
+
                 // delay Check player to here for better performance
                 if (probeValue < calc.minValue && Check(player))
                     calc.probe(probeValue, player);
