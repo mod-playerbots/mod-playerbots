@@ -48,12 +48,6 @@ SpellInfo const* ActionSpell(PlayerbotAI* botAI, Action* action)
 
 bool IsGenericMovement(Action* action) { return dynamic_cast<MovementAction*>(action) && !IsTargetPicker(action); }
 
-bool IsRepositionAction(Player* bot, Action* action)
-{
-    return (bot->getClass() == CLASS_HUNTER && dynamic_cast<CastDisengageAction*>(action)) ||
-           (bot->getClass() == CLASS_MAGE && dynamic_cast<CastBlinkBackAction*>(action));
-}
-
 }  // namespace
 
 // Shared
@@ -150,7 +144,7 @@ float Aq40DisableAoeMultiplier::GetValueInEncounter(Action* action)
 float Aq40RangedHoldBossRangeMultiplier::GetValueInEncounter(Action* action)
 {
     if (!dynamic_cast<ReachTargetAction*>(action) && !dynamic_cast<CombatFormationMoveAction*>(action) &&
-        !dynamic_cast<FollowAction*>(action) && !dynamic_cast<FleeAction*>(action) && !IsRepositionAction(bot, action))
+        !dynamic_cast<FollowAction*>(action) && !dynamic_cast<FleeAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
     if (dynamic_cast<SetBehindTargetAction*>(action))
         return 1.0f;
@@ -188,7 +182,7 @@ float TheProphetSkeramControlMovementMultiplier::GetValueInEncounter(Action* act
 {
     bool const reach = dynamic_cast<ReachTargetAction*>(action) != nullptr;
     if (!reach && !dynamic_cast<CombatFormationMoveAction*>(action) && !dynamic_cast<FollowAction*>(action) &&
-        !dynamic_cast<FleeAction*>(action) && !IsRepositionAction(bot, action))
+        !dynamic_cast<FleeAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
     Position platform;
     if (!GetSkeramPlatform(botAI, platform))
@@ -223,7 +217,7 @@ float BugTrioControlTankMovementMultiplier::GetValueInEncounter(Action* action)
 float ViscidusControlMovementMultiplier::GetValueInEncounter(Action* action)
 {
     if (!dynamic_cast<ReachTargetAction*>(action) && !dynamic_cast<CombatFormationMoveAction*>(action) &&
-        !dynamic_cast<FollowAction*>(action) && !dynamic_cast<FleeAction*>(action) && !IsRepositionAction(bot, action))
+        !dynamic_cast<FollowAction*>(action) && !dynamic_cast<FleeAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
     // Melee waiting for the freeze stay off him even once settled on the ring; reach-target would walk them back in.
     if (ViscidusMeleeWaitsForFreeze(botAI))
@@ -280,7 +274,7 @@ float PrincessHuhuranControlMovementMultiplier::GetValueInEncounter(Action* acti
 {
     bool const rangedReach = dynamic_cast<ReachTargetAction*>(action) && !PlayerbotAI::IsMelee(bot);
     if (!rangedReach && !dynamic_cast<CombatFormationMoveAction*>(action) && !dynamic_cast<FollowAction*>(action) &&
-        !dynamic_cast<FleeAction*>(action) && !IsRepositionAction(bot, action))
+        !dynamic_cast<FleeAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
     if (dynamic_cast<SetBehindTargetAction*>(action) || PlayerbotAI::IsTank(bot))
         return 1.0f;
@@ -410,7 +404,7 @@ float CthunControlMovementMultiplier::GetValueInEncounter(Action* action)
     if (dynamic_cast<FollowAction*>(action))
         return 0.0f;
     if (!dynamic_cast<ReachTargetAction*>(action) && !dynamic_cast<CombatFormationMoveAction*>(action) &&
-        !dynamic_cast<FleeAction*>(action) && !IsRepositionAction(bot, action))
+        !dynamic_cast<FleeAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
     Position spot;
     return GetCthunPositionGoal(botAI, spot) ? 0.0f : 1.0f;
