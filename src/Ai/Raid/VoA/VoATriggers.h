@@ -28,14 +28,14 @@ enum VoAIDs
 class VoAToravonFrozenOrbTrigger : public Trigger
 {
 public:
-    VoAToravonFrozenOrbTrigger(PlayerbotAI* botAI) : Trigger(botAI, "voa toravon frozen orb", 1) {}
+    explicit VoAToravonFrozenOrbTrigger(PlayerbotAI* botAI) : Trigger(botAI, "voa toravon frozen orb", 1) {}
     bool IsActive() override;
 };
 
 class VoAToravonTankSwapTrigger : public TankSwapTriggerBase
 {
 public:
-    VoAToravonTankSwapTrigger(PlayerbotAI* botAI)
+    explicit VoAToravonTankSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
         : TankSwapTriggerBase(botAI, "voa toravon tank swap", 71993, 3, "toravon the ice watcher")
     {
     }

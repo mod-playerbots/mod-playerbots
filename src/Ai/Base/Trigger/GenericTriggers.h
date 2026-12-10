@@ -256,7 +256,7 @@ public:
 class EnemyLookingAtNonTankTrigger : public Trigger
 {
 public:
-    EnemyLookingAtNonTankTrigger(PlayerbotAI* botAI) : Trigger(botAI, "enemy looking at non tank", 1) {}
+    explicit EnemyLookingAtNonTankTrigger(PlayerbotAI* botAI) : Trigger(botAI, "enemy looking at non tank", 1) {}
     bool IsActive() override;
 };
 

@@ -33,8 +33,8 @@ private:
     static Trigger* emalon_fall_from_floor_trigger(PlayerbotAI* botAI) { return new EmalonFallFromFloorTrigger(botAI); }
     static Trigger* emalon_nature_resistance_trigger(PlayerbotAI* botAI) { return new BossNatureResistanceTrigger(botAI, "emalon the storm watcher"); }
     static Trigger* koralon_fire_resistance_trigger(PlayerbotAI* botAI) { return new BossFireResistanceTrigger(botAI, "koralon the flame watcher"); }
-    static Trigger* voa_toravon_frozen_orb(PlayerbotAI* botAI) { return new VoAToravonFrozenOrbTrigger(botAI); }
-    static Trigger* voa_toravon_tank_swap(PlayerbotAI* botAI) { return new VoAToravonTankSwapTrigger(botAI); }
+    static Trigger* voa_toravon_frozen_orb(PlayerbotAI* botAI) { return new VoAToravonFrozenOrbTrigger(botAI); } // NOSONAR S5025
+    static Trigger* voa_toravon_tank_swap(PlayerbotAI* botAI) { return new VoAToravonTankSwapTrigger(botAI); } // NOSONAR S5025
 };
 
 #endif

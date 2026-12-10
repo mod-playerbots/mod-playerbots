@@ -229,7 +229,7 @@ bool VoAToravonFrozenOrbAction::isUseful()
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-        if (bot->GetMapId() != 624)
+    if (bot->GetMapId() != 624)
         return false;
 
     Unit* boss = AI_VALUE2(Unit*, "find target", "toravon the ice watcher");

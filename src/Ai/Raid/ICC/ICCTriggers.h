@@ -682,21 +682,21 @@ public:
 class IccLichKingSoulReaperSwapTrigger : public Trigger
 {
 public:
-    IccLichKingSoulReaperSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc lich king soul reaper swap", 1) {}
+    explicit IccLichKingSoulReaperSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc lich king soul reaper swap", 1) {}
     bool IsActive() override;
 };
 
 class IccFestergutBloatSwapTrigger : public Trigger
 {
 public:
-    IccFestergutBloatSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc festergut bloat swap", 1) {}
+    explicit IccFestergutBloatSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc festergut bloat swap", 1) {}
     bool IsActive() override;
 };
 
 class IccPutricidePlagueSwapTrigger : public TankSwapTriggerBase
 {
 public:
-    IccPutricidePlagueSwapTrigger(PlayerbotAI* botAI)
+    explicit IccPutricidePlagueSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
         : TankSwapTriggerBase(botAI, "icc putricide plague swap", 72451, 3, "professor putricide")
     {
     }

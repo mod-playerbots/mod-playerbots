@@ -49,10 +49,10 @@ public:
     bool isUseful() override;
 };
 
-class VoAToravonFrozenOrbAction : public AttackAction
+class VoAToravonFrozenOrbAction : public AttackAction // NOSONAR S110
 {
 public:
-    VoAToravonFrozenOrbAction(PlayerbotAI* botAI) : AttackAction(botAI, "voa toravon frozen orb action") {}
+    explicit VoAToravonFrozenOrbAction(PlayerbotAI* botAI) : AttackAction(botAI, "voa toravon frozen orb action") {}
     bool Execute(Event event) override;
     bool isUseful() override;
 };

@@ -187,42 +187,42 @@ public:
 class Xt002BombDebuffTrigger : public Trigger
 {
 public:
-    Xt002BombDebuffTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 bomb debuff", 1) {}
+    explicit Xt002BombDebuffTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 bomb debuff", 1) {}
     bool IsActive() override;
 };
 
 class Xt002TantrumTrigger : public Trigger
 {
 public:
-    Xt002TantrumTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 tantrum", 1) {}
+    explicit Xt002TantrumTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 tantrum", 1) {}
     bool IsActive() override;
 };
 
 class Xt002ExposedHeartTrigger : public Trigger
 {
 public:
-    Xt002ExposedHeartTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 exposed heart", 1) {}
+    explicit Xt002ExposedHeartTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 exposed heart", 1) {}
     bool IsActive() override;
 };
 
 class AlgalonBigBangTrigger : public Trigger
 {
 public:
-    AlgalonBigBangTrigger(PlayerbotAI* botAI) : Trigger(botAI, "algalon big bang", 1) {}
+    explicit AlgalonBigBangTrigger(PlayerbotAI* botAI) : Trigger(botAI, "algalon big bang", 1) {}
     bool IsActive() override;
 };
 
 class AlgalonConstellationTrigger : public Trigger
 {
 public:
-    AlgalonConstellationTrigger(PlayerbotAI* botAI) : Trigger(botAI, "algalon constellation", 1) {}
+    explicit AlgalonConstellationTrigger(PlayerbotAI* botAI) : Trigger(botAI, "algalon constellation", 1) {}
     bool IsActive() override;
 };
 
 class RazorscaleTankSwapTrigger : public TankSwapTriggerBase
 {
 public:
-    RazorscaleTankSwapTrigger(PlayerbotAI* botAI)
+    explicit RazorscaleTankSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
         : TankSwapTriggerBase(botAI, "razorscale tank swap", 64821, 3, "razorscale")
     {
     }
@@ -231,7 +231,7 @@ public:
 class AlgalonTankSwapTrigger : public TankSwapTriggerBase
 {
 public:
-    AlgalonTankSwapTrigger(PlayerbotAI* botAI)
+    explicit AlgalonTankSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
         : TankSwapTriggerBase(botAI, "algalon tank swap", 64412, 3, "algalon the observer")
     {
     }

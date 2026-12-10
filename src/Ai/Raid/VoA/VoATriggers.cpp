@@ -143,7 +143,7 @@ bool EmalonFallFromFloorTrigger::IsActive()
 
 bool VoAToravonFrozenOrbTrigger::IsActive()
 {
-        if (bot->GetMapId() != 624)
+    if (bot->GetMapId() != 624)
         return false;
 
     Unit* boss = AI_VALUE2(Unit*, "find target", "toravon the ice watcher");

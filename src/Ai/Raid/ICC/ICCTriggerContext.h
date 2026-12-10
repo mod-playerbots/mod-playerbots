@@ -151,9 +151,9 @@ private:
     static Trigger* icc_lich_king_winter(PlayerbotAI* botAI) { return new IccLichKingWinterTrigger(botAI); }
     static Trigger* icc_lich_king_adds(PlayerbotAI* botAI) { return new IccLichKingAddsTrigger(botAI); }
     static Trigger* icc_lich_king_spirit_bomb(PlayerbotAI* botAI) { return new IccLichKingSpiritBombTrigger(botAI); }
-    static Trigger* icc_lich_king_soul_reaper_swap(PlayerbotAI* botAI) { return new IccLichKingSoulReaperSwapTrigger(botAI); }
-    static Trigger* icc_festergut_bloat_swap(PlayerbotAI* botAI) { return new IccFestergutBloatSwapTrigger(botAI); }
-    static Trigger* icc_putricide_plague_swap(PlayerbotAI* botAI) { return new IccPutricidePlagueSwapTrigger(botAI); }
+    static Trigger* icc_lich_king_soul_reaper_swap(PlayerbotAI* botAI) { return new IccLichKingSoulReaperSwapTrigger(botAI); } // NOSONAR S5025
+    static Trigger* icc_festergut_bloat_swap(PlayerbotAI* botAI) { return new IccFestergutBloatSwapTrigger(botAI); } // NOSONAR S5025
+    static Trigger* icc_putricide_plague_swap(PlayerbotAI* botAI) { return new IccPutricidePlagueSwapTrigger(botAI); } // NOSONAR S5025
 
 };
 

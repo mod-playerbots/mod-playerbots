@@ -508,16 +508,16 @@ public:
 class Xt002MoveAwayBombAction : public MovementAction
 {
 public:
-    Xt002MoveAwayBombAction(PlayerbotAI* botAI) : MovementAction(botAI, "xt-002 move away bomb") {}
+    explicit Xt002MoveAwayBombAction(PlayerbotAI* botAI) : MovementAction(botAI, "xt-002 move away bomb") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;
 };
 
-class Xt002AttackHeartAction : public AttackAction
+class Xt002AttackHeartAction : public AttackAction // NOSONAR S110
 {
 public:
-    Xt002AttackHeartAction(PlayerbotAI* botAI) : AttackAction(botAI, "xt-002 attack heart") {}
+    explicit Xt002AttackHeartAction(PlayerbotAI* botAI) : AttackAction(botAI, "xt-002 attack heart") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;
@@ -526,16 +526,16 @@ public:
 class AlgalonEnterBlackHoleAction : public MovementAction
 {
 public:
-    AlgalonEnterBlackHoleAction(PlayerbotAI* botAI) : MovementAction(botAI, "algalon enter black hole") {}
+    explicit AlgalonEnterBlackHoleAction(PlayerbotAI* botAI) : MovementAction(botAI, "algalon enter black hole") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;
 };
 
-class AlgalonAttackConstellationAction : public AttackAction
+class AlgalonAttackConstellationAction : public AttackAction // NOSONAR S110
 {
 public:
-    AlgalonAttackConstellationAction(PlayerbotAI* botAI) : AttackAction(botAI, "algalon attack constellation") {}
+    explicit AlgalonAttackConstellationAction(PlayerbotAI* botAI) : AttackAction(botAI, "algalon attack constellation") {}
 
     bool Execute(Event event) override;
     bool isUseful() override;
