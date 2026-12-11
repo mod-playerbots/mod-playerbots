@@ -30,6 +30,12 @@ float MaxEffectRadius(SpellInfo const* spellInfo, float fallback)
 
     return radius > 0.0f ? radius : fallback;
 }
+
+bool IsRangedPet(Unit* minion)
+{
+    uint32 const entry = minion->GetEntry();
+    return entry == NPC_IMP || entry == NPC_WATER_ELEMENTAL || entry == NPC_WATER_ELEMENTAL_PERM;
+}
 }  // namespace
 
 float NoxiousCloudRadius()
@@ -127,11 +133,13 @@ bool IsHazardTarget(Unit* target, std::vector<Position> const& clouds)
 
 bool ShouldHoldPets(Player* bot, Unit* target, std::vector<Position> const& clouds)
 {
-    if (target && IsHazardTarget(target, clouds))
-        return true;
-
-    // Also a pet or guardian standing in a cloud of its own accord: called back, it walks out.
+    bool const targetInHazard = target && IsHazardTarget(target, clouds);
+    // Also a pet or guardian standing in a cloud of its own accord: called back, it walks out. A pet that
+    // casts from range can keep attacking a target in a hazard.
     return std::any_of(bot->m_Controlled.begin(), bot->m_Controlled.end(), [&](Unit* minion)
-                       { return EncounterHelpers::IsControllableMinion(minion) && IsInNoxiousCloud(minion, clouds); });
+                       {
+                           return EncounterHelpers::IsControllableMinion(minion) &&
+                                  ((targetInHazard && !IsRangedPet(minion)) || IsInNoxiousCloud(minion, clouds));
+                       });
 }
 }

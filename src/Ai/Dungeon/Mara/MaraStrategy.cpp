@@ -19,6 +19,11 @@ void VanillaDungeonMaraudonStrategy::InitTriggers(std::vector<TriggerNode*>& tri
         NextAction("maraudon set pet stance", ACTION_EMERGENCY + 1) }));
 }
 
+void VanillaDungeonMaraudonStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
+{
+    multipliers.push_back(new MaraudonHazardApproachMultiplier(botAI));
+}
+
 void VanillaDungeonMaraudonStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
 {
     // Melee and the tank leave sludges to the ranged and pick another target, rather than choose one
@@ -36,9 +41,4 @@ void VanillaDungeonMaraudonStrategy::AppendTargetExclusions(GuidSet& exclusions,
         if (Maraudon::HasPoisonShock(ObjectAccessor::GetUnit(*bot, guid)))
             exclusions.insert(guid);
     }
-}
-
-void VanillaDungeonMaraudonStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
-{
-    multipliers.push_back(new MaraudonHazardApproachMultiplier(botAI));
 }

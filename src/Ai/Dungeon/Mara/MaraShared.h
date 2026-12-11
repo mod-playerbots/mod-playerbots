@@ -22,6 +22,11 @@ constexpr uint32 SPELL_NOXIOUS_CLOUD = 21070;
 // Creeping Sludge's aura; its triggered spell hits everyone around the sludge.
 constexpr uint32 SPELL_POISON_SHOCK = 22638;
 
+// Pets that PetAI keeps at spell range while they have mana to cast.
+constexpr uint32 NPC_IMP = 416;
+constexpr uint32 NPC_WATER_ELEMENTAL = 510;
+constexpr uint32 NPC_WATER_ELEMENTAL_PERM = 37994;
+
 constexpr float NOXIOUS_CLOUD_RADIUS_FALLBACK = 5.0f;
 constexpr float POISON_SHOCK_RADIUS_FALLBACK = 5.0f;
 constexpr float POISON_SHOCK_MARGIN = 3.0f;
@@ -30,6 +35,7 @@ constexpr float POISON_SHOCK_STEP_OUT_DISTANCE = 9.0f;
 constexpr float CLOUD_SCAN_RANGE = 40.0f;
 constexpr uint32 CLOUD_SCAN_INTERVAL = 1000;
 constexpr uint32 RANGED_DPS_CHECK_INTERVAL = 2000;
+constexpr uint32 IDLE_ENEMY_SCAN_INTERVAL = 2000;
 constexpr uint32 POISON_SHOCK_STEP_COOLDOWN = 750;
 constexpr uint32 PET_HOLD_MIN_TIME = 3000;
 

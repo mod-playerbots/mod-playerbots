@@ -24,10 +24,12 @@ bool MaraudonMoveAwayFromPoisonShockAction::Execute(Event /*event*/)
     if (_lastStep && GetMSTimeDiffToNow(_lastStep) < POISON_SHOCK_STEP_COOLDOWN)
         return false;
 
+    // Also after a search that finds no spot, so a bot pinned by walls or clouds doesn't search every tick.
+    _lastStep = getMSTime();
     float const distance = radius + POISON_SHOCK_STEP_OUT_DISTANCE;
     float const away = sludge->GetAngle(bot);
     auto const& clouds = AI_VALUE_REF(std::vector<Position>, "maraudon noxious clouds");
-    GuidVector const idle = AI_VALUE(GuidVector, "possible targets no los");
+    auto const& idle = AI_VALUE_REF(GuidVector, "maraudon idle enemies");
 
     // Straight away from the sludge first, then around it; last, past it to the far side, so a bot
     // with walls behind and beside it isn't pinned.
@@ -41,6 +43,11 @@ bool MaraudonMoveAwayFromPoisonShockAction::Execute(Event /*event*/)
                                                             bot->GetPositionZ(), x, y, z))
             continue;
 
+        // The collision check follows the path mesh, which can run down a steep side past a cliff edge.
+        // Nothing steeper than 45 degrees up or down from the bot.
+        if (std::abs(z - bot->GetPositionZ()) > bot->GetExactDist2d(x, y))
+            continue;
+
         // Clear of every sludge, not only the nearest, and of mobs not yet in the fight.
         Position const spot(x, y, z);
         if (IsSpotNearPoisonShock(bot, attackers, spot, radius + POISON_SHOCK_MARGIN) ||
@@ -52,11 +59,8 @@ bool MaraudonMoveAwayFromPoisonShockAction::Execute(Event /*event*/)
             continue;
 
         // Forced: a combat move still running (a reach, a cast's step) refuses one at its own priority.
-        if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_FORCED))
-        {
-            _lastStep = getMSTime();
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true))
             return true;
-        }
     }
 
     return false;
