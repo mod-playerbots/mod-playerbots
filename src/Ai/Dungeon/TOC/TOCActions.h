@@ -67,12 +67,12 @@ private:
     uint32 spellIds[4] = {};
     Position moveDest;
     JoustMove moveMode = JOUST_MOVE_NONE;
-    uint32 moveRefreshAt = 0;
+    uint32 moveRefreshStart = 0;
     int8 kiteDir = 0;
-    uint32 fleeUntil = 0;
-    uint32 fleeBlockedUntil = 0;
-    uint32 idleUntil = 0;
-    uint32 defendCheckAt = 0;
+    uint32 fleeStart = 0;
+    uint32 fleeBlockedStart = 0;
+    uint32 idleStart = 0;
+    uint32 defendCheckStart = 0;
 };
 
 class ToCMountAction : public MovementAction

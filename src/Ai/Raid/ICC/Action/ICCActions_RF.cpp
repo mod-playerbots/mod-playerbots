@@ -5,6 +5,7 @@
  */
 
 #include "GenericSpellActions.h"
+#include "Helpers.h"
 #include "ICCActions.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
@@ -771,7 +772,7 @@ bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
                             bigOoze->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
 
     uint32 const now = getMSTime();
-    bool const stillHolding = _hasEscape && _holdUntil != 0 && now < _holdUntil;
+    bool const stillHolding = _hasEscape && _holdUntil != 0 && MsBefore(now, _holdUntil);
 
     if (!castingNow && !stillHolding)
     {
@@ -912,7 +913,7 @@ bool IccRotfaceAvoidVileGasAction::Execute(Event /*event*/)
 
     auto& waitMap = st.rotfaceVileGasWaitUntil;
     auto waitIt = waitMap.find(bot->GetGUID());
-    bool const inWait = waitIt != waitMap.end() && now < waitIt->second;
+    bool const inWait = waitIt != waitMap.end() && MsBefore(now, waitIt->second);
 
     if (!isVictim && !hasAura && !inWait)
     {

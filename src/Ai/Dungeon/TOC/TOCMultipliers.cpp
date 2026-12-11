@@ -46,10 +46,10 @@ float ToCJoustMultiplier::GetValue(Action* action)
 bool ToCJoustMultiplier::SpareMountNearby()
 {
     uint32 now = getMSTime();
-    if (now >= mountCheckAt)
+    if (now - mountCheckStart >= SPARE_MOUNT_CHECK_MS)
     {
         spareMount = ToCMountAction::FindMount(botAI) != nullptr;
-        mountCheckAt = now + SPARE_MOUNT_CHECK_MS;
+        mountCheckStart = now;
     }
 
     return spareMount;

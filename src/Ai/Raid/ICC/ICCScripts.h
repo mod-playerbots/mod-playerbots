@@ -57,7 +57,7 @@ namespace IcecrownHelpers
     struct ValithriaCloudSync
     {
         ObjectGuid targetCloudGuid;
-        uint32 moveOnAfterMs = 0;
+        uint32 moveOnStartMs = 0;
     };
 
     struct SpreadSlotState

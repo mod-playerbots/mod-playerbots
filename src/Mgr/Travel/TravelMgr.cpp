@@ -1583,7 +1583,7 @@ bool TravelTarget::isActive()
     if (forced && isTraveling())
         return true;
 
-    if ((statusTime > 0 && startTime + statusTime < getMSTime()))
+    if (statusTime > 0 && getMSTime() - startTime > statusTime)
     {
         setStatus(TRAVEL_STATUS_EXPIRED);
         return false;

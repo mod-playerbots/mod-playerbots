@@ -6,6 +6,7 @@
 
 #include "SSCActions.h"
 #include "EncounterHelpers.h"
+#include "Helpers.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "ObjectAccessor.h"
@@ -938,7 +939,7 @@ bool LeotherasTheBlindManageDpsHoldTimersAction::TrackWhirlwindEnd(
     if (!whirlwindEnd)
         return false;
 
-    if (now < *whirlwindEnd)
+    if (MsBefore(now, *whirlwindEnd))
     {
         whirlwindEnd = now;
         return true;

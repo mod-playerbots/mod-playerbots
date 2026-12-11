@@ -18,7 +18,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    uint32 _turnUntilMs = 0;
+    uint32 _turnStartMs = 0;
     float _turnSide = 1.0f;
     float _turnEnd = 1.0f;
     bool _turnLateral = false;
