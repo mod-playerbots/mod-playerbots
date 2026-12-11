@@ -20,6 +20,7 @@
 #include "PathGenerator.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "Position.h"
 #include "PositionValue.h"
@@ -28,7 +29,6 @@
 #include "SharedDefines.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
-#include "Stances.h"
 #include "Timer.h"
 #include "Unit.h"
 #include "Vehicle.h"
@@ -2564,6 +2564,7 @@ bool DisperseSetAction::Execute(Event event)
     if (text == "disable")
     {
         RESET_AI_VALUE(float, "disperse distance");
+        PlayerbotRepository::instance().Save(botAI);
         botAI->TellMasterNoFacing("Disable disperse");
         return true;
     }
@@ -2577,6 +2578,7 @@ bool DisperseSetAction::Execute(Event event)
         {
             SET_AI_VALUE(float, "disperse distance", DEFAULT_DISPERSE_DISTANCE_RANGED);
         }
+        PlayerbotRepository::instance().Save(botAI);
         float dis = AI_VALUE(float, "disperse distance");
         std::ostringstream out;
         out << "Enable disperse distance " << std::setprecision(2) << dis;
@@ -2595,6 +2597,7 @@ bool DisperseSetAction::Execute(Event event)
         }
         dis += 1.0f;
         SET_AI_VALUE(float, "disperse distance", dis);
+        PlayerbotRepository::instance().Save(botAI);
         out << "Increase disperse distance to " << std::setprecision(2) << dis;
         botAI->TellMasterNoFacing(out.str());
         return true;
@@ -2608,6 +2611,7 @@ bool DisperseSetAction::Execute(Event event)
             dis += 1.0f;
         }
         SET_AI_VALUE(float, "disperse distance", dis);
+        PlayerbotRepository::instance().Save(botAI);
         std::ostringstream out;
         out << "Increase disperse distance to " << std::setprecision(2) << dis;
         botAI->TellMasterNoFacing(out.str());
@@ -2626,6 +2630,7 @@ bool DisperseSetAction::Execute(Event event)
         else
         {
             SET_AI_VALUE(float, "disperse distance", dis);
+            PlayerbotRepository::instance().Save(botAI);
             out << "Set disperse distance to " << std::setprecision(2) << dis;
         }
         botAI->TellMasterNoFacing(out.str());
