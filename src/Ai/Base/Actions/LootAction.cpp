@@ -5,9 +5,6 @@
  */
 
 #include "LootAction.h"
-
-#include <algorithm>
-
 #include "BroadcastHelper.h"
 #include "ChatHelper.h"
 #include "Event.h"
@@ -21,6 +18,7 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "UseItemAction.h"
+#include <algorithm>
 
 bool LootAction::Execute(Event /*event*/)
 {
@@ -373,7 +371,7 @@ proto->Name1.c_str(), 1, bidPrice, buyoutPrice);
 */
 
 // Only what the receiver can still take: an item left for nobody keeps the corpse lootable.
-static bool IsQuestLoot(ItemTemplate const* proto, Player* receiver)
+static bool ShouldLeaveForReceiver(ItemTemplate const* proto, Player* receiver)
 {
     // Every group member gets its own copy of a multi-drop item.
     if (proto->HasFlag(ITEM_FLAG_MULTI_DROP))
@@ -396,10 +394,10 @@ static bool IsQuestLoot(ItemTemplate const* proto, Player* receiver)
            (!prevQuestId || receiver->GetQuestRewardStatus(prevQuestId));
 }
 
-static bool IsQuestLoot(ItemTemplate const* proto, std::vector<Player*> const& receivers)
+static bool ShouldLeaveForReceivers(ItemTemplate const* proto, std::vector<Player*> const& receivers)
 {
     return std::any_of(receivers.begin(), receivers.end(),
-                       [proto](Player* receiver) { return IsQuestLoot(proto, receiver); });
+                       [proto](Player* receiver) { return ShouldLeaveForReceiver(proto, receiver); });
 }
 
 bool StoreLootAction::Execute(Event event)
@@ -447,7 +445,7 @@ bool StoreLootAction::Execute(Event event)
     if (!currentLoot)
         bot->SetLootGUID(guid);
 
-    std::vector<Player*> const questLootReceivers = LootObject::GetQuestLootReceivers(bot);
+    std::vector<Player*> const questLootReceivers = LootObject::GetQuestLootReceivers(bot, guid.IsCreature());
 
     if (gold > 0)
     {
@@ -482,7 +480,7 @@ bool StoreLootAction::Execute(Event event)
             continue;
 
         // Opening spells deliver gameobject loot as LOOT_SKINNING, which skips IsLootAllowed above.
-        if (loot_type == LOOT_SKINNING && IsQuestLoot(proto, questLootReceivers))
+        if (loot_type == LOOT_SKINNING && ShouldLeaveForReceivers(proto, questLootReceivers))
             continue;
 
         // Skip loot that isn't useful when bags are nearly full.
@@ -583,7 +581,8 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
 
     // Loot from an item in the bot's own bags can't go to anyone else.
     if (!AI_VALUE(LootObject, "loot target").guid.IsItem() &&
-        IsQuestLoot(proto, LootObject::GetQuestLootReceivers(botAI->GetBot())))
+        ShouldLeaveForReceivers(proto, LootObject::GetQuestLootReceivers(
+                                           botAI->GetBot(), AI_VALUE(LootObject, "loot target").guid.IsCreature())))
         return false;
 
     uint32 max = proto->MaxCount;
@@ -606,12 +605,6 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
         {
             if (quest->RequiredItemId[i] == itemid)
             {
-                // if (AI_VALUE2(uint32, "item count", proto->Name1) < quest->RequiredItemCount[i])
-                // {
-                //     if (botAI->GetMaster() && sPlayerbotAIConfig.SyncQuestWithPlayer)
-                //         return false; //Quest is autocomplete for the bot so no item needed.
-                // }
-
                 return true;
             }
         }

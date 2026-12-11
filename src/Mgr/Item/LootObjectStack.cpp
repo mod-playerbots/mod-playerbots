@@ -5,14 +5,12 @@
  */
 
 #include "LootObjectStack.h"
-
-#include <algorithm>
-
 #include "LootMgr.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "Unit.h"
+#include <algorithm>
 
 #define MAX_LOOT_OBJECT_COUNT 200
 
@@ -290,7 +288,7 @@ bool LootObject::IsNeededForQuest(Player* bot, uint32 itemId)
 }
 
 // A synced bot completes a quest when its master hands it in, so it leaves quest loot to the real players.
-std::vector<Player*> LootObject::GetQuestLootReceivers(Player* bot)
+std::vector<Player*> LootObject::GetQuestLootReceivers(Player* bot, bool corpse)
 {
     if (!sPlayerbotAIConfig.SyncQuestWithPlayer)
         return {};
@@ -303,10 +301,9 @@ std::vector<Player*> LootObject::GetQuestLootReceivers(Player* bot)
     if (!IsRealPlayer(master) || !bot->IsInSameRaidWith(master))
         return {};
 
-    // The core shares quest loot only with members in reward distance.
     std::vector<Player*> receivers = botAI->GetRealPlayersInGroup();
-    std::erase_if(receivers,
-                  [bot, master](Player* player) { return player != master && !player->IsAtGroupRewardDistance(bot); });
+    if (corpse)
+        std::erase_if(receivers, [bot](Player* player) { return !player->IsAtGroupRewardDistance(bot); });
     return receivers;
 }
 
