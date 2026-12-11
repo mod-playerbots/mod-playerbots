@@ -5602,7 +5602,7 @@ void PlayerbotAI::Ping(float x, float y)
 }
 
 // Helper function to iterate through items in the inventory and bags
-Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const
+void PlayerbotAI::ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const
 {
     // List out items in the main backpack
     for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
@@ -5610,8 +5610,8 @@ Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> 
         if (Item* const pItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
         {
             ItemTemplate const* pItemProto = pItem->GetTemplate();
-            if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && checkItem(pItemProto))
-                return pItem;
+            if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && visit(pItem, pItemProto))
+                return;
         }
     }
 
@@ -5625,14 +5625,25 @@ Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> 
                 if (Item* const pItem = bot->GetItemByPos(bag, slot))
                 {
                     ItemTemplate const* pItemProto = pItem->GetTemplate();
-                    if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && checkItem(pItemProto))
-                        return pItem;
+                    if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && visit(pItem, pItemProto))
+                        return;
                 }
             }
         }
     }
+}
 
-    return nullptr;
+Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const
+{
+    Item* found = nullptr;
+    ForEachItemInInventory([&](Item* item, ItemTemplate const* proto) -> bool
+    {
+        if (!checkItem(proto))
+            return false;
+        found = item;
+        return true;
+    });
+    return found;
 }
 
 // Find Poison
@@ -5683,6 +5694,35 @@ Item* PlayerbotAI::FindConsumable(uint32 itemId) const
             return (pItemProto->Class == ITEM_CLASS_CONSUMABLE || pItemProto->Class == ITEM_CLASS_TRADE_GOODS) &&
                    pItemProto->ItemId == itemId;
         });
+}
+
+Item* PlayerbotAI::FindHighestRankPoison(bool deadly) const
+{
+    static std::vector<uint32> const deadlyPoisonIds = {
+        DEADLY_POISON_IX, DEADLY_POISON_VIII, DEADLY_POISON_VII, DEADLY_POISON_VI, DEADLY_POISON_V,
+        DEADLY_POISON_IV, DEADLY_POISON_III, DEADLY_POISON_II, DEADLY_POISON};
+    static std::vector<uint32> const instantPoisonIds = {
+        INSTANT_POISON_IX, INSTANT_POISON_VIII, INSTANT_POISON_VII, INSTANT_POISON_VI, INSTANT_POISON_V,
+        INSTANT_POISON_IV, INSTANT_POISON_III, INSTANT_POISON_II, INSTANT_POISON};
+
+    std::vector<uint32> const& ids = deadly ? deadlyPoisonIds : instantPoisonIds;
+    Item* best = nullptr;
+    std::size_t bestRank = ids.size();
+
+    ForEachItemInInventory([&](Item* item, ItemTemplate const* proto) -> bool {
+        for (std::size_t rank = 0; rank < ids.size(); ++rank)
+        {
+            if (proto->ItemId == ids[rank] && rank < bestRank)
+            {
+                best = item;
+                bestRank = rank;
+                break;
+            }
+        }
+        return false;
+    });
+
+    return best;
 }
 
 // Find Bandage
