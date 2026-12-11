@@ -95,8 +95,7 @@ void PlayerbotSpellRepository::Initialize()
 
         for (SpellEffectInfo const& spellEffectInfo : spellInfo->GetEffects())
         {
-            if ((spellEffectInfo.Effect == SPELL_EFFECT_OPEN_LOCK || spellEffectInfo.Effect == SPELL_EFFECT_SKINNING) &&
-                spellEffectInfo.MiscValue)
+            if (spellEffectInfo.Effect == SPELL_EFFECT_OPEN_LOCK && spellEffectInfo.MiscValue)
                 _openingSpells[uint32(spellEffectInfo.MiscValue)].push_back(spellId);
         }
     }
