@@ -1081,16 +1081,11 @@ bool SelectTarget(PlayerbotAI* botAI, Unit* target)
 
 // Commanding Pets
 
-namespace
-{
-
 bool IsControllableMinion(Unit* unit)
 {
     Creature* creature = unit ? unit->ToCreature() : nullptr;
     return creature && creature->IsAlive() && creature->GetCharmInfo();
 }
-
-} // end anonymous namespace (Commanding Pets)
 
 void CallBackPets(Player* bot)
 {
