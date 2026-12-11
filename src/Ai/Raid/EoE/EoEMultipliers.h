@@ -9,12 +9,11 @@
 
 #include "Multiplier.h"
 
-class MalygosMultiplier : public Multiplier
+class MalygosScionTankAssistMultiplier : public Multiplier
 {
 public:
-    MalygosMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "malygos") {}
+    MalygosScionTankAssistMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "malygos") {}
 
-public:
     float GetValue(Action* action) override;
 };
 
