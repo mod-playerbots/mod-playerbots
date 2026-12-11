@@ -22,7 +22,7 @@ public:
 protected:
     void IterateItems(IterateItemsVisitor* visitor, IterateItemsMask mask = ITERATE_ITEMS_IN_BAGS);
     void TellItems(std::vector<Item*> const& items);
-    void TellItem(Item const* item, uint32 count, bool soulbound);
+    void TellItem(Item const* item, uint32 count);
     std::vector<Item*> parseItems(std::string const text, IterateItemsMask mask = ITERATE_ALL_ITEMS);
     uint32 GetItemCount(FindItemVisitor* visitor, IterateItemsMask mask = ITERATE_ITEMS_IN_BAGS);
     std::string const parseOutfitName(std::string const outfit);

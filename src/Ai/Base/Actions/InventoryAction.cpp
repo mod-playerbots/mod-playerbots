@@ -188,8 +188,8 @@ void InventoryAction::TellItems(std::vector<Item*> const& items)
     for (auto const& entry : groupMap)
         groups.push_back(entry.second);
 
-    std::sort(groups.begin(), groups.end(), [](ItemGroup const& a, ItemGroup const& b)
-              { return compare_items(a.item->GetTemplate(), b.item->GetTemplate()); });
+    std::stable_sort(groups.begin(), groups.end(), [](ItemGroup const& a, ItemGroup const& b)
+                     { return compare_items(a.item->GetTemplate(), b.item->GetTemplate()); });
 
     uint32 oldClass = -1;
     for (ItemGroup const& group : groups)
@@ -239,15 +239,15 @@ void InventoryAction::TellItems(std::vector<Item*> const& items)
             }
         }
 
-        TellItem(group.item, group.count, group.item->IsSoulBound());
+        TellItem(group.item, group.count);
     }
 }
 
-void InventoryAction::TellItem(Item const* item, uint32 count, bool soulbound)
+void InventoryAction::TellItem(Item const* item, uint32 count)
 {
     std::ostringstream out;
     out << chat->FormatItem(item, count);
-    if (soulbound)
+    if (item->IsSoulBound())
         out << " (soulbound)";
 
     botAI->TellMaster(out.str());
