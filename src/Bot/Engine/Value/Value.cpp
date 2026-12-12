@@ -131,7 +131,8 @@ Unit* UnitCalculatedValue::Get()
     }
     else
     {
-        time_t now = getMSTime();
+        // getMSTime() wraps every ~49.7 days: keep uint32 so the compare wraps with it.
+        uint32 now = getMSTime();
         if (!lastCheckTime || now - lastCheckTime >= checkInterval)
         {
             lastCheckTime = now;
@@ -154,4 +155,12 @@ Unit* UnitManualSetValue::Get()
     if (value && value->IsInWorld())
         return value;
     return nullptr;
+}
+
+std::string const DisperseDistanceValue::Save() { return std::to_string(value); }
+
+bool DisperseDistanceValue::Load(std::string const text)
+{
+    value = atof(text.c_str());
+    return true;
 }

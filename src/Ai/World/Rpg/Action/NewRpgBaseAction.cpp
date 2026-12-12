@@ -63,6 +63,13 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         botAI->rpgInfo.SetMoveFarTo(dest);
     }
 
+    bool const inCombat = bot->IsInCombat();
+    if (inCombat)
+    {
+        botAI->rpgInfo.stuckTs = getMSTime();
+        botAI->rpgInfo.stuckAttempts = 0;
+    }
+
     // First, find an activity where a bot that does not move is not stuck: a transport, or a wait for a
     // ship or zeppelin. The early return above handles the taxi.
     // A destination on a different map gets no stuck check. bot->GetDistance(dest) compares the raw
@@ -89,7 +96,8 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         botAI->rpgInfo.stuckTs = getMSTime();
         botAI->rpgInfo.stuckAttempts = 0;
     }
-    else if (++botAI->rpgInfo.stuckAttempts >= 5 && GetMSTimeDiffToNow(botAI->rpgInfo.stuckTs) >= stuckTime)
+    else if (!inCombat && ++botAI->rpgInfo.stuckAttempts >= 5 &&
+             GetMSTimeDiffToNow(botAI->rpgInfo.stuckTs) >= stuckTime)
     {
         // No meaningful progress toward dest for `stuckTime`: fall
         // back to teleporting directly so the bot can get on with

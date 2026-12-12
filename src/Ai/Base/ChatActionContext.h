@@ -58,7 +58,6 @@
 #include "RewardAction.h"
 #include "RtiAction.h"
 #include "RtscAction.h"
-#include "SaveManaAction.h"
 #include "SellAction.h"
 #include "SendMailAction.h"
 #include "SetCraftAction.h"
@@ -66,7 +65,6 @@
 #include "SetHomeAction.h"
 #include "ShareQuestAction.h"
 #include "SkipSpellsListAction.h"
-#include "Stances.h"
 #include "StatsAction.h"
 #include "TameAction.h"
 #include "TaxiAction.h"
@@ -173,12 +171,10 @@ public:
         creators["target me"] = &ChatActionContext::target_requester;
         creators["summon"] = &ChatActionContext::summon;
         creators["who"] = &ChatActionContext::who;
-        creators["save mana"] = &ChatActionContext::save_mana;
         creators["max dps chat shortcut"] = &ChatActionContext::max_dps_chat_shortcut;
         creators["tell attackers"] = &ChatActionContext::tell_attackers;
         creators["tell target"] = &ChatActionContext::tell_target;
         creators["formation"] = &ChatActionContext::formation;
-        creators["stance"] = &ChatActionContext::stance;
         creators["sendmail"] = &ChatActionContext::sendmail;
         creators["mail"] = &ChatActionContext::mail;
         creators["go"] = &ChatActionContext::go;
@@ -229,10 +225,8 @@ private:
     static Action* go(PlayerbotAI* botAI) { return new GoAction(botAI); }
     static Action* sendmail(PlayerbotAI* botAI) { return new SendMailAction(botAI); }
     static Action* formation(PlayerbotAI* botAI) { return new SetFormationAction(botAI); }
-    static Action* stance(PlayerbotAI* botAI) { return new SetStanceAction(botAI); }
     static Action* tell_attackers(PlayerbotAI* botAI) { return new TellAttackersAction(botAI); }
     static Action* max_dps_chat_shortcut(PlayerbotAI* botAI) { return new MaxDpsChatShortcutAction(botAI); }
-    static Action* save_mana(PlayerbotAI* botAI) { return new SaveManaAction(botAI); }
     static Action* who(PlayerbotAI* botAI) { return new WhoAction(botAI); }
     static Action* summon(PlayerbotAI* botAI) { return new SummonAction(botAI); }
     static Action* tell_target(PlayerbotAI* botAI) { return new TellTargetAction(botAI); }

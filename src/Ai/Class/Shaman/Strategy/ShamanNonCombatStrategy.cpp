@@ -136,7 +136,8 @@ void ShamanNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     // Pet Triggers
     triggers.push_back(new TriggerNode("has pet", { NextAction("toggle pet spell", 60.0f), }));
-    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 65.0f), }));
+    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 65.0f),
+                                                    NextAction("toggle pet spell", 65.0f), }));
 }
 
 void ShamanNonCombatStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
