@@ -36,22 +36,6 @@ using namespace EncounterHelpers;
 
 // Shared
 
-namespace
-{
-
-bool IsRepositionAction(Player* bot, Action* action)
-{
-    return (bot->getClass() == CLASS_HUNTER && dynamic_cast<CastDisengageAction*>(action)) ||
-        (bot->getClass() == CLASS_MAGE && dynamic_cast<CastBlinkBackAction*>(action));
-}
-
-bool IsKillingSpree(Player* bot, Action* action)
-{
-    return bot->getClass() == CLASS_ROGUE && dynamic_cast<CastKillingSpreeAction*>(action);
-}
-
-}
-
 float KarazhanKeepTremorTotemMultiplier::GetValue(Action* action)
 {
     if (botAI->GetState() == BOT_STATE_NON_COMBAT)
@@ -267,7 +251,7 @@ float AttumenTheHuntsmanStayStackedMultiplier::GetValueInEncounter(Action* actio
         return 1.0f;
     }
 
-    if (!dynamic_cast<MovementAction*>(action) && !IsRepositionAction(bot, action))
+    if (!dynamic_cast<MovementAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
 
     Unit* midnight = FindThreatTarget(bot, "midnight");
@@ -344,7 +328,7 @@ float TerestianIllhoofDisableDotsOnFiendishImpsMultiplier::GetValueInEncounter(A
 
 float ShadeOfAranArcaneExplosionDisableMovementMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!dynamic_cast<MovementAction*>(action) && !IsRepositionAction(bot, action) &&
+    if (!dynamic_cast<MovementAction*>(action) && !IsBlinkOrDisengage(bot, action) &&
         !IsKillingSpree(bot, action) && !dynamic_cast<CastReachTargetSpellAction*>(action))
     {
         return 1.0f;
@@ -376,7 +360,7 @@ float ShadeOfAranDisableReactiveMovementMultiplier::GetValueInEncounter(Action* 
 // I will not move when Flame Wreath is cast or the raid blows up.
 float ShadeOfAranFlameWreathDisableMovementMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!dynamic_cast<MovementAction*>(action) && !IsRepositionAction(bot, action) &&
+    if (!dynamic_cast<MovementAction*>(action) && !IsBlinkOrDisengage(bot, action) &&
         !IsKillingSpree(bot, action) && !dynamic_cast<CastReachTargetSpellAction*>(action))
     {
         return 1.0f;
@@ -493,7 +477,7 @@ float NetherspiteDisableReactiveMovementMultiplier::GetValueInEncounter(Action* 
     bool const isReactiveMovement =
         dynamic_cast<CombatFormationMoveAction*>(action) || dynamic_cast<AvoidAoeAction*>(action) ||
         dynamic_cast<FleeAction*>(action) || dynamic_cast<FollowAction*>(action);
-    if (isReactiveMovement || IsKillingSpree(bot, action) || IsRepositionAction(bot, action))
+    if (isReactiveMovement || IsKillingSpree(bot, action) || IsBlinkOrDisengage(bot, action))
         return 0.0f;
 
     if (!dynamic_cast<ReachTargetAction*>(action) &&
@@ -584,7 +568,7 @@ float PrinceMalchezaarEnfeebledBotFocusOnEscapeMultiplier::GetValueInEncounter(A
 
     // Disable movement other than escaping Shadow Nova range.
     if (dynamic_cast<MovementAction*>(action) ||
-        dynamic_cast<CastReachTargetSpellAction*>(action) || IsRepositionAction(bot, action))
+        dynamic_cast<CastReachTargetSpellAction*>(action) || IsBlinkOrDisengage(bot, action))
     {
         return 0.0f;
     }
@@ -728,7 +712,7 @@ float NightbaneHoldDpsMultiplier::GetValueInEncounter(Action* action)
 // phase, melee targeting Nightbane (other than the tank) and ranged move only via raid actions.
 float NightbaneDisableMovementMultiplier::GetValueInEncounter(Action* action)
 {
-    bool const isReposition = IsRepositionAction(bot, action);
+    bool const isReposition = IsBlinkOrDisengage(bot, action);
     bool const isReachTargetSpell = dynamic_cast<CastReachTargetSpellAction*>(action);
     if (!dynamic_cast<MovementAction*>(action) && !isReachTargetSpell && !isReposition)
         return 1.0f;

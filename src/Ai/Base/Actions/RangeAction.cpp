@@ -6,6 +6,7 @@
 
 #include "RangeAction.h"
 #include "Event.h"
+#include "PlayerbotRepository.h"
 #include "Playerbots.h"
 
 bool RangeAction::Execute(Event event)
@@ -34,6 +35,7 @@ bool RangeAction::Execute(Event event)
 
     float newVal = (float)atof(value.c_str());
     context->GetValue<float>("range", qualifier)->Set(newVal);
+    PlayerbotRepository::instance().Save(botAI);
 
     std::ostringstream out;
     out << qualifier << " range set to: " << newVal;

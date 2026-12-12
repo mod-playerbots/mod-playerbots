@@ -8,6 +8,7 @@
 #include "ByteBuffer.h"
 #include "Event.h"
 #include "Formations.h"
+#include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
 #include "RTSCValues.h"
@@ -131,6 +132,7 @@ bool SeeSpellAction::Execute(Event event)
         SetFormationOffset(spellPosition);
 
         SET_AI_VALUE2(WorldPosition, "RTSC saved location", locationName, spellPosition);
+        PlayerbotRepository::instance().Save(botAI);
 
         Creature* wpCreature =
             bot->SummonCreature(15631, spellPosition.GetPositionX(), spellPosition.GetPositionY(), spellPosition.GetPositionZ(),
