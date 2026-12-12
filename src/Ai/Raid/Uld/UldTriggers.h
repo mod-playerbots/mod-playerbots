@@ -184,6 +184,59 @@ public:
     bool IsActive() override;
 };
 
+class Xt002BombDebuffTrigger : public Trigger
+{
+public:
+    explicit Xt002BombDebuffTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 bomb debuff", 1) {}
+    bool IsActive() override;
+};
+
+class Xt002TantrumTrigger : public Trigger
+{
+public:
+    explicit Xt002TantrumTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 tantrum", 1) {}
+    bool IsActive() override;
+};
+
+class Xt002ExposedHeartTrigger : public Trigger
+{
+public:
+    explicit Xt002ExposedHeartTrigger(PlayerbotAI* botAI) : Trigger(botAI, "xt-002 exposed heart", 1) {}
+    bool IsActive() override;
+};
+
+class AlgalonBigBangTrigger : public Trigger
+{
+public:
+    explicit AlgalonBigBangTrigger(PlayerbotAI* botAI) : Trigger(botAI, "algalon big bang", 1) {}
+    bool IsActive() override;
+};
+
+class AlgalonConstellationTrigger : public Trigger
+{
+public:
+    explicit AlgalonConstellationTrigger(PlayerbotAI* botAI) : Trigger(botAI, "algalon constellation", 1) {}
+    bool IsActive() override;
+};
+
+class RazorscaleTankSwapTrigger : public TankSwapTriggerBase
+{
+public:
+    explicit RazorscaleTankSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
+        : TankSwapTriggerBase(botAI, "razorscale tank swap", 64821, 3, "razorscale")
+    {
+    }
+};
+
+class AlgalonTankSwapTrigger : public TankSwapTriggerBase
+{
+public:
+    explicit AlgalonTankSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
+        : TankSwapTriggerBase(botAI, "algalon tank swap", 64412, 3, "algalon the observer")
+    {
+    }
+};
+
 //
 // Freya
 //

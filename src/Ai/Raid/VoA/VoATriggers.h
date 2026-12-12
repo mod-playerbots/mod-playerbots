@@ -18,6 +18,27 @@ enum VoAIDs
     NPC_TEMPEST_MINION = 33998,
     SPELL_LIGHTNING_NOVA_10_MAN = 64216,
     SPELL_LIGHTNING_NOVA_25_MAN = 65279,
+
+    BOSS_TORAVON_10 = 38433,
+    BOSS_TORAVON_25 = 38462,
+    NPC_FROZEN_ORB_10 = 38456,
+    NPC_FROZEN_ORB_25 = 38698,
+};
+
+class VoAToravonFrozenOrbTrigger : public Trigger
+{
+public:
+    explicit VoAToravonFrozenOrbTrigger(PlayerbotAI* botAI) : Trigger(botAI, "voa toravon frozen orb", 1) {}
+    bool IsActive() override;
+};
+
+class VoAToravonTankSwapTrigger : public TankSwapTriggerBase
+{
+public:
+    explicit VoAToravonTankSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
+        : TankSwapTriggerBase(botAI, "voa toravon tank swap", 71993, 3, "toravon the ice watcher")
+    {
+    }
 };
 
 //

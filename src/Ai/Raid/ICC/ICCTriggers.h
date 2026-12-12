@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_ICCTRIGGERS_H
 #define PLAYERBOTS_ICCTRIGGERS_H
 
+#include "GenericTriggers.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Trigger.h"
@@ -251,6 +252,13 @@ enum SpellIdsICC
     SPELL_HARVEST_SOULS_LK_H2           = 74296,
     SPELL_HARVEST_SOULS_LK_H3           = 74297,
 };
+
+inline constexpr uint32 SPELL_LK_SOUL_REAPER_BUFF    = 69410;
+inline constexpr uint8  LK_SOUL_REAPER_SWAP_STACKS   = 1;
+inline constexpr uint32 SPELL_FESTERGUT_GASTRIC_BLOAT = 72219;
+inline constexpr uint8  FESTERGUT_BLOAT_SWAP_STACKS  = 9;
+inline constexpr uint32 SPELL_PUTRICIDE_MUTATED_PLAGUE = 72451;
+inline constexpr uint8  PUTRICIDE_PLAGUE_SWAP_STACKS = 3;
 
 inline constexpr uint32 DEFILE_AURAS[]         = {72756, 74162, 74163, 74164};
 inline constexpr uint32 DEFILE_CAST_ID         = 72762;
@@ -669,6 +677,29 @@ class IccLichKingSpiritBombTrigger : public Trigger
 public:
     IccLichKingSpiritBombTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc lich king spirit bomb") {}
     bool IsActive() override;
+};
+
+class IccLichKingSoulReaperSwapTrigger : public Trigger
+{
+public:
+    explicit IccLichKingSoulReaperSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc lich king soul reaper swap", 1) {}
+    bool IsActive() override;
+};
+
+class IccFestergutBloatSwapTrigger : public Trigger
+{
+public:
+    explicit IccFestergutBloatSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc festergut bloat swap", 1) {}
+    bool IsActive() override;
+};
+
+class IccPutricidePlagueSwapTrigger : public TankSwapTriggerBase
+{
+public:
+    explicit IccPutricidePlagueSwapTrigger(PlayerbotAI* botAI) // NOSONAR S1117
+        : TankSwapTriggerBase(botAI, "icc putricide plague swap", 72451, 3, "professor putricide")
+    {
+    }
 };
 
 #endif
