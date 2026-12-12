@@ -270,7 +270,7 @@ private:
     std::unordered_map<uint32, std::unordered_map<uint32, RandomItemList>> potionCache;
     std::unordered_map<uint32, std::unordered_map<uint32, RandomItemList>> foodCache;
     std::unordered_map<uint32, RandomItemList> tradeCache;
-    std::unordered_map<uint32, std::vector<uint32>> tokenQuestCache;
+    std::unordered_map<uint32, std::vector<uint32>> _tokenQuestCache;
     std::unordered_map<uint32, float> rarityCache;
     std::unordered_map<uint8, WeightScale> m_weightScales[MAX_CLASSES];
     std::unordered_map<std::string, uint32> weightStatLink;

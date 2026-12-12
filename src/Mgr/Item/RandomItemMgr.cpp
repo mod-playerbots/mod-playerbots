@@ -2776,7 +2776,7 @@ bool RandomItemMgr::IsRewardToken(ItemTemplate const* proto) const
     if (proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK && proto->Quality == ITEM_QUALITY_EPIC)
         return true;
 
-    return tokenQuestCache.contains(proto->ItemId);
+    return _tokenQuestCache.contains(proto->ItemId);
 }
 
 void RandomItemMgr::BuildCacheTokenQuests()
@@ -2815,20 +2815,20 @@ void RandomItemMgr::BuildCacheTokenQuests()
             if (!isClassToken && !(isMiscJunk && proto->Quality == ITEM_QUALITY_EPIC))
                 continue;
 
-            tokenQuestCache[requiredItemId].push_back(questId);
+            _tokenQuestCache[requiredItemId].push_back(questId);
             ++count;
         }
     }
 
-    LOG_INFO("server.loading", ">> Cached {} token turn-in quests for {} tokens in {} ms", count,
-             tokenQuestCache.size(), GetMSTimeDiffToNow(oldMSTime));
+    LOG_INFO("playerbots", ">> Cached {} token turn-in quests for {} tokens in {} ms", count, _tokenQuestCache.size(),
+             GetMSTimeDiffToNow(oldMSTime));
 }
 
 std::vector<uint32> const& RandomItemMgr::GetTokenQuests(uint32 tokenId) const
 {
     static std::vector<uint32> const empty;
-    auto const itr = tokenQuestCache.find(tokenId);
-    return itr != tokenQuestCache.end() ? itr->second : empty;
+    auto const itr = _tokenQuestCache.find(tokenId);
+    return itr != _tokenQuestCache.end() ? itr->second : empty;
 }
 
 std::vector<uint32> RandomItemMgr::GetTokenRewardsFor(uint32 tokenId, Player const* bot) const
