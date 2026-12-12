@@ -355,11 +355,9 @@ bool RazorscaleHarpoonAction::Execute(Event /*event*/)
 
     SetNextMovementDelay(1000);
 
-    {
-        WorldPacket usePacket(CMSG_GAMEOBJ_USE);
-        usePacket << closestHarpoon->GetGUID();
-        bot->GetSession()->HandleGameObjectUseOpcode(usePacket);
-    }
+    // direct Use on purpose, the core drops CMSG_GAMEOBJ_USE for this gun since its lock has a skill case
+    if (bot->CanUseGameObjectNow())
+        closestHarpoon->Use(bot);
 
     {
         WorldPacket reportPacket(CMSG_GAMEOBJ_REPORT_USE);
