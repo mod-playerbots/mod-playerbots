@@ -275,20 +275,17 @@ public:
         return BGTactics::HandleConsoleCommand(handler, args);
     }
 
-    // Visual constants for showpath markers. Two waypoint-family
-    // creatures give nodes vs path waypoints distinct visuals; both
-    // render at their creature_template default scale (no override).
-    //   nodes (anchors) → 15897, prominent waypoint variant
-    //   path waypoints  → 15631, standard BG-showpath waypoint
+    // Visual constants for the showpath markers. Two waypoint creatures give nodes and path waypoints
+    // different visuals. Both show at the default scale of their creature_template.
+    //   nodes (anchors) -> 15897, the large waypoint variant
+    //   path waypoints  -> 15631, the standard BG showpath waypoint
     //
-    // SHOWPATH_PATH_DISPLAY_ID = 0 uses the path-creature's default
-    // model. To experiment with a model override, set this to a known-
-    // good creature display ID for your DB (spell-visual IDs are not
-    // universally registered as creature displays — using one risks
-    // summoning invisible markers).
+    // SHOWPATH_PATH_DISPLAY_ID = 0 uses the default model of the path creature. To try a different
+    // model, set this to a creature display ID that you know is correct for your DB. Do not use a
+    // spell-visual ID. Not all spell-visual IDs are creature displays, and the markers can be invisible.
     static constexpr uint32 SHOWPATH_NODE_CREATURE = 15897;
     static constexpr uint32 SHOWPATH_PATH_CREATURE = 15631;
-    static constexpr uint32 SHOWPATH_PATH_DISPLAY_ID = 0;       // 0 = default model
+    static constexpr uint32 SHOWPATH_PATH_DISPLAY_ID = 0;       // 0 = the default model
     static constexpr uint32 SHOWPATH_DESPAWN_MS = 60000;
 
     static bool HandleDebugZoneCommand(ChatHandler* handler, char const* args)
@@ -307,9 +304,9 @@ public:
         }
 
         char* cmd = strtok(const_cast<char*>(args), " ");
-        // showpath=all  → nodes + cached path waypoints (full picture)
-        // showpath=node → only node anchors
-        // showpath=path → only cached path waypoints (no anchors)
+        // showpath=all  -> nodes and cached path waypoints
+        // showpath=node -> only node anchors
+        // showpath=path -> only cached path waypoints (no anchors)
         bool showNodes = false;
         bool showLinks = false;
         if (cmd && strcmp(cmd, "showpath=all") == 0)
@@ -367,7 +364,7 @@ public:
             return true;
         }
 
-        // node markers — full-scale anchor at each travel-node position.
+        // Node markers: one anchor at each travel node position.
         uint32 nodesPlaced = 0;
         if (showNodes)
         {
@@ -396,13 +393,11 @@ public:
             return true;
         }
 
-        // path-waypoint markers — same creature, scaled down so they
-        // read as a breadcrumb trail between nodes rather than as more
-        // anchor points. Walk-type links from any in-zone node are
-        // drawn; the per-waypoint same-map filter keeps the trail from
-        // running into other continents. Sparse zones (e.g. Teldrassil)
-        // would draw nothing if we required dst-in-zone too, since their
-        // only links go to nodes in neighbouring zones.
+        // Path waypoint markers: a different creature from the node markers, so that the waypoints show
+        // as a trail between nodes and not as more anchors. The command shows the walk links of all nodes
+        // in the zone. The same-map filter for each waypoint stops the trail at other continents. The
+        // destination node can be in a different zone. Some zones (for example, Teldrassil) have only
+        // links to nodes in adjacent zones, and would show nothing with a zone filter on the destination.
         constexpr uint32 MAX_PATH_MARKERS = 500;
         uint32 pathPlaced = 0;
         uint32 linksDrawn = 0;

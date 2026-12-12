@@ -296,10 +296,9 @@ bool WorldPosition::setAtWaterSurface()
     Map* map = getMap();
     if (!map)
         return false;
-    // Returns the water level when liquid is present; falls back to
-    // ground level otherwise. Our isInWater/isUnderWater preconditions
-    // ensure liquid exists, so the +0.5y nudge lands the point on top
-    // of the surface (matches the reference's surface snap).
+    // GetWaterOrGroundLevel returns the water level when liquid is there, and the ground level
+    // if not. The isInWater/isUnderWater check above makes sure that liquid is there. Thus the
+    // +0.5y offset puts the point on the surface (the same as the surface snap of the reference).
     float const level = map->GetWaterOrGroundLevel(PHASEMASK_NORMAL,
                                                    GetPositionX(),
                                                    GetPositionY(),
@@ -716,8 +715,8 @@ void TravelMgr::ReleasePathingCreatures()
 // A single pathfinding attempt from one position to another. Returns pathfinding status and path.
 std::vector<WorldPosition> WorldPosition::getPathStepFrom(WorldPosition startPos, PathGenerator& path)
 {
-    // Explicit-start overload. Without this, the chain begins from the
-    // unit's current position every step and never advances.
+    // Use the overload with an explicit start. Without it, each step starts at the current position
+    // of the unit, and the chain does not advance.
     if (!path.CalculatePath(startPos.GetPositionX(), startPos.GetPositionY(), startPos.GetPositionZ(),
                             GetPositionX(), GetPositionY(), GetPositionZ(), false))
         return {};
@@ -725,17 +724,13 @@ std::vector<WorldPosition> WorldPosition::getPathStepFrom(WorldPosition startPos
     Movement::PointsArray points = path.GetPath();
     PathType type = path.GetPathType();
 
-    // PathType is a bitmask. AC's PathGenerator returns
-    // NORMAL | NOT_USING_PATH when start/end poly is INVALID_POLYREF
-    // (BuildShortcut produces a 2-point straight line through whatever's
-    // in the way). Reject those to avoid silently dispatching a
-    // geometry-ignoring shortcut.
+    // PathType is a bitmask. The AC PathGenerator returns NORMAL | NOT_USING_PATH when the start or
+    // end poly is INVALID_POLYREF. Then BuildShortcut makes a 2-point straight line through all
+    // obstacles. Reject these results, because the bot must not get a shortcut that ignores geometry.
     //
-    // AC also ORs NOPATH/SHORT onto the still-set NORMAL bit after
-    // replacing the geometry with a 2-point BuildShortcut straight line
-    // (PathGenerator.cpp point-cap overrun -> NORMAL|NOPATH, point-limit
-    // hit -> NORMAL|SHORT). Reject those composite results too, otherwise
-    // we accept a poisoned shortcut that ignores geometry.
+    // AC also adds NOPATH or SHORT to the NORMAL bit when it replaces the geometry with a 2-point
+    // BuildShortcut line (PathGenerator.cpp point-cap overrun -> NORMAL|NOPATH, point-limit hit ->
+    // NORMAL|SHORT). Reject these composite results too. They are also shortcuts that ignore geometry.
     if (!(type & (PATHFIND_NORMAL | PATHFIND_INCOMPLETE)) ||
         (type & (PATHFIND_NOT_USING_PATH | PATHFIND_NOPATH | PATHFIND_SHORT)))
         return {};
@@ -744,10 +739,9 @@ std::vector<WorldPosition> WorldPosition::getPathStepFrom(WorldPosition startPos
     if (retvec.empty())
         return {};
 
-    // Underwater path-extension. When PATHFIND_INCOMPLETE ends within
-    // 50y of dest and both endpoints are underwater with LOS, extend
-    // by one 5y step (or straight to dest if <5y). Lets bots traverse
-    // navmesh-poor water volumes.
+    // Underwater path extension. A PATHFIND_INCOMPLETE path can end less than 50y from the destination.
+    // If both endpoints are underwater and have LOS, add one 5y step (or the destination if it is
+    // nearer than 5y). This lets bots cross water volumes that have little navmesh.
     if (type & PATHFIND_INCOMPLETE)
     {
         WorldPosition end = *this;
@@ -825,9 +819,9 @@ std::vector<WorldPosition> WorldPosition::getPathFromPath(std::vector<WorldPosit
         return fullPath;
 
     PathGenerator path(pathUnit);
-    // A bot gets its runtime filter from CreateFilter. The temp creature that
-    // builds travel node links would walk lava and steep ground, and stored
-    // paths are splined raw, so it gets the bot filter with steep excluded.
+    // A bot gets its runtime filter from CreateFilter. The temporary creature that makes the travel
+    // node links has no such filter, and would walk on lava and steep ground. The stored paths go to
+    // the spline without changes. Thus the creature gets the bot filter, and steep ground is excluded.
     if (!bot)
     {
         path.SetExcludeFlags(NAV_MAGMA | NAV_SLIME | NAV_GROUND_STEEP);
@@ -838,10 +832,9 @@ std::vector<WorldPosition> WorldPosition::getPathFromPath(std::vector<WorldPosit
     probe.stop = PathProbeStop::MaxSteps;
     for (uint32 i = 0; i < maxAttempt; i++)
     {
-        // Reset cached poly state from the previous step so each call
-        // is a fresh A* (otherwise the prefix-recycling at
-        // PathGenerator.cpp BuildPolyPath snaps the start to the
-        // cached corridor, bending the chain).
+        // Clear the cached poly state of the previous step, so that each call is a new A* search.
+        // If not, the prefix recycle in PathGenerator.cpp BuildPolyPath snaps the start to the
+        // cached corridor, and the chain bends.
         path.Clear();
 
         subPath = getPathStepFrom(currentPos, path);
@@ -1815,8 +1808,8 @@ uint32 TravelMgr::getDialogStatus(Player* pPlayer, int32 questgiver, Quest const
 {
     uint32 dialogStatus = DIALOG_STATUS_NONE;
 
-    QuestRelationBounds rbounds;   // QuestRelations (quest-giver)
-    QuestRelationBounds irbounds;  // InvolvedRelations (quest-finisher)
+    QuestRelationBounds rbounds;   // QuestRelations (quest giver)
+    QuestRelationBounds irbounds;  // InvolvedRelations (quest finisher)
 
     uint32 questId = pQuest->GetQuestId();
 
@@ -1831,7 +1824,7 @@ uint32 TravelMgr::getDialogStatus(Player* pPlayer, int32 questgiver, Quest const
         irbounds = sObjectMgr->GetGOQuestInvolvedRelationBounds(questgiver * -1);
     }
 
-    // Check markings for quest-finisher
+    // Check the marks for the quest finisher.
     for (QuestRelations::const_iterator itr = irbounds.first; itr != irbounds.second; ++itr)
     {
         if (itr->second != questId)
@@ -1869,7 +1862,7 @@ uint32 TravelMgr::getDialogStatus(Player* pPlayer, int32 questgiver, Quest const
         }
     }
 
-    // check markings for quest-giver
+    // Check the marks for the quest giver.
     for (QuestRelations::const_iterator itr = rbounds.first; itr != rbounds.second; ++itr)
     {
         if (itr->second != questId)
@@ -1884,8 +1877,8 @@ uint32 TravelMgr::getDialogStatus(Player* pPlayer, int32 questgiver, Quest const
 
         QuestStatus status = pPlayer->GetQuestStatus(questId);
 
-        if (status == QUEST_STATUS_NONE)  // For all other cases the mark is handled either at some place else, or with
-                                          // involved-relations already
+        if (status == QUEST_STATUS_NONE)  // Other code or the involved-relations check above sets the mark
+                                          // for all other cases.
         {
             if (pPlayer->CanSeeStartQuest(pQuest))
             {
@@ -2865,8 +2858,8 @@ void TravelMgr::PrepareDestinationCache()
             tempCreatureCache[templateEntry][areaId].push_back(WorldLocation(mapId, x, y, z));
         }
         // FLIGHT MASTERS
-        // Entry 29480 is Grimwing (Storm Peaks) — has FLIGHTMASTER flag but
-        // isn't a real usable flight master; skip it.
+        // Skip entry 29480, Grimwing (Storm Peaks). It has the FLIGHTMASTER flag, but it is not a
+        // flight master that a player can use.
         else if ((creatureTemplate->npcflag & UNIT_NPC_FLAG_FLIGHTMASTER ||
                   creatureTemplate->npcflag & UNIT_NPC_FLAG_INNKEEPER) &&
                 creatureTemplate->Entry != 29480)

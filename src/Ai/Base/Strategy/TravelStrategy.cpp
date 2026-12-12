@@ -11,7 +11,7 @@ TravelStrategy::TravelStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
 
 void TravelStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
-    // Above "new rpg status update" (11) so a trip outranks new rpg.
+    // The relevance is higher than "new rpg status update" (11). Thus a trip has priority over new rpg.
     triggers.push_back(
         new TriggerNode(
             "go travel finished",

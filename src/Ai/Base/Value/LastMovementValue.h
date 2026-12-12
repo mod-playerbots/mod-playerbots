@@ -54,8 +54,7 @@ public:
     void Set(Unit* follow);
     void Set(uint32 mapId, float x, float y, float z, float ori,
              MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
-    // Setting the hold is seperated from Set so that bots can be told to hold position without losing their last
-    // movement information.
+    // SetHold is separate from Set. Thus a bot can hold its position and keep its last movement information.
     void SetHold(uint32 durationMs, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
     bool IsHoldActive() const;
 
@@ -73,15 +72,14 @@ public:
     uint32 holdDurationMs{0};
     TravelPath lastPath;
     time_t nextTeleport;
-    // Entry of the transport the bot is currently aboard mid-journey,
-    // used by WaitForTransport to resume a transport segment if the
-    // bot is still on it next tick (e.g. boat in motion). 0 = none.
+    // The entry of the transport that the bot rides during the journey. WaitForTransport uses it to
+    // continue a transport segment when the bot is still on it at the next tick (for example, a boat
+    // in motion). 0 = none.
     uint32 lastTransportEntry{0};
-    // Entry of the last transport whose ride ENDED (disembark, exit-scan
-    // hop, or ride-gate reset). The proactive board-wait skips this entry
-    // so the bot doesn't re-board the ship it just left when arrival-side
-    // route points come into range. Sticky until the next ride completes
-    // (a same-ship round trip within one order is the accepted blind spot).
+    // The entry of the last transport whose ride ended (disembark, exit-scan hop, or ride-gate reset).
+    // The proactive board wait skips this entry. Thus the bot does not board again the ship that it
+    // left when route points on the arrival side come into range. The value stays until the next ride
+    // completes. A round trip on the same ship in one order is a known limit.
     uint32 lastCompletedTransportEntry{0};
     WorldPosition rideBoardedAt;
     bool rideSettled{false};

@@ -14,7 +14,7 @@ class PlayerbotAI;
 
 constexpr float GO_TRAVEL_ARRIVAL_DISTANCE = 10.0f;
 
-// A trip started by the `go travel <name>` chat command.
+// A trip that the `go travel <name>` chat command starts.
 struct GoTravelInfo
 {
     WorldPosition destination;

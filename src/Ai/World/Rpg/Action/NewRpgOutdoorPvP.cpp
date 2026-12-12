@@ -124,9 +124,8 @@ bool NewRpgOutdoorPvpAction::PatrolCapturePoint(GameObject* objectiveGO, float r
     if (AI_VALUE(LastMovement&, "last movement").IsHoldActive())
         return true;
 
-    // Randomly pause at the current spot before picking a new patrol
-    // point. NORMAL-priority movement hold, not a brain sleep — combat
-    // movement breaks it instantly.
+    // Pause at random at the current spot before the bot selects a new patrol point. This is a
+    // movement hold with NORMAL priority, not an AI delay. Combat movement stops it immediately.
     if (urand(0, 2) == 0)
     {
         SetNextMovementDelay(urand(3000, 6000), MovementPriority::MOVEMENT_NORMAL);
@@ -137,7 +136,7 @@ bool NewRpgOutdoorPvpAction::PatrolCapturePoint(GameObject* objectiveGO, float r
     if (MoveRandomNear(patrolRadius, MovementPriority::MOVEMENT_NORMAL, objectiveGO))
         return true;
 
-    // No patrol spot found this tick: pause instead of re-rolling every tick.
+    // When the bot finds no patrol spot in this tick, pause. Do not try again at each tick.
     SetNextMovementDelay(urand(3000, 6000), MovementPriority::MOVEMENT_NORMAL);
     return true;
 }

@@ -31,123 +31,97 @@ struct Position;
 // ============================================================================
 // MOVEMENT DESIGN INTENT
 //
-// The goal is the most natural bot movement achievable while maintaining
-// responsiveness and low server cost — any approach must scale across
-// thousands of bots. Cheating (teleports, skipped travel) is minimized, and
-// generates a debug log to identify areas for improvement.
+// The goal is bot movement that looks natural, responds fast, and has a low server cost. The design must scale to
+// thousands of bots. Teleports and skipped travel are kept to a minimum. Each one writes a debug log that shows
+// where the movement needs improvement.
 //
-// The pipeline is a port of the cmangos playerbot movement code (MoveTo /
-// MoveTo2 / DispatchMovement / ResolveMovePath). Throughout this header and
-// MovementActions.cpp, "the reference" means that implementation — those
-// comments record where this port deliberately follows it or diverges.
+// The pipeline is a port of the cmangos playerbot movement code (MoveTo / MoveTo2 / DispatchMovement /
+// ResolveMovePath). In this header and in MovementActions.cpp, "the reference" is that implementation. The
+// comments tell where this port follows the reference and where it is intentionally different.
 //
 // --- MoveTo ----------------------------------------------------
-//  1. CAN WE MOVE AT ALL?  UpdateMovementState + IsMovingAllowed — dead,
-//     CC'd, mid-flight, uncontrolled.
-//  2. WHO IS THE MOVER?  A bot in a controlling vehicle seat drives the
-//     vehicle base. A passenger without control refuses.
-//  3. IS THIS ACTION ALLOWED RIGHT NOW?  MovementPriority dictates
-//     replacement: while the bot is still executing a walk, a
-//     lower-priority action does not replace it; higher or equal does
-//     (newest wins). Then deduplicate so identical re-issues dont change.
-//  4. LITERAL OR ROUTED?  Some moves must be taken exactly as given — exact
-//     waypoints (formations), flying/swimming movers, backward steps,
-//     vehicles (the route planner has no notion of a non-bot mover), and the
-//     disableMoveSplinePath config — those go straight to a plain point
-//     dispatch (DoMovePoint) and never enter MoveTo2. Everything else runs
-//     the routing pipeline.
+//  1. CAN THE BOT MOVE?  UpdateMovementState and IsMovingAllowed stop a bot that is dead, under crowd control,
+//     in flight, or not in control.
+//  2. WHICH UNIT MOVES?  A bot in a vehicle seat with control moves the vehicle base. A passenger without control
+//     does not move.
+//  3. IS THE MOVE PERMITTED NOW?  MovementPriority controls replacement. While the bot walks, an action with a
+//     lower priority does not replace the walk. An action with a higher or equal priority replaces it (the newest
+//     wins). Then the duplicate check stops a repeat of the same move.
+//  4. EXACT OR ROUTED?  Some moves must go exactly as given: exact waypoints (formations), units that fly or swim,
+//     backward steps, vehicles (the route planner has no data for a mover that is not a bot), and the
+//     disableMoveSplinePath config. These moves go directly to a point dispatch (DoMovePoint) and do not enter
+//     MoveTo2. All other moves go through the routing pipeline.
 //
 // --- MoveTo2: the routing pipeline ------------------------------------------
-//  5. ALREADY RIDING?  (WaitForTransport) On a transport the only decisions are "
-//     stay aboard" or "this is my stop." Resolve and then continue.
-//  6. TRAVEL SKIPPING.  A config-gated cheat that lets bots no player
-//     can see advance by teleport instead of walking, cutting server cost.
-//  7. CLOSE ENOUGH TO DESTINATION? (short-stop, targetPosRecalcDistance) Arriving is a
-//     decision too: within the threshold the journey ends — stop, clear state.
+//  5. RIDE RECORD.  (WaitForTransport) If the bot is not on its recorded transport, clear the record.
+//     RideTransport, before this step, controls a bot that is on its ride.
+//  6. TRAVEL SKIP.  A bot with low activity and no player near it moves by teleport, not by a walk. This
+//     decreases the server cost. This stage waits for the teleport cooldown. DispatchMovement does the teleport.
+//  7. AT THE DESTINATION?  (short stop, TargetPosRecalcDistance) When the bot is nearer than the threshold, the
+//     journey ends. The bot stops, and the cached path is cleared.
 //  8. GET A ROUTE.  (ResolveMovePath)
-//       - reuse the cached path while the destination has barely moved
-//         (<10% of the journey). Avoid re-planning every tick;
-//       - near + same map (within sightDistance): direct navmesh query —
-//         no mental map needed to cross a field;
-//       - far or cross-map: the travel-node graph (roads, boats, flights, portals),
-//         plans the trip leg by leg. The graph is built at server start and is IMMUTABLE at
-//         runtime (map threads read it concurrently; live mutation is a
-//         data race). No route on the map? Probe in bounded stretches
-//         toward the goal, give up LOUDLY the first stretch that gains
-//         nothing — quitting fast and visibly beats flailing forever;
-//       - regression guard: a fresh plan that ends no closer to the goal
-//         than the cached one loses to the cached one. A re-plan has to earn
-//         its replacement;
-//       - last resort: a single-point beeline, so something is always
-//         attempted and failure surfaces as "no progress", never silence.
-//     Planning only — ResolveMovePath reads lastMove and dispatches nothing.
-//  9. TRIM IT.  (makeShortCut) Drop waypoints the bot can already walk
-//     straight to; if trimming ate the whole path, bridge back to the
-//     nearest reachable on-path anchor — a plan you can't stand on is not
-//     a plan.
-// 10. SPECIAL FIRST LEG?  (UpcomingSpecialMovement / HandleSpecialMovement)
-//     When the next path element isn't plain ground it needs an
-//     interaction, not a walk: click the portal, step through the area
-//     trigger, board or leave the transport, talk to the flight master and
-//     take the taxi. Each converts one special leg into game actions, then
-//     the pipeline resumes on the far side. UpcomingSpecialMovement runs
-//     first and cuts the path so the head IS the special leg —
-//     HandleSpecialMovement only ever looks at the head, so the two are
-//     always called as a pair.
-// 11. TRANSPORT LOGISTICS.  Approaching a dock: ship present → board; absent →
-//     walk to the water's edge and hold.
-// 12. DANGER ON THE PATH.  (ClipPath) Cut the walk short before hostile
-//     camps unless the caller explicitly accepts the risk — stopping short
-//     beats delivering the bot into a pull it didn't choose.
-// 13. WATER SURFACE.  (surfaceSnapWaypoints) Swimmable waypoints snap to
-//     the surface so swimming bots travel on top of the water, not along
-//     floor-level path points.
-// 14. DISPATCH.  (DispatchMovement) The only place legs actually move:
-//     exactly one motion generator per dispatch (multi-point spline, or a
-//     single-point fallback), the target + priority are recorded for the
-//     dedup/replacement gates, and unwatched bots may teleport-advance
-//     (logged). The AI is never put to sleep for movement.
+//       - Use the cached path again while the destination moved only a small distance (less than 10% of the
+//         journey). This prevents a new plan at each tick.
+//       - Near and on the same map (in SightDistance): use a direct navmesh query.
+//       - Far or on a different map: the travel node graph (roads, boats, flights, portals) plans the trip leg by
+//         leg. The server builds the graph at start. The graph does not change at runtime, because the map threads
+//         read it at the same time, and a change is a data race. If the graph has no route on the map, probe
+//         toward the goal in limited steps. Stop at the first probe that gives no progress, and write a log.
+//       - Regression guard: if a new plan ends farther from the goal than the cached plan, keep the cached plan.
+//       - Last fallback: a single point at the destination. Thus the bot always tries a move, and a failure shows
+//         as "no progress", not as no action.
+//     ResolveMovePath only plans. It does not dispatch a move.
+//  9. TRIM THE PATH.  (makeShortCut) Remove the waypoints that the bot can walk to in a straight line. If the trim
+//     removed the full path, make a bridge to the nearest anchor on the path that the bot can reach.
+// 10. SPECIAL FIRST LEG?  (UpcomingSpecialMovement / HandleSpecialMovement) When the next path element is not
+//     plain ground, the bot must do an interaction, not a walk: use the portal, go into the area trigger, board or
+//     leave the transport, or talk to the flight master and take the taxi. Each handler changes one special leg
+//     into game actions. Then the pipeline continues on the other side. UpcomingSpecialMovement runs first and cuts
+//     the path, so that the head is the special leg. HandleSpecialMovement looks only at the head. Thus always call
+//     the two functions together.
+// 11. TRANSPORT LOGISTICS.  Near a dock: if the ship is there, board it. If not, walk to the edge of the water and
+//     hold.
+// 12. DANGER ON THE PATH.  (ClipPath) Stop the walk before hostile camps, unless the caller accepts the risk or the
+//     move is short. It is better to stop than to pull enemies that the bot did not select.
+// 13. WATER SURFACE.  (surfaceSnapWaypoints) When the destination is not underwater, the waypoints under the water
+//     move up to the surface. Thus a bot swims on the surface, not along the floor.
+// 14. DISPATCH.  (DispatchMovement) This is the only place where legs move. Each dispatch makes one motion
+//     generator (a multi-point spline, or a single-point fallback). The target and the priority are recorded for
+//     the duplicate and replacement checks. A bot with no player near it can move by teleport (with a log).
+//     DispatchMovement does not set an AI delay.
 //
 // --- The rules the pipeline enforces ----------------------------------------
 //
-// REPLACEMENT (stage 3). Movement replacement is dictated by MovementPriority.
-// Walk in progress: a lower-priority wish never replaces it, higher or
-// equal does (newest wins). Position hold (SetNextMovementDelay): STRICT —
-// only strictly higher priority breaks it, so a FORCED encounter hold is
-// absolute while a NORMAL hold (RPG reading/patrol pause) blocks the
-// bot's own walks but yields to combat movement. Holds are movement-only:
-// the brain stays awake and keeps fighting. Movement never sleeps the
-// brain.
+// REPLACEMENT (stage 3). MovementPriority controls movement replacement. While a walk is in progress, a request
+// with a lower priority does not replace it. A request with a higher or equal priority replaces it (the newest
+// wins). A position hold (SetNextMovementDelay) is strict: only a higher priority stops it. Thus a FORCED
+// encounter hold is absolute. A NORMAL hold (an RPG pause) blocks the walks of the bot, but combat movement stops
+// it. A hold applies only to movement. The AI stays active and continues to fight.
 //
-// ALWAYS AWAKE. Walk movement never sleeps the AI. An early-out in the
-// action absorbs re-issues and lower-priority calls instead: still moving
-// toward a destination that hasn't meaningfully changed → nothing to do.
-// Combat callers leave react=false; the early-out still checks again when the target moves.
+// ALWAYS ACTIVE. A walk does not put the AI to sleep. An early return in the action ignores repeated calls and
+// calls with a lower priority. If the bot still moves to a destination that did not change much, the action does
+// nothing. Combat callers keep react=false. The early return checks again when the target moves.
 //
-// CROSS-TRANSPORT FOLLOW. Following someone onto a different deck is not a
-// walk — there is no navmesh spanning two independently moving transports.
-// When bot and target are on different transports (or one is off-transport)
-// and within sight, the bot disembarks, teleports to the target, and boards
-// the target's transport, all in one tick, ahead of the engine-level follow.
+// CROSS-TRANSPORT FOLLOW. A follow onto a different deck is not a walk. No navmesh connects two transports that
+// move independently. The bot and the target can be on different transports (or only one is on a transport) and
+// in sight. Then the bot leaves its transport, moves to the target, and boards the transport of the target. All of
+// this occurs in one tick, before the follow of the engine.
 //
-// STUCK & RESCUE. Stuck = ~90 seconds of honest no-progress while NOT
-// legitimately waiting. A botched map crossing teleports the
-// bot to its intended arrival. Teleports are logged.
+// STUCK AND RESCUE. A bot is stuck after approximately 90 seconds with no progress, when it does not wait for a
+// valid reason. A failed map crossing teleports the bot to its planned arrival point. Each teleport writes a log.
 //
-// MOVENEAR SEMANTICS. MoveNear(WorldObject*, dist) means TOUCH RANGE — dist
-// is clamped to GetRange("follow"), so "near a thing" is walking-up-to-it
-// distance regardless of what the caller passes. Callers needing a real
-// standoff (spread mechanics: "stand 22y from the marked player") must use
-// the coordinate overload MoveNear(mapId, x, y, z, dist), which applies the
-// raw offset. One primitive per meaning, instead of one primitive whose
-// behavior depends on a clamp the caller can't see.
+// MOVENEAR SEMANTICS. MoveNear(WorldObject*, dist) means contact range. The function limits dist to
+// GetRange("follow"). Thus "near an object" is always a short distance, whatever the caller gives. A caller that
+// needs a real distance (spread mechanics: "stand 22y from the marked player") must use the coordinate overload
+// MoveNear(mapId, x, y, z, dist). That overload applies the raw offset. Each function has one meaning, so the
+// behavior does not depend on a limit that the caller cannot see.
 // ============================================================================
 
 #define ANGLE_45_DEG (static_cast<float>(M_PI) / 4.f)
 #define ANGLE_90_DEG M_PI_2
 #define ANGLE_120_DEG (2.f * static_cast<float>(M_PI) / 3.f)
 
-// Default acceptable path types for GeneratePath
+// The default path types that GeneratePath accepts.
 constexpr uint32 DEFAULT_PATH_ACCEPT_MASK = PATHFIND_NORMAL | PATHFIND_INCOMPLETE;
 
 struct PathResult
@@ -162,12 +136,11 @@ public:
     MovementAction(PlayerbotAI* botAI, std::string const name);
 
 protected:
-    // Emit a one-line trace describing the imminent movement. No-op
-    // unless the bot has the "debug move" non-combat strategy.
-    // Subclasses (e.g. NewRpgBaseAction) may override to append richer
-    // context such as RPG status and target name. Optional `extra`
-    // is appended verbatim (use it to attach hop labels like
-    // "node:Stormwind innkeeper" or fallback reasons).
+    // Sends a one-line trace about the next movement. The function does nothing when the bot does not
+    // have the "debug move" non-combat strategy. Subclasses (for example, NewRpgBaseAction) can override
+    // it to add more context, such as the RPG status and the target name. The function adds the optional
+    // `extra` text without changes. Use it for hop labels such as "node:Stormwind innkeeper" or for
+    // fallback reasons.
     virtual void EmitDebugMove(char const* method, char const* generator, float x, float y, float z,
                                char const* extra = nullptr);
 
@@ -175,9 +148,9 @@ protected:
     bool MoveNear(uint32 mapId, float x, float y, float z, float distance = sPlayerbotAIConfig.ContactDistance,
                   MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
     bool MoveToLOS(WorldObject* target, bool ranged = false);
-    // Stages 5-14 of the funnel above: the routing pipeline. Reached from
-    // MoveTo(mapId,...) unless a stage-4 bypass sends the move straight to
-    // DoMovePoint. `react=true` opts this move out of the awake early-out.
+    // MoveTo(mapId,...) runs stages 1-4 of the funnel above. Then MoveTo2 runs stages 5-14, the routing
+    // pipeline, unless a stage-4 bypass sends the move directly to DoMovePoint. `react=true` removes this
+    // move from the early return of the "always active" rule.
     bool MoveTo(uint32 mapId, float x, float y, float z, bool idle = false, bool react = false,
                 bool normal_only = false, bool exact_waypoint = false,
                 MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
@@ -189,7 +162,7 @@ protected:
                  MovementPriority priority = MovementPriority::MOVEMENT_NORMAL,
                  bool lessDelay = false);
 
-    // Stage 14: Centralized walking dispatch.
+    // Stage 14: the central dispatch for walks.
     bool DispatchMovement(TravelPath path,
                           WorldPosition dest,
                           char const* label,
@@ -203,9 +176,8 @@ protected:
     float GetFollowAngle();
     bool Follow(Unit* target, float distance = sPlayerbotAIConfig.FollowDistance);
     bool Follow(Unit* target, float distance, float angle);
-    // Cross-transport follow (see the rule above). Returns true if the
-    // transport transition was performed this tick — the caller must then
-    // skip the engine-level follow for this tick.
+    // Cross-transport follow (see the rule above). Returns true if the bot changed transport in this
+    // tick. Then the caller must skip the follow of the engine for this tick.
     bool FollowOnTransport(Unit* target);
     bool ReachCombatTo(Unit* target, float distance = 0.0f);
     float MoveDelay(float distance, bool backwards = false);
@@ -235,23 +207,22 @@ protected:
     PathResult GeneratePath(float x, float y, float z, uint32 acceptMask = DEFAULT_PATH_ACCEPT_MASK,
                             bool forceDestination = false);
 
-    // Stage 8: returns a unified TravelPath for the move. Stateless —
-    // `lastMove` is read (cache reuse, regression guard) and never written,
-    // and nothing is dispatched.
+    // Stage 8: returns one TravelPath for the move. It reads `lastMove` (cache reuse, regression guard)
+    // and does not dispatch a move. The only value it writes is lastCompletedTransportEntry, which it
+    // clears when it selects a new path.
     TravelPath ResolveMovePath(WorldPosition startPos,
                                WorldPosition endPos,
                                LastMovement& lastMove);
 
-    // Stage 10: dispatches the head-of-path special segment. Precondition:
-    // the caller must first call TravelPath::UpcomingSpecialMovement.
-    // Returns true if a movement-consuming action was dispatched this tick;
-    // false for AREA_TRIGGER-with-entry, where the caller still dispatches
-    // the walk into the trigger volume.
+    // Stage 10: dispatches the special segment at the head of the path. The caller must call
+    // TravelPath::UpcomingSpecialMovement first. Returns true when the special action used this tick.
+    // Returns false when it did not. For example, for an AREA_TRIGGER with an entry, the function returns
+    // false until the bot is in the trigger radius. Then the caller dispatches the walk into the trigger.
     bool HandleSpecialMovement(TravelPath& path);
 
     bool WaitForTransport();
 
-    // Transport boarding helpers (shared by FollowAction and travel plan)
+    // Transport boarding helpers. FollowAction and the travel plan use them.
     static Transport* GetTransportForPosTolerant(Map* map, WorldObject* ref,
         uint32 phaseMask, float x, float y, float z);
     static bool IsStandingOnTransport(Transport* transport, Unit* unit);
@@ -286,7 +257,7 @@ protected:
 
 private:
     bool wasMovementRestricted = false;
-    // Spline id of the last move written to bot_movement.csv by LogMoveSpline.
+    // The spline id of the last move that LogMoveSpline wrote to bot_movement.csv.
     uint32 lastLoggedMoveSpline = 0;
     void DoMovePoint(Unit* unit, float x, float y, float z, bool generatePath, bool backwards);
 

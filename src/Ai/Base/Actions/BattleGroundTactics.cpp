@@ -44,7 +44,7 @@
 #include <span>
 
 // common bg positions
-constexpr float BG_OBJECTIVE_REACHED_DISTANCE = 4.0f;  // close enough to count as standing at a point
+constexpr float BG_OBJECTIVE_REACHED_DISTANCE = 4.0f;  // The bot is at the point when it is nearer than this distance
 
 Position const WS_WAITING_POS_HORDE_1 = {944.981f, 1423.478f, 345.434f, 6.18f};
 Position const WS_WAITING_POS_HORDE_2 = {948.488f, 1459.834f, 343.066f, 6.27f};
@@ -1784,7 +1784,7 @@ bool BGTactics::Execute(Event /*event*/)
         if (objective.isSet())
             objectiveDist = bot->GetDistance(objective.x, objective.y, objective.z);
         if (objectiveDist < BG_OBJECTIVE_REACHED_DISTANCE)
-            moveToObjective(false);  // arrived: resets the objective and picks a new one without moving
+            moveToObjective(false);  // The bot arrived. Reset the objective and select a new one without movement.
         else if (moveToObjective(false) || selectObjectiveWp(*vPaths))
             return true;
         else

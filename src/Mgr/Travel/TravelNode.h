@@ -20,7 +20,7 @@ struct AreaTrigger;
 
 // THEORY
 //
-//  Pathfinding uses the detour recast navmesh engine for mob, npc, and bot movement.
+//  Pathfinding uses the detour recast navmesh engine for the movement of mobs, NPCs, and bots.
 //  Because mobs and npc movement is based on following a player or a set path the PathGenerator is limited to 296y.
 //  This means that when trying to find a path from A to B distances beyond 296y will be a best guess often moving in a
 //  straight path. Bots would get stuck moving from Northshire to Stormwind because there is no 296y path that doesn't
@@ -31,32 +31,34 @@ struct AreaTrigger;
 //   <S> ---> [N1] ---> [N2] ---> [N3] ---> <E>
 //
 //  Bot at <S> wants to move to <E>
-//  [N1],[N2],[N3] are predefined nodes for which we know we can move from [N1] to [N2] and from [N2] to [N3] but not
-//  from [N1] to [N3]. If we can move from [S] to [N1] and from [N3] to [E] we have a complete route to travel.
+//  [N1],[N2],[N3] are predefined nodes. A bot can move from [N1] to [N2] and from [N2] to [N3], but not from [N1] to
+//  [N3]. If the bot can move from [S] to [N1] and from [N3] to [E], the bot has a complete route.
 //
 //  Terminology:
-//  Node:  A location on a map for which we know bots are likely to want to travel to or need to travel past to reach
-//         other nodes. Stored in DB table `playerbots_travelnode`.
-//  Link:  The connection between two nodes. A link signifies that the bot can travel from one node to another.
-//         A link is one-directional. Stored in `playerbots_travelnode_link`.
-//  Path:  The waypoint path returned by the standard PathGenerator to move from one node (or position) to another.
-//         A path can be incomplete or empty which means there is no link. Stored in `playerbots_travelnode_path`.
-//  Route: The list of nodes that give the shortest route from a node to a distant node. Routes are calculated using
-//         a standard A* search based on links.
+//  Node:  A location on a map that bots often travel to, or must travel through to get to other nodes. The DB table
+//         `playerbots_travelnode` stores the nodes.
+//  Link:  The connection between two nodes. A link shows that the bot can travel from one node to the other node.
+//         A link has one direction. The table `playerbots_travelnode_link` stores the links.
+//  Path:  The waypoint path that the standard PathGenerator returns for a move from one node (or position) to another.
+//         A path can be incomplete or empty. Then there is no link. The table `playerbots_travelnode_path` stores the
+//         paths.
+//  Route: The list of nodes that gives the shortest route from a node to a distant node. A standard A* search on the
+//         links calculates the routes.
 //
 //  Edge types (TravelNodePathType):
-//    walk(1)          — Walk via navmesh waypoints (stored in DB)
-//    areaTrigger(2)   — AreaTrigger teleport (auto-discovered at startup)
-//    transport(3)     — Boat/zeppelin (auto-discovered from MO_TRANSPORT)
-//    flightPath(4)    — Taxi flight between flight masters
-//    teleportSpell(5) — Spell-based teleport (e.g. mage portals)
-//    staticPortal(6)  — Manually defined teleport link (DB only, not pruned by generation)
+//    walk(1)          - A walk along navmesh waypoints (stored in the DB)
+//    areaTrigger(2)   - An AreaTrigger teleport (found automatically at startup)
+//    transport(3)     - A boat or zeppelin (found automatically from MO_TRANSPORT)
+//    flightPath(4)    - A taxi flight between flight masters
+//    5                - Not used. It is reserved for teleportSpell (spell teleports, for example mage portals).
+//    staticPortal(6)  - A one-way teleport link from a spellcaster portal GO to its destination (the prune passes
+//                       do not remove it)
 //
-//  On server start saved nodes and links are loaded via TravelNodeMap::Init(). Init() precomputes undirected connected
-//  components for O(1) reachability checks (see PrecomputeReachability), and builds a taxi BFS graph. Paths and routes
-//  are calculated once during generation and saved for future use. Bots never build paths or add nodes at runtime: the
-//  graph is shared across map threads, and editing it would need a unique_lock that stalls them (100-250ms spikes).
-//  Nodes are only added at startup or by the `.playerbots travel generatenode` console command.
+//  At server start, TravelNodeMap::Init() loads the saved nodes and links. Init() calculates the undirected connected
+//  components for O(1) reachability checks (see PrecomputeReachability), and builds a taxi BFS graph. The generation
+//  calculates the paths and routes one time and saves them. Bots do not build paths or add nodes at runtime. The map
+//  threads share the graph, and a change needs a unique_lock that stops them (100-250ms spikes). Only the startup and
+//  the `.playerbots travel generatenode` console command add nodes.
 //
 //  Initially the current nodes have been made:
 //  Flightmasters and Inns (Bots can use these to fast-travel so eventually they will be included in the route
@@ -66,38 +68,37 @@ struct AreaTrigger;
 //  (Again used to travel in and in maps) (sub)Zone means (These are the center most point for each sub-zone which is
 //  good for global coverage).
 //
-//  To increase coverage/linking extra nodes must be manually created via the ".playerbots travel generatenode"
-//  console command after importing the specified node. Current implementation places nodes on paths (including
-//  complete) at sub-zone transitions or randomly. After calculating possible links the node is removed if it
-//  does not create local coverage.
+//  For more coverage and links, make extra nodes manually with the ".playerbots travel generatenode" console command
+//  after you import the specified node. The current implementation puts nodes on paths (also complete paths) at
+//  sub-zone transitions or at random positions. After the calculation of the possible links, the generation removes
+//  a node if it does not give local coverage.
 //
 //  Travel Flow:
 //
-//  GetFullPath picks the nearest candidate nodes on each map, runs A* to get a node route, then
-//  BuildPath assembles a flat TravelPath with typed waypoints (walk, portal, transport, flight).
-//  MoveTo2 reuses the cached TravelPath while the destination is unchanged; UpcomingSpecialMovement cuts
-//  to the head segment when special; HandleSpecialMovement dispatches the matching
-//  action (portal interact, area-trigger marker, transport board, flight taxi).
-//  Cross-map travel is handled naturally by portal/transport edges in the A* graph.
+//  GetFullPath selects the nearest candidate nodes on each map and runs A* to get a node route. Then BuildPath makes
+//  a flat TravelPath with typed waypoints (walk, portal, transport, flight). MoveTo2 uses the cached TravelPath again
+//  while the destination does not change. When the head segment is special, UpcomingSpecialMovement cuts the path to
+//  it. HandleSpecialMovement then dispatches the related action (portal interaction, area trigger, transport board,
+//  taxi flight). The portal and transport edges in the A* graph give the travel between maps.
 //
-//  If setup cannot resolve (no node, no route, no flight), the bot teleports directly to the destination
-//  as a fallback.
+//  If the planner finds no route, a move on the same map goes in a straight line to the destination. A move to a
+//  different map stops.
 //
-//  Hearthstones and mage teleports are not used for routing; they would need per-bot route edits under a lock.
-//  Mage portals may be added later.
+//  The routing does not use hearthstones and mage teleports. They need route changes for each bot under a lock.
+//  Mage portals can be added in a later version.
 //
 //  Thread Safety:
 //
-//  The graph is built once at startup on the world thread (LoadNodeStore + generation in Init()) and is never
-//  changed by bot AI afterward. A missing or incomplete same-map segment falls through to the node-point hop
-//  (see TravelNodeRoute::BuildPath) instead of being built from a bot map thread.
+//  The world thread builds the graph one time at startup (LoadNodeStore and the generation in Init()). The bot AI does
+//  not change it after that. For a missing or incomplete segment on the same map, the bot moves to the node point
+//  (see TravelNodeRoute::BuildPath). A bot map thread does not build the segment.
 //
-//  GetFullPath takes m_nMapMtx with try_lock_shared before reading the graph and returns an empty path when an
-//  edit holds the lock, so bots fail a resolve instead of blocking their map thread. saveNodeStore() takes NO
-//  lock at all; it only reads the graph to persist it.
+//  GetFullPath gets m_nMapMtx with try_lock_shared before it reads the graph. When an edit holds the lock, it returns
+//  an empty path. Thus the resolve fails, and the map thread of the bot does not wait. saveNodeStore() does not get a
+//  lock. It only reads the graph to save it.
 //
-//  GM-only commands (DebugAction.cpp 'load node' / 'crop path', console 'travel generatenode') remain the only
-//  way to edit the graph at runtime; each takes a unique_lock on m_nMapMtx for the whole edit.
+//  Only GM commands can change the graph at runtime (DebugAction.cpp 'load node' / 'crop path', console 'travel
+//  generatenode'). Each command holds a unique_lock on m_nMapMtx for the full edit.
 //
 
 enum class TravelNodePathType : uint8
@@ -107,7 +108,7 @@ enum class TravelNodePathType : uint8
     areaTrigger = 2,
     transport = 3,
     flightPath = 4,
-    // teleportSpell = 5 // maybe someday
+    // teleportSpell = 5 // Reserved. Not used.
     staticPortal = 6
 };
 
@@ -174,11 +175,10 @@ public:
 
     bool getCalculated() { return calculated; }
 
-    // Transient marker (NOT persisted to DB): set true when this path is
-    // (re)built during the current generation run in BuildPath. Lets the
-    // cheating-link sweep touch only freshly-generated links and never the
-    // curated links loaded from the DB. Defaults false; DB-loaded paths keep
-    // it false since it is never read back from storage.
+    // A temporary marker that is not saved to the DB. BuildPath sets it to true when it builds this
+    // path in the current generation run. Thus the cheating-link sweep changes only new links, and not
+    // the curated links from the DB. The default is false. Paths from the DB keep false, because the
+    // DB does not store the marker.
     void setBuiltDuringRun(bool built = true) { builtDuringRun = built; }
     bool getBuiltDuringRun() { return builtDuringRun; }
 
@@ -212,7 +212,7 @@ private:
 
     bool calculated = false;
 
-    // Transient (not persisted): true if built this generation run. See
+    // Temporary, not saved: true if the path was built in this generation run. See
     // setBuiltDuringRun.
     bool builtDuringRun = false;
 
@@ -269,7 +269,7 @@ public:
     void setLinked(bool linked1) { linked = linked1; }
     void setPoint(WorldPosition point1) { point = point1; }
 
-    // Intrinsic areaTrigger identity. Ported from cmangos getAreaTriggerId().
+    // The areaTrigger identity of the node. Ported from cmangos getAreaTriggerId().
     void setAreaTriggerId(uint32 id) { areaTriggerId = id; }
     uint32 getAreaTriggerId() { return areaTriggerId; }
     void setAreaTriggerTarget(bool target) { areaTriggerTarget = target; }
@@ -283,7 +283,7 @@ public:
     bool isImportant() { return important; }
     bool isLinked() { return linked; }
 
-    // Does any OTHER node hold a structural (areaTrigger/transport/staticPortal) link INTO this node?
+    // Returns true if a different node has a structural (areaTrigger/transport/staticPortal) link to this node.
     bool hasStructuralIncoming();
 
     bool isTransport()
@@ -313,11 +313,10 @@ public:
         return false;
     }
 
-    // Symmetric structural identity: a node is "structural" if it has an
-    // outgoing portal/transport link (isPortal/isTransport), an intrinsic
-    // areaTrigger id, is a teleport target, or has any incoming structural
-    // link (exit nodes). Used to gate prune protection so portal/transport
-    // EXIT nodes are protected too.
+    // A node is "structural" if it has an outgoing portal or transport link (isPortal/isTransport),
+    // an areaTrigger id, is a teleport target, or has an incoming structural link (exit nodes).
+    // The prune passes do not remove structural nodes. Thus the exit nodes of portals and
+    // transports also stay.
     bool isStructural()
     {
         return isPortal() || isTransport() || getAreaTriggerId() ||
@@ -414,9 +413,8 @@ public:
     bool cropUselessLinks();
     bool canCropWalkLinkTo(TravelNode* other);
 
-    // Returns all nodes that can be reached from this node. mapOnly restricts
-    // the BFS to links that stay on this node's map (no portals/flights/
-    // areaTriggers to other maps).
+    // Returns all nodes that the bot can reach from this node. With mapOnly, the BFS uses only
+    // links that stay on the map of this node (no portals, flights, or areaTriggers to other maps).
     std::vector<TravelNode*> getNodeMap(bool importantOnly = false,
         std::vector<TravelNode*> ignoreNodes = {}, bool mapOnly = false);
 
@@ -434,7 +432,7 @@ public:
 
     uint32 getRouteSize() { return (uint32)getNodeMap().size(); }
 
-    // Set by TravelNodeMap::PrecomputeReachability() only. 0 = unassigned.
+    // Only TravelNodeMap::PrecomputeReachability() sets these values. 0 = not set.
     void setComponentId(uint32 id) { componentId = id; }
     uint32 getComponentId() { return componentId; }
     void setMapComponentId(uint32 id) { mapComponentId = id; }
@@ -453,10 +451,9 @@ protected:
     // List of links to other nodes.
     std::unordered_map<TravelNode*, TravelNodePath*> links;
 
-    // Undirected connected-component ids assigned by
-    // TravelNodeMap::PrecomputeReachability(). 0 = unassigned. See
-    // hasRouteTo for how these are used and why the grouping is safe to
-    // over-approximate.
+    // The undirected connected-component ids that TravelNodeMap::PrecomputeReachability() sets.
+    // 0 = not set. hasRouteTo uses them. Nodes in different components have no route. The same
+    // component does not prove a route, because the components ignore the link direction.
     uint32 componentId = 0;
     uint32 mapComponentId = 0;
 
@@ -466,17 +463,16 @@ protected:
     // This node has been checked for nearby links
     bool linked = false;
 
-    // Intrinsic areaTrigger identity (see setAreaTriggerId). 0 = not an areaTrigger entrance node.
+    // The areaTrigger identity of the node (see setAreaTriggerId). 0 = not an areaTrigger entrance node.
     uint32 areaTriggerId = 0;
 
-    // True when this node is the teleport DESTINATION of an areaTrigger (an exit node).
+    // True when this node is the teleport destination of an areaTrigger (an exit node).
     bool areaTriggerTarget = false;
 
-    // Cache for hasStructuralIncoming(): -1 = uncomputed, 0/1 = result.
-    // Structural (areaTrigger/transport/staticPortal) links are created at the
-    // start of generation and never removed by the walk-link crop passes, so
-    // the incoming-structural status is stable across a generation run and safe
-    // to memoize. Not persisted.
+    // The cache for hasStructuralIncoming(): -1 = not calculated, 0/1 = result. The generation
+    // makes the structural (areaTrigger/transport/staticPortal) links at its start, and the
+    // walk-link crop passes do not remove them. Thus the incoming structural status does not
+    // change during a generation run, and the cache is safe. The value is not saved.
     int8 structuralIncomingCache = -1;
 
     // This node is a (moving) transport.
@@ -494,7 +490,7 @@ enum class PathNodeType : uint8
     NODE_AREA_TRIGGER = 3,
     NODE_TRANSPORT = 4,
     NODE_FLIGHTPATH = 5,
-    // value 6 reserved (was NODE_TELEPORT — removed with teleportSpell)
+    // Value 6 is reserved. Do not use it.
     NODE_STATIC_PORTAL = 7
 };
 
@@ -564,20 +560,21 @@ public:
 
     bool makeShortCut(WorldPosition startPos, float maxDist, Unit* bot = nullptr);
 
-    // For each waypoint that's in/under water, snap its Z to the water surface.
+    // When the destination is on the same map and not underwater, snaps the Z of each underwater
+    // waypoint to the water surface.
     void surfaceSnapWaypoints(WorldPosition endPos);
 
-    // Trim the path up to (and optionally including) the given point.
+    // Trims the path up to the given point. With `including`, it also removes the point.
     bool cutTo(PathNodePoint point, bool including);
 
-    // Returns true if the next reachable segment is a special-handling
-    // node (portal / area-trigger / transport / flightpath / teleport)
-    // and the bot is close enough / positioned right to handle it now.
+    // Returns true if the next reachable segment is a special node (portal, area trigger,
+    // transport, or flight path), and the bot is at the correct position to use it now.
     bool UpcomingSpecialMovement(Player* bot, float maxDist, bool onTransport);
 
     void ClipPath(PlayerbotAI* ai, Unit* mover, bool ignoreEnemyTargets = false);
 
-    // Reject navmesh paths a player can't walk: straight-line fallbacks, steep end stubs, unswimmable water.
+    // Rejects navmesh paths that a player cannot walk: straight-line fallbacks, steep end stubs, and water without a
+    // swim path.
     static bool IsPathCheating(std::vector<WorldPosition> const& path,
                                float endpointDistance, std::string* reason = nullptr);
 
@@ -702,26 +699,25 @@ public:
         return rNodes[urand(0, rNodes.size() - 1)];
     }
 
-    // Default cap on A* node expansions for a runtime routing request.
+    // The default limit of A* node expansions for a routing request at runtime.
     static constexpr uint32 SEARCH_BUDGET_DEFAULT = 2000;
 
-    // No cap; generation-time callers must use this so the saved graph
-    // never depends on the runtime budget.
+    // No limit. Callers during the generation must use this value, so that the saved graph
+    // does not depend on the runtime budget.
     static constexpr uint32 SEARCH_BUDGET_UNLIMITED = 0;
 
-    // Finds the best nodePath between two nodes (A* over the node graph).
-    // For a cross-map goal the route may end at the first walkable node
-    // on the goal's map instead of at goal (caller detects this as
-    // back() != goal); the executor re-plans after the crossing anyway.
-    // searchBudget caps expansions; exhaustion returns an empty route,
-    // same as no route.
+    // Finds the best nodePath between two nodes (A* on the node graph). For a goal on a different
+    // map, the route can end at the first walkable node on the map of the goal, not at the goal.
+    // The caller finds this case with back() != goal. The executor makes a new plan after the
+    // map crossing. searchBudget limits the expansions. When the budget is used up, the function
+    // returns an empty route, the same as when there is no route.
     TravelNodeRoute GetNodeRoute(TravelNode* start, TravelNode* goal, Player* bot,
                                  uint32 searchBudget = SEARCH_BUDGET_DEFAULT, int64 presetGold = -1,
                                  bool* budgetExhausted = nullptr);
 
-    // Picks the nearest start/end nodes for two world positions and runs A*
-    // between them. Debug command only; a cross-map route may end at a map
-    // seam rather than at the end node.
+    // Selects the nearest start and end nodes for two world positions and runs A* between them.
+    // Only the debug command uses it. A route to a different map can end at a map seam, not at
+    // the end node.
     TravelNodeRoute FindRouteNearestNodes(WorldPosition startPos, WorldPosition endPos,
                                           std::vector<WorldPosition>& startPath, Player* bot = nullptr);
 
@@ -786,8 +782,8 @@ private:
     TravelNodeMap(TravelNodeMap&&) = delete;
     TravelNodeMap& operator=(TravelNodeMap&&) = delete;
 
-    // Logs the componentId partition PrecomputeReachability computed:
-    // summary at INFO, per-component detail at DEBUG.
+    // Logs the componentId partition that PrecomputeReachability calculated: a summary at INFO,
+    // and the data for each component at DEBUG.
     void logComponentConnectivity();
 
     static uint32 TravelBudgetFor(Player* bot);

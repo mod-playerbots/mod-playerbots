@@ -63,11 +63,10 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         botAI->rpgInfo.SetMoveFarTo(dest);
     }
 
-    // First check if there is some activity where a bot being stationary does not
-    // mean they are stuck. Transport or waiting for a ship/zeppelin (taxi is
-    // handled by the early return above).
-    // A cross-map destination is exempt from stuck checks as the distance is random due
-    // to bot->GetDistance(dest) diffs doing raw coordinates with no map check.
+    // First, find an activity where a bot that does not move is not stuck: a transport, or a wait for a
+    // ship or zeppelin. The early return above handles the taxi.
+    // A destination on a different map gets no stuck check. bot->GetDistance(dest) compares the raw
+    // coordinates and does not check the map, thus the distance has no meaning.
     bool const onTransport = bot->GetTransport() != nullptr;
     bool const crossMap = bot->GetMapId() != dest.GetMapId();
     bool const waitingAtDock = !onTransport && !crossMap && IsHoldingAtDockWait();

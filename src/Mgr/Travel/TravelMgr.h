@@ -16,9 +16,8 @@
 #include <map>
 #include <random>
 
-// Must come after the core headers: on MSVC <math.h> only exposes M_PI when
-// _USE_MATH_DEFINES is set beforehand, and Define.h (reached via AiObject.h) is
-// what sets it.
+// This include must come after the core headers. On MSVC, <math.h> gives M_PI only when
+// _USE_MATH_DEFINES is set before it. Define.h (included through AiObject.h) sets it.
 #include <cmath>
 
 class Creature;
@@ -158,8 +157,8 @@ public:
     bool isInWater();
     bool isUnderWater();
     bool isDarkWater();
-    // Snap Z to the water surface (level + 0.5y). Returns false if the
-    // point isn't in/under water or the water level can't be sampled.
+    // Snaps Z to the water surface (level + 0.5y). Returns false if the point is not in or under
+    // water, or if the water level is not available.
     bool setAtWaterSurface();
     bool IsValid();
 
@@ -252,10 +251,9 @@ public:
 
     float getAngleBetween(WorldPosition dir1, WorldPosition dir2) { return abs(getAngleTo(dir1) - getAngleTo(dir2)); }
 
-    // Project this point onto the segment [p1, p2]. Returns t such that
-    // p1 + t*(p2-p1) is the projection. t=0 means at p1, t=1 means at p2,
-    // 0<t<1 means strictly between. Used to decide whether the bot has
-    // already passed a path waypoint and should skip to the next one.
+    // Projects this point onto the line through p1 and p2. Returns t, where p1 + t*(p2-p1) is the
+    // projection. t=0 is at p1, t=1 is at p2, and 0<t<1 is between them. Callers use it to find if
+    // the bot passed a path waypoint and must go to the next one.
     float projectOnSegment(WorldPosition const& p1, WorldPosition const& p2) const
     {
         if (p1.GetMapId() != p2.GetMapId() || p1.GetMapId() != GetMapId())
@@ -332,12 +330,10 @@ public:
 
     std::vector<WorldPosition> getPathTo(WorldPosition endPos, Unit* bot) { return endPos.getPathFrom(*this, bot); }
 
-    // The path "reaches" this position when its last point is on
-    // the same map, within maxDistance horizontally, and within
-    // maxZDistance vertically. 3D Euclidean distance would falsely
-    // accept paths that end the right horizontal distance from us
-    // but on a roof/floor below. maxDistance == 0 falls back to
-    // targetPosRecalcDistance (0.1y).
+    // The path "reaches" this position when its last point is on the same map, less than maxDistance
+    // away horizontally, and less than maxZDistance away vertically. A 3D Euclidean distance can
+    // accept a path that ends at the correct horizontal distance but on a roof or floor below.
+    // When maxDistance is 0, the function uses TargetPosRecalcDistance (default 0.1y).
     bool isPathTo(std::vector<WorldPosition> const& path, float const maxDistance = 0.0f,
                   float const maxZDistance = 2.0f) const
     {

@@ -13,7 +13,7 @@ void GoTravel::Start(PlayerbotAI* botAI, WorldPosition const& destination, std::
 {
     GoTravelInfo& info = botAI->GetAiObjectContext()->GetValue<GoTravelInfo&>("go travel")->Get();
 
-    // A new destination mid-trip keeps the follow state from before the first one.
+    // A new destination during a trip keeps the follow state from before the first destination.
     if (!info.active)
         info.restoreFollow = botAI->HasStrategy("follow", BOT_STATE_NON_COMBAT);
 
@@ -43,8 +43,8 @@ bool MoveToGoTravelDestinationAction::Execute(Event /*event*/)
 {
     MoveFarTo(AI_VALUE(GoTravelInfo&, "go travel").destination);
 
-    // Claim the tick even while a spline is still running, so lower-relevance movement
-    // (new rpg) never redirects the bot mid-trip.
+    // Return true also while a spline runs. Thus movement with a lower relevance (new rpg) does not
+    // change the direction of the bot during the trip.
     return true;
 }
 

@@ -19,7 +19,7 @@ public:
     bool IsActive() override;
 };
 
-// Fires on arrival, and when the `travel` strategy is on without a trip (e.g. `nc +travel`).
+// Fires on arrival, and when the `travel` strategy is on without a trip (for example, `nc +travel`).
 class GoTravelFinishedTrigger : public Trigger
 {
 public:

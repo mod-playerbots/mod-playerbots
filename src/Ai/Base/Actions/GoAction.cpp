@@ -217,11 +217,11 @@ bool GoAction::GoTravelTo(std::string const& name)
         return true;
     }
 
-    // game_tele names have no spaces ("TheBarrens"); the lookup itself ignores case.
+    // The game_tele names have no spaces ("TheBarrens"). The lookup ignores case.
     std::string teleName = name;
     teleName.erase(std::remove(teleName.begin(), teleName.end(), ' '), teleName.end());
 
-    // An empty name would substring-match the first game_tele entry.
+    // An empty name agrees with the first game_tele entry as a substring, thus the code rejects it.
     GameTele const* tele = teleName.empty() ? nullptr : sObjectMgr->GetGameTele(teleName);
     if (!tele)
     {

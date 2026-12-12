@@ -45,8 +45,8 @@ void LastMovement::clear()
 
 void LastMovement::Set([[maybe_unused]] Unit* follow)
 {
-    // `follow` is ignored; kept for callers that want a soft reset:
-    // clears short + path + hold, resets msTime/priority via the chain below.
+    // The function ignores `follow`. Callers use this overload for a soft reset. It clears the short
+    // position, the path and the hold, and the Set call below resets msTime and priority.
     Set(0, 0.0f, 0.0f, 0.0f, 0.0f);
     SetHold(0);
     setShort(WorldPosition());

@@ -424,13 +424,11 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     {
         nextTransportCheck = 1000;
 
-        // Don't fight an intentional ride: while the movement funnel is
-        // riding a recorded transport (lastTransportEntry set, ride
-        // lifecycle owned by WaitForTransport), skip the positional
-        // re-sync entirely. GetTransportForPos raycasts the bot's stored
-        // world position against the hull, and on a moving/turning ship
-        // that stale position transiently misses the model — which used
-        // to RemovePassenger a mid-ocean rider and drop it overboard.
+        // Do not change an intentional ride. Skip the position re-sync when the bot rides the recorded
+        // transport (lastTransportEntry is set and WaitForTransport controls the ride). Also skip it when the
+        // bot is a passenger of a motion transport. GetTransportForPos does a raycast from the stored world
+        // position of the bot to the hull. On a ship that moves or turns, that old position can miss the model
+        // for a short time. Then RemovePassenger can drop the bot into the sea.
         LastMovement& lastMove = aiObjectContext->GetValue<LastMovement&>("last movement")->Get();
         Transport* const transport = bot->GetTransport();
         bool const intentionalRide =
@@ -930,7 +928,7 @@ void PlayerbotAI::HandleTeleportAck()
             bot->StopMoving();
         }
 
-        // simulate far teleport latency
+        // Simulate the far teleport latency.
         SetNextCheckDelay(urand(2000, 5000));
         return;
     }

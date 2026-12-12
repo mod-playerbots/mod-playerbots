@@ -12,7 +12,7 @@
 
 class PlayerbotAI;
 
-// Starts and ends the trips the `travel` strategy runs for `go travel <name>`.
+// Starts and stops the trips that the `travel` strategy runs for `go travel <name>`.
 class GoTravel
 {
 public:
