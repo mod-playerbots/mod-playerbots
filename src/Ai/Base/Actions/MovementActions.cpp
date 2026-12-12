@@ -554,11 +554,6 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
                 mover->SetStandState(UNIT_STAND_STATE_STAND);
 
             DoMovePoint(mover, x, y, z, generatePath, backwards);
-            float delay = IN_MILLISECONDS * MoveDelay(distance, backwards);
-            if (lessDelay)
-                delay -= botAI->GetReactDelay();
-            delay = std::max(.0f, delay);
-            delay = std::min((float)sPlayerbotAIConfig.MaxWaitForMove, delay);
             AI_VALUE(LastMovement&, "last movement")
                 .Set(mapId, x, y, z, bot->GetOrientation(), priority);
             return true;
@@ -1066,21 +1061,6 @@ bool MovementAction::FollowOnTransport(Unit* target)
                         bot->GetOrientation());
 
     return true;
-}
-
-// The time in seconds that the bot needs to move `distance` at its current movement speed.
-float MovementAction::MoveDelay(float distance, bool backwards)
-{
-    float speed;
-    if (bot->isSwimming())
-        speed = backwards ? bot->GetSpeed(MOVE_SWIM_BACK) : bot->GetSpeed(MOVE_SWIM);
-    else if (bot->IsFlying())
-        speed = backwards ? bot->GetSpeed(MOVE_FLIGHT_BACK) : bot->GetSpeed(MOVE_FLIGHT);
-    else
-        speed = backwards ? bot->GetSpeed(MOVE_RUN_BACK) : bot->GetSpeed(MOVE_RUN);
-
-    float delay = distance / speed;
-    return delay;
 }
 
 // Sets an explicit movement hold at the given priority (see the priority check in MoveTo).
@@ -2815,8 +2795,8 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
     return out;
 }
 
-// Clears the ride record when the bot is not on its recorded transport. Always returns false.
-bool MovementAction::WaitForTransport()
+// Clears the ride record when the bot is not on its recorded transport.
+void MovementAction::WaitForTransport()
 {
     LastMovement& lastMove = AI_VALUE(LastMovement&, "last movement");
 
@@ -2824,7 +2804,7 @@ bool MovementAction::WaitForTransport()
     lastMove.rideSettled = false;
 
     if (!lastMove.lastTransportEntry)
-        return false;
+        return;
 
     // The bot is not on the recorded transport (or it is on a different one). Thus the ride is
     // complete, and the record is cleared. Clear the record only when the ride is complete,
@@ -2834,10 +2814,7 @@ bool MovementAction::WaitForTransport()
     {
         lastMove.lastCompletedTransportEntry = lastMove.lastTransportEntry;
         lastMove.lastTransportEntry = 0;
-        return false;
     }
-
-    return false;
 }
 
 // Does the special step at the path head (or immediately after it): use a portal GO, use an
@@ -3628,8 +3605,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
         return false;
 
     // 5. Clear the ride record if the bot left its transport.
-    if (WaitForTransport())
-        return true;
+    WaitForTransport();
 
     WorldPosition botPos(bot);
     LastMovement& lastMove = AI_VALUE(LastMovement&, "last movement");

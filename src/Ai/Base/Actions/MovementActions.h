@@ -180,7 +180,6 @@ protected:
     // tick. Then the caller must skip the follow of the engine for this tick.
     bool FollowOnTransport(Unit* target);
     bool ReachCombatTo(Unit* target, float distance = 0.0f);
-    float MoveDelay(float distance, bool backwards = false);
     void SetNextMovementDelay(float delayMillis,
                               MovementPriority priority = MovementPriority::MOVEMENT_FORCED);
     bool IsMovingAllowed(WorldObject* target);
@@ -220,7 +219,7 @@ protected:
     // false until the bot is in the trigger radius. Then the caller dispatches the walk into the trigger.
     bool HandleSpecialMovement(TravelPath& path);
 
-    bool WaitForTransport();
+    void WaitForTransport();
 
     // Transport boarding helpers. FollowAction and the travel plan use them.
     static Transport* GetTransportForPosTolerant(Map* map, WorldObject* ref,
