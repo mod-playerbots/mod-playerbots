@@ -73,8 +73,9 @@ bool TradeStatusAction::Execute(Event event)
          trader->GetTradeData() && trader->GetTradeData()->IsAccepted()))
     {
         WorldPacket p;
-        uint32 status = 0;
-        p << status;
+        // The core counts an accept only when it echoes the partner's current offer version.
+        uint32 const offerVersion = trader->GetTradeData() ? trader->GetTradeData()->GetServerStateIndex() : 0;
+        p << offerVersion;
 
         uint32 discount = sRandomPlayerbotMgr.GetTradeDiscount(bot, trader);
         if (CheckTrade())

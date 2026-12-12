@@ -17,6 +17,10 @@ public:
     AcceptResurrectAction(PlayerbotAI* botAI) : Action(botAI, "accept resurrect") {}
 
     bool Execute(Event event) override;
+
+private:
+    // The request packet carries the caster guid once; retries reuse it.
+    ObjectGuid _casterGuid;
 };
 
 #endif
