@@ -57,18 +57,19 @@ bool FollowAction::FollowOnLift(Player* master)
         if (masterRide == botRide)
             return true;
 
-        if (master->GetExactDist2d(botRide) < LIFT_FOLLOW_RANGE &&
+        WorldPosition const liftFloor = GetLiftFloor(botRide);
+        if (master->GetExactDist2d(liftFloor) < LIFT_FOLLOW_RANGE &&
             std::fabs(master->GetPositionZ() - bot->GetPositionZ()) > LIFT_LEVEL_HEIGHT)
             return true;
 
-        float const dx = master->GetPositionX() - botRide->GetPositionX();
-        float const dy = master->GetPositionY() - botRide->GetPositionY();
+        float const dx = master->GetPositionX() - liftFloor.GetPositionX();
+        float const dy = master->GetPositionY() - liftFloor.GetPositionY();
         float const len = std::sqrt(dx * dx + dy * dy);
         float const reach = std::min(len, 20.0f);
         WorldPosition landing(master);
         if (len > 0.5f)
-            landing = WorldPosition(bot->GetMapId(), botRide->GetPositionX() + dx / len * reach,
-                                    botRide->GetPositionY() + dy / len * reach, master->GetPositionZ());
+            landing = WorldPosition(bot->GetMapId(), liftFloor.GetPositionX() + dx / len * reach,
+                                    liftFloor.GetPositionY() + dy / len * reach, master->GetPositionZ());
 
         if (LeaveTransport(botRide, landing) == TransportStep::Done)
             ClearRideState();
@@ -79,7 +80,7 @@ bool FollowAction::FollowOnLift(Player* master)
     Transport* lift = nullptr;
     if (IsLift(masterRide))
     {
-        if (bot->GetExactDist2d(masterRide) < LIFT_FOLLOW_RANGE)
+        if (bot->GetExactDist2d(GetLiftFloor(masterRide)) < LIFT_FOLLOW_RANGE)
             lift = masterRide;
     }
     else if (std::fabs(master->GetPositionZ() - bot->GetPositionZ()) > LIFT_LEVEL_HEIGHT)
@@ -87,10 +88,14 @@ bool FollowAction::FollowOnLift(Player* master)
         float best = LIFT_FOLLOW_RANGE;
         for (Transport* transport : bot->GetMap()->GetAllTransports())
         {
-            if (!transport->IsStaticTransport() || master->GetExactDist2d(transport) > LIFT_FOLLOW_RANGE)
+            if (!transport->IsStaticTransport())
                 continue;
 
-            float const dist = bot->GetExactDist2d(transport);
+            WorldPosition const liftFloor = GetLiftFloor(transport);
+            if (master->GetExactDist2d(liftFloor) > LIFT_FOLLOW_RANGE)
+                continue;
+
+            float const dist = bot->GetExactDist2d(liftFloor);
             if (dist >= best || !bot->InSamePhase(transport) || !IsLift(transport))
                 continue;
 
@@ -102,12 +107,13 @@ bool FollowAction::FollowOnLift(Player* master)
     if (!lift)
         return false;
 
-    float const toLift = bot->GetExactDist2d(lift);
+    WorldPosition const liftFloor = GetLiftFloor(lift);
+    float const toLift = bot->GetExactDist2d(liftFloor);
     if (toLift > LIFT_WAIT_DISTANCE)
     {
         float const k = LIFT_WAIT_DISTANCE * 0.8f / toLift;
-        MoveTo(bot->GetMapId(), lift->GetPositionX() + (bot->GetPositionX() - lift->GetPositionX()) * k,
-               lift->GetPositionY() + (bot->GetPositionY() - lift->GetPositionY()) * k, bot->GetPositionZ());
+        MoveTo(bot->GetMapId(), liftFloor.GetPositionX() + (bot->GetPositionX() - liftFloor.GetPositionX()) * k,
+               liftFloor.GetPositionY() + (bot->GetPositionY() - liftFloor.GetPositionY()) * k, bot->GetPositionZ());
         return true;
     }
 
@@ -317,6 +323,21 @@ bool FollowAction::isUseful()
 
         if (fTarget->GetGUID() == bot->GetGUID())
             return false;
+    }
+
+    Player* master = botAI->GetMaster();
+    if (master && master->IsInWorld() && master->GetMapId() == bot->GetMapId())
+    {
+        Transport* const masterRide = master->GetTransport();
+        Transport* const botRide = bot->GetTransport();
+        if (masterRide != botRide)
+        {
+            if (IsLift(botRide))
+                return true;
+
+            if (IsLift(masterRide) && bot->GetExactDist2d(GetLiftFloor(masterRide)) < LIFT_FOLLOW_RANGE)
+                return true;
+        }
     }
 
     float distance = 0.f;

@@ -105,8 +105,9 @@ bool FindLiftExit(Transport* lift, WorldPosition const& landing, float deckZ, Po
     constexpr float LIFT_EXIT_MARGIN = 2.0f;
     constexpr float LIFT_EXIT_MAX = 20.0f;
 
-    float const cx = lift->GetPositionX();
-    float const cy = lift->GetPositionY();
+    WorldPosition const liftFloor = TravelNodeMap::GetLiftFloor(lift->GetEntry(), WorldPosition(lift));
+    float const cx = liftFloor.GetPositionX();
+    float const cy = liftFloor.GetPositionY();
     float const dx = landing.GetPositionX() - cx;
     float const dy = landing.GetPositionY() - cy;
     float const len = std::sqrt(dx * dx + dy * dy);
@@ -146,7 +147,8 @@ WorldPosition GetLiftExitTarget(Transport* lift, TravelPath const& path, float d
         if (std::fabs(p.point.GetPositionZ() - deckZ) > LIFT_STOP_HEIGHT)
             return fallback;
 
-        float const dist = lift->GetExactDist2d(p.point.GetPositionX(), p.point.GetPositionY());
+        float const dist = TravelNodeMap::GetLiftFloor(lift->GetEntry(), WorldPosition(lift))
+                               .GetExactDist2d(p.point.GetPositionX(), p.point.GetPositionY());
         if (dist > TRANSPORT_BOARD_DISTANCE)
             return fallback;
 
@@ -3115,6 +3117,11 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
     }
 }
 
+WorldPosition MovementAction::GetLiftFloor(Transport* lift)
+{
+    return TravelNodeMap::GetLiftFloor(lift->GetEntry(), WorldPosition(lift));
+}
+
 bool MovementAction::IsStandingOnTransport(Transport* transport, Unit* unit)
 {
     float z;
@@ -3207,7 +3214,7 @@ WorldPosition MovementAction::GetStopDock(Transport* transport)
 {
     if (stopDockSinceMs != dockingSinceMs)
     {
-        stopDock = sTravelNodeMap.GetTransportDock(WorldPosition(transport), transport->GetEntry(),
+        stopDock = sTravelNodeMap.GetTransportDock(GetLiftFloor(transport), transport->GetEntry(),
                                                    TRANSPORT_BOARD_DISTANCE, transport->IsStaticTransport());
         stopDockSinceMs = dockingSinceMs;
     }
@@ -3318,7 +3325,7 @@ MovementAction::TransportStep MovementAction::BoardLift(uint32 entry)
         if (!transport->IsStaticTransport() || transport->GetEntry() != entry || !bot->InSamePhase(transport))
             continue;
 
-        float const dist = bot->GetExactDist(transport);
+        float const dist = bot->GetExactDist(GetLiftFloor(transport));
         if (dist < liftDist)
         {
             liftDist = dist;
@@ -3328,6 +3335,8 @@ MovementAction::TransportStep MovementAction::BoardLift(uint32 entry)
 
     if (!lift)
         return TransportStep::NotReady;
+
+    WorldPosition const liftFloor = GetLiftFloor(lift);
 
     if (IsStandingOnTransport(lift, bot))
     {
@@ -3344,8 +3353,8 @@ MovementAction::TransportStep MovementAction::BoardLift(uint32 entry)
     }
 
     float deckZ;
-    bool const atLevel =
-        GetHullHeight(lift, lift->GetPositionX(), lift->GetPositionY(), bot->GetPositionZ() - 1.0f, 2.0f, deckZ);
+    bool const atLevel = GetHullHeight(lift, liftFloor.GetPositionX(), liftFloor.GetPositionY(),
+                                       bot->GetPositionZ() - 1.0f, 2.0f, deckZ);
     bool const stopped = IsTransportStopped(lift);
     if (!atLevel || !stopped)
     {
@@ -3361,7 +3370,7 @@ MovementAction::TransportStep MovementAction::BoardLift(uint32 entry)
     if (boardStepping && bot->isMoving())
         return TransportStep::Walking;
 
-    Position const centre(lift->GetPositionX(), lift->GetPositionY(), deckZ + 0.1f);
+    Position const centre(liftFloor.GetPositionX(), liftFloor.GetPositionY(), deckZ + 0.1f);
     boardStepping = true;
     WalkStraight(bot, centre);
     return TransportStep::Walking;
@@ -3372,7 +3381,8 @@ MovementAction::TransportStep MovementAction::LeaveTransport(Transport* transpor
     if (!transport || landing.GetMapId() != bot->GetMapId())
         return TransportStep::NotReady;
 
-    if (transport->GetExactDist2d(landing.GetPositionX(), landing.GetPositionY()) > TRANSPORT_BOARD_DISTANCE)
+    if (GetLiftFloor(transport).GetExactDist2d(landing.GetPositionX(), landing.GetPositionY()) >
+        TRANSPORT_BOARD_DISTANCE)
         return TransportStep::NotReady;
 
     auto detach = [this, transport](char const* why)

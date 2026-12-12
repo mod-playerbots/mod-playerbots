@@ -31,6 +31,7 @@
 
 #include <array>
 #include <iomanip>
+#include <algorithm>
 #include <limits>
 #include <queue>
 #include <regex>
@@ -53,6 +54,21 @@ namespace
     constexpr uint32 MIN_STRUCTURAL_WALK_LINKS = 3;
 }
 
+
+    struct LiftFloorOffset
+    {
+        uint32 entry;
+        float x;
+        float y;
+        float z;
+    };
+
+    constexpr std::array<LiftFloorOffset, 2> LIFT_FLOOR_OFFSETS = {{
+        {190118, 11.5f, 0.6f, 84.84f},
+        {183788, -254.7f, -51.9f, 0.24f},
+    }};
+
+    constexpr std::array<uint32, 2> LIFT_DECORATIONS = {186452, 190119};
 // Prints all path properties as a comma-separated string (same order as the constructor arguments).
 std::string const TravelNodePath::print()
 {
@@ -2346,7 +2362,7 @@ void TravelNodeMap::generateTransportNodes()
         if (!data || (data->type != GAMEOBJECT_TYPE_TRANSPORT && data->type != GAMEOBJECT_TYPE_MO_TRANSPORT))
             continue;
 
-        if (data->displayId == DISPLAY_ID_PLUNGER)
+        if (data->displayId == DISPLAY_ID_PLUNGER || IsLiftDecoration(entry))
             continue;
 
         uint32 pathId = data->moTransport.taxiPathId;
@@ -2390,8 +2406,9 @@ void TravelNodeMap::generateTransportNodes()
                     float const dx = std::cos(o) * p->X - std::sin(o) * p->Y;
                     float const dy = std::sin(o) * p->X + std::cos(o) * p->Y;
 
-                    WorldPosition pos = WorldPosition(basePos.GetMapId(), basePos.GetPositionX() + dx,
-                                                      basePos.GetPositionY() + dy, basePos.GetPositionZ() + p->Z, o);
+                    WorldPosition pos = GetLiftFloor(
+                        entry, WorldPosition(basePos.GetMapId(), basePos.GetPositionX() + dx,
+                                             basePos.GetPositionY() + dy, basePos.GetPositionZ() + p->Z, o));
 
                     if (prevNode)
                         ppath.push_back(pos);
@@ -2494,6 +2511,27 @@ void TravelNodeMap::generateTransportNodes()
                     prevNode = node;
                 }
             }
+WorldPosition TravelNodeMap::GetLiftFloor(uint32 entry, WorldPosition const& origin)
+{
+    for (LiftFloorOffset const& offset : LIFT_FLOOR_OFFSETS)
+    {
+        if (offset.entry != entry)
+            continue;
+
+        float const o = origin.GetOrientation();
+        return WorldPosition(origin.GetMapId(), origin.GetPositionX() + std::cos(o) * offset.x - std::sin(o) * offset.y,
+                             origin.GetPositionY() + std::sin(o) * offset.x + std::cos(o) * offset.y,
+                             origin.GetPositionZ() + offset.z, o);
+    }
+
+    return origin;
+}
+
+bool TravelNodeMap::IsLiftDecoration(uint32 entry)
+{
+    return std::find(LIFT_DECORATIONS.begin(), LIFT_DECORATIONS.end(), entry) != LIFT_DECORATIONS.end();
+}
+
 
             if (prevNode)
             {

@@ -689,6 +689,9 @@ public:
 
     // No cap; generation-time callers must use this so the saved graph
     // never depends on the runtime budget.
+    static WorldPosition GetLiftFloor(uint32 entry, WorldPosition const& origin);
+    static bool IsLiftDecoration(uint32 entry);
+
     static constexpr uint32 SEARCH_BUDGET_UNLIMITED = 0;
 
     // Finds the best nodePath between two nodes (A* over the node graph).

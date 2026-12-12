@@ -255,6 +255,7 @@ protected:
     static Transport* GetTransportForPosTolerant(Map* map, WorldObject* ref,
         uint32 phaseMask, float x, float y, float z);
     static bool IsStandingOnTransport(Transport* transport, Unit* unit);
+    static WorldPosition GetLiftFloor(Transport* lift);
     static bool FindBoardingPointOnTransport(Map* map, Transport* transport,
         WorldObject* ref, float refX, float refY, float refZ,
         float botX, float botY, float botZ,
