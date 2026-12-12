@@ -203,7 +203,7 @@ bool OccDrakeAttackAction::CastDrakeSpellAction(Unit* target, uint32 spellId, ui
 {
     if (botAI->CanCastVehicleSpell(spellId, target) && botAI->CastVehicleSpell(spellId, target))
     {
-        vehicleBase->AddSpellCooldown(spellId, 0, cooldown);
+        vehicleBase->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(cooldown));
         return true;
     }
     return false;
@@ -222,7 +222,7 @@ bool OccDrakeAttackAction::AmberDrakeAction(Unit* target)
     // Deal with enrage after shock charges, as Stop Time adds 5 charges and they may get wasted
     if (target->HasAura(SPELL_ENRAGED_ASSAULT) &&
         !target->HasAura(SPELL_STOP_TIME) &&
-        !vehicleBase->HasSpellCooldown(SPELL_STOP_TIME))
+        !vehicleBase->GetSpellHistory()->HasCooldown(SPELL_STOP_TIME))
     {
         return CastDrakeSpellAction(target, SPELL_STOP_TIME, 60 * IN_MILLISECONDS);
     }
@@ -243,7 +243,7 @@ bool OccDrakeAttackAction::EmeraldDrakeAction(Unit* target)
         return CastDrakeSpellAction(target, SPELL_LEECHING_POISON, 0);
     }
 
-    if (!vehicleBase->HasSpellCooldown(SPELL_TOUCH_THE_NIGHTMARE) &&
+    if (!vehicleBase->GetSpellHistory()->HasCooldown(SPELL_TOUCH_THE_NIGHTMARE) &&
         (!target->HasAura(SPELL_TOUCH_THE_NIGHTMARE) || vehicleBase->HealthAbovePct(90)))
     {
         return CastDrakeSpellAction(target, SPELL_TOUCH_THE_NIGHTMARE, 10000);
@@ -303,14 +303,14 @@ bool OccDrakeAttackAction::RubyDrakeAction(Unit* target)
     if (evasiveCharges)
     {
         if (evasiveManeuvers &&
-            !vehicleBase->HasSpellCooldown(SPELL_MARTYR) &&
+            !vehicleBase->GetSpellHistory()->HasCooldown(SPELL_MARTYR) &&
             evasiveManeuvers->GetDuration() > 10000 &&
             evasiveCharges->GetStackAmount() >= 5)
         {
             return CastDrakeSpellAction(vehicleBase, SPELL_MARTYR, 10000);
         }
 
-        if (!vehicleBase->HasSpellCooldown(SPELL_EVASIVE_MANEUVERS) &&
+        if (!vehicleBase->GetSpellHistory()->HasCooldown(SPELL_EVASIVE_MANEUVERS) &&
             evasiveCharges->GetStackAmount() >= 10)
         {
             return CastDrakeSpellAction(vehicleBase, SPELL_EVASIVE_MANEUVERS, 5000);
