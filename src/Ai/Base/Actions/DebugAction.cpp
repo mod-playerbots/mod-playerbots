@@ -247,21 +247,8 @@ bool DebugAction::Execute(Event event)
 
         return true;
     }
-    else if (text.find("reset node") != std::string::npos)
-    {
-        for (auto& node : TravelNodeMap::instance().getNodes())
-            node->setLinked(false);
-        return true;
-    }
-    else if (text.find("reset path") != std::string::npos)
-    {
-        for (auto& node : TravelNodeMap::instance().getNodes())
-            for (auto& path : *node->getLinks())
-                node->removeLinkTo(path.first, true);
-        return true;
-    }
-    else if (text.find("gen node") != std::string::npos ||
-             text.find("gen path") != std::string::npos)
+    else if (text.find("reset node") != std::string::npos || text.find("reset path") != std::string::npos ||
+             text.find("gen node") != std::string::npos || text.find("gen path") != std::string::npos)
     {
         botAI->TellMasterNoFacing(
             "Disabled in chat. Run '.playerbots travel generatenode' from the server console.");
