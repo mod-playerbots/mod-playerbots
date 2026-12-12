@@ -2,13 +2,13 @@
 
 The travel graph is in the `acore_playerbots` database: `playerbots_travelnode` (nodes),
 `playerbots_travelnode_link` (links) and `playerbots_travelnode_path` (the path points of each link).
-Link types: 1 walk, 2 portal, 3 transport, 4 flight.
+Link types: 1 walk, 2 area trigger, 3 transport, 4 flight, 6 static portal (5 is reserved and not used).
 
 ## Reset the walk links
 
 The server generates walk links for each node with `linked = 0` when it starts. To regenerate the walk links,
 delete only the walk links and their paths. Keep the nodes: many of them are set by hand from positions taken
-in game (docks, lift landings, walk pass points). Keep the links of type 2, 3 and 4.
+in game (docks, lift landings, walk pass points). Keep the links of the other types.
 
 Do these steps with the worldserver stopped:
 

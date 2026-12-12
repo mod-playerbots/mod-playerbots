@@ -72,11 +72,10 @@ public:
     uint32 holdDurationMs{0};
     TravelPath lastPath;
     time_t nextTeleport;
-    // The entry of the transport that the bot rides during the journey. WaitForTransport uses it to
-    // continue a transport segment when the bot is still on it at the next tick (for example, a boat
-    // in motion). 0 = none.
+    // The entry of the transport that the bot rides during the journey. RideTransport controls the ride
+    // while the bot is on it. WaitForTransport clears the entry when the bot leaves the transport. 0 = none.
     uint32 lastTransportEntry{0};
-    // The entry of the last transport whose ride ended (disembark, exit-scan hop, or ride-gate reset).
+    // The entry of the last transport whose ride ended (the bot left it, or RideTransport completed the disembark).
     // The proactive board wait skips this entry. Thus the bot does not board again the ship that it
     // left when route points on the arrival side come into range. The value stays until the next ride
     // completes. A round trip on the same ship in one order is a known limit.

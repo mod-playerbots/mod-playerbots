@@ -513,7 +513,7 @@ bool MovementAction::MoveToLOS(WorldObject* target, bool ranged)
 // bypass), or it sends the move through the MoveTo2 pipeline.
 bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react,
                             [[maybe_unused]] bool normal_only,
-                            bool exact_waypoint, MovementPriority priority, bool lessDelay,
+                            bool exact_waypoint, MovementPriority priority, [[maybe_unused]] bool lessDelay,
                             bool backwards, bool ignoreEnemyTargets)
 {
     UpdateMovementState();
@@ -3591,7 +3591,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
                              bool idle, bool react,
                              bool ignoreEnemyTargets,
                              MovementPriority priority,
-                             bool lessDelay)
+                             [[maybe_unused]] bool lessDelay)
 {
     if (!endPos.IsValid())
         return false;
