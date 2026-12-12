@@ -723,14 +723,14 @@ Position const* GetRainOfBonesCenter(Unit* nightbane);
 struct KaraInstanceState
 {
     std::optional<uint32> attumenDpsHoldTimer;
-    EncounterHelpers::InstanceCreatureList moroesGuests;
-    EncounterHelpers::InstanceCreatureList terestianAdds;
-    EncounterHelpers::InstanceCreatureList aranElementals;
+    EncounterHelpers::InstanceObjectList moroesGuests;
+    EncounterHelpers::InstanceObjectList terestianAdds;
+    EncounterHelpers::InstanceObjectList aranElementals;
     std::optional<uint32> netherspitePortalPhaseTimer;
     std::array<NetherspiteBeamState, NETHERSPITE_BEAMS.size()> netherspiteBeams;
     std::vector<Position> netherspiteVoidZones;
     std::vector<NetherspiteBanishSlot> netherspiteBanishSlots;
-    EncounterHelpers::InstanceCreatureList malchezaarInfernals;
+    EncounterHelpers::InstanceObjectList malchezaarInfernals;
     std::optional<uint32> nightbaneDpsHoldTimer;
     std::optional<NightbaneFlightStage> nightbaneFlightStage;
     std::optional<Position> nightbaneFlightStackPosition;
