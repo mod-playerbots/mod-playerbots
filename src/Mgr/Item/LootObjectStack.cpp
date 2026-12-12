@@ -5,12 +5,12 @@
  */
 
 #include "LootObjectStack.h"
-
 #include "LootMgr.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "Unit.h"
+#include <algorithm>
 
 #define MAX_LOOT_OBJECT_COUNT 200
 
@@ -98,6 +98,14 @@ void LootObject::Refresh(Player* bot, ObjectGuid lootGUID)
         if (go->IsHostileTo(bot))
             return;
 
+        // Releasing a consumable chest despawns it even with the quest item still inside.
+        std::vector<Player*> const questLootReceivers = GetQuestLootReceivers(bot);
+        bool const leavesQuestLoot = !questLootReceivers.empty();
+        if (leavesQuestLoot &&
+            (go->ActivateToQuest(bot) || std::any_of(questLootReceivers.begin(), questLootReceivers.end(),
+                                                     [go](Player* receiver) { return go->ActivateToQuest(receiver); })))
+            return;
+
         bool onlyHasQuestItems = true;
         bool hasAnyQuestItems = false;
         bool neededQuestItem = false;
@@ -114,7 +122,16 @@ void LootObject::Refresh(Player* bot, ObjectGuid lootGUID)
 
             hasAnyQuestItems = true;
 
-            if (IsNeededForQuest(bot, itemId))
+            bool const botNeedsItem = IsNeededForQuest(bot, itemId);
+
+            // gameobject_questitem entries are not in the loot template ActivateToQuest checks.
+            if (leavesQuestLoot &&
+                (botNeedsItem ||
+                 std::any_of(questLootReceivers.begin(), questLootReceivers.end(),
+                             [itemId](Player* receiver) { return IsNeededForQuest(receiver, itemId); })))
+                return;
+
+            if (botNeedsItem)
             {
                 // A gathering node can also drop a needed quest item (e.g.
                 // Root Sample off Barrens herbs); gathering yields both, so
@@ -268,6 +285,26 @@ bool LootObject::IsNeededForQuest(Player* bot, uint32 itemId)
     }
 
     return false;
+}
+
+// A synced bot completes a quest when its master hands it in, so it leaves quest loot to the real players.
+std::vector<Player*> LootObject::GetQuestLootReceivers(Player* bot, bool corpse)
+{
+    if (!sPlayerbotAIConfig.SyncQuestWithPlayer)
+        return {};
+
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    if (!botAI)
+        return {};
+
+    Player* master = botAI->GetMaster();
+    if (!IsRealPlayer(master) || !bot->IsInSameRaidWith(master))
+        return {};
+
+    std::vector<Player*> receivers = botAI->GetRealPlayersInGroup();
+    if (corpse)
+        std::erase_if(receivers, [bot](Player* player) { return !player->IsAtGroupRewardDistance(bot); });
+    return receivers;
 }
 
 WorldObject* LootObject::GetWorldObject(Player* bot)
