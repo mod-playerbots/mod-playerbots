@@ -635,6 +635,7 @@ void AddSC_MagtheridonBotScripts();
 void AddSC_RubySanctumBotScripts();
 void AddSC_SerpentshrineCavernBotScripts();
 void AddSC_TempestKeepBotScripts();
+void AddSC_SunwellBotScripts();
 void AddSC_randombot_level_mgr();
 
 void AddPlayerbotsScripts()
@@ -661,5 +662,6 @@ void AddPlayerbotsScripts()
     AddSC_RubySanctumBotScripts();
     AddSC_SerpentshrineCavernBotScripts();
     AddSC_TempestKeepBotScripts();
+    AddSC_SunwellBotScripts();
     AddSC_randombot_level_mgr();
 }

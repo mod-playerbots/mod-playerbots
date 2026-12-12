@@ -664,7 +664,7 @@ GuidVector FindConjuredElementalGuids(Player* bot)
 // There is no raid action to banish the Elementals. This condition exists in case a player does it.
 GuidVector GetUnbanishedConjuredElementals(Player* bot)
 {
-    GuidVector const& guids = GetInstanceCreatureList(
+    GuidVector const& guids = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).aranElementals, ARAN_ELEMENTALS_CACHE_INTERVAL_MS, bot,
         FindConjuredElementalGuids);
 
@@ -1282,7 +1282,7 @@ GuidVector FindInfernalGuids(Player* bot)
 
 std::vector<Position> GetLandedInfernals(Player* bot)
 {
-    GuidVector const& guids = GetInstanceCreatureList(
+    GuidVector const& guids = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).malchezaarInfernals, INFERNALS_CACHE_INTERVAL_MS, bot,
         FindInfernalGuids);
 
