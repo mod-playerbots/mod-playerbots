@@ -6,6 +6,7 @@
 
 #include "MovementActions.h"
 #include "Corpse.h"
+#include "EncounterHelpers.h"
 #include "Event.h"
 #include "FleeManager.h"
 #include "GameObject.h"
@@ -34,6 +35,7 @@
 #include "Vehicle.h"
 #include "WaypointMovementGenerator.h"
 #include "G3D/Vector3.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
@@ -1899,6 +1901,21 @@ bool AvoidAoeAction::Execute(Event /*event*/)
     return false;
 }
 
+namespace
+{
+constexpr float AREA_EXIT_MARGIN = 1.5f;
+// Measured from the centre's angle to the bot, so each spot is a longer walk than the one before.
+constexpr float AREA_EXIT_ANGLES[] = {0.0f,           float(M_PI) / 4,     -float(M_PI) / 4,     float(M_PI) / 2,
+                                      -float(M_PI) / 2, float(M_PI) * 3 / 4, -float(M_PI) * 3 / 4, float(M_PI)};
+
+void PruneFleeInfo(std::list<FleeInfo>& infoList)
+{
+    uint32 const curTS = getMSTime();
+    while (!infoList.empty() && (infoList.size() > 10 || infoList.front().timestamp + 5000 < curTS))
+        infoList.pop_front();
+}
+}  // namespace
+
 bool AvoidAoeAction::AvoidAuraWithDynamicObj()
 {
     Aura* aura = AI_VALUE(Aura*, "area debuff");
@@ -1938,7 +1955,14 @@ bool AvoidAoeAction::AvoidAuraWithDynamicObj()
     }
     std::ostringstream name;
     name << spellInfo->SpellName[LOCALE_enUS];  // << "] (aura)";
-    if (FleePosition(dynOwner->GetPosition(), radius))
+    // Both moves below are refused while the last combat move still runs; skip their searches.
+    if (!IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
+        return false;
+    // The same reach test as the in-cloud check above (GetDistance less both object sizes).
+    float const edge = radius + bot->GetObjectSize() + dynOwner->GetObjectSize();
+    std::vector<Position> const clouds = EncounterHelpers::GetDynamicObjectPositions(
+        bot, bot->GetExactDist(dynOwner) + 2 * edge + AREA_EXIT_MARGIN, dynOwner->GetSpellId());
+    if (StepOutOfArea(dynOwner->GetPosition(), edge, clouds) || FleePosition(dynOwner->GetPosition(), radius))
     {
         if (sPlayerbotAIConfig.TellWhenAvoidAoe && lastTellTimer < time(NULL) - 10)
         {
@@ -2249,40 +2273,105 @@ bool MovementAction::FleePosition(Position pos, float radius, uint32 minInterval
         if (MoveTo(bot->GetMapId(), bestPos.GetPositionX(), bestPos.GetPositionY(), bestPos.GetPositionZ(), false,
                    false, true, false, MovementPriority::MOVEMENT_COMBAT))
         {
-            uint32 curTS = getMSTime();
-            while (!infoList.empty())
-            {
-                if (infoList.size() > 10 || infoList.front().timestamp + 5000 < curTS)
-                {
-                    infoList.pop_front();
-                }
-                else
-                {
-                    break;
-                }
-            }
-            infoList.push_back({pos, radius, bot->GetAngle(&bestPos), curTS});
+            RecordFlee(pos, radius, bot->GetAngle(&bestPos));
             return true;
         }
     }
     return false;
 }
 
+bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::vector<Position> const& otherAreas,
+                                   uint32 minInterval)
+{
+    // FleePosition steps at most 5 yd from the bot and never checks the spot against the area, so from
+    // near the centre it often ends inside.
+    std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
+    if (!infoList.empty() && infoList.back().timestamp + minInterval > getMSTime())
+        return false;
+
+    float const exitDistance = radius + AREA_EXIT_MARGIN;
+    Unit* target = AI_VALUE(Unit*, "current target");
+    bool const melee = PlayerbotAI::IsMelee(bot);
+    // A tank backs away from its target, which follows it and keeps facing away from the group. A tank bot
+    // counts even while it has lost aggro for a moment (a tank swap, a pet's taunt), so it never steps toward
+    // the target; other melee count only while the target attacks them and can follow them.
+    bool const tanking = target && melee &&
+                         (PlayerbotAI::IsTank(bot) ||
+                          (target->GetVictim() == bot && !target->isFrozen() && !target->HasRootAura()));
+    // On the centre every spot is the same walk; start away from the target instead of at angle 0.
+    float const base =
+        target && centre.GetExactDist2d(bot) < 0.5f ? target->GetAngle(bot) : centre.GetAngle(bot);
+
+    auto const fits = [&](Position const& spot)
+    {
+        if (std::any_of(otherAreas.begin(), otherAreas.end(),
+                        [&](Position const& other) { return other.GetExactDist(spot) < radius; }) ||
+            !CheckLastFlee(bot->GetAngle(&spot), infoList))
+            return false;
+
+        if (target && melee)
+        {
+            // Melee take only spots on their side of the target: the tank doesn't walk through the boss and
+            // turn it on the group, and melee behind it don't step round to its front.
+            float turn = Position::NormalizeOrientation(target->GetAngle(&spot) - target->GetAngle(bot));
+            if (turn > float(M_PI))
+                turn = 2 * float(M_PI) - turn;
+            if (turn > float(M_PI) / 2 + 0.01f)
+                return false;
+            // The tank also steps no closer to its target, which follows it; other melee stay in reach.
+            return tanking ? spot.GetExactDist2d(target) >= bot->GetExactDist2d(target)
+                           : spot.GetExactDist(target) <= bot->GetMeleeRange(target);
+        }
+        if (target)
+        {
+            float const reach = spot.GetExactDist(target) - target->GetCombatReach();
+            return reach <= sPlayerbotAIConfig.SpellDistance && reach >= sPlayerbotAIConfig.TooCloseDistance;
+        }
+        return true;
+    };
+
+    for (float offset : AREA_EXIT_ANGLES)
+    {
+        float x = centre.GetPositionX() + std::cos(base + offset) * exitDistance;
+        float y = centre.GetPositionY() + std::sin(base + offset) * exitDistance;
+        float z = bot->GetPositionZ();
+        Position spot(x, y, z);
+        if (!fits(spot) || !bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(),
+                                                                           bot->GetPositionY(), bot->GetPositionZ(),
+                                                                           x, y, z))
+            continue;
+
+        // The collision check follows the path mesh, which can run down a steep side past a cliff edge. A step
+        // out of a cloud stays on the same ground: nothing steeper than 45 degrees up or down from the bot.
+        if (std::abs(z - bot->GetPositionZ()) > bot->GetExactDist2d(x, y))
+            continue;
+
+        // A wall can cut the spot short, so check it again where it ended up.
+        spot.Relocate(x, y, z);
+        if (spot.GetExactDist(centre) < radius || !fits(spot))
+            continue;
+
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT))
+        {
+            RecordFlee(centre, radius, bot->GetAngle(&spot));
+            return true;
+        }
+    }
+    return false;
+}
+
+void MovementAction::RecordFlee(Position const& pos, float radius, float angle)
+{
+    std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
+    PruneFleeInfo(infoList);
+    infoList.push_back({pos, radius, angle, getMSTime()});
+}
+
 bool MovementAction::CheckLastFlee(float curAngle, std::list<FleeInfo>& infoList)
 {
     uint32 curTS = getMSTime();
     curAngle = Position::NormalizeOrientation(curAngle);
-    while (!infoList.empty())
-    {
-        if (infoList.size() > 10 || infoList.front().timestamp + 5000 < curTS)
-        {
-            infoList.pop_front();
-        }
-        else
-        {
-            break;
-        }
-    }
+    PruneFleeInfo(infoList);
     for (FleeInfo& info : infoList)
     {
         // more than 5 sec
