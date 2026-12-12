@@ -1430,6 +1430,30 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
                 horizontalSpeed = 0.11f;
             verticalSpeed = -verticalSpeed;
 
+            // A client stops at a ceiling, a bot's spline has no collision. Keep the rise under the first model
+            // straight above the bot's head.
+            if (verticalSpeed > 0.0f)
+            {
+                constexpr float minRise = 0.3f;
+                float const botX = bot->GetPositionX();
+                float const botY = bot->GetPositionY();
+                float const headZ = bot->GetPositionZ() + bot->GetCollisionHeight();
+                float const rise = verticalSpeed * verticalSpeed / (2.0f * Movement::gravity);
+                float ceilingZ = headZ + rise;
+                float hitX, hitY, hitZ;
+                auto const& collision = bot->GetMap()->GetMapCollisionData();
+                if (collision.GetStaticTree().GetObjectHitPos(botX, botY, headZ, botX, botY, headZ + rise, hitX, hitY,
+                                                              hitZ, 0.0f))
+                    ceilingZ = std::min(ceilingZ, hitZ);
+
+                if (collision.GetDynamicTree().GetObjectHitPos(bot->GetPhaseMask(), botX, botY, headZ, botX, botY,
+                                                               headZ + rise, hitX, hitY, hitZ, 0.0f))
+                    ceilingZ = std::min(ceilingZ, hitZ);
+
+                if (ceilingZ < headZ + rise)
+                    verticalSpeed = std::sqrt(2.0f * Movement::gravity * std::max(ceilingZ - headZ, minRise));
+            }
+
             bot->CastStop();
             bot->StopMoving();
             bot->GetMotionMaster()->Clear();
@@ -1526,7 +1550,7 @@ int32 PlayerbotAI::CalculateGlobalCooldown(uint32 spellid)
     if (!spellid)
         return 0;
 
-    if (bot->HasSpellCooldown(spellid))
+    if (bot->GetSpellHistory()->HasCooldown(spellid))
         return sPlayerbotAIConfig.GlobalCoolDown;
 
     return sPlayerbotAIConfig.ReactDelay;
@@ -1750,11 +1774,11 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
     static const std::vector<std::string> allInstanceStrategies =
     {
         "aq20", "aq40", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
-        "moltencore", "naxx", "onyxia", "rs", "ssc", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
-        "tbc-seth", "tbc-ub", "tempestkeep", "ulduar", "voa", "wotlk-an", "wotlk-cos", "wotlk-dtk",
-        "wotlk-eoe", "wotlk-fos", "wotlk-gd", "wotlk-hol", "wotlk-hos", "wotlk-nex", "wotlk-occ",
-        "wotlk-ok", "wotlk-os", "wotlk-pos", "wotlk-toc", "wotlk-uk", "wotlk-up", "wotlk-vh",
-        "zulaman", "zulgurub"
+        "moltencore", "naxx", "onyxia", "rs", "ssc", "sunwell", "tbc-ac", "tbc-mech", "tbc-mgt",
+        "tbc-ramp", "tbc-seth", "tbc-ub", "tempestkeep", "ulduar", "voa", "wotlk-an", "wotlk-cos",
+        "wotlk-dtk", "wotlk-eoe", "wotlk-fos", "wotlk-gd", "wotlk-hol", "wotlk-hos", "wotlk-nex",
+        "wotlk-occ", "wotlk-ok", "wotlk-os", "wotlk-pos", "wotlk-toc", "wotlk-uk", "wotlk-up",
+        "wotlk-vh", "zulaman", "zulgurub"
     };
 
     for (std::string const& strat : allInstanceStrategies)
@@ -1837,6 +1861,9 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
             break;
         case 578:
             strategyName = "wotlk-occ";  // The Oculus
+            break;
+        case 580:
+            strategyName = "sunwell";  // Sunwell Plateau
             break;
         case 585:
             strategyName = "tbc-mgt";  // Magisters' Terrace
@@ -3470,7 +3497,7 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
         return false;
     }
 
-    if (bot->HasSpellCooldown(spellid))
+    if (bot->GetSpellHistory()->HasCooldown(spellid))
     {
         if (!sPlayerbotAIConfig.LogInGroupOnly || (bot->GetGroup() && HasGameClientMaster()))
             LOG_DEBUG("playerbots", "Can cast spell failed. Spell not has cooldown. - target name: {}, spellid: {}, bot name: {}",
@@ -3595,7 +3622,7 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, GameObject* goTarget, bool checkH
     if (checkHasSpell && !bot->HasSpell(spellid))
         return false;
 
-    if (bot->HasSpellCooldown(spellid))
+    if (bot->GetSpellHistory()->HasCooldown(spellid))
         return false;
 
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellid);
@@ -3651,7 +3678,7 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, float x, float y, float z, bool c
     if (checkHasSpell && !bot->HasSpell(spellid))
         return false;
 
-    if (bot->HasSpellCooldown(spellid))
+    if (bot->GetSpellHistory()->HasCooldown(spellid))
         return false;
 
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellid);
@@ -4183,7 +4210,7 @@ bool PlayerbotAI::CanCastVehicleSpell(uint32 spellId, Unit* target)
     if (!IsValidUnit(spellTarget))
         return false;
 
-    if (vehicleBase->HasSpellCooldown(spellId))
+    if (vehicleBase->GetSpellHistory()->HasCooldown(spellId))
         return false;
 
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
@@ -5602,7 +5629,7 @@ void PlayerbotAI::Ping(float x, float y)
 }
 
 // Helper function to iterate through items in the inventory and bags
-Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const
+void PlayerbotAI::ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const
 {
     // List out items in the main backpack
     for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
@@ -5610,8 +5637,8 @@ Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> 
         if (Item* const pItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
         {
             ItemTemplate const* pItemProto = pItem->GetTemplate();
-            if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && checkItem(pItemProto))
-                return pItem;
+            if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && visit(pItem, pItemProto))
+                return;
         }
     }
 
@@ -5625,14 +5652,25 @@ Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> 
                 if (Item* const pItem = bot->GetItemByPos(bag, slot))
                 {
                     ItemTemplate const* pItemProto = pItem->GetTemplate();
-                    if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && checkItem(pItemProto))
-                        return pItem;
+                    if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && visit(pItem, pItemProto))
+                        return;
                 }
             }
         }
     }
+}
 
-    return nullptr;
+Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const
+{
+    Item* found = nullptr;
+    ForEachItemInInventory([&](Item* item, ItemTemplate const* proto) -> bool
+    {
+        if (!checkItem(proto))
+            return false;
+        found = item;
+        return true;
+    });
+    return found;
 }
 
 // Find Poison
@@ -5683,6 +5721,35 @@ Item* PlayerbotAI::FindConsumable(uint32 itemId) const
             return (pItemProto->Class == ITEM_CLASS_CONSUMABLE || pItemProto->Class == ITEM_CLASS_TRADE_GOODS) &&
                    pItemProto->ItemId == itemId;
         });
+}
+
+Item* PlayerbotAI::FindHighestRankPoison(bool deadly) const
+{
+    static std::vector<uint32> const deadlyPoisonIds = {
+        DEADLY_POISON_IX, DEADLY_POISON_VIII, DEADLY_POISON_VII, DEADLY_POISON_VI, DEADLY_POISON_V,
+        DEADLY_POISON_IV, DEADLY_POISON_III, DEADLY_POISON_II, DEADLY_POISON};
+    static std::vector<uint32> const instantPoisonIds = {
+        INSTANT_POISON_IX, INSTANT_POISON_VIII, INSTANT_POISON_VII, INSTANT_POISON_VI, INSTANT_POISON_V,
+        INSTANT_POISON_IV, INSTANT_POISON_III, INSTANT_POISON_II, INSTANT_POISON};
+
+    std::vector<uint32> const& ids = deadly ? deadlyPoisonIds : instantPoisonIds;
+    Item* best = nullptr;
+    std::size_t bestRank = ids.size();
+
+    ForEachItemInInventory([&](Item* item, ItemTemplate const* proto) -> bool {
+        for (std::size_t rank = 0; rank < ids.size(); ++rank)
+        {
+            if (proto->ItemId == ids[rank] && rank < bestRank)
+            {
+                best = item;
+                bestRank = rank;
+                break;
+            }
+        }
+        return false;
+    });
+
+    return best;
 }
 
 // Find Bandage

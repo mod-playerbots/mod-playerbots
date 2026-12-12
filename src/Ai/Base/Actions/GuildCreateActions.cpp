@@ -9,6 +9,8 @@
 #include "BudgetValues.h"
 #include "Event.h"
 #include "GuildMgr.h"
+#include "PlayerbotOperations.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
 #include "ServerFacade.h"
@@ -53,7 +55,9 @@ bool BuyPetitionAction::Execute(Event /*event*/)
         data << uint32(0);  // index
         data << uint32(0);
 
-        bot->GetSession()->HandlePetitionBuyOpcode(data);
+        // The petition handlers are not map-thread safe; the session queue runs
+        // them on the world thread.
+        bot->GetSession()->QueuePacket(new WorldPacket(data));
 
         return true;
     }
@@ -137,7 +141,7 @@ bool PetitionOfferAction::Execute(Event event)
         return false;
     }
 
-    bot->GetSession()->HandleOfferPetitionOpcode(data);
+    bot->GetSession()->QueuePacket(new WorldPacket(data));
 
     result = CharacterDatabase.Query("SELECT playerguid FROM petition_sign WHERE petitionguid = {}",
                                      petitions.front()->GetGUID().GetCounter());
@@ -222,43 +226,22 @@ bool PetitionTurnInAction::Execute(Event /*event*/)
         if (!pCreature)
             continue;
 
-        WorldPacket data(CMSG_TURN_IN_PETITION, 8);
-
         Item* petition = petitions.front();
 
         if (!petition)
             return false;
 
-        data << petition->GetGUID();
-
-        bot->GetSession()->HandleTurnInPetitionOpcode(data);
-
-        if (bot->GetGuildId())
-        {
-            // Ensure that bot has at least 10g for HandleSetEmblem can be managed core side
-            // (EMBLEM_PRICE = 10 * GOLD in core)
-            static constexpr uint32 REQUIRED = 10 * GOLD;
-            uint32 have = bot->GetMoney();               // actual money earned by bot in copper
-            if (have < REQUIRED)
-            {
-                bot->ModifyMoney(int32(REQUIRED - have)); // add only the missing amount to bot to reach 10g
-            }
-
-            Guild* guild = sGuildMgr->GetGuildById(bot->GetGuildId());
-
-            uint32 st, cl, br, bc, bg;
-            bg = urand(0, 51);
-            bc = urand(0, 17);
-            cl = urand(0, 17);
-            br = urand(0, 7);
-            st = urand(0, 180);
-            EmblemInfo emblemInfo(st, cl, br, bc, bg);
-
-            guild->HandleSetEmblem(emblemInfo); // official core handling
-
-            // LANG_GUILD_VETERAN -> can invite
-            guild->HandleSetRankInfo(2, {}, GR_RIGHT_GCHATLISTEN | GR_RIGHT_GCHATSPEAK | GR_RIGHT_INVITE);
-        }
+        // The handler creates the guild and the follow-up depends on it, so both
+        // run together on the world thread.
+        uint32 st, cl, br, bc, bg;
+        bg = urand(0, 51);
+        bc = urand(0, 17);
+        cl = urand(0, 17);
+        br = urand(0, 7);
+        st = urand(0, 180);
+        EmblemInfo emblem(st, cl, br, bc, bg);
+        auto op = std::make_unique<GuildTurnInOperation>(bot->GetGUID(), petition->GetGUID(), emblem);
+        PlayerbotWorldThreadProcessor::instance().QueueOperation(std::move(op));
 
         return true;
     }

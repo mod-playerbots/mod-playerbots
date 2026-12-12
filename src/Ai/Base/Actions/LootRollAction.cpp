@@ -100,6 +100,10 @@ bool LootRollAction::Execute(Event /*event*/)
         else if (vote == GREED && !sPlayerbotAIConfig.LootGreedRollLevel)
             vote = PASS;
 
+        // A refused Need becomes Greed. A refused Disenchant follows LootGreedRollLevel.
+        if (!roll->IsVoteAllowed(bot->GetGUID(), vote))
+            vote = (vote == NEED || sPlayerbotAIConfig.LootGreedRollLevel) ? GREED : PASS;
+
         switch (group->GetLootMethod())
         {
             case MASTER_LOOT:

@@ -175,7 +175,7 @@ float GetManaWarpStunReach(PlayerbotAI* botAI)
     {
         uint32 const spellId =
             botAI->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
-        return spellId && !bot->HasSpellCooldown(spellId);
+        return spellId && !bot->GetSpellHistory()->HasCooldown(spellId);
     };
 
     float reach = 0.0f;
@@ -265,14 +265,15 @@ void ClaimManaWarpForWarStomp(Unit* warp)
 {
     uint32 const now = getMSTime();
     std::lock_guard lock(karaStateMutex);
-    std::erase_if(manaWarpWarStompClaims, [now](auto& instanceClaims)
+    for (auto it = manaWarpWarStompClaims.begin(); it != manaWarpWarStompClaims.end();)
     {
-        std::erase_if(instanceClaims.second, [now](auto const& claim)
-        {
-            return getMSTimeDiff(claim.second, now) >= WAR_STOMP_CLAIM_MS;
-        });
-        return instanceClaims.second.empty();
-    });
+        std::erase_if(it->second,
+                      [now](auto const& claim) { return getMSTimeDiff(claim.second, now) >= WAR_STOMP_CLAIM_MS; });
+        if (it->second.empty())
+            it = manaWarpWarStompClaims.erase(it);
+        else
+            ++it;
+    }
 
     manaWarpWarStompClaims[warp->GetInstanceId()][warp->GetGUID()] = now;
 }
@@ -664,7 +665,7 @@ GuidVector FindConjuredElementalGuids(Player* bot)
 // There is no raid action to banish the Elementals. This condition exists in case a player does it.
 GuidVector GetUnbanishedConjuredElementals(Player* bot)
 {
-    GuidVector const& guids = GetInstanceCreatureList(
+    GuidVector const& guids = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).aranElementals, ARAN_ELEMENTALS_CACHE_INTERVAL_MS, bot,
         FindConjuredElementalGuids);
 
@@ -1282,7 +1283,7 @@ GuidVector FindInfernalGuids(Player* bot)
 
 std::vector<Position> GetLandedInfernals(Player* bot)
 {
-    GuidVector const& guids = GetInstanceCreatureList(
+    GuidVector const& guids = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).malchezaarInfernals, INFERNALS_CACHE_INTERVAL_MS, bot,
         FindInfernalGuids);
 
