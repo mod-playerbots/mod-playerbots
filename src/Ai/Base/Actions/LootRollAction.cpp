@@ -100,16 +100,9 @@ bool LootRollAction::Execute(Event /*event*/)
         else if (vote == GREED && !sPlayerbotAIConfig.LootGreedRollLevel)
             vote = PASS;
 
-        // The core refuses a vote the roll does not offer: a mask bit per choice,
-        // and Need only while the roll can be needed (Need Before Greed, enchanting).
-        auto voteOffered = [&](RollVote choice)
-        {
-            if (!(roll->rollVoteMask & (1 << choice)))
-                return false;
-            return choice != ROLL_NEED || roll->CanPlayerNeed(bot->GetGUID());
-        };
-        if (!voteOffered(vote))
-            vote = voteOffered(GREED) ? GREED : PASS;
+        // A refused Need becomes Greed. A refused Disenchant follows LootGreedRollLevel.
+        if (!roll->IsVoteAllowed(bot->GetGUID(), vote))
+            vote = (vote == NEED || sPlayerbotAIConfig.LootGreedRollLevel) ? GREED : PASS;
 
         switch (group->GetLootMethod())
         {
