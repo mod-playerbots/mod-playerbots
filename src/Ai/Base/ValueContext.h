@@ -88,7 +88,6 @@
 #include "SnareTargetValue.h"
 #include "SpellCastUsefulValue.h"
 #include "SpellIdValue.h"
-#include "Stances.h"
 #include "StatsValues.h"
 #include "TankTargetValue.h"
 #include "TargetValue.h"
@@ -136,6 +135,7 @@ public:
         creators["attacker without aura"] = &ValueContext::attacker_without_aura;
         creators["melee attacker without aura"] = &ValueContext::melee_attacker_without_aura;
         creators["party member to heal"] = &ValueContext::party_member_to_heal;
+        creators["party member to shield"] = &ValueContext::party_member_to_shield;
         creators["healer low mana"] = &ValueContext::healer_low_mana;
         creators["party member to resurrect"] = &ValueContext::party_member_to_resurrect;
         creators["current target"] = &ValueContext::current_target;
@@ -226,7 +226,6 @@ public:
         creators["enemy healer target"] = &ValueContext::enemy_healer_target;
         creators["snare target"] = &ValueContext::snare_target;
         creators["formation"] = &ValueContext::formation;
-        creators["stance"] = &ValueContext::stance;
         creators["item usage"] = &ValueContext::item_usage;
         creators["item upgrade"] = &ValueContext::item_upgrade;
         creators["speed"] = &ValueContext::speed;
@@ -363,7 +362,6 @@ private:
     static UntypedValue* item_usage(PlayerbotAI* botAI) { return new ItemUsageValue(botAI); }
     static UntypedValue* item_upgrade(PlayerbotAI* botAI) { return new ItemUpgradeValue(botAI); }
     static UntypedValue* formation(PlayerbotAI* botAI) { return new FormationValue(botAI); }
-    static UntypedValue* stance(PlayerbotAI* botAI) { return new StanceValue(botAI); }
     static UntypedValue* invalid_target(PlayerbotAI* botAI) { return new InvalidTargetValue(botAI); }
     static UntypedValue* balance(PlayerbotAI* botAI) { return new BalancePercentValue(botAI); }
     static UntypedValue* attackers(PlayerbotAI* botAI) { return new AttackersValue(botAI); }
@@ -460,6 +458,10 @@ private:
         return new MeleeAttackerWithoutAuraTargetValue(botAI);
     }
     static UntypedValue* party_member_to_heal(PlayerbotAI* botAI) { return new PartyMemberToHeal(botAI); }
+    static UntypedValue* party_member_to_shield(PlayerbotAI* botAI)
+    {
+        return new PartyMemberToShield(botAI);
+    }
     static UntypedValue* healer_low_mana(PlayerbotAI* botAI) { return new HealerLowMana(botAI); }
     static UntypedValue* party_member_to_resurrect(PlayerbotAI* botAI) { return new PartyMemberToResurrect(botAI); }
     static UntypedValue* party_member_to_dispel(PlayerbotAI* botAI) { return new PartyMemberToDispel(botAI); }

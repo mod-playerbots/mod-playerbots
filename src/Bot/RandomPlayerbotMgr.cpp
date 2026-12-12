@@ -1912,7 +1912,7 @@ void RandomPlayerbotMgr::RandomTeleport(Player* bot, std::vector<WorldLocation>&
         if (botAI)
             botAI->Reset(true);
         bot->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED | AURA_INTERRUPT_FLAG_CHANGE_MAP);
-        bot->TeleportTo(loc.GetMapId(), x, y, z, 0);
+        bot->TeleportTo(loc.GetMapId(), x, y, z, loc.GetOrientation());
         bot->SendMovementFlagUpdate();
 
         if (pmo)

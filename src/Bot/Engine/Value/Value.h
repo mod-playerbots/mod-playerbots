@@ -78,7 +78,8 @@ public:
         }
         else
         {
-            time_t now = getMSTime();
+            // getMSTime() wraps every ~49.7 days: keep uint32 so the compare wraps with it.
+            uint32 now = getMSTime();
             if (!lastCheckTime || now - lastCheckTime >= checkInterval)
             {
                 lastCheckTime = now;
@@ -105,7 +106,8 @@ public:
         }
         else
         {
-            time_t now = getMSTime();
+            // getMSTime() wraps every ~49.7 days: keep uint32 so the compare wraps with it.
+            uint32 now = getMSTime();
             if (!lastCheckTime || now - lastCheckTime >= checkInterval)
             {
                 lastCheckTime = now;
@@ -382,6 +384,9 @@ public:
         : ManualSetValue<float>(botAI, defaultValue, name)
     {
     }
+
+    std::string const Save() override;
+    bool Load(std::string const text) override;
 };
 
 class RecentlyFleeInfo : public ManualSetValue<std::list<FleeInfo>&>
