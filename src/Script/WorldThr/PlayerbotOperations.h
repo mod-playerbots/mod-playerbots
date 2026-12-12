@@ -612,7 +612,7 @@ public:
         if (!bot->GetGuildId())
             return false;
 
-        // Give the bot at least 10g. HandleSetEmblem without a session does not charge money.
+        // Give the bot a minimum of 10g as starter money. HandleSetEmblem without a session does not take money.
         static constexpr uint32 REQUIRED = 10 * GOLD;
         uint32 have = bot->GetMoney();               // actual money earned by bot in copper
         if (have < REQUIRED)
