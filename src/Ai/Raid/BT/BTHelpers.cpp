@@ -908,19 +908,19 @@ bool CastVengefulSpiritSpell(Unit* spirit, Unit* target, uint32 spellId)
     };
 
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
-    if (!spellInfo || spirit->HasSpellCooldown(spellId) ||
+    if (!spellInfo || spirit->GetSpellHistory()->HasCooldown(spellId) ||
         spirit->CastSpell(target, spellId, true) != SPELL_CAST_OK)
     {
         return false;
     }
 
     if (uint32 const cooldown = std::max(spellInfo->RecoveryTime, spellInfo->CategoryRecoveryTime))
-        spirit->AddSpellCooldown(spellId, 0, cooldown);
+        spirit->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(cooldown));
 
     for (uint32 const spiritSpellId : spiritSpells)
     {
-        if (!spirit->HasSpellCooldown(spiritSpellId))
-            spirit->AddSpellCooldown(spiritSpellId, 0, spellInfo->StartRecoveryTime);
+        if (!spirit->GetSpellHistory()->HasCooldown(spiritSpellId))
+            spirit->GetSpellHistory()->AddCooldown(spiritSpellId, 0, Milliseconds(spellInfo->StartRecoveryTime));
     }
 
     return true;
@@ -1677,7 +1677,7 @@ uint32 GetReadySpellLock(Creature* pet, Unit* target)
     for (uint32 spellLock : spellLockRanks)
     {
         if (pet->HasSpell(spellLock))
-            return pet->HasSpellCooldown(spellLock) ? 0 : spellLock;
+            return pet->GetSpellHistory()->HasCooldown(spellLock) ? 0 : spellLock;
     }
 
     return 0;
@@ -2365,13 +2365,13 @@ GuidVector FindIllidanTrapHunterGuids(Player* bot)
 bool IsIllidanTrapHunterReady(Player* hunter)
 {
     return hunter && hunter->IsAlive() &&
-        !hunter->HasSpellCooldown(Id(BtSpells::SPELL_FROST_TRAP)) &&
+        !hunter->GetSpellHistory()->HasCooldown(Id(BtSpells::SPELL_FROST_TRAP)) &&
         !HasParasiticShadowfiend(hunter);
 }
 
 bool IsIllidanTrapHunterOnDuty(Player* bot)
 {
-    if (bot->getClass() != CLASS_HUNTER || bot->HasSpellCooldown(Id(BtSpells::SPELL_FROST_TRAP)) ||
+    if (bot->getClass() != CLASS_HUNTER || bot->GetSpellHistory()->HasCooldown(Id(BtSpells::SPELL_FROST_TRAP)) ||
         HasParasiticShadowfiend(bot))
     {
         return false;
