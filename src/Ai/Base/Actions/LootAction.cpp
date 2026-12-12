@@ -445,7 +445,7 @@ bool StoreLootAction::Execute(Event event)
     if (!currentLoot)
         bot->SetLootGUID(guid);
 
-    std::vector<Player*> const questLootReceivers = LootObject::GetQuestLootReceivers(bot, guid.IsCreature());
+    std::vector<Player*> const questLootReceivers = LootObject::GetQuestLootReceivers(bot, guid.IsCreatureOrVehicle());
 
     if (gold > 0)
     {
@@ -580,9 +580,10 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
         return true;
 
     // Loot from an item in the bot's own bags can't go to anyone else.
-    if (!AI_VALUE(LootObject, "loot target").guid.IsItem() &&
-        ShouldLeaveForReceivers(proto, LootObject::GetQuestLootReceivers(
-                                           botAI->GetBot(), AI_VALUE(LootObject, "loot target").guid.IsCreature())))
+    ObjectGuid const lootTargetGuid = AI_VALUE(LootObject, "loot target").guid;
+    if (!lootTargetGuid.IsItem() &&
+        ShouldLeaveForReceivers(
+            proto, LootObject::GetQuestLootReceivers(botAI->GetBot(), lootTargetGuid.IsCreatureOrVehicle())))
         return false;
 
     uint32 max = proto->MaxCount;
