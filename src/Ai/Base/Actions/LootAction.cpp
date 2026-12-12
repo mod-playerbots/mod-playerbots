@@ -572,8 +572,9 @@ bool StoreLootAction::Execute(Event event)
         BroadcastHelper::BroadcastLootingItem(botAI, bot, proto);
     }
 
-    // Nothing storable: defer instead of reopening the window in a loop.
-    if (autostored == 0 && guid.IsGameObject())
+    // Nothing storable: defer instead of reopening the window in a loop. Corpses too: a key
+    // left for a human stays on the corpse, and a removed corpse is re-added at once.
+    if (autostored == 0)
         availableLoot->DeferLoot(guid);
     else
         availableLoot->Remove(guid);
