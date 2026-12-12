@@ -587,4 +587,54 @@ private:
     ObjectGuid m_botGuid;
 };
 
+// Turn in a guild petition: the core creates the guild inside the handler and the
+// follow-up (emblem, invite rank, starter money) depends on it, so both run together
+// on the world thread.
+class GuildTurnInOperation : public PlayerbotOperation
+{
+public:
+    GuildTurnInOperation(ObjectGuid botGuid, ObjectGuid petitionItemGuid, EmblemInfo emblem)
+        : m_botGuid(botGuid), m_petitionItemGuid(petitionItemGuid), m_emblem(emblem)
+    {
+    }
+
+    bool Execute() override
+    {
+        Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
+        if (!bot || !bot->GetSession())
+            return false;
+
+        WorldPacket data(CMSG_TURN_IN_PETITION, 8);
+        data << m_petitionItemGuid;
+        bot->GetSession()->HandleTurnInPetitionOpcode(data);
+
+        if (!bot->GetGuildId())
+            return false;
+
+        // Ensure that bot has at least 10g for HandleSetEmblem can be managed core side
+        // (EMBLEM_PRICE = 10 * GOLD in core)
+        static constexpr uint32 REQUIRED = 10 * GOLD;
+        uint32 have = bot->GetMoney();               // actual money earned by bot in copper
+        if (have < REQUIRED)
+        {
+            bot->ModifyMoney(int32(REQUIRED - have)); // add only the missing amount to bot to reach 10g
+        }
+
+        Guild* guild = sGuildMgr->GetGuildById(bot->GetGuildId());
+        if (!guild)
+            return false;
+
+        guild->HandleSetEmblem(m_emblem); // official core handling
+
+        // LANG_GUILD_VETERAN -> can invite
+        guild->HandleSetRankInfo(2, {}, GR_RIGHT_GCHATLISTEN | GR_RIGHT_GCHATSPEAK | GR_RIGHT_INVITE);
+        return true;
+    }
+
+private:
+    ObjectGuid m_botGuid;
+    ObjectGuid m_petitionItemGuid;
+    EmblemInfo m_emblem;
+};
+
 #endif

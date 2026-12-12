@@ -75,9 +75,11 @@ bool PetitionSignAction::Execute(Event event)
 
     if (!accept || !botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, _inviter, true))
     {
+        // The petition handlers are not map-thread safe; the session queue runs
+        // them on the world thread.
         WorldPacket data(MSG_PETITION_DECLINE);
         data << petitionGuid;
-        bot->GetSession()->HandlePetitionDeclineOpcode(data);
+        bot->GetSession()->QueuePacket(new WorldPacket(data));
         LOG_INFO("playerbots", "Bot {} <{}> declines {} invite", bot->GetGUID().ToString().c_str(),
                  bot->GetName().c_str(), isArena ? "Arena" : "Guild");
         return false;
@@ -87,7 +89,7 @@ bool PetitionSignAction::Execute(Event event)
     {
         WorldPacket data(CMSG_PETITION_SIGN, 20);
         data << petitionGuid << unk;
-        bot->GetSession()->HandlePetitionSignOpcode(data);
+        bot->GetSession()->QueuePacket(new WorldPacket(data));
         bot->Say("Thanks for the invite!", LANG_UNIVERSAL);
         LOG_INFO("playerbots", "Bot {} <{}> accepts {} invite", bot->GetGUID().ToString().c_str(),
                  bot->GetName().c_str(), isArena ? "Arena" : "Guild");
