@@ -11,6 +11,22 @@ void CombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(
         new TriggerNode(
+            "enemy looking at non tank",
+            {
+                NextAction("ice block", ACTION_EMERGENCY - 1),
+                NextAction("dispersion", ACTION_EMERGENCY - 1),
+                NextAction("icebound fortitude", ACTION_EMERGENCY - 1),
+                NextAction("deterrence", ACTION_EMERGENCY - 2),
+                NextAction("vanish", ACTION_EMERGENCY - 2),
+                NextAction("invisibility", ACTION_EMERGENCY - 2),
+                NextAction("feign death", ACTION_EMERGENCY - 2),
+                NextAction("evasion", ACTION_EMERGENCY - 4),
+                NextAction("barkskin", ACTION_EMERGENCY - 4),
+            }
+        )
+    );
+    triggers.push_back(
+        new TriggerNode(
             "enemy out of spell",
             {
                 NextAction("reach spell", ACTION_HIGH)

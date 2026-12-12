@@ -139,6 +139,14 @@ void DpsPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     );
     triggers.push_back(
         new TriggerNode(
+            "holy wrath undead aoe",
+            {
+                NextAction("holy wrath", ACTION_HIGH + 5)
+            }
+        )
+    );
+    triggers.push_back(
+        new TriggerNode(
             "medium aoe",
             {
                 NextAction("divine storm", ACTION_HIGH + 4),

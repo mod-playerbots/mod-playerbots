@@ -204,6 +204,23 @@ public:
     AvengingWrathTrigger(PlayerbotAI* botAI) : BoostTrigger(botAI, "avenging wrath") {}
 };
 
+class HolyShieldSuddenDropTrigger : public Trigger
+{
+public:
+    HolyShieldSuddenDropTrigger(PlayerbotAI* botAI) : Trigger(botAI, "holy shield sudden drop", 1) {}
+    bool IsActive() override;
+
+private:
+    uint8 lastHealthPct = 100;
+};
+
+class HolyWrathUndeadAoeTrigger : public Trigger
+{
+public:
+    HolyWrathUndeadAoeTrigger(PlayerbotAI* botAI) : Trigger(botAI, "holy wrath undead aoe", 1) {}
+    bool IsActive() override;
+};
+
 class BlessingNeededTrigger : public Trigger
 {
 public:

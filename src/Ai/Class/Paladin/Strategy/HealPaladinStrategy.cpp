@@ -22,6 +22,10 @@ void HealPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     GenericPaladinStrategy::InitTriggers(triggers);
 
+    triggers.push_back(new TriggerNode(
+        "holy shield sudden drop",
+        { NextAction("divine shield", ACTION_EMERGENCY) }));
+
     triggers.push_back(
         new TriggerNode(
             "seal",
