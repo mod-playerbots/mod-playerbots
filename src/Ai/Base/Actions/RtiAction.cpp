@@ -6,6 +6,7 @@
 
 #include "RtiAction.h"
 #include "Event.h"
+#include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
 #include "Strategy.h"
@@ -37,6 +38,7 @@ bool RtiAction::Execute(Event event)
     }
 
     context->GetValue<std::string>(type)->Set(text);
+    PlayerbotRepository::instance().Save(botAI);
 
     std::ostringstream out;
     out << type << " set to: ";

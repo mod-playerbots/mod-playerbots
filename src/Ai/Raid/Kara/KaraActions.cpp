@@ -353,7 +353,7 @@ bool AttumenTheHuntsmanManageDpsTimerAction::Execute(Event /*event*/)
 bool MoroesMarkTargetAction::Execute(Event /*event*/)
 {
     // A guest zones in only on its own aggro, so it can be late onto threat lists.
-    GuidVector const& guests = GetInstanceCreatureList(
+    GuidVector const& guests = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).moroesGuests, MOROES_GUEST_CACHE_INTERVAL_MS, bot,
         FindMoroesGuestGuids);
 
@@ -744,7 +744,7 @@ bool TerestianIllhoofMarkTargetAction::Execute(Event /*event*/)
     bool const markKilrek = !terestian || !terestian->HasAura(Id(KaraSpells::SPELL_BROKEN_PACT));
     if (markChains || markKilrek)
     {
-        GuidVector const& adds = GetInstanceCreatureList(
+        GuidVector const& adds = GetInstanceObjectList(
             KaraState(bot->GetInstanceId()).terestianAdds, TERESTIAN_ADDS_CACHE_INTERVAL_MS, bot,
             FindTerestianAddGuids);
 

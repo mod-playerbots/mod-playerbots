@@ -111,15 +111,15 @@ Player* GetClassRolePlayer(Player* bot, ClassRoleAssignment const& assignment);
 ObjectGuid GetClassRolePlayerGuid(ClassRoleAssignment const& assignment);
 bool IsClassRolePlayer(Player* bot, ClassRoleAssignment const& assignment);
 
-// Instance Creature Lists
+// Instance Object Lists
 
-// A cached creature search kept once in the raid's instance state, instead of once per bot like a
-// CalculatedValue, so one search serves every bot. Share a list only when its result is the same
-// whichever bot runs the search: a fixed center and no per-bot filter. A search specific to a bot
-// (e.g., nearby hazards) stays a CalculatedValue. Do not put a CalculatedValue on top; that only
-// adds a second delay. A raid's reset clears its lists but does not count them in wasSet (see
-// ResetInstanceCreatureList).
-struct InstanceCreatureList
+// A cached creature or GameObject search kept once in the raid's instance state, instead of once
+// per bot like a CalculatedValue, so one search serves every bot. Share a list only when its result
+// is the same whichever bot runs the search: a fixed center and no per-bot filter. A search
+// specific to a bot (e.g., nearby hazards) stays a CalculatedValue. Do not put a CalculatedValue on
+// top; that only adds a second delay. A raid's reset clears its lists but does not count them in
+// wasSet (see ResetInstanceObjectList).
+struct InstanceObjectList
 {
     std::optional<uint32> refreshedAt;
     GuidVector guids;
@@ -130,18 +130,21 @@ struct InstanceCreatureList
 // A longer intervalMs is fine for units present at the pull, while a shorter one is needed if bots
 // must respond quickly to a spawn. Read each list through one getter, so every reader passes the
 // same interval.
-GuidVector const& GetInstanceCreatureList(
-    InstanceCreatureList& list, uint32 intervalMs, Player* bot, GuidVector (*search)(Player*));
+GuidVector const& GetInstanceObjectList(
+    InstanceObjectList& list, uint32 intervalMs, Player* bot, GuidVector (*search)(Player*));
 // Void because clearing a cache is not a reset worth the bot's tick: a reset action that returns
 // true ends the tick, and a list read outside encounters (e.g., Illidan's speech check) would be
 // set again before every reset.
-void ResetInstanceCreatureList(InstanceCreatureList& list);
+void ResetInstanceObjectList(InstanceObjectList& list);
 // Creatures of the entries within 2D radius of a fixed center, on the bot's map and in its phase,
 // in loaded grids only. Living only unless includeDead. Unlike a search centered on the bot, the
 // result is the same whichever bot runs it.
 GuidVector FindCreatureGuidsAround(
     Player* bot, Position const& center, float radius, std::vector<uint32> const& entries,
     bool includeDead = false);
+// The same for GameObjects, spawned or not; readers check isSpawned.
+GuidVector FindGameObjectGuidsAround(
+    Player* bot, Position const& center, float radius, std::vector<uint32> const& entries);
 
 // Raid Target Icons (RTI)
 
@@ -190,6 +193,59 @@ bool GetPathStepTowardPoint(
 bool GetPathStepTowardUnit(
     Player* bot, Unit* target, float stopDistance, float stepDistance, float& stepX, float& stepY);
 
+// Spell Range
+
+// Spell range checks in strategies serve one of three purposes, each with its own tool:
+// (1) Holding a position. Will the standard movement leave the bot where it is? The "enemy out of
+//     spell range" trigger moves a bot toward its current target beyond GetRange("spell") +
+//     CONTACT_DISTANCE (29 yd edge to edge by default, but configurable). Use
+//     IsWithinStandardSpellRange when a ranged bot holds a position (e.g., to skip targets it can't
+//     attack from there). Healers move by a different trigger, "party member to heal out of spell
+//     range", which this does not cover.
+// (2) Casting. Will this cast succeed from here? CanCastSpell will pass an out-of-range target, so
+//     first check IsInSpellReach. It applies the bot's range modifiers (talents, glyphs, gear) and
+//     measures range in the way the server does for the spell's targeting. It takes a spell id. For
+//     a spell with one rank, use its id constant. For a spell with ranks, get the bot's highest
+//     known rank with AI_VALUE2(uint32, "spell id", name). Look the name up once and pass the id
+//     to IsInSpellReach, CanCastSpell, and CastSpell, since the name versions of CanCastSpell and
+//     CastSpell each repeat the lookup, which costs several times the range check. For many
+//     targets, call GetSpellReach once and pass its result to IsInSpellReach for each target.
+// (3) Choosing a position. Where should the bot stand? Use constants, which are the same for every
+//     bot and can build other constexpr values. A position must be within the base range (without
+//     modifiers) of every spell the bot casts from it, so that IsInSpellReach passes there. It
+//     must also be within the standard spell range of whatever the bot attacks there, so that
+//     IsWithinStandardSpellRange passes and the standard movement doesn't pull the bot away.
+
+// GetSpellReach returns this for IsInSpellReach; callers don't need to read it.
+enum class SpellReachType : uint8
+{
+    None,   // no such spell (e.g., id 0 from an unknown name), or no range entry
+    Self,   // an area around the caster
+    Point,  // cast at the target's position
+    Melee,  // melee range
+    Target, // cast on the target
+};
+struct SpellReach
+{
+    SpellReachType type = SpellReachType::None;
+    float hostileRange = 0.0f;
+    float friendlyRange = 0.0f;
+};
+
+// GetRange("spell") + CONTACT_DISTANCE. GetRange is a value lookup; get it once for many targets.
+float GetStandardSpellRange(PlayerbotAI* botAI);
+bool IsWithinStandardSpellRange(Player* bot, Unit* target, float standardSpellRange);
+bool IsWithinStandardSpellRange(PlayerbotAI* botAI, Unit* target);
+// How far the spell reaches from this caster (a bot or its pet), with the owner's modifiers to it
+// from talents, glyphs, and gear.
+SpellReach GetSpellReach(Unit* caster, uint32 spellId);
+// Whether the spell reaches the target from where the caster stands. For a spell centered on the
+// caster, whether its area reaches the target (a cone also needs the caster to face it). Tests max
+// range only: CanCastSpell refuses a bot's target within min range or out of line of sight, but
+// passes any spell the bot's pet has without checking.
+bool IsInSpellReach(Unit* caster, Unit* target, SpellReach const& reach);
+bool IsInSpellReach(Unit* caster, Unit* target, uint32 spellId);
+
 // Player Getters
 
 // Requires the main tank to be alive.
@@ -206,7 +262,12 @@ Player* GetNearestPlayerInRadius(Player* bot, float radius);
 // Major dps cooldowns, including Bloodlust. Primarily for use when it is desirable for bots to save
 // cooldowns for particular phases (or for the pull, e.g., until BOSS_ENGAGED_HEALTH_PCT).
 bool IsDpsCooldownAction(Player* bot, Action* action);
-// Includes both single-target and AoE taunts.
+// Blink and Disengage can break formations, send bots into hazards, and pull adds.
+bool IsBlinkOrDisengage(Player* bot, Action* action);
+// Killing Spree is a strong cooldown but in some cases needs to be disabled, primarily when
+// specific melee positioning must be maintained.
+bool IsKillingSpree(Player* bot, Action* action);
+// Includes both single-target and AoE taunts, for any spec (Arms casts Mocking Blow).
 bool IsTauntAction(Player* bot, Action* action);
 // These abilities (e.g., Avenger's Shield) can be problematic on the pull for a council-type boss.
 // Covers tanks only.
@@ -217,8 +278,13 @@ bool IsDpsHoldCandidate(Player* bot, Action* action);
 // Healing, buffs etc. go through a dps hold. Totems don't because some are offensive.
 float GetDpsHoldValue(Player* bot, Action* action);
 
-// Stopping Attacks and Spells
+// Stopping Attacks and Offensive Channels
 
+// These exist instead of AttackStop + CastStop to stop offense without canceling heals or
+// other non-offensive channels, optionally against one enemy only. To stop all attacks, shots,
+// and channels, AttackStop + CastStop suffices, gated on what the bot is doing if the action should
+// return true only when something is stopped.
+//
 // Except for SelectTarget, none of these helpers decides the bot's engine. In a fight, a bot leaves
 // its combat engine through drop target, which runs when its current target is missing or invalid.
 // - Hold and keep the target (StopAttackingAndChanneling or StopAttackingTarget): The hold lasts
@@ -234,13 +300,14 @@ float GetDpsHoldValue(Player* bot, Action* action);
 // True if the bot's swing, auto shot, wand, or channel is aimed at the target. A channel on the
 // ground at enemies counts as aimed at any enemy.
 bool IsAttackingTarget(Player* bot, Unit* target);
-// Stops the bot's swing, queued swing ability (e.g., Heroic Strike), auto shot or wand, and channel
-// aimed at any enemy, regardless of which one, so channeled heals continue. Returns true if
-// anything is stopped.
+// Stops everything offensive: the bot's swing, queued swing ability (e.g., Heroic Strike), auto
+// shot or wand, and a channel aimed at any enemy. Unlike CastStop, it leaves non-offensive
+// channels running (heals, Evocation, Hymn of Hope), since a dps hold lets heals through.
+// Returns true if anything is stopped.
 bool StopAttackingAndChanneling(Player* bot);
 // Stops only what is aimed at the target: the bot's swing, auto shot or wand, and channel on the
-// target enemy or on the ground at enemies, so channeled heals continue. Returns true if anything
-// is stopped.
+// target enemy or on the ground at enemies, so attacks on other units continue. Non-offensive
+// channels continue too. Returns true if anything is stopped.
 bool StopAttackingTarget(Player* bot, Unit* target);
 // Calls StopAttackingAndChanneling and clears the current target.
 void StandDown(PlayerbotAI* botAI);
@@ -279,10 +346,24 @@ bool IsMinionStanceWrongForHold(Player* bot, bool isHeld);
 // Keeps pets and guardians with pet controls out of a fight while a hold lasts. When held, calls
 // them back and sets them passive, saving each one's prior stance. When not held, restores the
 // saved stances and drops them from the list, except a pet that isn't summoned, which keeps its
-// entry until it returns. Returns true if a stance was set or restored. The raid action keeps
-// savedStances as a member; its reset calls this with isHeld false, then clears the list.
+// entry until it returns. Returns true if a stance was set or restored. A raid action should keep
+// savedStances as a member, with its reset calling this with isHeld false and clearing the list.
 bool SetMinionStancesForHold(
     Player* bot, bool isHeld, std::vector<SavedMinionStance>& savedStances);
+
+// Misdirection
+
+// Misdirection (34477) is cast on a player or pet and puts an aura of the same id on the hunter.
+// The hunter's next damaging hit uses up that aura and applies a 4s proc aura (35079). The target
+// of 34477 gets no aura: the hunter's threat manager records it and sends it all the hunter's
+// threat from the cast until 35079 ends. Misdirection is active while either aura is on the hunter.
+bool IsMisdirectionActive(Player* bot);
+// Active, or off cooldown.
+bool CanUseMisdirection(Player* bot);
+// Casts Misdirection on the tank, then while it is active, Steady Shot at the enemy whose threat
+// the tank should get. Every spec has Steady Shot, and it keeps the hunter's casts on that enemy,
+// whatever the hunter's current target. Auto Shot stays on the unit the hunter started shooting.
+bool MisdirectToTank(PlayerbotAI* botAI, Unit* enemy, Player* tank);
 
 // Locking Encounter States
 
@@ -307,8 +388,8 @@ bool ResetIfSet(std::optional<T>& field)
 
 // Miscellaneous
 
-// True if this bot is the first living bot in the group on mapId, for giving one bot a job such as
-// managing shared containers or marking targets.
+// True if this bot is on mapId and is the first living bot in the group in its instance, for giving
+// one bot a job such as managing shared containers or marking targets.
 bool IsMechanicTrackerBot(Player* bot, uint32 mapId);
 // Grid search for dynamic objects for methods to avoid dynobj-based AoE hazards.
 std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius, uint32 spellId);
