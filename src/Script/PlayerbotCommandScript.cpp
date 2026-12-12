@@ -10,11 +10,16 @@
 #include "GuildTaskMgr.h"
 #include "MapMgr.h"
 #include "PerfMonitor.h"
+#include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PlayerbotsDatabase.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
+#include "StringConvert.h"
+#include "Tokenize.h"
 #include "TravelNode.h"
+#include "WorldSession.h"
 #include <mutex>
 #include <shared_mutex>
 
@@ -41,6 +46,8 @@ public:
 
         static ChatCommandTable playerbotsTravelCommandTable = {
             {"generatenode", HandleGenerateTravelNodesCommand, SEC_GAMEMASTER, Console::Yes},
+            {"testpath", HandleTestTravelPathCommand, SEC_GAMEMASTER, Console::Yes},
+            {"linkreport", HandleTravelLinkReportCommand, SEC_GAMEMASTER, Console::Yes},
         };
 
         static ChatCommandTable playerbotsCommandTable = {
@@ -160,6 +167,85 @@ public:
 
         sPerfMonitor.PrintStats();
         sPerfMonitor.DumpJson(false);
+        return true;
+    }
+
+    static TravelNode* FindTravelNodeById(uint32 id)
+    {
+        QueryResult result = PlayerbotsDatabase.Query(
+            Acore::StringFormat("SELECT map_id, x, y, z FROM playerbots_travelnode WHERE id = {}", id));
+        if (!result)
+            return nullptr;
+
+        Field* fields = result->Fetch();
+        WorldPosition const pos(fields[0].Get<uint32>(), fields[1].Get<float>(), fields[2].Get<float>(),
+                                fields[3].Get<float>());
+        return sTravelNodeMap.getNode(pos, nullptr, 0.5f);
+    }
+
+    static bool HandleTestTravelPathCommand(ChatHandler* handler, char const* args)
+    {
+        std::vector<std::string_view> const tokens = Acore::Tokenize(args ? args : "", ' ', false);
+        if (tokens.size() != 2)
+        {
+            handler->PSendSysMessage("Usage: .playerbots travel testpath <fromNodeId|here> <toNodeId>");
+            return true;
+        }
+
+        std::shared_lock<std::shared_timed_mutex> lock(sTravelNodeMap.m_nMapMtx);
+
+        Optional<uint32> const toId = Acore::StringTo<uint32>(tokens[1]);
+        TravelNode* to = toId ? FindTravelNodeById(*toId) : nullptr;
+        if (!to)
+        {
+            handler->PSendSysMessage("There is no loaded travel node with the id {}.", std::string(tokens[1]));
+            return true;
+        }
+
+        TravelNode* from = nullptr;
+        WorldPosition fromPos;
+        if (tokens[0] == "here")
+        {
+            Player* player = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
+            if (!player)
+            {
+                handler->PSendSysMessage("Use 'here' only from a character in the game.");
+                return true;
+            }
+
+            fromPos = WorldPosition(player);
+        }
+        else
+        {
+            Optional<uint32> const fromId = Acore::StringTo<uint32>(tokens[0]);
+            from = fromId ? FindTravelNodeById(*fromId) : nullptr;
+            if (!from)
+            {
+                handler->PSendSysMessage("There is no loaded travel node with the id {}.", std::string(tokens[0]));
+                return true;
+            }
+        }
+
+        for (std::string const& line : sTravelNodeMap.DescribeLinkProbe(from, fromPos, to))
+            handler->PSendSysMessage("{}", line);
+
+        return true;
+    }
+
+    static bool HandleTravelLinkReportCommand(ChatHandler* handler, char const* /*args*/)
+    {
+        if (!sPlayerbotAIConfig.HasLog("linkfail.csv"))
+        {
+            handler->PSendSysMessage("Add linkfail.csv to Playerbots.AllowedLogFiles, then do the command again.");
+            return true;
+        }
+
+        std::shared_lock<std::shared_timed_mutex> lock(sTravelNodeMap.m_nMapMtx);
+        uint32 const rows = sTravelNodeMap.WriteLinkFailReport();
+        handler->PSendSysMessage(
+            "The server wrote {} node(s) to linkfail.csv. The attempt counts are only from the last generation "
+            "since the server started.",
+            rows);
         return true;
     }
 

@@ -111,6 +111,18 @@ enum class TravelNodePathType : uint8
     staticPortal = 6
 };
 
+struct LinkProbeResult
+{
+    std::vector<WorldPosition> path;
+    PathProbeInfo probe;
+    size_t forwardSize = 0;
+    WorldPosition forwardEnd;
+    bool reached = false;
+    bool bridged = false;
+    bool accepted = false;
+    std::string cheatReason;
+};
+
 // A connection between two nodes.
 class TravelNodePath
 {
@@ -369,6 +381,9 @@ public:
     TravelNodePath* BuildPath(TravelNode* endNode, Unit* bot,
                               bool postProcess = false);
 
+    static void ProbeLink(TravelNode* startNode, std::vector<WorldPosition> startPath, TravelNode* endNode, Unit* bot,
+                          LinkProbeResult& result);
+
     void setLinkTo(TravelNode* node, float distance = 0.1f)
     {
         if (this != node)
@@ -564,7 +579,7 @@ public:
 
     // Reject navmesh paths a player can't walk: straight-line fallbacks, steep end stubs, unswimmable water.
     static bool IsPathCheating(std::vector<WorldPosition> const& path,
-                               float endpointDistance);
+                               float endpointDistance, std::string* reason = nullptr);
 
     std::ostringstream const print();
 
@@ -674,6 +689,9 @@ public:
 
     WorldPosition GetTransportDock(WorldPosition const& shipPos, uint32 entry, float maxDist, bool level = false);
 
+    static WorldPosition GetLiftFloor(uint32 entry, WorldPosition const& origin);
+    static bool IsLiftDecoration(uint32 entry);
+
     // Get Random Node
     TravelNode* getRandomNode(WorldPosition pos)
     {
@@ -689,9 +707,6 @@ public:
 
     // No cap; generation-time callers must use this so the saved graph
     // never depends on the runtime budget.
-    static WorldPosition GetLiftFloor(uint32 entry, WorldPosition const& origin);
-    static bool IsLiftDecoration(uint32 entry);
-
     static constexpr uint32 SEARCH_BUDGET_UNLIMITED = 0;
 
     // Finds the best nodePath between two nodes (A* over the node graph).
@@ -751,6 +766,10 @@ public:
     std::vector<uint32> FindTaxiPath(uint32 fromNode, uint32 toNode);
 
     void PrecomputeReachability(bool reportComponents = false);
+
+    uint32 WriteLinkFailReport();
+
+    std::vector<std::string> DescribeLinkProbe(TravelNode* from, WorldPosition fromPos, TravelNode* to);
 
     TravelPath GetFullPath(WorldPosition botPos,
         WorldPosition destination, Unit* bot = nullptr);

@@ -805,8 +805,12 @@ bool WorldPosition::cropPathTo(std::vector<WorldPosition>& path, float maxDistan
 // A sequential series of pathfinding attempts. Returns the complete path and if the patfinder eventually found a way to
 // the destination.
 std::vector<WorldPosition> WorldPosition::getPathFromPath(std::vector<WorldPosition> startPath, Unit* bot,
-                                                          uint8 maxAttempt)
+                                                          uint8 maxAttempt, PathProbeInfo* info)
 {
+    PathProbeInfo localInfo;
+    PathProbeInfo& probe = info ? *info : localInfo;
+    probe = PathProbeInfo();
+
     // We start at the end of the last path.
     WorldPosition currentPos = startPath.back();
 
@@ -831,6 +835,7 @@ std::vector<WorldPosition> WorldPosition::getPathFromPath(std::vector<WorldPosit
     }
 
     // Limit the pathfinding attempts
+    probe.stop = PathProbeStop::MaxSteps;
     for (uint32 i = 0; i < maxAttempt; i++)
     {
         // Reset cached poly state from the previous step so each call
@@ -840,19 +845,83 @@ std::vector<WorldPosition> WorldPosition::getPathFromPath(std::vector<WorldPosit
         path.Clear();
 
         subPath = getPathStepFrom(currentPos, path);
+        ++probe.steps;
+        probe.lastPathType = path.GetPathType();
 
-        if (subPath.empty() || currentPos.distance(&subPath.back()) < sPlayerbotAIConfig.TargetPosRecalcDistance)
+        if (subPath.empty())
+        {
+            probe.stop = PathProbeStop::NoPath;
             break;
+        }
+
+        if (currentPos.distance(&subPath.back()) < sPlayerbotAIConfig.TargetPosRecalcDistance)
+        {
+            probe.stop = PathProbeStop::NoProgress;
+            break;
+        }
 
         fullPath.insert(fullPath.end(), std::next(subPath.begin(), 1), subPath.end());
 
         if (isPathTo(subPath))
+        {
+            probe.stop = PathProbeStop::Arrived;
             break;
+        }
 
         currentPos = subPath.back();
     }
 
     return fullPath;
+}
+
+char const* PathProbeStopName(PathProbeStop stop)
+{
+    switch (stop)
+    {
+        case PathProbeStop::Arrived:
+            return "arrived";
+        case PathProbeStop::NoPath:
+            return "nopath";
+        case PathProbeStop::NoProgress:
+            return "noprogress";
+        case PathProbeStop::MaxSteps:
+            return "maxsteps";
+        case PathProbeStop::NoUnit:
+            return "nounit";
+    }
+
+    return "?";
+}
+
+bool WorldPosition::GetNavMeshOffset(Unit* unit, float& horizontal, float& vertical) const
+{
+    constexpr float SEARCH_HALF_WIDTH = 10.0f;
+    constexpr float SEARCH_HALF_HEIGHT = 60.0f;
+
+    horizontal = vertical = 0.0f;
+
+    if (!unit || !unit->GetMap() || unit->GetMapId() != GetMapId())
+        return false;
+
+    dtNavMeshQuery const* query = unit->GetMap()->GetMapCollisionData().GetMMapData().GetNavMeshQuery();
+    if (!query)
+        return false;
+
+    dtQueryFilter filter;
+    filter.setIncludeFlags(NAV_GROUND | NAV_WATER);
+    filter.setExcludeFlags(NAV_MAGMA | NAV_SLIME | NAV_GROUND_STEEP);
+
+    float const point[3] = {GetPositionY(), GetPositionZ(), GetPositionX()};
+    float const extents[3] = {SEARCH_HALF_WIDTH, SEARCH_HALF_HEIGHT, SEARCH_HALF_WIDTH};
+    float closest[3] = {0.0f, 0.0f, 0.0f};
+    dtPolyRef polyRef = 0;
+
+    if (dtStatusFailed(query->findNearestPoly(point, extents, &filter, &polyRef, closest)) || !polyRef)
+        return false;
+
+    horizontal = std::hypot(closest[2] - GetPositionX(), closest[0] - GetPositionY());
+    vertical = closest[1] - GetPositionZ();
+    return true;
 }
 
 bool WorldPosition::GetReachableRandomPointOnGround(Player* bot, float radius, bool randomRange)

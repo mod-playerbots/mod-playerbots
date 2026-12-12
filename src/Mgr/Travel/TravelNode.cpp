@@ -26,12 +26,14 @@
 #include "Playerbots.h"
 #include "RaceMgr.h"
 #include "ServerFacade.h"
+#include "StringFormat.h"
+#include "Timer.h"
 #include "Transport.h"
 #include "TransportMgr.h"
 
+#include <algorithm>
 #include <array>
 #include <iomanip>
-#include <algorithm>
 #include <limits>
 #include <queue>
 #include <regex>
@@ -52,8 +54,6 @@ namespace
     constexpr float AREA_TRIGGER_EXIT_ADJACENT_DISTANCE = 20.0f;
 
     constexpr uint32 MIN_STRUCTURAL_WALK_LINKS = 3;
-}
-
 
     struct LiftFloorOffset
     {
@@ -69,6 +69,8 @@ namespace
     }};
 
     constexpr std::array<uint32, 2> LIFT_DECORATIONS = {186452, 190119};
+}
+
 // Prints all path properties as a comma-separated string (same order as the constructor arguments).
 std::string const TravelNodePath::print()
 {
@@ -295,6 +297,123 @@ uint32 TravelNodePath::getPrice()
     return taxiPath->price;
 }
 
+namespace
+{
+struct LinkAttemptStats
+{
+    uint32 attempts = 0;
+    uint32 accepted = 0;
+    uint32 noPath = 0;
+    uint32 shortEnd = 0;
+    uint32 rejected = 0;
+    std::map<std::string, uint32> reasons;
+    float bestGap = -1.0f;
+    float bestDz = 0.0f;
+    std::string bestTarget;
+};
+
+std::unordered_map<TravelNode*, LinkAttemptStats> linkAttemptStats;
+
+void RecordLinkAttempt(TravelNode* startNode, TravelNode* endNode, LinkProbeResult const& probe, bool accepted)
+{
+    LinkAttemptStats& stats = linkAttemptStats[startNode];
+    ++stats.attempts;
+
+    if (accepted)
+    {
+        ++stats.accepted;
+        return;
+    }
+
+    if (!probe.cheatReason.empty())
+    {
+        ++stats.rejected;
+        ++stats.reasons[probe.cheatReason.substr(0, probe.cheatReason.find(' '))];
+        return;
+    }
+
+    if (probe.forwardSize <= 1)
+    {
+        ++stats.noPath;
+        return;
+    }
+
+    ++stats.shortEnd;
+
+    WorldPosition const* endPos = endNode->getPosition();
+    float const gap = probe.forwardEnd.GetExactDist2d(endPos);
+    if (stats.bestGap < 0.0f || gap < stats.bestGap)
+    {
+        stats.bestGap = gap;
+        stats.bestDz = probe.forwardEnd.GetPositionZ() - endPos->GetPositionZ();
+        stats.bestTarget = endNode->getName();
+    }
+}
+
+std::string CsvQuote(std::string const& text)
+{
+    std::string quoted = "\"";
+    for (char const c : text)
+    {
+        if (c == '"')
+            quoted += '"';
+        quoted += c;
+    }
+    return quoted + "\"";
+}
+}  // namespace
+
+void TravelNode::ProbeLink(TravelNode* startNode, std::vector<WorldPosition> startPath, TravelNode* endNode, Unit* bot,
+                           LinkProbeResult& result)
+{
+    result = LinkProbeResult();
+
+    WorldPosition* endPos = endNode->getPosition();
+    WorldPosition startPos = startPath.front();
+
+    std::vector<WorldPosition> path = endPos->getPathFromPath(std::move(startPath), bot, 40, &result.probe);
+
+    bool canPath = endPos->isPathTo(path);  // Check if we reached our destination.
+
+    result.forwardSize = path.size();
+    result.forwardEnd = path.empty() ? startPos : path.back();
+    result.reached = canPath;
+
+    bool const startIsPlain = !startNode || (!startNode->isTransport() && !startNode->isPortal() &&
+                                             !startNode->getAreaTriggerId() && !startNode->hasStructuralIncoming());
+    if (!canPath && startIsPlain &&
+        (endNode->getAreaTriggerId() || endNode->isTransport() || endNode->isPortal() ||
+         endNode->hasStructuralIncoming()))
+    {
+        Map* map = endPos->getMap();
+        bool const bridgeClear =
+            !path.empty() &&
+            (!map || map->isInLineOfSight(path.back().GetPositionX(), path.back().GetPositionY(),
+                                          path.back().GetPositionZ() + 2.0f, endPos->GetPositionX(),
+                                          endPos->GetPositionY(), endPos->GetPositionZ() + 2.0f, PHASEMASK_NORMAL,
+                                          LINEOFSIGHT_CHECK_VMAP, VMAP::ModelIgnoreFlags::Nothing));
+        if (bridgeClear && endPos->isPathTo(path, 20.0f))
+        {
+            if (path.back().distance(endPos) > 1.0f)
+            {
+                float mx = (endPos->GetPositionX() + path.back().GetPositionX()) * 0.5f;
+                float my = (endPos->GetPositionY() + path.back().GetPositionY()) * 0.5f;
+                float mz = (endPos->GetPositionZ() + path.back().GetPositionZ()) * 0.5f;
+                path.emplace_back(endPos->GetMapId(), mx, my, mz);
+            }
+            path.push_back(*endPos);
+            canPath = true;
+            result.bridged = true;
+        }
+    }
+
+    if (canPath && TravelPath::IsPathCheating(path, startPos.distance(endPos), &result.cheatReason))
+        canPath = false;
+
+    result.accepted = canPath;
+    result.path = std::move(path);
+}
+
 // Builds (or finishes) the walkable path from this node to endNode, trying the
 // reverse direction as a fallback. Returns the stored path.
 TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postProcess)
@@ -319,50 +438,21 @@ TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postP
 
     WorldPosition* endPos = endNode->getPosition();  // Build the path to the end Node.
 
-    path = endPos->getPathFromPath(path, bot);  // Pathfind from the existing path to the end Node.
+    LinkProbeResult probe;
+    ProbeLink(this, std::move(path), endNode, bot, probe);
+    path = std::move(probe.path);
+    bool canPath = probe.accepted;
+    std::string cheatReason = probe.cheatReason;
 
-    bool canPath = endPos->isPathTo(path);  // Check if we reached our destination.
-
-    // Paths toward a portal/transport node often stall just short of it (the node
-    // sits off-mesh). If we got within 20y, bridge the last stretch manually and accept.
-    if (!canPath && !isTransport() && !isPortal() && !getAreaTriggerId() &&
-        !hasStructuralIncoming() &&
-        (endNode->getAreaTriggerId() || endNode->isTransport() ||
-         endNode->isPortal() || endNode->hasStructuralIncoming()))
+    if (!cheatReason.empty())
     {
-        Map* map = endPos->getMap();
-        bool const bridgeClear =
-            !path.empty() &&
-            (!map || map->isInLineOfSight(path.back().GetPositionX(), path.back().GetPositionY(),
-                                          path.back().GetPositionZ() + 2.0f, endPos->GetPositionX(),
-                                          endPos->GetPositionY(), endPos->GetPositionZ() + 2.0f, PHASEMASK_NORMAL,
-                                          LINEOFSIGHT_CHECK_VMAP, VMAP::ModelIgnoreFlags::Nothing));
-        if (bridgeClear && endPos->isPathTo(path, 20.0f))
-        {
-            if (path.back().distance(endPos) > 1.0f)
-            {
-                float mx = (endPos->GetPositionX() + path.back().GetPositionX()) * 0.5f;
-                float my = (endPos->GetPositionY() + path.back().GetPositionY()) * 0.5f;
-                float mz = (endPos->GetPositionZ() + path.back().GetPositionZ()) * 0.5f;
-                path.emplace_back(endPos->GetMapId(), mx, my, mz);
-            }
-            path.push_back(*endPos);
-            canPath = true;
-        }
-    }
-
-    // Reject too-short or too-steep results — geometry shortcut that
-    // mmap returns but a player can't actually walk.
-    if (canPath && TravelPath::IsPathCheating(path, getPosition()->distance(endNode->getPosition())))
-    {
-        canPath = false;
-
         if (sPlayerbotAIConfig.HasLog("cheat.csv"))
         {
             std::ostringstream out;
             out << "buildgate," << getName() << "," << endNode->getName() << ","
                 << path.size() << ",";
             WorldPosition().printWKT({*getPosition(), *endNode->getPosition()}, out, 1);
+            out << cheatReason << ",";
             sPlayerbotAIConfig.Log("cheat.csv", out.str().c_str());
         }
     }
@@ -403,8 +493,8 @@ TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postP
                 // Re-check the stitched result: partial paths keep their geometry even
                 // when rejected earlier, so the reverse half may contain a jump its
                 // own build already refused.
-                canPath = !TravelPath::IsPathCheating(
-                    path, getPosition()->distance(endNode->getPosition()));
+                canPath =
+                    !TravelPath::IsPathCheating(path, getPosition()->distance(endNode->getPosition()), &cheatReason);
 
                 if (!canPath && sPlayerbotAIConfig.HasLog("cheat.csv"))
                 {
@@ -412,6 +502,7 @@ TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postP
                     out << "stitch," << getName() << "," << endNode->getName() << ","
                         << path.size() << ",";
                     WorldPosition().printWKT({*getPosition(), *endNode->getPosition()}, out, 1);
+                    out << cheatReason << ",";
                     sPlayerbotAIConfig.Log("cheat.csv", out.str().c_str());
                 }
             }
@@ -420,6 +511,34 @@ TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postP
 
     // A complete reverse path is trusted as-is; only the stitched case above needs re-checking.
     returnNodePath->setComplete(canPath);
+
+    if (sPlayerbotAIConfig.HasLog("linkfail.csv"))
+        RecordLinkAttempt(this, endNode, probe, canPath);
+
+    if (sPlayerbotAIConfig.HasLog("buildpath.csv"))
+    {
+        Unit* meshUnit = bot ? bot : TravelMgr::instance().GetPathingCreature(GetMapId());
+        float startMeshH = -1.0f, startMeshV = 0.0f, endMeshH = -1.0f, endMeshV = 0.0f;
+        if (!getPosition()->GetNavMeshOffset(meshUnit, startMeshH, startMeshV))
+            startMeshH = -1.0f;
+        if (!endPos->GetNavMeshOffset(meshUnit, endMeshH, endMeshV))
+            endMeshH = -1.0f;
+
+        WorldPosition* sp = getPosition();
+        WorldPosition const& fe = probe.forwardEnd;
+        sPlayerbotAIConfig.Log(
+            "buildpath.csv", "%s",
+            Acore::StringFormat(
+                "{},{},{:.1f} {:.1f} {:.1f},{:.1f} {:.1f} {:.1f},{},{:.1f} {:.1f} {:.1f},{:.1f},{},{},{},"
+                "{},{:#04x},{},{},{:.1f},{:.1f},{:.1f},{:.1f}",
+                getName(), endNode->getName(), sp->GetPositionX(), sp->GetPositionY(), sp->GetPositionZ(),
+                endPos->GetPositionX(), endPos->GetPositionY(), endPos->GetPositionZ(), probe.forwardSize,
+                fe.GetPositionX(), fe.GetPositionY(), fe.GetPositionZ(),
+                fe.GetExactDist(endPos->GetPositionX(), endPos->GetPositionY(), endPos->GetPositionZ()),
+                probe.reached ? 1 : 0, canPath ? 1 : 0, cheatReason, probe.probe.steps, probe.probe.lastPathType,
+                PathProbeStopName(probe.probe.stop), probe.bridged ? 1 : 0, startMeshH, startMeshV, endMeshH, endMeshV)
+                .c_str());
+    }
 
     // Mark this path as generated in the current run so the cheating-link
     // sweep considers only fresh links, never curated DB-loaded ones.
@@ -821,10 +940,20 @@ static bool IsStubThroughGround(WorldPosition a, WorldPosition b)
 
 // Returns true when a path looks like a navmesh artifact no player could actually
 // walk: giant segment jumps, blind straight lines, near-vertical steps, or deep water.
-bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float endpointDistance)
+bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float endpointDistance, std::string* reason)
 {
     if (rawPath.empty())
         return false;
+
+    auto const fail = [reason](char const* guard, size_t index, WorldPosition const& a, WorldPosition const& b)
+    {
+        if (reason)
+            *reason = Acore::StringFormat("{} seg {} ({:.1f} {:.1f} {:.1f})->({:.1f} {:.1f} {:.1f}) len {:.1f}", guard,
+                                          index, a.GetPositionX(), a.GetPositionY(), a.GetPositionZ(), b.GetPositionX(),
+                                          b.GetPositionY(), b.GetPositionZ(),
+                                          a.GetExactDist(b.GetPositionX(), b.GetPositionY(), b.GetPositionZ()));
+        return true;
+    };
 
     // Collapse consecutive duplicate points first: a doubled endpoint makes
     // Guard 2 measure a zero-length terminal stub and miss the real one.
@@ -845,7 +974,7 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
     for (size_t i = 1; i < path.size(); ++i)
         if (path[i - 1].GetMapId() == path[i].GetMapId() &&
             path[i - 1].distance(path[i]) > MAX_WALK_SEGMENT)
-            return true;
+            return fail("jump", i, path[i - 1], path[i]);
 
     // Guard 0b: inside the path, mesh segments stay under ~8y (p99 7.5y over
     // a full regen), so a longer one is a straight line the pathfinder fell
@@ -854,12 +983,12 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
     constexpr float MAX_INTERIOR_SEGMENT = 10.0f;
     for (size_t i = 2; i + 1 < path.size(); ++i)
         if (path[i - 1].GetMapId() == path[i].GetMapId() && path[i - 1].distance(path[i]) > MAX_INTERIOR_SEGMENT)
-            return true;
+            return fail("interior", i, path[i - 1], path[i]);
 
     // Guard 1: 2-point path for >5y is navmesh "gave up" — straight
     // line through whatever's between A and B.
     if (path.size() == 2 && endpointDistance > 5.0f)
-        return true;
+        return fail("twopoint", 1, path[0], path[1]);
 
     // Guard 2: steep near-vertical steps. The first and last segments only join the
     // raw node position to the mesh and are often steep for harmless data reasons,
@@ -880,10 +1009,10 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
         {
             float stubRun = path.front().GetExactDist2d(path[1].GetPositionX(), path[1].GetPositionY());
             if (path.size() <= 3 || stubRun > MAX_STUB_RUN || isSteep(path[1], path[2]))
-                return true;
+                return fail("steepstart", 1, path.front(), path[1]);
 
             if (IsStubThroughGround(path.front(), path[1]))
-                return true;
+                return fail("buriedstart", 1, path.front(), path[1]);
         }
 
         WorldPosition const& c = path.back();
@@ -892,15 +1021,15 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
         {
             float stubRun = c.GetExactDist2d(d.GetPositionX(), d.GetPositionY());
             if (path.size() <= 3 || stubRun > MAX_STUB_RUN || isSteep(d, path[path.size() - 3]))
-                return true;
+                return fail("steepend", path.size() - 1, d, c);
 
             if (IsStubThroughGround(d, c))
-                return true;
+                return fail("buriedend", path.size() - 1, d, c);
         }
     }
-    for (WorldPosition point : path)
-        if (point.isDarkWater())
-            return true;
+    for (size_t i = 0; i < path.size(); ++i)
+        if (path[i].isDarkWater())
+            return fail("darkwater", i, path[i], path[i]);
 
     return false;
 }
@@ -1852,6 +1981,7 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
     // remembering failures so a bad node is only tested once.
     std::vector<TravelNode*> badStartNodes, badEndNodes;
     int64 const travelGold = (int64)TravelBudgetFor(player);
+    uint32 rejectedEnd = 0, noComponent = 0, emptyRoute = 0, unreachableStart = 0;
 
     for (TravelNode* e : endCandidates)
     {
@@ -1888,6 +2018,7 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
 
         if (!endPathOk)
         {
+            ++rejectedEnd;
             badEndNodes.push_back(e);
             continue;
         }
@@ -1899,7 +2030,10 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
             if (!s || s == e)
                 continue;
             if (!s->hasRouteTo(e))
+            {
+                ++noComponent;
                 continue;
+            }
 
             WorldPosition startNodePos = *s->getPosition();
 
@@ -1908,6 +2042,7 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
             TravelNodeRoute route = GetNodeRoute(s, e, player, SEARCH_BUDGET_DEFAULT, travelGold, &budgetExhausted);
             if (route.isEmpty())
             {
+                ++emptyRoute;
                 if (budgetExhausted)
                     badStartNodes.push_back(s);
                 continue;
@@ -1943,6 +2078,7 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
 
             if (!startPathOk)
             {
+                ++unreachableStart;
                 badStartNodes.push_back(s);
                 continue;
             }
@@ -1953,6 +2089,13 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
             return path;
         }
     }
+
+    LOG_DEBUG("playerbots",
+              "[TravelFail] {} no graph route map {} ({:.0f},{:.0f},{:.0f}) -> map {}: {} start / {} end candidates, "
+              "rejected: end {}, no component {}, empty route {}, unreachable start {}",
+              bot ? bot->GetName() : "?", botPos.GetMapId(), botPos.GetPositionX(), botPos.GetPositionY(),
+              botPos.GetPositionZ(), destination.GetMapId(), startCandidates.size(), endCandidates.size(), rejectedEnd,
+              noComponent, emptyRoute, unreachableStart);
 
     // Fallback when the graph gave no usable route: try a direct chained mmap probe
     // on the bot's own map (step budget: Playerbots.TravelNodeProbeSteps, 0 = off).
@@ -2344,6 +2487,27 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
     node->setLinked(true);
 }
 
+WorldPosition TravelNodeMap::GetLiftFloor(uint32 entry, WorldPosition const& origin)
+{
+    for (LiftFloorOffset const& offset : LIFT_FLOOR_OFFSETS)
+    {
+        if (offset.entry != entry)
+            continue;
+
+        float const o = origin.GetOrientation();
+        return WorldPosition(origin.GetMapId(), origin.GetPositionX() + std::cos(o) * offset.x - std::sin(o) * offset.y,
+                             origin.GetPositionY() + std::sin(o) * offset.x + std::cos(o) * offset.y,
+                             origin.GetPositionZ() + offset.z, o);
+    }
+
+    return origin;
+}
+
+bool TravelNodeMap::IsLiftDecoration(uint32 entry)
+{
+    return std::find(LIFT_DECORATIONS.begin(), LIFT_DECORATIONS.end(), entry) != LIFT_DECORATIONS.end();
+}
+
 void TravelNodeMap::generateTransportNodes()
 {
     std::unordered_set<uint32> spawnedTransports;
@@ -2511,27 +2675,6 @@ void TravelNodeMap::generateTransportNodes()
                     prevNode = node;
                 }
             }
-WorldPosition TravelNodeMap::GetLiftFloor(uint32 entry, WorldPosition const& origin)
-{
-    for (LiftFloorOffset const& offset : LIFT_FLOOR_OFFSETS)
-    {
-        if (offset.entry != entry)
-            continue;
-
-        float const o = origin.GetOrientation();
-        return WorldPosition(origin.GetMapId(), origin.GetPositionX() + std::cos(o) * offset.x - std::sin(o) * offset.y,
-                             origin.GetPositionY() + std::sin(o) * offset.x + std::cos(o) * offset.y,
-                             origin.GetPositionZ() + offset.z, o);
-    }
-
-    return origin;
-}
-
-bool TravelNodeMap::IsLiftDecoration(uint32 entry)
-{
-    return std::find(LIFT_DECORATIONS.begin(), LIFT_DECORATIONS.end(), entry) != LIFT_DECORATIONS.end();
-}
-
 
             if (prevNode)
             {
@@ -2987,6 +3130,7 @@ uint32 TravelNodeMap::pruneCheatingWalkLinks(std::vector<TravelNode*> const& sca
 
         // Collect first; removeLinkTo mutates the link map we're iterating.
         std::vector<TravelNode*> cheats;
+        std::vector<std::string> cheatReasons;
         for (auto& link : *startNode->getLinks())
         {
             if (link.second->getPathType() != TravelNodePathType::walk)
@@ -3004,12 +3148,17 @@ uint32 TravelNodeMap::pruneCheatingWalkLinks(std::vector<TravelNode*> const& sca
 
             float const endDist =
                 startNode->getPosition()->distance(link.first->getPosition());
-            if (TravelPath::IsPathCheating(link.second->GetPath(), endDist))
+            std::string reason;
+            if (TravelPath::IsPathCheating(link.second->GetPath(), endDist, &reason))
+            {
                 cheats.push_back(link.first);
+                cheatReasons.push_back(std::move(reason));
+            }
         }
 
-        for (auto* endNode : cheats)
+        for (size_t c = 0; c < cheats.size(); ++c)
         {
+            TravelNode* endNode = cheats[c];
             WorldPosition* sp = startNode->getPosition();
             WorldPosition* ep = endNode->getPosition();
             // Per-link detail at debug; removeCheatingPaths logs the
@@ -3027,6 +3176,7 @@ uint32 TravelNodeMap::pruneCheatingWalkLinks(std::vector<TravelNode*> const& sca
                 out << "sweep," << startNode->getName() << "," << endNode->getName()
                     << "," << startNode->getPathTo(endNode)->GetPath().size() << ",";
                 WorldPosition().printWKT({*sp, *ep}, out, 1);
+                out << cheatReasons[c] << ",";
                 sPlayerbotAIConfig.Log("cheat.csv", out.str().c_str());
             }
 
@@ -3092,6 +3242,8 @@ void TravelNodeMap::calculatePathCosts()
 
 void TravelNodeMap::generatePaths()
 {
+    linkAttemptStats.clear();
+
     // Re-create the areaTrigger, transport and portal links every run: they are only
     // born in generateNodes(), so a link reset would otherwise leave instance
     // entrances, portals and transports orphaned. Must run before generateWalkPaths,
@@ -3138,6 +3290,7 @@ void TravelNodeMap::generateAll()
     saveNodeStore();
 
     PrecomputeReachability(true);
+    WriteLinkFailReport();
 
     TravelMgr::instance().loadMapTransfers();
 }
@@ -3175,6 +3328,7 @@ void TravelNodeMap::Init()
     }
 
     PrecomputeReachability(true);
+    WriteLinkFailReport();
 
     TravelMgr::instance().loadMapTransfers();
 }
@@ -3855,6 +4009,166 @@ void TravelNodeMap::logComponentConnectivity()
     uint32 const remaining = static_cast<uint32>(sizeById.size()) - 1 - reported;
     if (remaining > 0)
         LOG_DEBUG("playerbots", "---- {} further disconnected component(s) not listed.", remaining);
+}
+
+uint32 TravelNodeMap::WriteLinkFailReport()
+{
+    if (!sPlayerbotAIConfig.HasLog("linkfail.csv"))
+        return 0;
+
+    std::unordered_map<uint32, uint32> sizeById;
+    for (TravelNode* node : _nodes)
+        if (node)
+            ++sizeById[node->getComponentId()];
+
+    uint32 mainId = 0;
+    uint32 mainSize = 0;
+    for (auto const& [id, size] : sizeById)
+    {
+        if (size > mainSize)
+        {
+            mainSize = size;
+            mainId = id;
+        }
+    }
+
+    sPlayerbotAIConfig.Log("linkfail.csv",
+                           "name,map,x,y,z,links,walkLinks,componentSize,inMain,meshH,meshV,attempts,accepted,"
+                           "noPath,shortEnd,rejected,reasons,bestTarget,bestGap,bestDz");
+
+    uint32 rows = 0;
+    uint32 noLinks = 0;
+    uint32 outside = 0;
+    for (TravelNode* node : _nodes)
+    {
+        if (!node)
+            continue;
+
+        uint32 walkLinks = 0;
+        for (auto const& link : *node->getLinks())
+            if (link.second->getPathType() == TravelNodePathType::walk)
+                ++walkLinks;
+
+        uint32 const links = static_cast<uint32>(node->getLinks()->size());
+        bool const inMain = node->getComponentId() == mainId;
+        if (inMain && links)
+            continue;
+
+        noLinks += links ? 0 : 1;
+        outside += inMain ? 0 : 1;
+
+        WorldPosition* pos = node->getPosition();
+        float meshH = -1.0f, meshV = 0.0f;
+        if (!pos->GetNavMeshOffset(TravelMgr::instance().GetPathingCreature(node->GetMapId()), meshH, meshV))
+            meshH = -1.0f;
+
+        LinkAttemptStats stats;
+        if (auto it = linkAttemptStats.find(node); it != linkAttemptStats.end())
+            stats = it->second;
+
+        std::string reasons;
+        for (auto const& [reason, count] : stats.reasons)
+            reasons += (reasons.empty() ? "" : ";") + reason + ":" + std::to_string(count);
+
+        sPlayerbotAIConfig.Log(
+            "linkfail.csv", "%s",
+            Acore::StringFormat(
+                "{},{},{:.1f},{:.1f},{:.1f},{},{},{},{},{:.1f},{:.1f},{},{},{},{},{},{},{},{:.1f},{:.1f}",
+                CsvQuote(node->getName()), node->GetMapId(), pos->GetPositionX(), pos->GetPositionY(),
+                pos->GetPositionZ(), links, walkLinks, sizeById[node->getComponentId()], inMain ? 1 : 0, meshH, meshV,
+                stats.attempts, stats.accepted, stats.noPath, stats.shortEnd, stats.rejected, reasons,
+                CsvQuote(stats.bestTarget), stats.bestGap, stats.bestDz)
+                .c_str());
+        ++rows;
+    }
+
+    TravelMgr::instance().ReleasePathingCreatures();
+
+    LOG_INFO("playerbots", ">> linkfail.csv: {} nodes without links, {} outside the main component ({} nodes).",
+             noLinks, outside, mainSize);
+    return rows;
+}
+
+namespace
+{
+std::string DescribePathType(uint32 type)
+{
+    static std::pair<uint32, char const*> const NAMES[] = {{PATHFIND_NORMAL, "normal"},
+                                                           {PATHFIND_SHORTCUT, "shortcut"},
+                                                           {PATHFIND_INCOMPLETE, "incomplete"},
+                                                           {PATHFIND_NOPATH, "nopath"},
+                                                           {PATHFIND_NOT_USING_PATH, "notusingpath"},
+                                                           {PATHFIND_SHORT, "short"},
+                                                           {PATHFIND_FARFROMPOLY_START, "farfrompoly_start"},
+                                                           {PATHFIND_FARFROMPOLY_END, "farfrompoly_end"}};
+
+    std::string out;
+    for (auto const& [flag, name] : NAMES)
+        if (type & flag)
+            out += (out.empty() ? "" : "|") + std::string(name);
+
+    return out.empty() ? "blank" : out;
+}
+
+std::string DescribeNavMeshOffset(WorldPosition pos, Unit* unit)
+{
+    float horizontal = 0.0f, vertical = 0.0f;
+    if (!pos.GetNavMeshOffset(unit, horizontal, vertical))
+        return "no navmesh polygon is within 10 y across and 60 y up or down";
+
+    return Acore::StringFormat("nearest navmesh polygon {:.1f} y across, {:+.1f} y {}", horizontal, vertical,
+                               vertical >= 0.0f ? "up" : "down");
+}
+}  // namespace
+
+std::vector<std::string> TravelNodeMap::DescribeLinkProbe(TravelNode* from, WorldPosition fromPos, TravelNode* to)
+{
+    std::vector<std::string> lines;
+    WorldPosition startPos = from ? *from->getPosition() : fromPos;
+    WorldPosition* endPos = to->getPosition();
+
+    if (startPos.GetMapId() != endPos->GetMapId())
+    {
+        lines.push_back(Acore::StringFormat("Start (map {}) and target (map {}) are on different maps.",
+                                            startPos.GetMapId(), endPos->GetMapId()));
+        return lines;
+    }
+
+    Unit* unit = TravelMgr::instance().GetPathingCreature(endPos->GetMapId());
+
+    lines.push_back(Acore::StringFormat("From {} ({:.1f}, {:.1f}, {:.1f}): {}", from ? from->getName() : "position",
+                                        startPos.GetPositionX(), startPos.GetPositionY(), startPos.GetPositionZ(),
+                                        DescribeNavMeshOffset(startPos, unit)));
+    lines.push_back(Acore::StringFormat("To {} ({:.1f}, {:.1f}, {:.1f}): {}", to->getName(), endPos->GetPositionX(),
+                                        endPos->GetPositionY(), endPos->GetPositionZ(),
+                                        DescribeNavMeshOffset(*endPos, unit)));
+
+    LinkProbeResult result;
+    TravelNode::ProbeLink(from, {startPos}, to, nullptr, result);
+
+    WorldPosition const& fe = result.forwardEnd;
+    lines.push_back(Acore::StringFormat("Probe: {} step(s), stopped: {}, last path type {:#04x} ({}), {} point(s)",
+                                        result.probe.steps, PathProbeStopName(result.probe.stop),
+                                        result.probe.lastPathType, DescribePathType(result.probe.lastPathType),
+                                        result.forwardSize));
+    lines.push_back(Acore::StringFormat("Forward end ({:.1f}, {:.1f}, {:.1f}): {:.1f} y across, {:+.1f} y high from "
+                                        "the target; reached: {}",
+                                        fe.GetPositionX(), fe.GetPositionY(), fe.GetPositionZ(),
+                                        fe.GetExactDist2d(endPos), fe.GetPositionZ() - endPos->GetPositionZ(),
+                                        result.reached ? "yes" : "no"));
+    lines.push_back(Acore::StringFormat("Bridge to a structural node: {}", result.bridged ? "added" : "no"));
+    lines.push_back(Acore::StringFormat("Cheat checks: {}",
+                                        result.cheatReason.empty() ? "passed" : "rejected, " + result.cheatReason));
+    lines.push_back(Acore::StringFormat("Result: {}", result.accepted ? "ACCEPTED" : "REJECTED"));
+
+    if (from)
+        lines.push_back(Acore::StringFormat("Stored: link {}, path {}", from->hasLinkTo(to) ? "yes" : "no",
+                                            from->hasPathTo(to)
+                                                ? (from->getPathTo(to)->getComplete() ? "complete" : "partial")
+                                                : "none"));
+
+    TravelMgr::instance().ReleasePathingCreatures();
+    return lines;
 }
 
 void TravelNodeMap::PrecomputeReachability(bool reportComponents)

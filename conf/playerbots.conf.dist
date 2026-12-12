@@ -2757,6 +2757,13 @@ Playerbots.BroadcastChanceGuildManagement = 30000
 # pathfind_result.csv = one row
 # per fresh route resolution (graph|probe|cache-kept|beeline). Both start
 # fresh each server run and cost nothing when not listed.
+# The travel graph generation writes these files:
+# buildpath.csv: one row for each walk link attempt. The row gives the end gap, the probe steps,
+# the last PathType, the reason the probe stopped, the bridge and the navmesh distance of the two nodes.
+# cheat.csv: the links that a path check refused.
+# crop.csv: the links that the generation removed because they were redundant.
+# linkfail.csv: the nodes without links or outside the main component, with their attempt counts.
+# The server writes this file after it loads or generates the graph, and on '.playerbots travel linkreport'.
 # Example: Playerbots.AllowedLogFiles = travelNodes.csv,travelPaths.csv,TravelNodeStore.h,
 #          bot_movement.csv,pathfind_result.csv
 Playerbots.AllowedLogFiles = ""

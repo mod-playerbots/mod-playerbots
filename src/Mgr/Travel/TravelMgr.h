@@ -38,6 +38,24 @@ class Vector3;
 class Vector4;
 }  // namespace G3D
 
+enum class PathProbeStop : uint8
+{
+    Arrived,
+    NoPath,
+    NoProgress,
+    MaxSteps,
+    NoUnit
+};
+
+struct PathProbeInfo
+{
+    uint32 steps = 0;
+    uint32 lastPathType = 0;
+    PathProbeStop stop = PathProbeStop::NoUnit;
+};
+
+char const* PathProbeStopName(PathProbeStop stop);
+
 // Constructor types for WorldPosition
 enum WorldPositionConst
 {
@@ -302,7 +320,10 @@ public:
 
     // Pathfinding
     std::vector<WorldPosition> getPathStepFrom(WorldPosition startPos, PathGenerator& pathfinder);
-    std::vector<WorldPosition> getPathFromPath(std::vector<WorldPosition> startPath, Unit* bot, uint8 maxAttempt = 40);
+    std::vector<WorldPosition> getPathFromPath(std::vector<WorldPosition> startPath, Unit* bot, uint8 maxAttempt = 40,
+                                               PathProbeInfo* info = nullptr);
+
+    bool GetNavMeshOffset(Unit* unit, float& horizontal, float& vertical) const;
 
     std::vector<WorldPosition> getPathFrom(WorldPosition startPos, Unit* bot)
     {
