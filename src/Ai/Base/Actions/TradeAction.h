@@ -23,7 +23,6 @@ public:
     // after the handshake, so the first trade call only initiates; the offer
     // is remembered and replayed once the window is open.
     bool PlacePendingItems();
-    void ClearPendingItems() { _pendingText.clear(); }
 
 private:
     bool TradeItem(Item const* item, int8 slot);

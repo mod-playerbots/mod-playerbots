@@ -141,11 +141,6 @@ bool TradeStatusAction::Execute(Event event)
             tradeAction->PlacePendingItems();
         return true;
     }
-    else if (status == TRADE_STATUS_TRADE_CANCELED)
-    {
-        if (TradeAction* tradeAction = dynamic_cast<TradeAction*>(botAI->GetAiObjectContext()->GetAction("trade")))
-            tradeAction->ClearPendingItems();
-    }
     return false;
 }
 
