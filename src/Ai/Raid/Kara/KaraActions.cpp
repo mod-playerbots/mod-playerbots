@@ -25,7 +25,6 @@ using namespace EncounterHelpers;
 
 bool KarazhanResetEncounterStatesAction::Execute(Event /*event*/)
 {
-    uint32 const instanceId = bot->GetInstanceId();
     bool reset = false;
 
     Action* redAction = context->GetAction("netherspite block red beam");
@@ -106,18 +105,23 @@ bool KarazhanResetEncounterStatesAction::Execute(Event /*event*/)
         Id(KaraNpcs::NPC_TERESTIAN_ILLHOOF),
     });
 
-    reset |= KaraResetInstance(instanceId);
+    reset |= KaraResetInstance(bot->GetInstanceId());
 
     return reset;
 }
 
-bool KarazhanSetTremorTotemAction::Execute(Event /*event*/)
+bool KarazhanSetTremorTotemAction::isUseful()
 {
-    return botAI->CanCastSpell(Id(KaraSpells::SPELL_TREMOR_TOTEM), bot) &&
-        botAI->CastSpell(Id(KaraSpells::SPELL_TREMOR_TOTEM), bot);
+    return !AI_VALUE2(bool, "has totem", "tremor totem");
 }
 
-// Trash
+bool KarazhanSetTremorTotemAction::Execute(Event /*event*/)
+{
+    constexpr uint32 tremorTotem = Id(KaraSpells::SPELL_TREMOR_TOTEM);
+    return botAI->CanCastSpell(tremorTotem, bot) && botAI->CastSpell(tremorTotem, bot);
+}
+
+// Trash (Mana Warps)
 
 bool ManaWarpCastStunSpellAction::Execute(Event /*event*/)
 {
@@ -125,15 +129,13 @@ bool ManaWarpCastStunSpellAction::Execute(Event /*event*/)
     if (!warp)
         return false;
 
-    auto const castStun = [&](char const* spell)
+    auto const getSpellId = [&](char const* name) { return AI_VALUE2(uint32, "spell id", name); };
+    auto const castStun = [&](uint32 spellId)
     {
-        return botAI->CanCastSpell(spell, warp) && botAI->CastSpell(spell, warp);
+        return IsInSpellReach(bot, warp, spellId) && botAI->CanCastSpell(spellId, warp) &&
+            botAI->CastSpell(spellId, warp);
     };
 
-    // The warp is within the bot's stun reach, but a Tauren's reach is War Stomp's, so melee stuns
-    // still test melee range: CanCastSpell passes targets out of range, and a failed cast still
-    // turns the bot.
-    bool const inMeleeRange = bot->IsWithinMeleeRange(warp);
     bool stunned = false;
     switch (bot->getClass())
     {
@@ -141,23 +143,27 @@ bool ManaWarpCastStunSpellAction::Execute(Event /*event*/)
         {
             ShapeshiftForm const form = bot->GetShapeshiftForm();
             if (form == FORM_BEAR || form == FORM_DIREBEAR)
-                stunned = inMeleeRange && castStun("bash");
+                stunned = castStun(getSpellId("bash"));
             else if (form == FORM_CAT)
-                stunned = inMeleeRange && castStun("maim");
+                stunned = castStun(getSpellId("maim"));
             break;
         }
         case CLASS_PALADIN:
-            stunned = castStun("hammer of justice");
+            stunned = castStun(getSpellId("hammer of justice"));
             break;
         case CLASS_ROGUE:
-            stunned = inMeleeRange && castStun("kidney shot");
+            stunned = castStun(getSpellId("kidney shot"));
             break;
         case CLASS_WARLOCK:
-            stunned = castStun("shadowfury");
+            stunned = castStun(getSpellId("shadowfury"));
             break;
         case CLASS_WARRIOR:
-            stunned = inMeleeRange && (castStun("concussion blow") || castStun("shockwave"));
+        {
+            stunned = castStun(Id(KaraSpells::SPELL_CONCUSSION_BLOW)) ||
+                (bot->isInFront(warp, SHOCKWAVE_CONE_ARC) &&
+                 castStun(Id(KaraSpells::SPELL_SHOCKWAVE)));
             break;
+        }
         default:
             break;
     }
@@ -165,7 +171,8 @@ bool ManaWarpCastStunSpellAction::Execute(Event /*event*/)
     if (stunned)
         return true;
 
-    if (bot->getRace() != RACE_TAUREN || bot->GetExactDist(warp) > WAR_STOMP_RADIUS)
+    constexpr uint32 warStomp = Id(KaraSpells::SPELL_WAR_STOMP);
+    if (bot->getRace() != RACE_TAUREN || !IsInSpellReach(bot, warp, warStomp))
         return false;
 
     // Too late if Warp Breach would finish before War Stomp lands.
@@ -173,7 +180,7 @@ bool ManaWarpCastStunSpellAction::Execute(Event /*event*/)
     if (breach && breach->GetCastTimeRemaining() <= static_cast<int32>(WAR_STOMP_CAST_MS))
         return false;
 
-    if (!botAI->CanCastSpell("war stomp", bot) || !botAI->CastSpell("war stomp", bot))
+    if (!botAI->CanCastSpell(warStomp, bot) || !botAI->CastSpell(warStomp, bot))
         return false;
 
     ClaimManaWarpForWarStomp(warp);
@@ -187,21 +194,21 @@ bool ManaWarpStandByToStunAction::Execute(Event /*event*/)
     if (!warp)
         return false;
 
-    float const reach = GetManaWarpStunReach(botAI);
-    if (bot->GetExactDist(warp) <= reach)
+    ManaWarpStun const stun = GetManaWarpStun(botAI);
+    if (IsInSpellReach(bot, warp, stun.reach))
         return true;
 
     // MoveTo measures edge to edge.
     float const distance = std::max(
-        0.0f, reach - MANA_WARP_STUN_APPROACH_MARGIN - bot->GetCombatReach() -
+        0.0f, stun.approachDistance - MANA_WARP_STUN_APPROACH_MARGIN - bot->GetCombatReach() -
             warp->GetCombatReach());
     return MoveTo(warp, distance, MovementPriority::MOVEMENT_COMBAT);
 }
 
 // Attumen the Huntsman
 
-// Steps the tank away from every player in reach of Shadow Cleave (from the tank) or Intangible
-// Presence (from Attumen), until each is clear.
+// The first assist tank pulls unmounted Attumen away from the group until nobody else is close
+// enough to be hit by Shadow Cleave or Intangible Presence.
 bool AttumenTheHuntsmanAssistTankPositionUnmountedAction::Execute(Event /*event*/)
 {
     Unit* midnight = FindThreatTarget(bot, "midnight");
@@ -226,10 +233,9 @@ bool AttumenTheHuntsmanAssistTankPositionUnmountedAction::Execute(Event /*event*
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member == bot || !member->IsAlive() || member->GetMapId() != KARA_MAP_ID)
+        if (!member || member == bot || !member->IsAlive() || !bot->IsInMap(member))
             continue;
 
-        // A cleave's jump adds the member's reach; Intangible Presence doesn't.
         float const cleaveJump = SHADOW_CLEAVE_JUMP_RADIUS + member->GetCombatReach();
         float const memberShortfall = ATTUMEN_HAZARD_CLEARANCE + std::max(
             cleaveJump - bot->GetExactDist2d(member),
@@ -297,11 +303,10 @@ bool AttumenTheHuntsmanTankPositionMountedAction::Execute(Event /*event*/)
         return false;
     }
 
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, position, arrivalDist, attumen, moveX, moveY, backwards))
+    if (!GetStepToPosition(bot, position, KARA_ARRIVAL_DISTANCE, attumen, moveX, moveY, backwards))
         return false;
 
     return MoveTo(
@@ -345,19 +350,20 @@ bool AttumenTheHuntsmanSelectTargetForHoldAction::Execute(Event /*event*/)
 bool AttumenTheHuntsmanManageDpsTimerAction::Execute(Event /*event*/)
 {
     uint32 const now = getMSTime();
-    return EmplaceIfUnset(KaraState(bot->GetInstanceId()).attumenDpsHoldTimer, now);
+    return EmplaceIfUnset(KaraState(bot->GetInstanceId()).attumenDpsHoldStartMs, now);
 }
 
-// Moroes
+// Moroes <Tower Steward>
 
 bool MoroesMarkTargetAction::Execute(Event /*event*/)
 {
-    // A guest zones in only on its own aggro, so it can be late onto threat lists.
+    // The guests aren't found from threat lists because each one gets on them only after it aggros,
+    // which can be late.
     GuidVector const& guests = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).moroesGuests, MOROES_GUEST_CACHE_INTERVAL_MS, bot,
         FindMoroesGuestGuids);
 
-    for (uint32 entry : MOROES_GUESTS_IN_KILL_ORDER)
+    for (uint32 entry : MOROES_GUEST_ENTRIES)
     {
         for (ObjectGuid const& guid : guests)
         {
@@ -390,9 +396,9 @@ bool MaidenOfVirtueTankPositionBossAction::Execute(Event /*event*/)
     if (GetNearestRepentantHealer(bot, maiden))
         return false;
 
-    Position const& position = MAIDEN_OF_VIRTUE_POSITION;
+    Position const& position = MAIDEN_OF_VIRTUE_TANKING_POSITION;
     float const distToPosition = maiden->GetExactDist2d(position);
-    if (distToPosition <= MAIDEN_OF_VIRTUE_POSITION_TOLERANCE)
+    if (distToPosition <= MAIDEN_OF_VIRTUE_BOSS_ARRIVAL_DISTANCE)
         return false;
 
     float const ratio = MAIDEN_OF_VIRTUE_TANK_LEAD_DISTANCE / distToPosition;
@@ -405,7 +411,7 @@ bool MaidenOfVirtueTankPositionBossAction::Execute(Event /*event*/)
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, destination, MAIDEN_OF_VIRTUE_POSITION_TOLERANCE, maiden, moveX, moveY, backwards))
+            bot, destination, KARA_ARRIVAL_DISTANCE, maiden, moveX, moveY, backwards))
     {
         return false;
     }
@@ -428,11 +434,10 @@ bool MaidenOfVirtueMoveBossToStunnedHealerAction::Execute(Event /*event*/)
     if (maiden->GetExactDist2d(healer) <= MAIDEN_REPENTANCE_BREAK_DISTANCE)
         return false;
 
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, *healer, arrivalDist, maiden, moveX, moveY, backwards))
+    if (!GetStepToPosition(bot, *healer, KARA_ARRIVAL_DISTANCE, maiden, moveX, moveY, backwards))
         return false;
 
     return MoveTo(
@@ -442,10 +447,9 @@ bool MaidenOfVirtueMoveBossToStunnedHealerAction::Execute(Event /*event*/)
 
 bool MaidenOfVirtuePositionRangedBetweenPillarsAction::Execute(Event /*event*/)
 {
-    constexpr float arrivalDist = 2.0f;
     for (Position const& position : MAIDEN_OF_VIRTUE_RANGED_POSITIONS)
     {
-        if (bot->GetExactDist2d(position) <= arrivalDist)
+        if (bot->GetExactDist2d(position) <= KARA_ARRIVAL_DISTANCE)
             return false;
     }
 
@@ -453,9 +457,7 @@ bool MaidenOfVirtuePositionRangedBetweenPillarsAction::Execute(Event /*event*/)
     if (!group)
         return false;
 
-    constexpr uint8 maxIndex = 7;
-    uint8 index = 0;
-
+    size_t index = 0;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
@@ -465,12 +467,7 @@ bool MaidenOfVirtuePositionRangedBetweenPillarsAction::Execute(Event /*event*/)
         if (member == bot)
             break;
 
-        if (index >= maxIndex)
-        {
-            index = 0;
-            continue;
-        }
-        index++;
+        index = (index + 1) % MAIDEN_OF_VIRTUE_RANGED_POSITIONS.size();
     }
 
     Position const& position = MAIDEN_OF_VIRTUE_RANGED_POSITIONS[index];
@@ -479,10 +476,15 @@ bool MaidenOfVirtuePositionRangedBetweenPillarsAction::Execute(Event /*event*/)
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
+bool MaidenOfVirtueSetGroundingTotemAction::isUseful()
+{
+    return !AI_VALUE2(bool, "has totem", "grounding totem");
+}
+
 bool MaidenOfVirtueSetGroundingTotemAction::Execute(Event /*event*/)
 {
-    return botAI->CanCastSpell(Id(KaraSpells::SPELL_GROUNDING_TOTEM), bot) &&
-        botAI->CastSpell(Id(KaraSpells::SPELL_GROUNDING_TOTEM), bot);
+    constexpr uint32 groundingTotem = Id(KaraSpells::SPELL_GROUNDING_TOTEM);
+    return botAI->CanCastSpell(groundingTotem, bot) && botAI->CastSpell(groundingTotem, bot);
 }
 
 // The Big Bad Wolf
@@ -499,17 +501,18 @@ bool BigBadWolfTankPositionBossAction::Execute(Event /*event*/)
     if (wolf->GetVictim() != bot || !bot->IsWithinMeleeRange(wolf))
         return false;
 
-    Position const& position = BIG_BAD_WOLF_TANK_POSITION;
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, position, arrivalDist, wolf, moveX, moveY, backwards))
+    if (!GetStepToPosition(
+            bot, BIG_BAD_WOLF_TANK_POSITION, KARA_ARRIVAL_DISTANCE, wolf, moveX, moveY, backwards))
+    {
         return false;
+    }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
-        false, false, MovementPriority::MOVEMENT_COMBAT, true, backwards);
+        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 bool BigBadWolfRedHoodUseEscapeAbilityAction::isUseful()
@@ -544,12 +547,12 @@ bool BigBadWolfRedHoodRunAwayAction::Execute(Event /*event*/)
     if (!hood || !wolf)
         return false;
 
-    bot->CastStop();
-    // Feared or stunned: the first step after it replans from where both are then.
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+    // A feared or stunned bot waits here and plans a new run once it can move again.
     if (!botAI->CanMove())
         return false;
 
-    if (GetMSTimeDiffToNow(_lastRunStepTime) > BIG_BAD_WOLF_RUN_RESTART_MS)
+    if (!_lastRunStepMs || GetMSTimeDiffToNow(*_lastRunStepMs) > BIG_BAD_WOLF_RUN_RESTART_MS)
     {
         _run = GetBigBadWolfRunPlan(
             bot, *wolf, hood->GetDuration() / static_cast<float>(IN_MILLISECONDS));
@@ -578,7 +581,7 @@ bool BigBadWolfRedHoodRunAwayAction::Execute(Event /*event*/)
         return false;
     }
 
-    _lastRunStepTime = getMSTime();
+    _lastRunStepMs = getMSTime();
     return true;
 }
 
@@ -594,34 +597,33 @@ bool BigBadWolfProtectRedHoodAction::Execute(Event /*event*/)
         case CLASS_PALADIN:
         {
             return CastOnTarget(
-                "hand of protection", GetBigBadWolfTargetToProtect(wolf), HAND_OF_PROTECTION_RANGE);
+                AI_VALUE2(uint32, "spell id", "hand of protection"),
+                GetBigBadWolfTargetToProtect(wolf));
         }
-        // Weakened Soul fails CanCastSpell, so only one priest shields at a time.
+        // CanCastSpell fails while the target has Weakened Soul, so priests don't overlap shields.
         case CLASS_PRIEST:
         {
             return CastOnTarget(
-                "power word: shield", GetBigBadWolfRedHood(wolf), POWER_WORD_SHIELD_RANGE);
+                AI_VALUE2(uint32, "spell id", "power word: shield"), GetBigBadWolfRedHood(wolf));
         }
-        // The next swing at the target hits the warrior instead. Defensive Stance only, which
-        // CanCastSpell tests.
+        // Intervene makes BBW's next swing hit the warrior instead. It requires Defensive Stance,
+        // which CanCastSpell checks.
         case CLASS_WARRIOR:
         {
             Player* target = GetBigBadWolfRedHood(wolf);
             return target && !target->HasAura(Id(KaraSpells::SPELL_INTERVENE)) &&
                 !bot->IsWithinCombatRange(target, INTERVENE_MIN_RANGE) &&
-                CastOnTarget("intervene", target, INTERVENE_MAX_RANGE);
+                CastOnTarget(Id(KaraSpells::SPELL_INTERVENE), target);
         }
         default:
             return false;
     }
 }
 
-// Range is edge to edge. As I've noted ad nauseaum across raid strategy comments, CanCastSpell
-// passes targets out of range.
-bool BigBadWolfProtectRedHoodAction::CastOnTarget(char const* spell, Player* target, float range)
+bool BigBadWolfProtectRedHoodAction::CastOnTarget(uint32 spellId, Player* target)
 {
-    return target && target != bot && bot->IsWithinCombatRange(target, range) &&
-        botAI->CanCastSpell(spell, target) && botAI->CastSpell(spell, target);
+    return target && target != bot && IsInSpellReach(bot, target, spellId) &&
+        botAI->CanCastSpell(spellId, target) && botAI->CastSpell(spellId, target);
 }
 
 // Romulo and Julianne
@@ -682,14 +684,14 @@ bool WizardOfOzCastScorchOnStrawmanAction::Execute(Event /*event*/)
     if (!strawman)
         return false;
 
-    // Both measure edge to edge.
-    if (!bot->IsWithinCombatRange(strawman, SCORCH_RANGE))
+    uint32 const scorch = AI_VALUE2(uint32, "spell id", "scorch");
+    if (!IsInSpellReach(bot, strawman, scorch))
     {
         return MoveTo(
             strawman, SCORCH_RANGE - SCORCH_APPROACH_MARGIN, MovementPriority::MOVEMENT_COMBAT);
     }
 
-    return botAI->CanCastSpell("scorch", strawman) && botAI->CastSpell("scorch", strawman);
+    return botAI->CanCastSpell(scorch, strawman) && botAI->CastSpell(scorch, strawman);
 }
 
 // The Curator
@@ -700,6 +702,8 @@ bool TheCuratorMarkAstralFlareAction::Execute(Event /*event*/)
     return flare && MarkTargetWithSkull(bot, flare);
 }
 
+// All tanks stay on the Curator, so his Hateful Bolt, which hits whoever is second on threat,
+// usually goes to another tank.
 bool TheCuratorTankPositionBossAction::Execute(Event /*event*/)
 {
     Unit* curator = GetKaraBoss(bot, KaraBosses::DATA_CURATOR);
@@ -712,13 +716,14 @@ bool TheCuratorTankPositionBossAction::Execute(Event /*event*/)
     if (curator->GetVictim() != bot || !bot->IsWithinMeleeRange(curator))
         return false;
 
-    Position const& position = THE_CURATOR_TANK_POSITION;
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, position, arrivalDist, curator, moveX, moveY, backwards))
+    if (!GetStepToPosition(
+            bot, CURATOR_TANK_POSITION, KARA_ARRIVAL_DISTANCE, curator, moveX, moveY, backwards))
+    {
         return false;
+    }
 
     return MoveTo(
         KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
@@ -727,18 +732,19 @@ bool TheCuratorTankPositionBossAction::Execute(Event /*event*/)
 
 bool TheCuratorSpreadRangedAction::Execute(Event /*event*/)
 {
-    Player* nearestPlayer = GetNearestPlayerInRadius(bot, THE_CURATOR_RANGED_SPREAD_DISTANCE);
+    Player* nearestPlayer = GetNearestPlayerInRadius(bot, CURATOR_RANGED_SPREAD_DISTANCE);
     return nearestPlayer &&
-        FleePosition(nearestPlayer->GetPosition(), THE_CURATOR_RANGED_SPREAD_DISTANCE);
+        FleePosition(nearestPlayer->GetPosition(), CURATOR_RANGED_SPREAD_DISTANCE);
 }
 
 // Terestian Illhoof
 
+// Kill order: (1) Demon Chains, (2) Kil'rek, and (3) Terestian
 bool TerestianIllhoofMarkTargetAction::Execute(Event /*event*/)
 {
-    // Chains do not attack and are not zoned in, and neither is Kil'rek after being resummoned.
-    // Thus, we need the creature list, but chains only during a Sacrifice, and Kil'rek only when
-    // Illhoof does not have Broken Pact.
+    // Demon Chains and a resummoned Kil'rek don't enter combat with the raid on their own, so they
+    // may not be on any threat list and need a search. Demon Chains exist only during a Sacrifice,
+    // and Kil'rek is dead while Terestian has Broken Pact.
     Unit* terestian = GetKaraBoss(bot, KaraBosses::DATA_TERESTIAN);
     bool const markChains = IsTerestianSacrificeActive(bot);
     bool const markKilrek = !terestian || !terestian->HasAura(Id(KaraSpells::SPELL_BROKEN_PACT));
@@ -784,7 +790,7 @@ bool ShadeOfAranRunAwayFromArcaneExplosionAction::Execute(Event /*event*/)
     if (distance >= ARAN_ARCANE_EXPLOSION_CLEARANCE)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     if (bot->GetExactDist2d(aran) > ARAN_PULLED_ONTO_BOSS_DISTANCE)
         return MoveAway(aran, ARAN_ARCANE_EXPLOSION_CLEARANCE - distance);
 
@@ -811,7 +817,7 @@ bool ShadeOfAranMoveBehindBlizzardAction::Execute(Event /*event*/)
     if (!position)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, position->GetPositionX(), position->GetPositionY(), position->GetPositionZ(),
         false, false, false, false, priority, true, false);
@@ -874,7 +880,7 @@ bool ShadeOfAranRangedMaintainDistanceAction::Execute(Event /*event*/)
         return false;
     }
 
-    // Wait out a Blizzard rather than walk back into it.
+    // Wait out a Blizzard rather than move back into it.
     for (Position const& patch : GetDynamicObjectPositions(
              bot, ARAN_ROOM_SEARCH_RADIUS, Id(KaraSpells::SPELL_ARAN_BLIZZARD)))
     {
@@ -889,8 +895,9 @@ bool ShadeOfAranRangedMaintainDistanceAction::Execute(Event /*event*/)
 
 // Netherspite
 
-// The red beam dance (5 seconds in, 5 seconds out). This allows a single tank to block the beam for
-// an entire phase by reducing the number of stacks accumulated.
+// The red beam dance (5s in, 5s out). Each stack lowers the tank's max health by 1000, so the dance
+// allows a single tank to block the beam for an entire phase by reducing the number of stacks
+// accumulated. The buff lasts 20s, so it doesn't fall off while the tank is out.
 bool NetherspiteBlockRedBeamAction::Execute(Event /*event*/)
 {
     Unit* netherspite = GetKaraBoss(bot, KaraBosses::DATA_NETHERSPITE);
@@ -907,23 +914,19 @@ bool NetherspiteBlockRedBeamAction::Execute(Event /*event*/)
 
     if (bot->HasAura(Id(KaraSpells::SPELL_RED_BEAM_DEBUFF)))
     {
-        if (!_redBeamTimerWasSet)
-        {
-            _redBeamMoveTimer = getMSTime();
-            _redBeamTimerWasSet = true;
-        }
+        EmplaceIfUnset(_lastBeamMoveMs, getMSTime());
     }
     else
     {
-        _redBeamTimerWasSet = false;
+        _lastBeamMoveMs.reset();
         _lastBeamMoveSideways = false;
     }
 
-    constexpr uint32 intervalMs = 5 * IN_MILLISECONDS;
-    if (_redBeamTimerWasSet && GetMSTimeDiffToNow(_redBeamMoveTimer) >= intervalMs)
+    if (_lastBeamMoveMs &&
+        GetMSTimeDiffToNow(*_lastBeamMoveMs) >= NETHERSPITE_RED_DANCE_INTERVAL_MS)
     {
         _lastBeamMoveSideways = !_lastBeamMoveSideways;
-        _redBeamMoveTimer = getMSTime();
+        _lastBeamMoveMs = getMSTime();
     }
 
     float x = beam.blockerPosition.GetPositionX();
@@ -975,7 +978,7 @@ bool NetherspiteBlockBlueOrGreenBeamAction::Execute(Event /*event*/)
     if (!step)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
         false, false, priority, true, false);
@@ -1002,7 +1005,7 @@ bool NetherspiteWaitToBlockBeamAction::Execute(Event /*event*/)
     if (!step)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
         false, false, priority, true, false);
@@ -1030,7 +1033,7 @@ bool NetherspiteMoveBetweenBlueAndGreenBeamsAction::Execute(Event /*event*/)
             return false;
     }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, _destination->GetPositionX(), _destination->GetPositionY(),
         bot->GetPositionZ(), false, false, false, false, priority, true, false);
@@ -1057,7 +1060,7 @@ bool NetherspiteMoveToBanishSlotAction::Execute(Event /*event*/)
     if (!step)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
         false, false, priority, true, false);
@@ -1104,13 +1107,13 @@ bool NetherspiteManageTimersAndTrackersAction::Execute(Event /*event*/)
 
     if (IsBanishPhase(netherspite))
     {
-        ResetIfSet(state.netherspitePortalPhaseTimer);
+        ResetIfSet(state.netherspitePortalPhaseStartMs);
         state.netherspiteBeams = {};
         UpdateBanishSlots(netherspite, state);
         return false;
     }
 
-    EmplaceIfUnset(state.netherspitePortalPhaseTimer, getMSTime());
+    EmplaceIfUnset(state.netherspitePortalPhaseStartMs, getMSTime());
     state.netherspiteBanishSlots.clear();
 
     for (NetherspiteBeamData const& data : NETHERSPITE_BEAMS)
@@ -1147,8 +1150,8 @@ bool NetherspiteManageTimersAndTrackersAction::Execute(Event /*event*/)
 // Red: tanks only. No stack limit.
 // Blue: mana DPS, then non-mana DPS.
 // Green: non-mana DPS (no stack limit), then healers, then mana DPS.
-// The current blocker stays a candidate until it surpasses the stack limit. Any other bot cannot be
-// a candidate unless it is under the stack limit.
+// The current blocker stays a candidate until it reaches the stack limit of 25. Any other bot must
+// have fewer than 24 stacks, or it would be due to swap out as soon as it got on the beam.
 std::vector<Player*> NetherspiteManageTimersAndTrackersAction::GetBeamCandidates(
     NetherspiteBeamData const& data, NetherspiteBeamState const& beamState,
     std::vector<ObjectGuid> const& taken)
@@ -1161,7 +1164,7 @@ std::vector<Player*> NetherspiteManageTimersAndTrackersAction::GetBeamCandidates
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != KARA_MAP_ID ||
+        if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
             !GET_PLAYERBOT_AI(member) || member->HasAura(Id(data.exhaustion)))
         {
             continue;
@@ -1223,10 +1226,11 @@ std::vector<Player*> NetherspiteManageTimersAndTrackersAction::GetBeamCandidates
     return candidates;
 }
 
-// Whether the waiting position is still usable: (1) in the band FindNextPosition picks from, within
-// 0.5 yd, or moved up to 4 yd along the line by ShiftNextPositionAlongLine (hunters only away from
-// Netherspite because 4 yd toward him would take them to the edge of his melee range, 20.8 yd or
-// 21.3 under Bloodlust, where Auto Shot fails), and (2) clear of void zones and beams.
+// True if the next blocker can keep its waiting position, which must be clear of void zones and
+// beams and within 0.5 yd of the band that FindNextPosition picks from. ShiftNextPositionAlongLine
+// can move it up to 4 yd past either end of that band, except that a hunter is moved only away from
+// Netherspite because 4 yd toward him would be at the edge of his melee range (20.8 yd, 21.3 yd
+// with Bloodlust), where Auto Shot fails.
 bool NetherspiteManageTimersAndTrackersAction::IsNextPositionGood(
     Unit* netherspite, Position const& portal, KaraInstanceState const& state, float side,
     Position const& position, float low, bool isHunter)
@@ -1255,7 +1259,7 @@ bool NetherspiteManageTimersAndTrackersAction::IsNextPositionGood(
             *netherspite, state, position.GetPositionX(), position.GetPositionY());
 }
 
-// Where the next blocker waits: a random point 3.5-6 yd off the line on its inner side (toward
+// Where the next blocker waits: a random point 3.5-7 yd off the line on its inner side (toward
 // the other beam), 17-19.5 yd from Netherspite along it (hunters 25-27.5), and clear of void zones
 // and beams.
 std::optional<Position> NetherspiteManageTimersAndTrackersAction::FindNextPosition(
@@ -1362,9 +1366,10 @@ void NetherspiteManageTimersAndTrackersAction::UpdateBeamBlockers(
         }
     }
 
-    // Near the end of the Portal Phase, the blocker does not swap, even at threshold stacks.
-    bool const isPhaseEnding = state.netherspitePortalPhaseTimer &&
-        getMSTimeDiff(*state.netherspitePortalPhaseTimer, getMSTime()) >= NETHERSPITE_LAST_SWAP_MS;
+    // Near the end of the portal phase, the blocker does not swap, even at threshold stacks.
+    std::optional<uint32> const& phaseStartMs = state.netherspitePortalPhaseStartMs;
+    bool const isPhaseEnding =
+        phaseStartMs && getMSTimeDiff(*phaseStartMs, getMSTime()) >= NETHERSPITE_LAST_SWAP_MS;
     Player* newBlocker = blocker;
     bool const isDueToStepOn = !isPhaseEnding && blocker && next &&
         HasNetherspiteBeamStackLimit(blocker, data.beam) &&
@@ -1380,13 +1385,15 @@ void NetherspiteManageTimersAndTrackersAction::UpdateBeamBlockers(
     if (newBlocker != blocker)
     {
         YellNetherspiteBeamHandover(blocker, newBlocker, data.beam);
+        Player* oldBlocker = blocker;
         blocker = newBlocker;
         next = nullptr;
         if (data.beam != NetherspiteBeam::Red)
         {
+            // The old blocker is still a candidate this tick if it swapped out at 24 stacks.
             for (Player* candidate : candidates)
             {
-                if (candidate != blocker)
+                if (candidate != blocker && candidate != oldBlocker)
                 {
                     next = candidate;
                     break;
@@ -1502,7 +1509,7 @@ void NetherspiteManageTimersAndTrackersAction::UpdateBanishSlots(
             if (!member)
                 continue;
 
-            if (member->GetMapId() != KARA_MAP_ID)
+            if (!bot->IsInMap(member))
                 tiers[2].push_back(member);
             else if (member->getClass() == CLASS_HUNTER && GET_PLAYERBOT_AI(member))
                 tiers[0].push_back(member);
@@ -1526,7 +1533,7 @@ void NetherspiteManageTimersAndTrackersAction::UpdateBanishSlots(
             bool const isHunter = member->getClass() == CLASS_HUNTER;
             float const radius =
                 isHunter ? NETHERSPITE_HUNTER_BANISH_SLOT_RADIUS : NETHERSPITE_BANISH_SLOT_RADIUS;
-            bool const isInKara = member->GetMapId() == KARA_MAP_ID;
+            bool const isInKara = bot->IsInMap(member);
             bool const isHunterBot = isHunter && GET_PLAYERBOT_AI(member) && isInKara;
 
             auto best = angles.begin();
@@ -1626,10 +1633,8 @@ bool PrinceMalchezaarEnfeebledBotRunToSafetyAction::Execute(Event /*event*/)
 
     if (!_destination)
     {
-        // How far a bot can run (7 yd/s) in the 7.5s from Enfeeble to Shadow Nova landing.
         _destination = FindNearestMalchezaarSafePosition(
-            bot, bot->GetPosition(), infernals, MALCHEZAAR_SEARCH_RADIUS, false,
-            MALC_HELLFIRE_CLEARANCE, canNovaHit ? malchezaar : nullptr);
+            bot, infernals, false, MALC_HELLFIRE_CLEARANCE, canNovaHit ? malchezaar : nullptr);
 
         if (!_destination)
             return false;
@@ -1637,8 +1642,8 @@ bool PrinceMalchezaarEnfeebledBotRunToSafetyAction::Execute(Event /*event*/)
         _enfeebleApplyTime = enfeeble->GetApplyTime();
         _forShadowNova = canNovaHit;
 
-        // An in-progress move cut short by Enfeeble would otherwise resume after Enfeeble, even
-        // though it would no longer make sense to execute.
+        // Otherwise, a move out of a hazard that was cut short by Enfeeble would resume after
+        // Enfeeble ends, even though the bot isn't there anymore.
         Action* hazardAction = context->GetAction("prince malchezaar move clear of hazards");
         if (hazardAction)
         {
@@ -1657,7 +1662,7 @@ bool PrinceMalchezaarEnfeebledBotRunToSafetyAction::Execute(Event /*event*/)
         return false;
     }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
         backwards);
@@ -1698,7 +1703,7 @@ bool PrinceMalchezaarMoveClearOfHazardsAction::Execute(Event /*event*/)
         return false;
     }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
         backwards);
@@ -1758,10 +1763,10 @@ bool PrinceMalchezaarTankPositionBossAction::Execute(Event /*event*/)
 
 // Nightbane
 
-// The tank backs up to the parapet until it stands between Nightbane and the parapet. This mirrors
-// the retail strategy of keeping Nightbane perpendicular to the walkway, which largely keeps his
-// breach, cleave, and tail sweep off the playing field and allows melee to attack his flanks
-// safely. The tank does not move out of Charred Earth so this positioning can be maintained.
+// The tank backs straight up from Nightbane to the parapet, so he faces out from the dome. This
+// mirrors the retail strategy of keeping him perpendicular to the walkway, which largely keeps his
+// Smoldering Breath, Cleave, and Tail Sweep off the playing field and allows melee to attack his
+// flanks safely. The tank stays in Charred Earth because moving out would turn him.
 bool NightbaneTankPositionBossAction::Execute(Event /*event*/)
 {
     Unit* nightbane = GetKaraBoss(bot, KaraBosses::DATA_NIGHTBANE);
@@ -1774,7 +1779,7 @@ bool NightbaneTankPositionBossAction::Execute(Event /*event*/)
     if (nightbane->GetVictim() != bot || !bot->IsWithinMeleeRange(nightbane))
         return false;
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
     if (IsWaitingForLastMove(priority))
         return false;
 
@@ -1785,12 +1790,14 @@ bool NightbaneTankPositionBossAction::Execute(Event /*event*/)
         TERRACE_DOME_CENTER.GetPositionY() + TERRACE_ARC_RADIUS * std::sin(angle),
         bot->GetPositionZ());
 
-    constexpr float arrivalDist = 0.5f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, destination, arrivalDist, nightbane, moveX, moveY, backwards))
+    if (!GetStepToPosition(
+            bot, destination, NIGHTBANE_ARRIVAL_DISTANCE, nightbane, moveX, moveY, backwards))
+    {
         return false;
+    }
 
     return MoveTo(
         KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
@@ -1812,12 +1819,12 @@ bool NightbaneRangedMoveFromCharredEarthAction::Execute(Event /*event*/)
     bool backwards;
     if (!GetStepToPosition(
             bot, GetTerraceWalkPosition(*bot, *state->nightbaneRangedPosition),
-            NIGHTBANE_ARRIVAL_DISTANCE, nullptr, moveX, moveY, backwards))
+            NIGHTBANE_HAZARD_ARRIVAL_DISTANCE, nullptr, moveX, moveY, backwards))
     {
         return false;
     }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, backwards);
@@ -1838,20 +1845,20 @@ bool NightbaneMeleeMoveFromCharredEarthAction::Execute(Event /*event*/)
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, GetTerraceWalkPosition(*bot, position), NIGHTBANE_ARRIVAL_DISTANCE, nightbane,
-            moveX, moveY, backwards))
+            bot, GetTerraceWalkPosition(*bot, position), NIGHTBANE_HAZARD_ARRIVAL_DISTANCE,
+            nullptr, moveX, moveY, backwards))
     {
         return false;
     }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
 // During any DPS hold period, pets are set passive. This includes the entire flight phase because
-// pets tend to go out-of-bounds off the terrace to chase Nightbane or skeletons.
+// pets tend to go out of bounds off the terrace to chase Nightbane or skeletons.
 bool NightbaneSetPetStanceAction::Execute(Event /*event*/)
 {
     Unit* nightbane = GetKaraBoss(bot, KaraBosses::DATA_NIGHTBANE);
@@ -1869,10 +1876,7 @@ bool NightbaneSetPetStanceAction::ResetPetStance()
 bool NightbaneStopAttackingAction::Execute(Event /*event*/)
 {
     Unit* nightbane = GetKaraBoss(bot, KaraBosses::DATA_NIGHTBANE);
-    if (!nightbane || IsNightbaneFlying(nightbane))
-        return false;
-
-    return StopAttackingTarget(bot, nightbane);
+    return nightbane && StopAttackingTarget(bot, nightbane);
 }
 
 bool NightbaneSelectTargetForHoldAction::isUseful()
@@ -1882,10 +1886,6 @@ bool NightbaneSelectTargetForHoldAction::isUseful()
 
 bool NightbaneSelectTargetForHoldAction::Execute(Event /*event*/)
 {
-    Unit* nightbane = GetKaraBoss(bot, KaraBosses::DATA_NIGHTBANE);
-    if (!nightbane || IsNightbaneFlying(nightbane))
-        return false;
-
     return SelectTarget(
         botAI, AI_VALUE(Unit*, PlayerbotAI::IsTank(bot) ? "tank target" : "dps target"));
 }
@@ -1904,17 +1904,19 @@ bool NightbaneStackAwayFromRainOfBonesAction::Execute(Event /*event*/)
 
     Position const walkPosition =
         GetTerraceWalkPosition(*bot, *state->nightbaneFlightStackPosition);
-    constexpr float arrivalDist = 0.5f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, walkPosition, arrivalDist, nullptr, moveX, moveY, backwards))
+    if (!GetStepToPosition(
+            bot, walkPosition, NIGHTBANE_ARRIVAL_DISTANCE, nullptr, moveX, moveY, backwards))
+    {
         return false;
+    }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
-        false, false, MovementPriority::MOVEMENT_FORCED, true, backwards);
+        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
 // Nightbane does not attack or cast as he goes to land. Allow bots to drop into their non-combat
@@ -1938,14 +1940,14 @@ bool NightbaneManageTimersAndTrackersAction::Execute(Event /*event*/)
         bool updated = ResetIfSet(state.nightbaneFlightStage);
         updated |= ResetIfSet(state.nightbaneFlightStackPosition);
         updated |= ResetIfSet(state.nightbaneRainOfBonesCenter);
-        updated |= EmplaceIfUnset(state.nightbaneDpsHoldTimer, getMSTime());
+        updated |= EmplaceIfUnset(state.nightbaneDpsHoldStartMs, getMSTime());
         std::vector<Position> const& charredEarths = GetCharredEarths(botAI);
         updated |= UpdateMeleePosition(state, *nightbane, charredEarths);
         updated |= UpdateRangedPosition(state, *nightbane, charredEarths);
         return updated;
     }
 
-    bool updated = ResetIfSet(state.nightbaneDpsHoldTimer);
+    bool updated = ResetIfSet(state.nightbaneDpsHoldStartMs);
     updated |= ResetIfSet(state.nightbaneMeleePosition);
     updated |= ResetIfSet(state.nightbaneRangedPosition);
 
@@ -2014,7 +2016,7 @@ bool NightbaneManageTimersAndTrackersAction::Execute(Event /*event*/)
 }
 
 // Melee start each ground phase on Nightbane's right flank. If Charred Earth appears under melee,
-// they move to the other flank. If both flanks are covered, melee steps out of range and waits
+// they move to the other flank. If both flanks are covered, melee step out of range and wait
 // until it is safe to attack again.
 bool NightbaneManageTimersAndTrackersAction::UpdateMeleePosition(
     KaraInstanceState& state, Unit& nightbane, std::vector<Position> const& charredEarths)
@@ -2059,7 +2061,7 @@ bool NightbaneManageTimersAndTrackersAction::UpdateRangedPosition(
 {
     std::optional<Position>& position = state.nightbaneRangedPosition;
     bool const isUsable = position && IsClearOfCharredEarth(*position, charredEarths) &&
-        IsInNightbaneRangedSight(*bot, *position, nightbane.GetPosition());
+        IsInNightbaneRangedSight(bot, *position, nightbane.GetPosition());
     if (isUsable && IsOnNightbaneRangedSide(*position, nightbane))
     {
         constexpr float tolerance = 0.5f;
@@ -2076,19 +2078,19 @@ bool NightbaneManageTimersAndTrackersAction::UpdateRangedPosition(
     if (!position)
     {
         next = FindNightbaneRangedPosition(
-            *bot, nightbane, from, charredEarths, NightbaneRangedTier::Parapet);
+            bot, nightbane, from, charredEarths, NightbaneRangedTier::Parapet);
     }
 
     if (!next)
     {
         next = FindNightbaneRangedPosition(
-            *bot, nightbane, from, charredEarths, NightbaneRangedTier::Band);
+            bot, nightbane, from, charredEarths, NightbaneRangedTier::Band);
     }
 
     if (!next && position && !isUsable)
     {
         next = FindNightbaneRangedPosition(
-            *bot, nightbane, from, charredEarths, NightbaneRangedTier::Forward);
+            bot, nightbane, from, charredEarths, NightbaneRangedTier::Forward);
     }
 
     if (!next)

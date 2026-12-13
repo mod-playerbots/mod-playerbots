@@ -17,10 +17,10 @@ void RaidKarazhanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("karazhan no encounter in progress",
         { NextAction("karazhan reset encounter states", ACTION_EMERGENCY + 10) }));
 
-    triggers.push_back(new TriggerNode("karazhan enemies cast fear",
+    triggers.push_back(new TriggerNode("karazhan shaman should protect against fear",
         { NextAction("karazhan set tremor totem", ACTION_RAID) }));
 
-    // Trash
+    // Trash (Mana Warps)
     triggers.push_back(new TriggerNode("mana warp incoming warp breach",
         { NextAction("mana warp cast stun spell", ACTION_EMERGENCY + 6) }));
 
@@ -47,7 +47,7 @@ void RaidKarazhanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("attumen the huntsman should manage dps timer",
         { NextAction("attumen the huntsman manage dps timer", ACTION_EMERGENCY + 10) }));
 
-    // Moroes
+    // Moroes <Tower Steward>
     triggers.push_back(new TriggerNode("moroes should prioritize guests",
         { NextAction("moroes mark target", ACTION_RAID) }));
 
@@ -190,7 +190,7 @@ void RaidKarazhanStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers
     multipliers.push_back(new KarazhanDisableCombatFormationMoveMultiplier(
         botAI, "attumen the huntsman disable combat formation move",
         KaraHelpers::KaraBosses::DATA_ATTUMEN));
-    multipliers.push_back(new AttumenTheHuntsmanDisableAutoTargetingMultiplier(botAI));
+    multipliers.push_back(new AttumenTheHuntsmanFocusMidnightMultiplier(botAI));
     multipliers.push_back(new AttumenTheHuntsmanStayStackedMultiplier(botAI));
     multipliers.push_back(new AttumenTheHuntsmanHoldDpsMultiplier(botAI));
     multipliers.push_back(new KarazhanDisableCombatFormationMoveMultiplier(
@@ -211,6 +211,7 @@ void RaidKarazhanStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers
     multipliers.push_back(new NetherspiteHoldDpsMultiplier(botAI));
     multipliers.push_back(new PrinceMalchezaarDisableReactiveMovementMultiplier(botAI));
     multipliers.push_back(new PrinceMalchezaarEnfeebledBotFocusOnEscapeMultiplier(botAI));
+    multipliers.push_back(new PrinceMalchezaarDisableHealingOnEnfeebledMultiplier(botAI));
     multipliers.push_back(new NightbaneDelaySummonsAndPetAttacksMultiplier(botAI));
     multipliers.push_back(new NightbaneHoldDpsMultiplier(botAI));
     multipliers.push_back(new NightbaneDisableMovementMultiplier(botAI));
