@@ -39,9 +39,9 @@ bool MagtheridonMainTankAttackFirstThreeChannelersAction::Execute(Event /*event*
     if (channeler)
         return AI_VALUE(Unit*, "current target") != channeler && Attack(channeler);
 
-    // After first three channelers are dead, wait for Magtheridon to activate.
+    // After the first three Channelers are dead, go wait for Magtheridon to break free.
     Position const& position = WAITING_FOR_MAGTHERIDON_POSITION;
-    if (bot->GetExactDist2d(position) <= 2.0f)
+    if (bot->GetExactDist2d(position) <= MAG_ARRIVAL_DISTANCE)
     {
         if (std::fabs(bot->GetOrientation() - position.GetOrientation()) > 0.1f)
             bot->SetFacingTo(position.GetOrientation());
@@ -51,7 +51,7 @@ bool MagtheridonMainTankAttackFirstThreeChannelersAction::Execute(Event /*event*
 
     return MoveTo(
         MAG_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-        false, false, false, false, MovementPriority::MOVEMENT_FORCED);
+        false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
 }
 
 bool MagtheridonAssistTanksAttackLastTwoChannelersAction::Execute(Event /*event*/)
@@ -63,7 +63,7 @@ bool MagtheridonAssistTanksAttackLastTwoChannelersAction::Execute(Event /*event*
         channeler = GetChanneler(bot, NORTHWEST_CHANNELER_DB_GUID);
         position = NW_CHANNELER_TANK_POSITION;
     }
-    else // PlayerbotAI::IsAssistTankOfIndex(bot, 1, true))
+    else // Second assist tank
     {
         channeler = GetChanneler(bot, NORTHEAST_CHANNELER_DB_GUID);
         position = NE_CHANNELER_TANK_POSITION;
@@ -78,17 +78,17 @@ bool MagtheridonAssistTanksAttackLastTwoChannelersAction::Execute(Event /*event*
     if (channeler->GetVictim() != bot)
         return false;
 
-    // Movement is intentionally forwards only, so no facing is passed.
-    constexpr float arrivalDist = 3.0f;
+    // Tanks intentionally move only forward to get to their positions as soon as possible. The
+    // Channelers don't hit hard.
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, position, arrivalDist, nullptr, moveX, moveY, backwards))
+    if (!GetStepToPosition(bot, position, MAG_ARRIVAL_DISTANCE, nullptr, moveX, moveY, backwards))
         return false;
 
     return MoveTo(
-        MAG_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
-        false, false, MovementPriority::MOVEMENT_COMBAT, true, backwards);
+        MAG_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 bool MagtheridonMisdirectChannelersToMainTankAction::Execute(Event /*event*/)
@@ -102,7 +102,7 @@ bool MagtheridonMisdirectChannelersToMainTankAction::Execute(Event /*event*/)
     {
         Player* member = ref->GetSource();
         if (member && member->IsAlive() && member->getClass() == CLASS_HUNTER &&
-            member->GetMapId() == MAG_MAP_ID && GET_PLAYERBOT_AI(member))
+            bot->IsInMap(member) && GET_PLAYERBOT_AI(member))
         {
             hunters.push_back(member);
         }
@@ -131,17 +131,10 @@ bool MagtheridonMisdirectChannelersToMainTankAction::Execute(Event /*event*/)
     if (!channeler)
         return false;
 
-    if (botAI->CanCastSpell(Id(MagSpells::SPELL_MISDIRECTION), mainTank))
-        return botAI->CastSpell(Id(MagSpells::SPELL_MISDIRECTION), mainTank);
-
-    if (!bot->HasAura(Id(MagSpells::SPELL_MISDIRECTION_AURA)))
-        return false;
-
-    return botAI->CanCastSpell("steady shot", channeler) &&
-        botAI->CastSpell("steady shot", channeler);
+    return MisdirectToTank(botAI, channeler, mainTank);
 }
 
-bool MagtheridonAssignDpsPriorityAction::Execute(Event /*event*/)
+bool MagtheridonAttackAndMarkChannelersAction::Execute(Event /*event*/)
 {
     Creature* channeler = nullptr;
     if (Creature* channelerS = GetChanneler(bot, SOUTH_CHANNELER_DB_GUID))
@@ -158,34 +151,37 @@ bool MagtheridonAssignDpsPriorityAction::Execute(Event /*event*/)
     if (!channeler)
         return false;
 
-    if (AI_VALUE(Unit*, "current target") != channeler)
-        return Attack(channeler);
+    if (IsMechanicTrackerBot(bot, MAG_MAP_ID) && MarkTargetWithSkull(bot, channeler))
+        return true;
 
-    return MarkTargetWithSkull(bot, channeler);
+    if (PlayerbotAI::IsTank(bot))
+        return false;
+
+    return AI_VALUE(Unit*, "current target") != channeler && Attack(channeler);
 }
 
 bool MagtheridonSelectTargetForHoldAction::Execute(Event /*event*/)
 {
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     return SelectTarget(botAI, magtheridon);
 }
 
-// Establish a Banish rotation for Burning Abyssals and a Fear rotation with respect to any Burning
-// Abyssals that exceed the number of Warlocks in the raid.
+// Each warlock keeps one Burning Abyssal banished. If there are more Burning Abyssals than
+// warlocks, the warlocks split up the extras and keep them feared.
 bool MagtheridonWarlockCcBurningAbyssalAction::Execute(Event /*event*/)
 {
     Group* group = bot->GetGroup();
     if (!group)
         return false;
 
-    std::vector<Unit*> const abyssals = GetBurningAbyssals(botAI);
+    std::vector<Unit*> const abyssals = GetBurningAbyssals(bot);
 
     std::vector<Player*> warlocks;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
         if (member && member->IsAlive() && member->getClass() == CLASS_WARLOCK &&
-            member->GetMapId() == MAG_MAP_ID && GET_PLAYERBOT_AI(member))
+            bot->IsInMap(member) && GET_PLAYERBOT_AI(member))
         {
             warlocks.push_back(member);
         }
@@ -207,21 +203,30 @@ bool MagtheridonWarlockCcBurningAbyssalAction::Execute(Event /*event*/)
     if (warlockIndex < static_cast<int>(abyssals.size()))
     {
         Unit* assignedAbyssal = abyssals[warlockIndex];
+        uint32 const banish = AI_VALUE2(uint32, "spell id", "banish");
         if (!botAI->HasAura("banish", assignedAbyssal) &&
-            botAI->CanCastSpell("banish", assignedAbyssal))
+            IsInSpellReach(bot, assignedAbyssal, banish) &&
+            botAI->CanCastSpell(banish, assignedAbyssal))
         {
-            return botAI->CastSpell("banish", assignedAbyssal);
+            return botAI->CastSpell(banish, assignedAbyssal);
         }
     }
 
-    for (size_t i = warlocks.size() + warlockIndex; i < abyssals.size(); i += warlocks.size())
+    size_t const firstExcessIndex = warlocks.size() + warlockIndex;
+    if (firstExcessIndex >= abyssals.size())
+        return false;
+
+    uint32 const fear = AI_VALUE2(uint32, "spell id", "fear");
+    SpellReach const fearReach = GetSpellReach(bot, fear);
+    for (size_t i = firstExcessIndex; i < abyssals.size(); i += warlocks.size())
     {
         Unit* excessAbyssal = abyssals[i];
         if (!botAI->HasAura("banish", excessAbyssal) &&
             !botAI->HasAura("fear", excessAbyssal) &&
-            botAI->CanCastSpell("fear", excessAbyssal))
+            IsInSpellReach(bot, excessAbyssal, fearReach) &&
+            botAI->CanCastSpell(fear, excessAbyssal))
         {
-            return botAI->CastSpell("fear", excessAbyssal);
+            return botAI->CastSpell(fear, excessAbyssal);
         }
     }
 
@@ -230,7 +235,7 @@ bool MagtheridonWarlockCcBurningAbyssalAction::Execute(Event /*event*/)
 
 bool MagtheridonMainTankPositionBossAction::Execute(Event /*event*/)
 {
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon)
         return false;
 
@@ -244,28 +249,33 @@ bool MagtheridonMainTankPositionBossAction::Execute(Event /*event*/)
         return false;
     }
 
-    constexpr float arrivalDist = 3.0f;
     float moveX;
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, MAGTHERIDON_TANK_POSITION, arrivalDist, magtheridon, moveX, moveY, backwards))
+            bot, MAGTHERIDON_TANK_POSITION, MAG_ARRIVAL_DISTANCE, magtheridon, moveX, moveY,
+            backwards))
     {
         return false;
     }
 
+    // Don't go back to the tank position until any Debris there has landed.
+    if (IsPositionInActiveDebris(botAI, moveX, moveY))
+        return false;
+
     return MoveTo(
-        MAG_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
-        false, false, MovementPriority::MOVEMENT_COMBAT, true, backwards);
+        MAG_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 bool MagtheridonSpreadRangedAction::Execute(Event /*event*/)
 {
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon)
         return false;
 
-    // This 20y flee is sort of a cheap way to stay out of Magtheridon's Cleave.
+    // This 20 yd flee is a rough, cheap way to stay out of Cleave, since Magtheridon's combat reach
+    // is 12 yd.
     constexpr float safeDistFromBoss = 20.0f;
     constexpr uint32 minInterval = 0;
     if (bot->GetExactDist(magtheridon) < safeDistFromBoss &&
@@ -281,7 +291,7 @@ bool MagtheridonSpreadRangedAction::Execute(Event /*event*/)
 
 bool MagtheridonUseManticronCubeAction::Execute(Event /*event*/)
 {
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon)
         return false;
 
@@ -297,11 +307,11 @@ bool MagtheridonUseManticronCubeAction::Execute(Event /*event*/)
     if (HandleCubeRelease(magtheridon))
         return true;
 
-    // If Blast Nova is actively casting (2s cast), always try to click the cube.
+    // If Magtheridon is casting Blast Nova (2s cast), always try to click the cube.
     if (IsBlastNovaCasting(magtheridon))
         return HandleCubeInteraction(cube);
 
-    // Otherwise, if Blast Nova is coming soon, move to and wait near the cube.
+    // Otherwise, if Blast Nova is coming soon, go wait near the cube.
     return HandleWaitingPhase(*cubeInfo);
 }
 
@@ -320,19 +330,19 @@ bool MagtheridonUseManticronCubeAction::HandleCubeRelease(Unit* magtheridon)
         return false;
     }
 
-    // Stagger releasing cube so the clickers do not do it on the same tick, which looks stupid.
+    // Stagger releasing the cubes because the clickers all doing it at once looks stupid.
     constexpr uint32 minReleaseDelayMs = 400;
     constexpr uint32 maxReleaseDelayMs = 1500;
-    uint32 const releaseDelay = urand(minReleaseDelayMs, maxReleaseDelayMs);
+    uint32 const releaseDelayMs = urand(minReleaseDelayMs, maxReleaseDelayMs);
 
     botAI->AddTimedEvent(
         [this]
         {
             bot->CastStop();
         },
-        releaseDelay);
+        releaseDelayMs);
 
-    botAI->SetNextCheckDelay(releaseDelay + ONE_WORLD_UPDATE_MS);
+    botAI->SetNextCheckDelay(releaseDelayMs + ONE_WORLD_UPDATE_MS);
     return true;
 }
 
@@ -354,11 +364,10 @@ bool MagtheridonUseManticronCubeAction::HandleCubeInteraction(GameObject* cube)
         return true;
 
     ObjectGuid const cubeGuid = cube->GetGUID();
-    // Stagger the run from the waiting spot so the clickers do not all move on the same tick, which
-    // looks stupid.
+    // Stagger the run to the cubes because the clickers all moving at once looks stupid.
     constexpr uint32 minRunDelayMs = 200;
     constexpr uint32 maxRunDelayMs = 1000;
-    uint32 const runDelay = urand(minRunDelayMs, maxRunDelayMs);
+    uint32 const runDelayMs = urand(minRunDelayMs, maxRunDelayMs);
 
     botAI->AddTimedEvent(
         [this, cubeGuid]
@@ -372,31 +381,27 @@ bool MagtheridonUseManticronCubeAction::HandleCubeInteraction(GameObject* cube)
             float const destX = cube->GetPositionX() + std::cos(angle) * targetDist;
             float const destY = cube->GetPositionY() + std::sin(angle) * targetDist;
 
-            bot->CastStop();
+            bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
             MoveTo(
                 MAG_MAP_ID, destX, destY, cube->GetPositionZ(), false, false, false, false,
                 MovementPriority::MOVEMENT_FORCED, true, false);
         },
-        runDelay);
+        runDelayMs);
 
-    botAI->SetNextCheckDelay(runDelay + ONE_WORLD_UPDATE_MS);
+    botAI->SetNextCheckDelay(runDelayMs + ONE_WORLD_UPDATE_MS);
     return true;
 }
 
 bool MagtheridonUseManticronCubeAction::HandleWaitingPhase(CubeInfo const& cubeInfo)
 {
-    std::optional<uint32> const& blastNovaTimer = MagState(bot->GetInstanceId()).blastNovaTimer;
-    if (!blastNovaTimer)
-        return false;
-
-    if (getMSTimeDiff(*blastNovaTimer, getMSTime()) < BLAST_NOVA_INTERIM_MS)
+    if (!IsBlastNovaInterimOver(bot->GetInstanceId()))
         return false;
 
     // If a hazard appears at the waiting position, find a new waiting position at the same distance
     // from the cube.
     constexpr float safeWaitDistance = 10.0f;
     bool const onRing =
-        fabs(bot->GetDistance2d(cubeInfo.x, cubeInfo.y) - safeWaitDistance) <= 1.0f;
+        std::fabs(bot->GetDistance2d(cubeInfo.x, cubeInfo.y) - safeWaitDistance) <= 1.0f;
     bool const inHazard =
         IsPositionInActiveDebris(botAI, bot->GetPositionX(), bot->GetPositionY()) ||
         IsPositionInActiveConflagration(botAI, bot->GetPositionX(), bot->GetPositionY());
@@ -407,7 +412,7 @@ bool MagtheridonUseManticronCubeAction::HandleWaitingPhase(CubeInfo const& cubeI
     if (!FindSafePositionNearCube(cubeInfo, safeWaitDistance, safePos))
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAG_MAP_ID, safePos.GetPositionX(), safePos.GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED);
@@ -432,7 +437,7 @@ bool MagtheridonUseManticronCubeAction::FindSafePositionNearCube(
         float const x = cubeInfo.x + std::cos(angle) * preferredDistance;
         float const y = cubeInfo.y + std::sin(angle) * preferredDistance;
 
-        if (hasDebris && debris.GetExactDist2d(x, y) <= DEBRIS_HAZARD_RADIUS)
+        if (hasDebris && debris.GetExactDist2d(x, y) <= DEBRIS_CLEARANCE)
             continue;
 
         if (IsPositionInConflagration(blazes, x, y))
@@ -456,9 +461,9 @@ bool MagtheridonMoveOutOfDebrisAction::Execute(Event /*event*/)
     if (!FindSafePosition(safePos))
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAG_MAP_ID, safePos.GetPositionX(), safePos.GetPositionY(), bot->GetPositionZ(),
+        MAG_MAP_ID, safePos.GetPositionX(), safePos.GetPositionY(), safePos.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -474,9 +479,6 @@ bool MagtheridonMoveOutOfDebrisAction::FindSafePosition(Position& outPos)
     bool const hasDebris = GetActiveDebrisPosition(botAI, debris);
     std::vector<GameObject*> const blazes = GetActiveConflagrations(botAI);
 
-    float minMoveDistance = std::numeric_limits<float>::max();
-    bool foundSafe = false;
-
     for (uint8 i = 0; i <= numDistSteps; ++i)
     {
         float const distance = minSearchRadius + i * distanceStep;
@@ -486,29 +488,29 @@ bool MagtheridonMoveOutOfDebrisAction::FindSafePosition(Position& outPos)
             float const x = bot->GetPositionX() + distance * std::cos(angle);
             float const y = bot->GetPositionY() + distance * std::sin(angle);
 
-            if (hasDebris && debris.GetExactDist2d(x, y) <= DEBRIS_HAZARD_RADIUS)
+            if (hasDebris && debris.GetExactDist2d(x, y) <= DEBRIS_CLEARANCE)
                 continue;
 
             if (IsPositionInConflagration(blazes, x, y))
                 continue;
 
-            float const moveDistance = bot->GetExactDist2d(x, y);
+            float safeX;
+            float safeY;
+            float safeZ;
+            if (!CanTakeStepTowards(bot, x, y, distance, safeX, safeY, safeZ))
+                continue;
 
-            if (moveDistance < minMoveDistance)
-            {
-                outPos = Position(x, y, bot->GetPositionZ());
-                minMoveDistance = moveDistance;
-                foundSafe = true;
-            }
+            outPos = Position(safeX, safeY, safeZ);
+            return true;
         }
     }
 
-    return foundSafe;
+    return false;
 }
 
 bool MagtheridonUpdateTimersAndAssignmentsAction::Execute(Event /*event*/)
 {
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon || !IsMagtheridonActive(magtheridon))
         return false;
 
@@ -517,20 +519,21 @@ bool MagtheridonUpdateTimersAndAssignmentsAction::Execute(Event /*event*/)
     MagInstanceState& state = MagState(instanceId);
 
     bool const isCasting = IsBlastNovaCasting(magtheridon);
-    bool& lastState = state.lastBlastNovaState ?
-        *state.lastBlastNovaState : state.lastBlastNovaState.emplace(false);
-    if (isCasting && !lastState)
-        state.blastNovaTimer = now;
+    if (isCasting && !state.wasCastingBlastNova)
+    {
+        state.blastNovaStartMs = now;
+        state.blastNovaDelayMs = 0;
+    }
 
-    lastState = isCasting;
+    state.wasCastingBlastNova = isCasting;
 
     bool updated = false;
-    updated |= EmplaceIfUnset(state.blastNovaTimer, now);
-    updated |= EmplaceIfUnset(state.magDpsHoldTimer, now);
+    updated |= EmplaceIfUnset(state.blastNovaStartMs, now);
+    updated |= EmplaceIfUnset(state.magDpsHoldStartMs, now);
 
     if (magtheridon->GetHealthPct() < CEILING_COLLAPSE_HP_PCT && !state.ceilingCollapseApplied)
     {
-        *state.blastNovaTimer += CEILING_COLLAPSE_DELAY_MS;
+        state.blastNovaDelayMs += CEILING_COLLAPSE_DELAY_MS;
         state.ceilingCollapseApplied = true;
         updated = true;
     }
@@ -543,7 +546,7 @@ bool MagtheridonUpdateTimersAndAssignmentsAction::Execute(Event /*event*/)
 bool MagtheridonUpdateTimersAndAssignmentsAction::AssignCubeClickers(
     uint32 instanceId, Unit* magtheridon)
 {
-    std::vector<CubeInfo> cubes = GetAllCubeInfosByDbGuids(bot->GetMap(), MANTICRON_CUBE_DB_GUIDS);
+    std::vector<CubeInfo> const cubes = GetManticronCubes(bot);
     auto& assignment = MagState(instanceId).botToCubeAssignments;
     Group* group = bot->GetGroup();
 
@@ -553,20 +556,17 @@ bool MagtheridonUpdateTimersAndAssignmentsAction::AssignCubeClickers(
         return true;
     }
 
-    // Prune dead or absent players from the existing assignment.
     for (auto it = assignment.begin(); it != assignment.end(); )
     {
         Player* player = ObjectAccessor::GetPlayer(*bot, it->first);
-        if (!player || !player->IsAlive() || player->GetMapId() != MAG_MAP_ID)
+        if (!player || !player->IsAlive())
             it = assignment.erase(it);
         else
             ++it;
     }
 
-    // Get Magtheridon's victim outside of the assignment loops to exclude them from assignments.
     Player* victim = magtheridon->GetVictim() ? magtheridon->GetVictim()->ToPlayer() : nullptr;
 
-    // Fill unassigned cubes.
     for (CubeInfo const& cube : cubes)
     {
         bool alreadyAssigned = false;
@@ -583,11 +583,11 @@ bool MagtheridonUpdateTimersAndAssignmentsAction::AssignCubeClickers(
 
         Player* candidate = nullptr;
 
-        // Pass 1: ranged DPS bots, excluding Warlocks.
+        // Pass 1: ranged DPS bots other than warlocks.
         for (GroupReference* ref = group->GetFirstMember(); ref && !candidate; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member->GetMapId() != MAG_MAP_ID ||
+            if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
                 member->getClass() == CLASS_WARLOCK || !GET_PLAYERBOT_AI(member) ||
                 !PlayerbotAI::IsRangedDps(member))
             {
@@ -607,7 +607,7 @@ bool MagtheridonUpdateTimersAndAssignmentsAction::AssignCubeClickers(
                  ref && !candidate; ref = ref->next())
             {
                 Player* member = ref->GetSource();
-                if (!member || !member->IsAlive() || member->GetMapId() != MAG_MAP_ID ||
+                if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
                     !GET_PLAYERBOT_AI(member) || member == victim ||
                     PlayerbotAI::IsMainTank(member))
                 {
@@ -637,7 +637,7 @@ bool MagtheridonUpdateTimersAndAssignmentsAction::NeedsCubeReassignment(uint32 i
     for (auto const& pair : assignment)
     {
         Player* assigned = ObjectAccessor::GetPlayer(*bot, pair.first);
-        if (!assigned || !assigned->IsAlive() || assigned->GetMapId() != MAG_MAP_ID)
+        if (!assigned || !assigned->IsAlive())
             return true;
     }
 
