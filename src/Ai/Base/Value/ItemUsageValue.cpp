@@ -7,6 +7,7 @@
 #include "ItemUsageValue.h"
 #include "AiFactory.h"
 #include "ChatHelper.h"
+#include "DBCStores.h"
 #include "GuildTaskMgr.h"
 #include "Item.h"
 #include "LootObjectStack.h"
@@ -853,7 +854,7 @@ bool ItemUsageValue::IsItemNeededForUsefullSpell(ItemTemplate const* proto, bool
 
         // Class spells consume reagents without creating items; generic profession spells
         // must not make every trainer recipe's reagent worth hoarding.
-        if (spellInfo->SpellFamilyName != SPELLFAMILY_GENERIC)
+        if (IsClassSpell(spellInfo))
             return true;
 
         if (SpellGivesSkillUp(spellId, bot))
@@ -880,7 +881,7 @@ bool ItemUsageValue::IsItemNeededForClassSpell(ItemTemplate const* proto)
     for (uint32 spellId : SpellsUsingItem(proto->ItemId, bot))
     {
         SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
-        if (spellInfo && spellInfo->SpellFamilyName != SPELLFAMILY_GENERIC)
+        if (spellInfo && IsClassSpell(spellInfo))
             return true;
     }
 
@@ -1043,6 +1044,23 @@ float ItemUsageValue::BetterStacks(ItemTemplate const* proto, std::string const 
     return stacks;
 }
 
+bool ItemUsageValue::IsClassSpell(SpellInfo const* spellInfo)
+{
+    if (spellInfo->SpellFamilyName != SPELLFAMILY_GENERIC)
+        return true;
+
+    // Inferno has no spell family; a class skill line, which no profession spell has, marks it.
+    SkillLineAbilityMapBounds bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spellInfo->Id);
+    for (auto itr = bounds.first; itr != bounds.second; ++itr)
+    {
+        SkillLineEntry const* skillLine = sSkillLineStore.LookupEntry(itr->second->SkillLine);
+        if (skillLine && skillLine->categoryId == SKILL_CATEGORY_CLASS)
+            return true;
+    }
+
+    return false;
+}
+
 std::vector<uint32> ItemUsageValue::SpellsUsingItem(uint32 itemId, Player* bot)
 {
     std::vector<uint32> retSpells;
@@ -1060,6 +1078,12 @@ std::vector<uint32> ItemUsageValue::SpellsUsingItem(uint32 itemId, Player* bot)
         if (!spellInfo)
             continue;
 
+        bool usesItem = false;
+        for (uint8 i = 0; i < MAX_SPELL_REAGENTS && !usesItem; i++)
+            usesItem = spellInfo->ReagentCount[i] > 0 && uint32(spellInfo->Reagent[i]) == itemId;
+        if (!usesItem)
+            continue;
+
         // Skip only spells the server itself will not charge reagents for (Glyph of Renewed Life);
         // SPELL_ATTR_PASSIVE alone does not mean the reagent is unused.
         if (bot->CanNoReagentCast(spellInfo))
@@ -1067,13 +1091,10 @@ std::vector<uint32> ItemUsageValue::SpellsUsingItem(uint32 itemId, Player* bot)
 
         // Profession spells are generic-family; only their crafting spells (CREATE_ITEM) count.
         // Class spells (poisons, oils, water walking, ...) consume reagents without creating items.
-        if (spellInfo->Effects[EFFECT_0].Effect != SPELL_EFFECT_CREATE_ITEM &&
-            spellInfo->SpellFamilyName == SPELLFAMILY_GENERIC)
+        if (spellInfo->Effects[EFFECT_0].Effect != SPELL_EFFECT_CREATE_ITEM && !IsClassSpell(spellInfo))
             continue;
 
-        for (uint8 i = 0; i < MAX_SPELL_REAGENTS; i++)
-            if (spellInfo->ReagentCount[i] > 0 && uint32(spellInfo->Reagent[i]) == itemId)
-                retSpells.push_back(spellId);
+        retSpells.push_back(spellId);
     }
 
     return retSpells;

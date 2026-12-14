@@ -280,6 +280,10 @@ bool MaintenanceAction::Execute(Event /*event*/)
             factory.ApplyEnchantAndGemsNew();
     }
 
+    // Again after the spells above are learnt, so their reagents are given too.
+    if (!botAI->IsAltBot() || sPlayerbotAIConfig.AltMaintenanceReagents)
+        factory.InitReagents();
+
     bot->DurabilityRepairAll(false, 1.0f, false);
     bot->SendTalentsInfoData(false);
 
