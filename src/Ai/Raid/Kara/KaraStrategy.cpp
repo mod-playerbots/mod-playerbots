@@ -239,12 +239,14 @@ void AppendJulianneDrinkingPoisonExclusions(Player* bot, GuidSet& exclusions)
         exclusions.insert(julianne->GetGUID());
 }
 
-// Melee leave an elemental when Blizzard is on it or about to reach it, even if it has the skull.
-// They attack Aran in the meantime because he's closer than the other elementals, and Blizzard
-// doesn't reach bots meleeing him. Tanks are included because they have nothing to tank here.
-void AppendAranElementalInBlizzardMeleeExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
+// Melee DPS leave an elemental when Blizzard is on it or about to reach it, even if it has the
+// skull. They attack Aran in the meantime because he's closer than the other elementals, and
+// Blizzard doesn't reach bots meleeing him. Tanks stay because the elementals cast Water Bolt at
+// whoever has the most threat, and it hits ranged hard.
+void AppendAranElementalInBlizzardMeleeDpsExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 {
-    if (!PlayerbotAI::IsMelee(botAI->GetBot()))
+    Player* bot = botAI->GetBot();
+    if (PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsTank(bot))
         return;
 
     AiObjectContext* context = botAI->GetAiObjectContext();
@@ -315,7 +317,7 @@ void RaidKarazhanStrategy::AppendTargetExclusions(
         }
         case KaraBosses::DATA_ARAN:
         {
-            AppendAranElementalInBlizzardMeleeExclusions(botAI, exclusions);
+            AppendAranElementalInBlizzardMeleeDpsExclusions(botAI, exclusions);
             break;
         }
         case KaraBosses::DATA_NIGHTBANE:

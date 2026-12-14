@@ -409,9 +409,9 @@ inline constexpr uint32 ARAN_ELEMENTALS_CACHE_INTERVAL_MS = 1000;
 // Blizzard's radius is 13 yd, plus a player's 1.5 yd combat reach (1.95 yd with Bloodlust).
 inline constexpr float ARAN_BLIZZARD_HAZARD_RADIUS = 14.5f;
 inline constexpr float ARAN_BLIZZARD_CLEARANCE = ARAN_BLIZZARD_HAZARD_RADIUS + 0.5f;
-// Melee skip an elemental if it is this close to the center of a Blizzard patch. A bot attacking an
-// elemental stands about 3.5 yd from it, so a patch within 18 yd of the elemental can hit the bot.
-// The other 10 yd gives melee time to leave before an incoming patch arrives.
+// Melee DPS skip an elemental if it is this close to the center of a Blizzard patch. A bot
+// attacking an elemental stands about 3.5 yd from it, so a patch within 18 yd of the elemental can
+// hit the bot. The other 10 yd gives melee DPS time to leave before an incoming patch arrives.
 inline constexpr float ARAN_BLIZZARD_ELEMENTAL_CLEARANCE = 28.0f;
 inline constexpr uint32 ARAN_BLIZZARD_CACHE_INTERVAL_MS = 500;
 // Measured from the room center for the elementals, and from the bot for Blizzard and Flame Wreath.
