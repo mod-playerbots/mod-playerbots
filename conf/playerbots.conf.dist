@@ -1674,6 +1674,11 @@ Playerbots.RandomBotJoinBG = 1
 # Default: 0 (disabled)
 Playerbots.AllowBattlegroundCommands = 0
 
+# Altbots and addclass bots follow their master in a battleground and do not play the objective.
+# When disabled, they get the battleground strategies, as random bots do.
+# Default: 1 (enabled)
+Playerbots.BattlegroundBotsFollowMaster = 1
+
 # Enable auto-joining of battlegrounds - have bots start battlegrounds and arenas on their own
 Playerbots.RandomBotAutoJoinBG = 0
 
