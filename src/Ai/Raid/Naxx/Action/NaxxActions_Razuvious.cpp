@@ -65,22 +65,22 @@ bool RazuviousUseObedienceCrystalAction::Execute(Event /*event*/)
             if (forceObedience->GetDuration() >= int32(duration_time - 500))
                 tauntUseful = false;
 
-            if (tauntUseful && !charm->HasSpellCooldown(29060))
+            if (tauntUseful && !charm->GetSpellHistory()->HasCooldown(29060))
             {
                 // shield
-                if (!charm->HasSpellCooldown(SPELL_BONE_BARRIER))
+                if (!charm->GetSpellHistory()->HasCooldown(SPELL_BONE_BARRIER))
                 {
                     charm->CastSpell(charm, SPELL_BONE_BARRIER, true);
-                    charm->AddSpellCooldown(SPELL_BONE_BARRIER, 0, 30 * IN_MILLISECONDS);
+                    charm->GetSpellHistory()->AddCooldown(SPELL_BONE_BARRIER, 0, Milliseconds(30 * IN_MILLISECONDS));
                 }
                 charm->CastSpell(target, SPELL_UNDERSTUDY_TAUNT, true);
-                charm->AddSpellCooldown(SPELL_UNDERSTUDY_TAUNT, 0, 20 * IN_MILLISECONDS);
+                charm->GetSpellHistory()->AddCooldown(SPELL_UNDERSTUDY_TAUNT, 0, Milliseconds(20 * IN_MILLISECONDS));
             }
             // strike
-            if (!charm->HasSpellCooldown(SPELL_BLOOD_STRIKE))
+            if (!charm->GetSpellHistory()->HasCooldown(SPELL_BLOOD_STRIKE))
             {
                 charm->CastSpell(target, SPELL_BLOOD_STRIKE, true);
-                charm->AddSpellCooldown(SPELL_BLOOD_STRIKE, 0, 4 * IN_MILLISECONDS);
+                charm->GetSpellHistory()->AddCooldown(SPELL_BLOOD_STRIKE, 0, Milliseconds(4 * IN_MILLISECONDS));
             }
         }
     }

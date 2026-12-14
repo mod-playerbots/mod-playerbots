@@ -5,9 +5,11 @@
  */
 
 #include "OnyTriggers.h"
+#include "EncounterHelpers.h"
 #include "GenericTriggers.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "OnyHelpers.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 
@@ -31,10 +33,10 @@ bool OnyxiaDeepBreathTrigger::IsActive()
         spellId == 18351 ||  // South to North
         spellId == 18576 ||  // East to West
         spellId == 18609 ||  // West to East
-        spellId == 18564 ||  // Southeast to Northwest
-        spellId == 18584 ||  // Northwest to Southeast
+        spellId == 18584 ||  // Southeast to Northwest
+        spellId == 18617 ||  // Northwest to Southeast
         spellId == 18596 ||  // Southwest to Northeast
-        spellId == 18617     // Northeast to Southwest
+        spellId == 18564     // Northeast to Southwest
     )
     {
         return true;
@@ -97,6 +99,22 @@ bool RaidOnyxiaWhelpsSpawnTrigger::IsActive()
         return false;
 
     return !PlayerbotAI::IsHeal(bot) && boss->IsFlying();  // DPS + Tanks only
+}
+
+bool OnyxiaPhaseThreeThreatHoldTrigger::IsActive()
+{
+    Unit* onyxia = OnyxiaHelpers::FindOnyxia(bot);
+    return onyxia && onyxia->GetHealthPct() <= OnyxiaHelpers::ONYXIA_PHASE_THREE_HEALTH_PCT &&
+           OnyxiaHelpers::IsAttackingOnyxia(bot, *onyxia) &&
+           OnyxiaHelpers::MustHoldPhaseThreeThreat(bot, onyxia, OnyxiaHelpers::THREAT_LEAD_KEEP);
+}
+
+bool OnyxiaNoEncounterInProgressTrigger::IsActive()
+{
+    if (EncounterHelpers::IsEncounterInProgress(bot, OnyxiaHelpers::ONYXIAS_LAIR_MAP_ID))
+        return false;
+
+    return EncounterHelpers::IsMechanicTrackerBot(bot, OnyxiaHelpers::ONYXIAS_LAIR_MAP_ID);
 }
 
 OnyxiaAvoidEggsTrigger::OnyxiaAvoidEggsTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ony avoid eggs") {}
