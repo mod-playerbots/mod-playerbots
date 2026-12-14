@@ -996,12 +996,6 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (pmo)
         pmo->finish();
 
-    pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reagents");
-    LOG_DEBUG("playerbots", "Initializing reagents...");
-    InitReagents();
-    if (pmo)
-        pmo->finish();
-
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Keys");
     LOG_DEBUG("playerbots", "Initializing keys...");
     InitKeyring();
@@ -1041,6 +1035,13 @@ void PlayerbotFactory::Randomize(bool incremental)
     LOG_DEBUG("playerbots", "Initializing glyphs...");
     InitGlyphs();
     // bot->SaveToDB(false, false);
+
+    // After the glyphs: a glyph that makes a spell free of reagents keeps InitReagents() from giving them.
+    pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reagents");
+    LOG_DEBUG("playerbots", "Initializing reagents...");
+    InitReagents();
+    if (pmo)
+        pmo->finish();
 
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Guilds");
     // bot->SaveToDB(false, false);
@@ -1101,7 +1102,6 @@ void PlayerbotFactory::Refresh()
     ClearInventory();
     InitAmmo();
     InitFood();
-    InitReagents();
     InitConsumables();
     InitPotions();
     InitPet();
@@ -1111,6 +1111,7 @@ void PlayerbotFactory::Refresh()
     InitAvailableSpells();
     InitReputation();
     InitSpecialSpells();
+    InitReagents();
     InitMounts();
     InitKeyring();
     if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
@@ -4509,7 +4510,7 @@ void PlayerbotFactory::InitReagents()
     }
 
     // One stack of every other reagent a known class spell uses (Fish Oil, Light Feather), picked like
-    // ItemUsageValue::SpellsUsingItem so SellAction keeps it. Spells that create an item are skipped.
+    // ItemUsageValue::SpellsUsingItem so SellAction keeps it. The walk skips spells that create an item.
     for (auto const& [spellId, playerSpell] : bot->GetSpellMap())
     {
         if (playerSpell->State == PLAYERSPELL_REMOVED || !playerSpell->Active)

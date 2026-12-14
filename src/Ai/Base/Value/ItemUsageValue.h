@@ -76,7 +76,7 @@ public:
 
     static Bag* GetEquippedQuiver(Player* bot);
     static std::vector<uint32> SpellsUsingItem(uint32 itemId, Player* bot);
-    /** True for class spells: any with a spell family, and those without one (Inferno) that sit in a class skill line. */
+    /** True for any spell with a spell family, and one without (Inferno) in a class skill line. */
     static bool IsClassSpell(SpellInfo const* spellInfo);
     static bool SpellGivesSkillUp(uint32 spellId, Player* bot);
 
