@@ -263,9 +263,12 @@ bool ShadeOfAranFlameWreathActiveTrigger::IsActiveInEncounter()
         return false;
 
     // The bot could be moving to its attack target or to somebody it's healing.
-    return !CanReachTargetDuringFlameWreath(botAI, aran, AI_VALUE(Unit*, "current target")) &&
+    float const attackRange =
+        PlayerbotAI::IsMelee(bot) ? sPlayerbotAIConfig.MeleeDistance : botAI->GetRange("spell");
+    return !CanReachTargetDuringFlameWreath(
+            botAI, aran, AI_VALUE(Unit*, "current target"), attackRange) &&
         !CanReachTargetDuringFlameWreath(
-            botAI, aran, AI_VALUE(Unit*, "party member to heal"));
+            botAI, aran, AI_VALUE(Unit*, "party member to heal"), botAI->GetRange("heal"));
 }
 
 // The elementals aren't found from threat lists because they enter combat with the raid only once,

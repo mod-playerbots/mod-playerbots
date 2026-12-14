@@ -364,7 +364,7 @@ bool IsAttumenDpsHeld(Player* bot)
 GuidVector FindMoroesGuestGuids(Player* bot)
 {
     return FindCreatureGuidsAround(
-        bot, MOROES_SPAWN_POSITION, MOROES_GUEST_SEARCH_RADIUS, MOROES_GUEST_ENTRIES);
+        bot, MOROES_ROOM_CENTER, MOROES_GUEST_SEARCH_RADIUS, MOROES_GUEST_ENTRIES);
 }
 
 // Maiden of Virtue
@@ -627,8 +627,10 @@ bool IsFlameWreathInProgress(PlayerbotAI* botAI, Unit* aran)
 
 // The only movement allowed during Flame Wreath is a stuck bot moving to its target, and only if it
 // has time to stop before the cast ends or, once the rings are down, the movement does not come
-// close to crossing any of them.
-bool CanReachTargetDuringFlameWreath(PlayerbotAI* botAI, Unit* aran, Unit* target)
+// close to crossing any of them. Only the line to where the bot will stop is checked, which is at
+// its range plus both combat reaches from the target.
+bool CanReachTargetDuringFlameWreath(
+    PlayerbotAI* botAI, Unit* aran, Unit* target, float range)
 {
     Player* bot = botAI->GetBot();
     if (!aran || !target || bot->HasAura(Id(KaraSpells::SPELL_FLAME_WREATH_AURA)))
@@ -649,10 +651,29 @@ bool CanReachTargetDuringFlameWreath(PlayerbotAI* botAI, Unit* aran, Unit* targe
     if (rings.empty())
         return false;
 
+    // A bot already in range has nowhere to go, so any movement left over from before gets stopped.
+    float const targetDistance = bot->GetExactDist2d(target);
+    float const stopDistance = range + bot->GetCombatReach() + target->GetCombatReach();
+    if (targetDistance <= stopDistance)
+        return false;
+
+    float const fraction = stopDistance / targetDistance;
+    Position const destination(
+        target->GetPositionX() + (bot->GetPositionX() - target->GetPositionX()) * fraction,
+        target->GetPositionY() + (bot->GetPositionY() - target->GetPositionY()) * fraction);
+
     for (Position const& position : rings)
     {
-        if (GetDistanceToSegment2d(position, *bot, *target) <= ARAN_FLAME_WREATH_REACH_CLEARANCE)
+        float const closestDistance = GetDistanceToSegment2d(position, *bot, destination);
+        if (closestDistance > ARAN_FLAME_WREATH_REACH_CLEARANCE)
+            continue;
+
+        float const currentDistance = position.GetExactDist2d(bot);
+        if (currentDistance <= ARAN_FLAME_WREATH_RING_HAZARD_RADIUS ||
+            closestDistance < currentDistance)
+        {
             return false;
+        }
     }
 
     return true;
@@ -1287,7 +1308,7 @@ bool CanShadowNovaHitEnfeebled(Unit* malchezaar, Aura const& enfeeble)
 GuidVector FindInfernalGuids(Player* bot)
 {
     return FindCreatureGuidsAround(
-        bot, MALCHEZAAR_SPAWN_POSITION, INFERNAL_SEARCH_RADIUS,
+        bot, INFERNAL_SEARCH_CENTER, INFERNAL_SEARCH_RADIUS,
         { Id(KaraNpcs::NPC_NETHERSPITE_INFERNAL) });
 }
 

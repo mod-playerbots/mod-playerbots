@@ -11,6 +11,9 @@
 #include "KaraMultipliers.h"
 #include "Playerbots.h"
 
+using namespace KaraHelpers;
+using namespace EncounterHelpers;
+
 void RaidKarazhanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     // Shared
@@ -189,19 +192,19 @@ void RaidKarazhanStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers
     multipliers.push_back(new ManaWarpSaveStunsMultiplier(botAI));
     multipliers.push_back(new KarazhanDisableCombatFormationMoveMultiplier(
         botAI, "attumen the huntsman disable combat formation move",
-        KaraHelpers::KaraBosses::DATA_ATTUMEN));
+        KaraBosses::DATA_ATTUMEN));
     multipliers.push_back(new AttumenTheHuntsmanFocusMidnightMultiplier(botAI));
     multipliers.push_back(new AttumenTheHuntsmanStayStackedMultiplier(botAI));
     multipliers.push_back(new AttumenTheHuntsmanHoldDpsMultiplier(botAI));
     multipliers.push_back(new KarazhanDisableCombatFormationMoveMultiplier(
         botAI, "maiden of virtue disable combat formation move",
-        KaraHelpers::KaraBosses::DATA_MAIDEN));
+        KaraBosses::DATA_MAIDEN));
     multipliers.push_back(new MaidenOfVirtueKeepGroundingTotemMultiplier(botAI));
     multipliers.push_back(new BigBadWolfRedHoodHunterStayDownMultiplier(botAI));
     multipliers.push_back(new TheCuratorDisableTankAssistMultiplier(botAI));
     multipliers.push_back(new KarazhanDisableCombatFormationMoveMultiplier(
         botAI, "the curator disable combat formation move",
-        KaraHelpers::KaraBosses::DATA_CURATOR));
+        KaraBosses::DATA_CURATOR));
     multipliers.push_back(new TerestianIllhoofDisableDotsOnFiendishImpsMultiplier(botAI));
     multipliers.push_back(new ShadeOfAranArcaneExplosionDisableMovementMultiplier(botAI));
     multipliers.push_back(new ShadeOfAranDisableReactiveMovementMultiplier(botAI));
@@ -217,68 +220,110 @@ void RaidKarazhanStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers
     multipliers.push_back(new NightbaneDisableMovementMultiplier(botAI));
 }
 
-void AppendNightbaneFlightPhaseExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
+namespace
 {
-    Player* bot = botAI->GetBot();
-    uint32 const nightbaneId = KaraHelpers::Id(KaraHelpers::KaraBosses::DATA_NIGHTBANE);
-    if (!EncounterHelpers::IsBossInProgress(bot, KaraHelpers::KARA_MAP_ID, nightbaneId))
+
+// Midnight is the phase 1 target. Do not count Attumen for AoE or put secondary DoTs on him, or
+// DPS him at all.
+void AppendAttumenUnmountedNonTankExclusions(Player* bot, GuidSet& exclusions)
+{
+    Unit* attumen = GetKaraBoss(bot, KaraBosses::DATA_ATTUMEN);
+    if (attumen && attumen->GetEntry() != Id(KaraNpcs::NPC_ATTUMEN_THE_HUNTSMAN_MOUNTED))
+        exclusions.insert(attumen->GetGUID());
+}
+
+void AppendJulianneDrinkingPoisonExclusions(Player* bot, GuidSet& exclusions)
+{
+    Unit* julianne = GetOperaActor(bot, "julianne");
+    if (IsJulianneDrinkingPoison(julianne))
+        exclusions.insert(julianne->GetGUID());
+}
+
+// Melee leave an elemental when Blizzard is on it or about to reach it, even if it has the skull.
+// They attack Aran in the meantime because he's closer than the other elementals, and Blizzard
+// doesn't reach bots meleeing him. Tanks are included because they have nothing to tank here.
+void AppendAranElementalInBlizzardMeleeExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
+{
+    if (!PlayerbotAI::IsMelee(botAI->GetBot()))
         return;
 
-    Unit* nightbane = KaraHelpers::GetKaraBoss(bot, KaraHelpers::KaraBosses::DATA_NIGHTBANE);
-    if (KaraHelpers::IsNightbaneFlying(nightbane))
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    for (ObjectGuid const& guid : context->GetValue<GuidVector>("attackers")->RefGet())
+    {
+        if (guid.GetEntry() != Id(KaraNpcs::NPC_CONJURED_ELEMENTAL))
+            continue;
+
+        Unit* elemental = botAI->GetUnit(guid);
+        if (!elemental)
+            continue;
+
+        for (Position const& patch :
+             context->GetValue<std::vector<Position>>("shade of aran blizzard patches")->RefGet())
+        {
+            if (patch.GetExactDist2d(elemental) <= ARAN_BLIZZARD_ELEMENTAL_CLEARANCE)
+            {
+                exclusions.insert(guid);
+                break;
+            }
+        }
+    }
+}
+
+void AppendNightbaneFlightPhaseExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
+{
+    Unit* nightbane = GetKaraBoss(botAI->GetBot(), KaraBosses::DATA_NIGHTBANE);
+    if (IsNightbaneFlying(nightbane))
         exclusions.insert(nightbane->GetGUID());
 
     // Somehow, skeletons can get out of bounds, and bots can chase them out of bounds as a result.
     // So we ensure only in-bounds skeletons are valid targets.
-    uint32 const skeletonEntry = KaraHelpers::Id(KaraHelpers::KaraNpcs::NPC_RESTLESS_SKELETON);
     GuidVector const& targets =
         botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->RefGet();
     for (ObjectGuid const& guid : targets)
     {
-        if (guid.GetEntry() != skeletonEntry)
+        if (guid.GetEntry() != Id(KaraNpcs::NPC_RESTLESS_SKELETON))
             continue;
 
         Unit* skeleton = botAI->GetUnit(guid);
-        if (skeleton && KaraHelpers::IsOutsideNightbaneTerrace(skeleton))
+        if (skeleton && IsOutsideNightbaneTerrace(skeleton))
             exclusions.insert(guid);
     }
 }
 
-// Midnight is the phase 1 target. Do not count Attumen for AoE or put secondary DoTs on him, or
-// DPS him at all.
-void AppendAttumenUnmountedNonTankExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
-{
-    Player* bot = botAI->GetBot();
-    uint32 const attumenId = KaraHelpers::Id(KaraHelpers::KaraBosses::DATA_ATTUMEN);
-    if (!EncounterHelpers::IsBossInProgress(bot, KaraHelpers::KARA_MAP_ID, attumenId))
-        return;
-
-    Unit* attumen = KaraHelpers::GetKaraBoss(bot, KaraHelpers::KaraBosses::DATA_ATTUMEN);
-    if (!attumen || attumen->GetEntry() ==
-            KaraHelpers::Id(KaraHelpers::KaraNpcs::NPC_ATTUMEN_THE_HUNTSMAN_MOUNTED))
-    {
-        return;
-    }
-
-    exclusions.insert(attumen->GetGUID());
-}
-
-void AppendJulianneDrinkingPoisonExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
-{
-    Unit* julianne = KaraHelpers::GetOperaActor(botAI->GetBot(), "julianne");
-    if (KaraHelpers::IsJulianneDrinkingPoison(julianne))
-        exclusions.insert(julianne->GetGUID());
-}
+} // end anonymous namespace
 
 void RaidKarazhanStrategy::AppendTargetExclusions(
     GuidSet& exclusions, TargetValueExclusionType type)
 {
-    if (!EncounterHelpers::IsEncounterInProgress(botAI->GetBot(), KaraHelpers::KARA_MAP_ID))
+    Player* bot = botAI->GetBot();
+    std::optional<uint32> const bossId = GetBossInProgress(bot, KARA_MAP_ID);
+    if (!bossId)
         return;
 
-    AppendNightbaneFlightPhaseExclusions(botAI, exclusions);
-    AppendJulianneDrinkingPoisonExclusions(botAI, exclusions);
-
-    if (type != TargetValueExclusionType::TankTarget)
-        AppendAttumenUnmountedNonTankExclusions(botAI, exclusions);
+    switch (static_cast<KaraBosses>(*bossId))
+    {
+        case KaraBosses::DATA_ATTUMEN:
+        {
+            if (type != TargetValueExclusionType::TankTarget)
+                AppendAttumenUnmountedNonTankExclusions(bot, exclusions);
+            break;
+        }
+        case KaraBosses::DATA_OPERA_PERFORMANCE:
+        {
+            AppendJulianneDrinkingPoisonExclusions(bot, exclusions);
+            break;
+        }
+        case KaraBosses::DATA_ARAN:
+        {
+            AppendAranElementalInBlizzardMeleeExclusions(botAI, exclusions);
+            break;
+        }
+        case KaraBosses::DATA_NIGHTBANE:
+        {
+            AppendNightbaneFlightPhaseExclusions(botAI, exclusions);
+            break;
+        }
+        default:
+            break;
+    }
 }

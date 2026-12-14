@@ -246,12 +246,12 @@ bool IsAttumenDpsHeld(Player* bot);
 
 // Moroes <Tower Steward>
 
-// Measured from Moroes's spawn. He evades if a guest goes through either door of his room, and both
-// are well within 100 yd.
-inline constexpr float MOROES_GUEST_SEARCH_RADIUS = 100.0f;
+// Measured from MOROES_ROOM_CENTER. Moroes evades if a guest goes through either door of his room,
+// and no part of the room inside the doors is more than 51 yd from its center.
+inline constexpr float MOROES_GUEST_SEARCH_RADIUS = 55.0f;
 inline constexpr uint32 MOROES_GUEST_CACHE_INTERVAL_MS = 1000;
 
-inline Position const MOROES_SPAWN_POSITION = { -10982.700f, -1877.930f, 81.812f };
+inline Position const MOROES_ROOM_CENTER = { -10983.0f, -1911.5f, 79.1f };
 
 // Listed in kill order.
 inline std::vector<uint32> const MOROES_GUEST_ENTRIES = {
@@ -377,9 +377,9 @@ inline Position const CURATOR_TANK_POSITION = { -11139.463f, -1884.645f, 165.765
 
 // Terestian Illhoof
 
-// Measured from Terestian's spawn. Kil'rek is summoned right next to him, and Demon Chains appear
-// within 10 yd of his spawn, so 100 yd is more than enough.
-inline constexpr float TERESTIAN_ADD_SEARCH_RADIUS = 100.0f;
+// Measured from Terestian's spawn point. Demon Chains appear within 10 yd of it. Kil'rek can go
+// anywhere the raid does, and the farthest part of the room is the doorway, 53 yd away.
+inline constexpr float TERESTIAN_ADD_SEARCH_RADIUS = 60.0f;
 inline constexpr uint32 TERESTIAN_ADDS_CACHE_INTERVAL_MS = 200;
 
 inline Position const TERESTIAN_SPAWN_POSITION = { -11240.600f, -1704.270f, 179.320f };
@@ -409,6 +409,11 @@ inline constexpr uint32 ARAN_ELEMENTALS_CACHE_INTERVAL_MS = 1000;
 // Blizzard's radius is 13 yd, plus a player's 1.5 yd combat reach (1.95 yd with Bloodlust).
 inline constexpr float ARAN_BLIZZARD_HAZARD_RADIUS = 14.5f;
 inline constexpr float ARAN_BLIZZARD_CLEARANCE = ARAN_BLIZZARD_HAZARD_RADIUS + 0.5f;
+// Melee skip an elemental if it is this close to the center of a Blizzard patch. A bot attacking an
+// elemental stands about 3.5 yd from it, so a patch within 18 yd of the elemental can hit the bot.
+// The other 10 yd gives melee time to leave before an incoming patch arrives.
+inline constexpr float ARAN_BLIZZARD_ELEMENTAL_CLEARANCE = 28.0f;
+inline constexpr uint32 ARAN_BLIZZARD_CACHE_INTERVAL_MS = 500;
 // Measured from the room center for the elementals, and from the bot for Blizzard and Flame Wreath.
 // The room's radius is about 29 yd, so 60 yd covers all of it either way.
 inline constexpr float ARAN_ROOM_SEARCH_RADIUS = 60.0f;
@@ -423,9 +428,10 @@ inline constexpr float ARAN_BLIZZARD_ESCAPE_ANGLE = static_cast<float>(M_PI) * 4
 // vertical knockback so everybody knows who is at fault.
 inline constexpr float ARAN_FLAME_WREATH_RING_HAZARD_RADIUS = 4.5f;
 // A bot can move to its target during Flame Wreath only if it stays farther than this from the
-// center of every ring. Intentionally a big buffer.
+// center of every ring, or if it starts outside of a ring and moves away from it. The 2 yd buffer
+// is there because the check is for a straight line, and the bot's actual path may not be one.
 inline constexpr float ARAN_FLAME_WREATH_REACH_CLEARANCE =
-    ARAN_FLAME_WREATH_RING_HAZARD_RADIUS + 5.0f;
+    ARAN_FLAME_WREATH_RING_HAZARD_RADIUS + 2.0f;
 // Bots stop moving when this much of the 5s cast is left. Flame Wreath's targets are picked when
 // the cast ends, so everybody has to be standing still by then.
 inline constexpr int32 ARAN_FLAME_WREATH_STOP_LEAD_MS = 1500;
@@ -444,7 +450,8 @@ inline Position const ARAN_ROOM_CENTER = { -11164.8f, -1912.0f, 232.1f };
 bool IsAranCastingArcaneExplosion(Unit* aran);
 std::optional<Position> GetBlizzardEscapePosition(Player* bot);
 bool IsFlameWreathInProgress(PlayerbotAI* botAI, Unit* aran);
-bool CanReachTargetDuringFlameWreath(PlayerbotAI* botAI, Unit* aran, Unit* target);
+bool CanReachTargetDuringFlameWreath(
+    PlayerbotAI* botAI, Unit* aran, Unit* target, float range);
 GuidVector FindConjuredElementalGuids(Player* bot);
 GuidVector GetUnbanishedConjuredElementals(Player* bot);
 
@@ -644,9 +651,9 @@ inline constexpr float MALCHEZAAR_TRAIL_DISTANCE = 6.0f;
 // An Infernal is summoned 5-13s before it lands and has this invisible model until then. Bots react
 // only to Infernals that have landed.
 inline constexpr uint32 INFERNAL_MODEL_INVISIBLE = 11686;
-// Measured from Malchezaar's spawn. Infernals land only on 12 fixed points, all within 69 yd of it,
-// so 100 yd covers them wherever he is tanked.
-inline constexpr float INFERNAL_SEARCH_RADIUS = 100.0f;
+// Measured from INFERNAL_SEARCH_CENTER. Infernals land only on 12 fixed points, all within 46 yd of
+// it, and they never move.
+inline constexpr float INFERNAL_SEARCH_RADIUS = 50.0f;
 // How far from itself a bot looks for a safe position. An enfeebled bot can run only about 52 yd in
 // the 7.5s before Shadow Nova lands, so looking farther than this wouldn't help it.
 inline constexpr float MALCHEZAAR_SEARCH_RADIUS = 60.0f;
@@ -656,7 +663,8 @@ inline constexpr uint8 MALCHEZAAR_MAX_WALK_CHECKS = 64;
 inline constexpr float MALCHEZAAR_ARRIVAL_DISTANCE = 0.5f;
 inline constexpr uint32 INFERNALS_CACHE_INTERVAL_MS = 200;
 
-inline Position const MALCHEZAAR_SPAWN_POSITION = { -10962.200f, -2018.730f, 275.443f };
+// The middle of the 12 points where Infernals land.
+inline Position const INFERNAL_SEARCH_CENTER = { -10956.0f, -1989.0f, 275.4f };
 
 bool CanShadowNovaHitEnfeebled(Unit* malchezaar, Aura const& enfeeble);
 GuidVector FindInfernalGuids(Player* bot);
