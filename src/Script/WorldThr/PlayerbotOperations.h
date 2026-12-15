@@ -602,7 +602,7 @@ public:
     {
         // The bot can join a guild while this operation waits in the queue.
         Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
-        if (!bot || bot->GetGuildId())
+        if (!bot || !bot->GetSession() || bot->GetGuildId())
             return false;
 
         WorldPacket data(CMSG_TURN_IN_PETITION, 8);
