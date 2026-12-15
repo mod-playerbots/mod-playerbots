@@ -111,7 +111,7 @@ enum class ZaObjects : uint32
 
 inline constexpr uint32 ZA_MAP_ID = 568;
 // The bot must be this close to the STRANGE_GONG_POSITION to move to and ring the gong.
-inline constexpr float STRANGE_GONG_APPROACH_RADIUS = 20.0f;
+inline constexpr float STRANGE_GONG_APPROACH_RADIUS = 30.0f;
 // Ringing the gong has two separate parts. Using it causes the ringer to channel Zul'Aman Object
 // Visual (45222) for 5s, after which Ritual of Power is cast, setting off the events that start the
 // timed run. The gong's swing animation comes from 45222's second effect, which tells the nearest
@@ -136,7 +136,7 @@ inline constexpr float ZA_ARRIVAL_DISTANCE = 2.0f;
 // cache interval are enough.
 inline Position const STRANGE_GONG_POSITION = { 134.009f, 1642.8f, 42.084f };
 inline constexpr float STRANGE_GONG_OBJECT_SEARCH_RADIUS = 5.0f;
-inline constexpr uint32 STRANGE_GONG_CACHE_INTERVAL_MS = 10000;
+inline constexpr uint32 STRANGE_GONG_CACHE_INTERVAL_MS = 10 * IN_MILLISECONDS;
 
 Unit* GetZaBoss(Player* bot, ZaBosses boss);
 GuidVector FindStrangeGongGuids(Player* bot);
