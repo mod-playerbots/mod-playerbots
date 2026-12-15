@@ -85,9 +85,22 @@ void PlayerbotRepository::Reset(PlayerbotAI* botAI)
 {
     ObjectGuid::LowType guid = botAI->GetBot()->GetGUID().GetCounter();
 
-    PlayerbotsDatabasePreparedStatement* stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_DB_STORE);
-    stmt->SetData(0, guid);
-    PlayerbotsDatabase.DirectExecute(stmt);
+    PlayerbotsDatabaseTransaction trans = PlayerbotsDatabase.BeginTransaction();
+
+    PlayerbotsDatabasePreparedStatement* deleteStatement =
+        PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_DB_STORE);
+    deleteStatement->SetData(0, guid);
+    trans->Append(deleteStatement);
+
+    // Only the outfit command changes outfits, so a reset keeps them.
+    if (UntypedValue* outfits = botAI->GetAiObjectContext()->GetUntypedValue("outfit list"))
+    {
+        std::string const data = outfits->Save();
+        if (!data.empty())
+            SaveValue(trans, guid, "value", "outfit list>" + data);
+    }
+
+    PlayerbotsDatabase.DirectCommitTransaction(trans);
 }
 
 void PlayerbotRepository::SaveValue(PlayerbotsDatabaseTransaction trans, uint32 guid, std::string const key,
