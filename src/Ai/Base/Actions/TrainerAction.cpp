@@ -618,14 +618,17 @@ bool AutoGearAction::Execute(Event event)
     uint32 qualityCap = static_cast<uint32>(sPlayerbotAIConfig.AutoGearQualityLimit);
     uint32 ilvlCap = static_cast<uint32>(sPlayerbotAIConfig.AutoGearScoreLimit);  // 0 == no limit
 
+    // Match the gear of the player who gave the command. A battleground bot can have no master, or a bot
+    // as its master.
+    Player* commander = event.getOwner() ? event.getOwner() : GetMaster();
+
     // Non-GM players can be held to their own gear: its average item level and/or its best quality
     // become the caps, so every form of the command below can only ask for that or less.
     bool const matchOnly = sPlayerbotAIConfig.AutoGearMatchOnly;
     bool const matchQuality = sPlayerbotAIConfig.AutoGearMatchQuality;
-    if ((matchOnly || matchQuality) && IsAutoGearRestricted(event.getOwner() ? event.getOwner() : GetMaster()))
+    if ((matchOnly || matchQuality) && IsAutoGearRestricted(commander))
     {
-        Player* master = GetMaster();
-        if (!master)
+        if (!commander)
         {
             botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "autogear_no_master_error", "I have no master to match gear with.", {}));
@@ -634,19 +637,19 @@ bool AutoGearAction::Execute(Event event)
 
         if (matchOnly)
         {
-            uint32 const masterIlvl = GetWornItemLevelAverage(master);
-            if (masterIlvl == 0)
+            uint32 const commanderIlvl = GetWornItemLevelAverage(commander);
+            if (commanderIlvl == 0)
             {
                 botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                     "autogear_master_no_gear_error", "You have no gear equipped for me to match.", {}));
                 return false;
             }
 
-            ilvlCap = (ilvlCap == 0) ? masterIlvl : std::min(ilvlCap, masterIlvl);
+            ilvlCap = (ilvlCap == 0) ? commanderIlvl : std::min(ilvlCap, commanderIlvl);
         }
 
         if (matchQuality)
-            qualityCap = std::min(qualityCap, std::max<uint32>(GetWornBestQuality(master), ITEM_QUALITY_NORMAL));
+            qualityCap = std::min(qualityCap, std::max<uint32>(GetWornBestQuality(commander), ITEM_QUALITY_NORMAL));
     }
 
     uint32 quality = qualityCap;
@@ -676,15 +679,14 @@ bool AutoGearAction::Execute(Event event)
     {
         if (param == "match")
         {
-            Player* master = GetMaster();
-            if (!master)
+            if (!commander)
             {
                 botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                     "autogear_no_master_error", "I have no master to match gear with.", {}));
                 return false;
             }
 
-            uint32 const requestedIlvl = GetWornItemLevelAverage(master);
+            uint32 const requestedIlvl = GetWornItemLevelAverage(commander);
             if (requestedIlvl == 0)
             {
                 botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
