@@ -44,8 +44,7 @@ bool ZulAmanResetEncounterStatesAction::Execute(Event /*event*/)
 // bot clears its motion master first.
 bool ZulAmanRingStrangeGongAction::Execute(Event /*event*/)
 {
-    GameObject* gong = bot->FindNearestGameObject(
-        Id(ZaObjects::GO_STRANGE_GONG), STRANGE_GONG_SEARCH_RADIUS, true);
+    GameObject* gong = GetStrangeGong(bot);
     if (!gong)
         return false;
 
@@ -371,32 +370,9 @@ bool HexLordMalacrassMoveAwayFromFreezingTrapAction::Execute(Event /*event*/)
 
 bool ZuljinHealGrievousThrowTargetToFullAction::Execute(Event /*event*/)
 {
-    Player* target = GetZuljinGrievousThrowHealTarget(bot);
-    if (!target)
-        return false;
-
-    char const* heal = nullptr;
-    switch (bot->getClass())
-    {
-        case CLASS_PRIEST:
-            heal = "greater heal";
-            break;
-        case CLASS_PALADIN:
-            heal = "holy light";
-            break;
-        case CLASS_SHAMAN:
-            heal = "healing wave";
-            break;
-        case CLASS_DRUID:
-            heal = "healing touch";
-            break;
-        default:
-            return false;
-    }
-
-    uint32 const spellId = AI_VALUE2(uint32, "spell id", heal);
-    return IsInSpellReach(bot, target, spellId) && botAI->CanCastSpell(spellId, target) &&
-        botAI->CastSpell(spellId, target);
+    uint32 const spellId = GetZuljinGrievousThrowHealSpellId(botAI);
+    Player* target = GetZuljinGrievousThrowHealTarget(bot, spellId);
+    return target && botAI->CanCastSpell(spellId, target) && botAI->CastSpell(spellId, target);
 }
 
 bool ZuljinMassDispelCreepingParalysisAction::Execute(Event /*event*/)

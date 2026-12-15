@@ -111,7 +111,7 @@ enum class ZaObjects : uint32
 
 inline constexpr uint32 ZA_MAP_ID = 568;
 // The bot must be this close to the STRANGE_GONG_POSITION to move to and ring the gong.
-inline constexpr float STRANGE_GONG_SEARCH_RADIUS = 20.0f;
+inline constexpr float STRANGE_GONG_APPROACH_RADIUS = 20.0f;
 // Ringing the gong has two separate parts. Using it causes the ringer to channel Zul'Aman Object
 // Visual (45222) for 5s, after which Ritual of Power is cast, setting off the events that start the
 // timed run. The gong's swing animation comes from 45222's second effect, which tells the nearest
@@ -132,9 +132,15 @@ inline constexpr float ZA_WHIRLWIND_HOLD_DISTANCE = ZA_WHIRLWIND_CLEARANCE + 3.0
 inline constexpr float ZA_CREATURE_SEARCH_RADIUS = 40.0f;
 inline constexpr float ZA_ARRIVAL_DISTANCE = 2.0f;
 
+// The gong's spawn point. The gong never moves or despawns, so a small search radius and a long
+// cache interval are enough.
 inline Position const STRANGE_GONG_POSITION = { 134.009f, 1642.8f, 42.084f };
+inline constexpr float STRANGE_GONG_OBJECT_SEARCH_RADIUS = 5.0f;
+inline constexpr uint32 STRANGE_GONG_CACHE_INTERVAL_MS = 10000;
 
 Unit* GetZaBoss(Player* bot, ZaBosses boss);
+GuidVector FindStrangeGongGuids(Player* bot);
+GameObject* GetStrangeGong(Player* bot);
 
 // Akil'zon <Eagle Avatar>
 
@@ -183,10 +189,10 @@ inline constexpr uint32 JANALAI_BLOODLUST_HATCHLING_COUNT = 6;
 // eggs incrementally and so fast that 6 Hatchlings were never up at a time, then Bloodlust goes out
 // at this point. Using 33% accounts for some delay for the hatching event to occur.
 inline constexpr float JANALAI_HATCH_ALL_HEALTH_PCT = 33.0f;
-// The assist tank ignores Hatchlings until they're this close, measured north-south from Jan'alai's
-// tank position. The narrow bridges to the eggs start 25 yd from it. Hatchlings fly at the raid, so
-// this has the tank meet them on the platform around when they get to the ranged bots, but also the
-// tank should not run down the bridge and out of healing range.
+// The assist tank ignores Hatchlings until they're this close, measured east-west (along the
+// bridges) from Jan'alai's tank position. The narrow bridges to the eggs start 25 yd from it.
+// Hatchlings fly at the raid, so this has the tank meet them on the platform around when they get
+// to the ranged bots, but also the tank should not run down the bridge and out of healing range.
 inline constexpr float JANALAI_HATCHLING_PICKUP_DISTANCE = 35.0f;
 
 // Centerish of the platform.
@@ -302,13 +308,16 @@ inline std::array<Position, 8> const ZULJIN_SPREAD_POSITIONS = {{
 
 bool IsZuljinTransforming(Unit* zuljin);
 bool GetZuljinSpreadSlotIndex(Player* bot, size_t slotCount, size_t& slotIndex);
-Player* GetZuljinGrievousThrowHealTarget(Player* bot);
+uint32 GetZuljinGrievousThrowHealSpellId(PlayerbotAI* botAI);
+Player* GetZuljinGrievousThrowHealTarget(Player* bot, uint32 healSpellId);
 Player* GetZuljinCreepingParalysisDispelTarget(Player* bot);
 
 // Shared encounter state
 
 struct ZaInstanceState
 {
+    // Read outside encounters, so ZaResetInstance keeps it.
+    EncounterHelpers::InstanceObjectList strangeGong;
     std::optional<uint32> akilzonStormCycleStartMs;
     EncounterHelpers::InstanceObjectList janalaiAdds;
     EncounterHelpers::InstanceObjectList janalaiFireBombs;

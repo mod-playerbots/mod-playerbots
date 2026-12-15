@@ -30,15 +30,13 @@ bool ZulAmanNoEncounterInProgressTrigger::IsActive()
 // mechanic tracker does it.
 bool ZulAmanStrangeGongCanBeRungTrigger::IsActive()
 {
-    if (bot->GetExactDist2d(STRANGE_GONG_POSITION) > STRANGE_GONG_SEARCH_RADIUS ||
+    if (bot->GetExactDist2d(STRANGE_GONG_POSITION) > STRANGE_GONG_APPROACH_RADIUS ||
         !IsMechanicTrackerBot(bot, ZA_MAP_ID))
     {
         return false;
     }
 
-    GameObject* gong = bot->FindNearestGameObject(
-        Id(ZaObjects::GO_STRANGE_GONG), STRANGE_GONG_SEARCH_RADIUS, true);
-
+    GameObject* gong = GetStrangeGong(bot);
     return gong && !gong->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE) &&
         !gong->GetUniqueUseCount();
 }
@@ -228,7 +226,8 @@ bool ZuljinChannelingWhirlwindInTrollFormTrigger::IsActiveInEncounter()
 
 bool ZuljinGrievousThrowOnGroupMemberTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsHeal(bot) && GetZuljinGrievousThrowHealTarget(bot);
+    return PlayerbotAI::IsHeal(bot) &&
+        GetZuljinGrievousThrowHealTarget(bot, GetZuljinGrievousThrowHealSpellId(botAI));
 }
 
 bool ZuljinGrievousThrowOnBotTrigger::IsActiveInEncounter()
