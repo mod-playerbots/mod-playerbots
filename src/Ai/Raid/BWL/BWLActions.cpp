@@ -312,6 +312,11 @@ bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
     return StartWyrmguardHold(bot);
 }
 
+bool BwlDeathTalonWyrmguardMarkAction::Execute(Event /*event*/)
+{
+    return MarkWyrmguards(botAI);
+}
+
 bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
 {
     Unit* wyrmguard = GetAssignedWyrmguard(botAI);

@@ -105,6 +105,13 @@ public:
     bool Execute(Event event) override;
 };
 
+class BwlDeathTalonWyrmguardMarkAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardMarkAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard mark") {}
+    bool Execute(Event event) override;
+};
+
 class BwlDeathTalonWyrmguardTakeAction : public AttackAction
 {
 public:

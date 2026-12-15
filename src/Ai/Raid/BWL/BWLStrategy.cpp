@@ -61,6 +61,8 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard pack engaged", {
         NextAction("bwl death talon wyrmguard start hold", ACTION_RAID + 2) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard mark", {
+        NextAction("bwl death talon wyrmguard mark", ACTION_RAID + 1) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard take", {
         NextAction("bwl death talon wyrmguard take", ACTION_RAID + 1) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard tank spread", {
@@ -83,16 +85,24 @@ void RaidBwlStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 
 void RaidBwlStrategy::AppendWyrmguardTankExclusions(GuidSet& exclusions)
 {
-    std::vector<Unit*> const wyrmguards = BlackwingLairHelpers::GetWyrmguardAttackers(botAI);
-    if (wyrmguards.empty())
+    auto const owners = BlackwingLairHelpers::GetWyrmguardOwners(botAI);
+    if (owners.empty())
         return;
 
     // A tank with no Wyrmguard of its own helps on the one DPS are killing.
-    bool const hasOwn = BlackwingLairHelpers::GetAssignedWyrmguard(botAI);
-    Unit const* killTarget = hasOwn ? nullptr : BlackwingLairHelpers::GetWyrmguardKillTarget(wyrmguards);
-    for (Unit const* wyrmguard : wyrmguards)
+    Player* bot = botAI->GetBot();
+    bool hasOwn = false;
+    std::vector<Unit*> wyrmguards;
+    for (auto const& [wyrmguard, owner] : owners)
     {
-        if (wyrmguard != killTarget && BlackwingLairHelpers::IsAssignedToOtherTank(botAI->GetBot(), wyrmguard))
+        hasOwn |= owner == bot;
+        wyrmguards.push_back(wyrmguard);
+    }
+
+    Unit const* killTarget = hasOwn ? nullptr : BlackwingLairHelpers::GetWyrmguardKillTarget(wyrmguards);
+    for (auto const& [wyrmguard, owner] : owners)
+    {
+        if (wyrmguard != killTarget && owner && owner != bot)
             exclusions.insert(wyrmguard->GetGUID());
     }
 }

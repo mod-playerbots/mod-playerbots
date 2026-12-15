@@ -9,6 +9,7 @@
 
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include <utility>
 #include <vector>
 
 namespace BlackwingLairHelpers
@@ -84,6 +85,7 @@ namespace BlackwingLairHelpers
         NPC_DEATH_TALON_WYRMGUARD = 12460
     };
 
+    constexpr uint32 BWL_MAP_ID = 469;
     constexpr float BROODLORD_SAFE_DISTANCE = 18.0f;
     // War Stomp reaches 15 yd and melee on a Wyrmguard stands up to 7.83 yd from its center.
     constexpr float WYRMGUARD_SPREAD_DISTANCE = 23.0f;
@@ -99,12 +101,15 @@ namespace BlackwingLairHelpers
     std::vector<Unit*> GetWyrmguardAttackers(PlayerbotAI* botAI, bool packOnly = true);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);
-    bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard);
+    std::vector<std::pair<Unit*, Player*>> GetWyrmguardOwners(PlayerbotAI* botAI);
+    bool IsAssignedToOtherTank(PlayerbotAI* botAI, Unit const* wyrmguard);
     bool StartWyrmguardHold(Player* bot);
     bool IsWyrmguardHoldRunning(Player* bot);
     Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI);
     Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard);
     bool AreWyrmguardsHeldAndSpread(std::vector<Unit*> const& wyrmguards);
+    bool IsNearWyrmguardPack(Player const* bot);
+    bool MarkWyrmguards(PlayerbotAI* botAI);
     std::vector<Unit*> GetUnengagedDrakes(Player* bot);
     bool IsStepTowardsDrake(Player const* bot, std::vector<Unit*> const& drakes, float x, float y);
     bool IsCorruptedTotemEntry(uint32 entry);

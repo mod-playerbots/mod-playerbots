@@ -143,6 +143,11 @@ bool BwlDeathTalonWyrmguardPackEngagedTrigger::IsActive()
     return !GetWyrmguardAttackers(botAI).empty();
 }
 
+bool BwlDeathTalonWyrmguardMarkTrigger::IsActive()
+{
+    return IsNearWyrmguardPack(bot) || !GetWyrmguardAttackers(botAI).empty();
+}
+
 bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
 {
     if (!PlayerbotAI::IsTank(bot))
@@ -154,7 +159,7 @@ bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
 
     Unit const* target = AI_VALUE(Unit*, "current target");
     return wyrmguard->GetVictim() != bot || !target ||
-           (IsPackWyrmguard(target) && IsAssignedToOtherTank(bot, target));
+           (IsPackWyrmguard(target) && IsAssignedToOtherTank(botAI, target));
 }
 
 bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()
