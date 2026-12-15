@@ -8,6 +8,7 @@
 #include "AiObjectContext.h"
 #include "GenericBuffUtils.h"
 #include "PaladinBlessingHelper.h"
+#include "PaladinBuffStrategies.h"
 #include "Pet.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
@@ -131,17 +132,9 @@ void PaladinBlessingPlanner::ProcessMember(
         flags.hasSanctuary   = member->HasSpell(SPELL_BLESSING_OF_SANCTUARY);
         flags.mightStrength  = ai::blessing::HighestKnownBlessingStrength(member, BASE_MIGHT);
         flags.wisdomStrength = ai::blessing::HighestKnownBlessingStrength(member, BASE_WISDOM);
-        constraints.paladins.push_back(flags);
-
         if (memberAI)
-        {
-            ObjectGuid const guid = member->GetGUID();
-            auto& forced = constraints.forced;
-            if (memberAI->HasStrategy("bmight",  BOT_STATE_NON_COMBAT)) forced.push_back({ guid, BASE_MIGHT });
-            if (memberAI->HasStrategy("bwisdom", BOT_STATE_NON_COMBAT)) forced.push_back({ guid, BASE_WISDOM });
-            if (memberAI->HasStrategy("bkings",  BOT_STATE_NON_COMBAT)) forced.push_back({ guid, BASE_KINGS });
-            if (memberAI->HasStrategy("bsanc",   BOT_STATE_NON_COMBAT)) forced.push_back({ guid, BASE_SANCTUARY });
-        }
+            flags.preferences = ai::blessing::GetPaladinBlessingStrategyPreferences(memberAI);
+        constraints.paladins.push_back(flags);
     }
 
     addDemand(member);
@@ -180,7 +173,7 @@ PendingBlessing PaladinBlessingPlanner::SelectCast(
     std::vector<BaseBlessingCategory> myCats;
     myCats.reserve(BLESSING_PRIORITY_SLOTS);
     for (auto const& [cls, classGroup] : classGroups)
-        classMajority[cls] = PlanClass(classGroup, bots, *selfIdx, constraints, renewedHopePresent, myCats);
+        classMajority[cls] = PlanClass(classGroup, bots, *selfIdx, renewedHopePresent, myCats);
 
     // classGroups is unordered; sort so the order I try my owed categories is stable.
     std::sort(myCats.begin(), myCats.end());
@@ -197,13 +190,13 @@ PendingBlessing PaladinBlessingPlanner::SelectCast(
 BaseBlessingCategory PaladinBlessingPlanner::PlanClass(
     ClassGroup const& group,
     std::vector<PaladinFlags> const& bots, std::size_t selfIdx,
-    BlessingConstraints const& constraints, bool renewedHopePresent,
+    bool renewedHopePresent,
     std::vector<BaseBlessingCategory>& myCats)
 {
     std::size_t const memberCount = group.members.size();
     std::size_t const paladinCount = bots.size();
 
-    // A human GREATER blessing is class-wide → yield that category for the WHOLE class.  A
+    // A human GREATER blessing is class-wide → yield that category for the WHOLE class. A
     // human SINGLE covers only one character → handled per-member (that member skips it below).
     std::array<bool, BLESSING_CATEGORY_SLOTS> humanGreaterCoversClass{};
     for (Unit* member : group.members)
@@ -216,7 +209,29 @@ BaseBlessingCategory PaladinBlessingPlanner::PlanClass(
                 humanGreaterCoversClass[blessing.category] = true;
     }
 
-    // Each member's top-N castable wants + priority-weighted class demand.
+    // Elect one provider for each manual category. Bots are sorted by GUID.
+    // The lowest-GUID capable bot handles a duplicate. Other claimants use automatic planning.
+    std::vector<std::pair<ObjectGuid, BaseBlessingCategory>> manualAssignments;
+    std::array<bool, BLESSING_CATEGORY_SLOTS> manualCategories{};
+    for (std::size_t i = 0; i < paladinCount; ++i)
+    {
+        BaseBlessingCategory const category = BaseBlessingOf(bots[i].preferences.ForClass(group.cls));
+        if (category == BASE_NONE || manualCategories[category] || !PaladinCanCast(bots[i], category))
+            continue;
+
+        // Sanctuary's reduction does not stack with a Disc priest's Renewed Hope. A manually
+        // selected Sanctuary falls back to automatic assignment under that existing rule.
+        if (renewedHopePresent && category == BASE_SANCTUARY)
+            continue;
+
+        manualCategories[category] = true;
+        manualAssignments.push_back({ bots[i].guid, category });
+    }
+    std::size_t const autoProviderCount = paladinCount - manualAssignments.size();
+
+    // Add automatic top-N wants and priority-weighted class demand for each member.
+    // A manual category applies to every member of the class unless a human already covers it.
+    // Automatic providers fill the remaining role-based wants.
     std::vector<RoleProfile> roles(memberCount);
     std::vector<std::array<bool, BLESSING_CATEGORY_SLOTS>> wantedSet(memberCount);
     std::array<int, BLESSING_CATEGORY_SLOTS> demand{};
@@ -237,12 +252,34 @@ BaseBlessingCategory PaladinBlessingPlanner::PlanClass(
             ? ai::blessing::ResolveRoleProfile(member->ToPlayer())
             : (member->getClass() == CLASS_MAGE ? ROLE_CASTER : ROLE_PHYSICAL_DPS);
         roles[k] = role;
+
+        // A manual master/class choice is independent of the member's role. A manual category that
+        // a human already covers frees its provider to cover another want for this member.
+        std::size_t coveredManualCount = 0;
+        for (BaseBlessingCategory category : { BASE_MIGHT, BASE_WISDOM, BASE_KINGS, BASE_SANCTUARY })
+        {
+            if (!manualCategories[category])
+                continue;
+            if (humanGreaterCoversClass[category] || HasHumanBlessing(member, category, _coverage))
+            {
+                ++coveredManualCount;
+                continue;
+            }
+            wantedSet[k][category] = true;
+        }
+
+        std::size_t const automaticSlots = autoProviderCount + coveredManualCount;
+        if (!automaticSlots)
+            continue;
+
         bool const addsDemand = member->IsPlayer() || !petsFollow;
-        std::size_t taken = 0;
+        std::size_t automaticTaken = 0;
         for (BaseBlessingCategory category : BASE_BLESSING_PRIORITIES[role].priorities)
         {
             if (category == BASE_NONE)
                 break;
+            if (manualCategories[category])
+                continue;
             if (renewedHopePresent && category == BASE_SANCTUARY && role != ROLE_PALADIN_TANK)
                 continue;
             if (humanGreaterCoversClass[category])
@@ -254,14 +291,15 @@ BaseBlessingCategory PaladinBlessingPlanner::PlanClass(
             wantedSet[k][category] = true;
             if (addsDemand)
                 demand[category] += RoleWeight(role, category);
-            if (++taken == paladinCount)
+            if (++automaticTaken == automaticSlots)
                 break;
         }
     }
 
-    // Distinct greater category per paladin for this class; mine, plus what every member receives.
+    // Distinct greater category per paladin for this class; manual selections are pinned and the
+    // remaining automatic providers receive the normal priority-weighted assignment.
     std::vector<BaseBlessingCategory> const greaters =
-        AssignClassGreaters(bots, demand, humanGreaterCoversClass, constraints.forced, renewedHopePresent);
+        AssignClassGreaters(bots, demand, humanGreaterCoversClass, manualAssignments, renewedHopePresent);
     BaseBlessingCategory const myGreater = greaters[selfIdx];
 
     std::array<bool, BLESSING_CATEGORY_SLOTS> coveredByGreaters{};
@@ -272,7 +310,8 @@ BaseBlessingCategory PaladinBlessingPlanner::PlanClass(
         if (humanGreaterCoversClass[category])
             coveredByGreaters[category] = true;
 
-    // What this bot delivers to each member: my greater if it's wanted, else an exception single.
+    // What this bot delivers to each member: its greater if wanted (including a manual policy),
+    // otherwise a single-target exception from the normal automatic planner.
     for (std::size_t k = 0; k < memberCount; ++k)
     {
         BaseBlessingCategory const intended = (myGreater != BASE_NONE && wantedSet[k][myGreater])
