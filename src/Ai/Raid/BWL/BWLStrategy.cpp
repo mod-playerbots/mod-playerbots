@@ -59,6 +59,8 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("bwl nefarian corrupted totem", {
         NextAction("bwl nefarian kill corrupted totem", ACTION_RAID + 1) }));
 
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pack engaged", {
+        NextAction("bwl death talon wyrmguard start hold", ACTION_RAID + 2) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard take", {
         NextAction("bwl death talon wyrmguard take", ACTION_RAID + 1) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard tank spread", {

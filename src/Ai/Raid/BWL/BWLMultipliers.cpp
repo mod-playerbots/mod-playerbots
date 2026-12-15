@@ -156,12 +156,7 @@ float NefarianCorruptedTotemMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 {
-    // A healer has to reach the combat engine, and only an attack takes it there.
-    if (PlayerbotAI::IsHeal(bot))
-        return 1.0f;
-
-    if (!dynamic_cast<AttackAction*>(action) &&
-        (!dynamic_cast<CastSpellAction*>(action) || dynamic_cast<CastHealingSpellAction*>(action)))
+    if (!IsDpsHoldCandidate(bot, action))
         return 1.0f;
 
     Unit const* target = action->GetTarget();
@@ -171,7 +166,14 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
     if (PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI))
         return 1.0f;
 
-    return IsWyrmguardHoldRunning(bot) && !AreWyrmguardsHeldAndSpread(GetWyrmguardAttackers(botAI)) ? 0.0f : 1.0f;
+    // An attack keeps a healer in its combat engine, and its swing adds almost no threat.
+    if (PlayerbotAI::IsHeal(bot) && dynamic_cast<AttackAction*>(action))
+        return 1.0f;
+
+    if (!IsWyrmguardHoldRunning(bot) || AreWyrmguardsHeldAndSpread(GetWyrmguardAttackers(botAI)))
+        return 1.0f;
+
+    return GetDpsHoldValue(bot, action);
 }
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)

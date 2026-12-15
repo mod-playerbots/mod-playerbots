@@ -44,7 +44,7 @@ namespace BlackwingLairHelpers
         struct WyrmguardHold
         {
             uint32 startedMs = 0;
-            uint32 lastCheckMs = 0;
+            uint32 lastSeenMs = 0;
         };
 
         std::mutex wyrmguardHoldMutex;
@@ -313,25 +313,51 @@ namespace BlackwingLairHelpers
         return owner != tanks.size() && tanks[owner] != bot;
     }
 
-    // Shared by the raid, so a bot that joins late does not wait on its own. The window starts at the first check on
-    // a pack and a gap without checks ends the pack.
-    bool IsWyrmguardHoldRunning(Player* bot)
+    // Shared by the raid, so a bot that joins late does not wait on its own. A gap of 30 s without a Wyrmguard in
+    // combat ends the pack. Returns true when this call starts the window.
+    bool StartWyrmguardHold(Player* bot)
     {
         std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
         uint32 const now = getMSTime();
         WyrmguardHold& hold = wyrmguardHolds[bot->GetInstanceId()];
-        if (!hold.lastCheckMs || getMSTimeDiff(hold.lastCheckMs, now) >= WYRMGUARD_PACK_GAP_MS)
+        bool const started = !hold.lastSeenMs || getMSTimeDiff(hold.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
+        if (started)
         {
             hold.startedMs = now;
             for (auto it = wyrmguardHolds.begin(); it != wyrmguardHolds.end();)
             {
-                bool const stale = getMSTimeDiff(it->second.lastCheckMs, now) >= WYRMGUARD_PACK_GAP_MS;
+                bool const stale = getMSTimeDiff(it->second.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
                 it = stale && &it->second != &hold ? wyrmguardHolds.erase(it) : std::next(it);
             }
         }
 
-        hold.lastCheckMs = now;
-        return getMSTimeDiff(hold.startedMs, now) < WYRMGUARD_HOLD_LIMIT_MS;
+        hold.lastSeenMs = now;
+        return started;
+    }
+
+    bool IsWyrmguardHoldRunning(Player* bot)
+    {
+        std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+        auto const it = wyrmguardHolds.find(bot->GetInstanceId());
+        return it != wyrmguardHolds.end() && getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
+    }
+
+    // The nearest Wyrmguard that is in War Stomp reach of a ranged bot and does not attack it.
+    Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        Unit* closest = nullptr;
+        float closestDistance = WYRMGUARD_SAFE_DISTANCE;
+        for (Unit* wyrmguard : GetWyrmguardAttackers(botAI, false))
+        {
+            float const distance = bot->GetDistance2d(wyrmguard);
+            if (distance < closestDistance)
+            {
+                closest = wyrmguard;
+                closestDistance = distance;
+            }
+        }
+        return closest && closest->GetVictim() != bot ? closest : nullptr;
     }
 
     // The nearest other Wyrmguard that is inside the War Stomp spacing of this one.

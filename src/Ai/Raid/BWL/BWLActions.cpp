@@ -307,7 +307,10 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 
 // Trash
 
-static constexpr float WYRMGUARD_SAFE_DISTANCE = 16.0f;
+bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
+{
+    return StartWyrmguardHold(bot);
+}
 
 bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
 {
@@ -383,30 +386,11 @@ bool BwlDeathTalonWyrmguardRangedMoveAwayAction::MoveAwayFromWyrmguard(Unit* wyr
 
 Unit* BwlDeathTalonWyrmguardRangedMoveAwayAction::GetTarget()
 {
-    // Find the closest wyrmguard within 16 yards
-    Unit* closest = nullptr;
-    float closestDist = WYRMGUARD_SAFE_DISTANCE;
-    for (Unit* unit : GetWyrmguardAttackers(botAI, false))
-    {
-        float dist = bot->GetDistance2d(unit);
-        if (dist < closestDist)
-        {
-            closestDist = dist;
-            closest = unit;
-        }
-    }
-    return closest;
+    return FindWyrmguardToMoveAwayFrom(botAI);
 }
 
 bool BwlDeathTalonWyrmguardRangedMoveAwayAction::Execute(Event /*event*/)
 {
     Unit* target = GetTarget();
-    if (!target || target->GetVictim() == bot)
-        return false;
-
-    float distToTravel = WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target);
-    if (distToTravel <= 0.0f)
-        return false;
-
-    return MoveAwayFromWyrmguard(target, distToTravel);
+    return target && MoveAwayFromWyrmguard(target, WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target));
 }

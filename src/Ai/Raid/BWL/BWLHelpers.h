@@ -87,6 +87,8 @@ namespace BlackwingLairHelpers
     constexpr float BROODLORD_SAFE_DISTANCE = 18.0f;
     // War Stomp reaches 15 yd and melee on a Wyrmguard stands up to 7.83 yd from its center.
     constexpr float WYRMGUARD_SPREAD_DISTANCE = 23.0f;
+    // Ranged bots keep this far from a Wyrmguard that does not attack them.
+    constexpr float WYRMGUARD_SAFE_DISTANCE = 16.0f;
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
     bool AreRazorgoreEggsAlive(PlayerbotAI* botAI);
@@ -98,7 +100,9 @@ namespace BlackwingLairHelpers
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard);
+    bool StartWyrmguardHold(Player* bot);
     bool IsWyrmguardHoldRunning(Player* bot);
+    Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI);
     Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard);
     bool AreWyrmguardsHeldAndSpread(std::vector<Unit*> const& wyrmguards);
     std::vector<Unit*> GetUnengagedDrakes(Player* bot);

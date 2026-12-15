@@ -138,6 +138,11 @@ bool BwlNefarianCorruptedTotemTrigger::IsActive()
 
 // Trash
 
+bool BwlDeathTalonWyrmguardPackEngagedTrigger::IsActive()
+{
+    return !GetWyrmguardAttackers(botAI).empty();
+}
+
 bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
 {
     if (!PlayerbotAI::IsTank(bot))
@@ -163,5 +168,5 @@ bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()
 
 bool BwlDeathTalonWyrmguardRangedTrigger::IsActive()
 {
-    return PlayerbotAI::IsRanged(bot) && !GetWyrmguardAttackers(botAI, false).empty();
+    return PlayerbotAI::IsRanged(bot) && FindWyrmguardToMoveAwayFrom(botAI);
 }

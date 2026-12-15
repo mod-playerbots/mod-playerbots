@@ -98,6 +98,13 @@ public:
 
 // Trash
 
+class BwlDeathTalonWyrmguardStartHoldAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardStartHoldAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard start hold") {}
+    bool Execute(Event event) override;
+};
+
 class BwlDeathTalonWyrmguardTakeAction : public AttackAction
 {
 public:
