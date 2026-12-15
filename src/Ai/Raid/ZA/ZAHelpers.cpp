@@ -425,23 +425,36 @@ uint32 GetZuljinGrievousThrowHealSpellId(PlayerbotAI* botAI)
 }
 
 // Grievous Throw ticks every 2s and never expires. It drops only if its target is at full health
-// when it ticks. Returns the first such member within reach of the heal.
-Player* GetZuljinGrievousThrowHealTarget(Player* bot, uint32 healSpellId)
+// when it ticks. Returns the first such member within reach of the heal. The heal is looked up only
+// once somebody has Grievous Throw.
+Player* GetZuljinGrievousThrowHealTarget(PlayerbotAI* botAI)
 {
+    Player* bot = botAI->GetBot();
     Group* group = bot->GetGroup();
-    if (!group || !healSpellId)
+    if (!group)
         return nullptr;
 
-    SpellReach const reach = GetSpellReach(bot, healSpellId);
+    std::optional<SpellReach> reach;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->IsAlive() && bot->IsInMap(member) && !member->IsFullHealth() &&
-            member->HasAura(Id(ZaSpells::SPELL_GRIEVOUS_THROW)) &&
-            IsInSpellReach(bot, member, reach))
+        if (!member || !member->IsAlive() || !bot->IsInMap(member) || member->IsFullHealth() ||
+            !member->HasAura(Id(ZaSpells::SPELL_GRIEVOUS_THROW)))
         {
-            return member;
+            continue;
         }
+
+        if (!reach)
+        {
+            uint32 const healSpellId = GetZuljinGrievousThrowHealSpellId(botAI);
+            if (!healSpellId)
+                return nullptr;
+
+            reach = GetSpellReach(bot, healSpellId);
+        }
+
+        if (IsInSpellReach(bot, member, *reach))
+            return member;
     }
 
     return nullptr;
@@ -493,7 +506,7 @@ bool ZaResetInstance(uint32 instanceId)
 
     // Not erased because the gong is rung outside encounters.
     ZaInstanceState kept;
-    kept.strangeGong = state.strangeGong;
+    kept.strangeGong = std::move(state.strangeGong);
     state = std::move(kept);
     return wasSet;
 }

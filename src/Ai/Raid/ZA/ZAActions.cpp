@@ -370,9 +370,12 @@ bool HexLordMalacrassMoveAwayFromFreezingTrapAction::Execute(Event /*event*/)
 
 bool ZuljinHealGrievousThrowTargetToFullAction::Execute(Event /*event*/)
 {
+    Player* target = GetZuljinGrievousThrowHealTarget(botAI);
+    if (!target)
+        return false;
+
     uint32 const spellId = GetZuljinGrievousThrowHealSpellId(botAI);
-    Player* target = GetZuljinGrievousThrowHealTarget(bot, spellId);
-    return target && botAI->CanCastSpell(spellId, target) && botAI->CastSpell(spellId, target);
+    return botAI->CanCastSpell(spellId, target) && botAI->CastSpell(spellId, target);
 }
 
 bool ZuljinMassDispelCreepingParalysisAction::Execute(Event /*event*/)

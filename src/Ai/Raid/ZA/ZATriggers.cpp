@@ -226,8 +226,7 @@ bool ZuljinChannelingWhirlwindInTrollFormTrigger::IsActiveInEncounter()
 
 bool ZuljinGrievousThrowOnGroupMemberTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsHeal(bot) &&
-        GetZuljinGrievousThrowHealTarget(bot, GetZuljinGrievousThrowHealSpellId(botAI));
+    return PlayerbotAI::IsHeal(bot) && GetZuljinGrievousThrowHealTarget(botAI);
 }
 
 bool ZuljinGrievousThrowOnBotTrigger::IsActiveInEncounter()

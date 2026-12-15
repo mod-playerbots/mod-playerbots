@@ -309,7 +309,7 @@ inline std::array<Position, 8> const ZULJIN_SPREAD_POSITIONS = {{
 bool IsZuljinTransforming(Unit* zuljin);
 bool GetZuljinSpreadSlotIndex(Player* bot, size_t slotCount, size_t& slotIndex);
 uint32 GetZuljinGrievousThrowHealSpellId(PlayerbotAI* botAI);
-Player* GetZuljinGrievousThrowHealTarget(Player* bot, uint32 healSpellId);
+Player* GetZuljinGrievousThrowHealTarget(PlayerbotAI* botAI);
 Player* GetZuljinCreepingParalysisDispelTarget(Player* bot);
 
 // Shared encounter state
