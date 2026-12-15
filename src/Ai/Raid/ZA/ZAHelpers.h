@@ -132,7 +132,6 @@ inline constexpr float ZA_WHIRLWIND_HOLD_DISTANCE = ZA_WHIRLWIND_CLEARANCE + 3.0
 inline constexpr float ZA_CREATURE_SEARCH_RADIUS = 40.0f;
 inline constexpr float ZA_ARRIVAL_DISTANCE = 2.0f;
 
-// The gong's spawn point.
 inline Position const STRANGE_GONG_POSITION = { 134.009f, 1642.8f, 42.084f };
 inline constexpr float STRANGE_GONG_OBJECT_SEARCH_RADIUS = 5.0f;
 inline constexpr uint32 STRANGE_GONG_CACHE_INTERVAL_MS = 10 * IN_MILLISECONDS;
