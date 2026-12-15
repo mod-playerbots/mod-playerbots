@@ -211,7 +211,8 @@ public:
     bool IsActive() override;
 
 private:
-    uint8 lastHealthPct = 100;
+    static constexpr uint8 UNINITIALIZED_HEALTH = 255;
+    uint8 lastHealthPct = UNINITIALIZED_HEALTH;
 };
 
 class HolyWrathUndeadAoeTrigger : public Trigger

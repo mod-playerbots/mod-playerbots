@@ -181,7 +181,7 @@ bool EnemyLookingAtNonTankTrigger::IsActive()
         return false;
 
     GuidVector attackers = AI_VALUE(GuidVector, "attackers");
-    bool const pack = attackers.size() >= 2;
+    uint32 targetingBot = 0;
 
     for (ObjectGuid const guid : attackers)
     {
@@ -192,11 +192,11 @@ bool EnemyLookingAtNonTankTrigger::IsActive()
         if (attacker->GetVictim() != bot)
             continue;
 
-        if (pack)
+        if (++targetingBot >= 2)
             return true;
 
         Creature* creature = attacker->ToCreature();
-        if (creature && creature->GetCreatureTemplate()->rank >= CREATURE_ELITE_ELITE)
+        if (creature && creature->isElite())
             return true;
     }
 

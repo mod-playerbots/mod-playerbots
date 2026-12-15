@@ -110,8 +110,9 @@ bool NotSensingUndeadTrigger::IsActive()
 bool HolyShieldSuddenDropTrigger::IsActive()
 {
     uint8 const health = AI_VALUE2(uint8, "health", "self target");
+    bool const firstSample = lastHealthPct == UNINITIALIZED_HEALTH;
 
-    bool const suddenDrop = lastHealthPct > health && lastHealthPct - health >= 60;
+    bool const suddenDrop = !firstSample && lastHealthPct > health && lastHealthPct - health >= 60;
     lastHealthPct = health;
 
     if (!suddenDrop)
