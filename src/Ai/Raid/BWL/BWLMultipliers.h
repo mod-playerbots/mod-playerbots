@@ -56,8 +56,8 @@ public:
     float GetValue(Action* action) override;
 };
 
-// DPS on a Wyrmguard waits for the tanks to reach their spots, with a time limit: a tank that cannot get there must not
-// leave the raid idle.
+// DPS on a Wyrmguard waits until tanks hold all of them 23 yd apart, for 20 s at most: a tank that cannot spread them
+// must not leave the raid idle.
 class DeathTalonWyrmguardDpsHoldMultiplier : public Multiplier
 {
 public:

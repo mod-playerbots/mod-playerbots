@@ -10,8 +10,6 @@
 
 using namespace BlackwingLairHelpers;
 
-static constexpr float WYRMGUARD_SPOT_RADIUS = 3.0f;
-
 // General
 
 bool BwlSuppressionDeviceTrigger::IsActive()
@@ -151,23 +149,19 @@ bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
 
     Unit const* target = AI_VALUE(Unit*, "current target");
     return wyrmguard->GetVictim() != bot || !target ||
-           (IsDeathTalonWyrmguard(target) && IsAssignedToOtherTank(bot, target));
+           (IsPackWyrmguard(target) && IsAssignedToOtherTank(bot, target));
 }
 
-bool BwlDeathTalonWyrmguardTankPositionTrigger::IsActive()
+bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()
 {
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
     Unit const* wyrmguard = GetAssignedWyrmguard(botAI);
-    if (!wyrmguard || wyrmguard->GetVictim() != bot)
-        return false;
-
-    Position const* spot = GetWyrmguardSpot(bot, wyrmguard);
-    return spot && bot->GetExactDist2d(spot) > WYRMGUARD_SPOT_RADIUS;
+    return wyrmguard && wyrmguard->GetVictim() == bot && FindWyrmguardToSpreadFrom(botAI, wyrmguard);
 }
 
 bool BwlDeathTalonWyrmguardRangedTrigger::IsActive()
 {
-    return PlayerbotAI::IsRanged(bot) && !GetWyrmguardAttackers(botAI).empty();
+    return PlayerbotAI::IsRanged(bot) && !GetWyrmguardAttackers(botAI, false).empty();
 }

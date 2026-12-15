@@ -105,11 +105,11 @@ public:
     bool Execute(Event event) override;
 };
 
-class BwlDeathTalonWyrmguardTankPositionAction : public MovementAction
+class BwlDeathTalonWyrmguardTankSpreadAction : public MovementAction
 {
 public:
-    BwlDeathTalonWyrmguardTankPositionAction(PlayerbotAI* botAI)
-        : MovementAction(botAI, "bwl death talon wyrmguard tank position") {}
+    BwlDeathTalonWyrmguardTankSpreadAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bwl death talon wyrmguard tank spread") {}
     bool Execute(Event event) override;
 };
 

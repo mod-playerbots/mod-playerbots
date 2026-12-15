@@ -321,15 +321,39 @@ bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
     return wyrmguard->GetVictim() == bot || botAI->DoSpecificAction("taunt spell", event, true);
 }
 
-bool BwlDeathTalonWyrmguardTankPositionAction::Execute(Event /*event*/)
+// The point the collision check returns decides whether a step goes towards a drake, not the point aimed at.
+static bool GetStepEndAwayFromDrakes(Player* bot, std::vector<Unit*> const& drakes, float& x, float& y, float& z)
 {
-    Unit const* wyrmguard = GetAssignedWyrmguard(botAI);
-    Position const* spot = wyrmguard ? GetWyrmguardSpot(bot, wyrmguard) : nullptr;
-    if (!spot)
+    return bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                                                          bot->GetPositionZ(), x, y, z) &&
+           !IsStepTowardsDrake(bot, drakes, x, y);
+}
+
+bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
+{
+    Unit* wyrmguard = GetAssignedWyrmguard(botAI);
+    Unit const* other = wyrmguard ? FindWyrmguardToSpreadFrom(botAI, wyrmguard) : nullptr;
+    if (!other || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
         return false;
 
-    return MoveTo(bot->GetMapId(), spot->GetPositionX(), spot->GetPositionY(), spot->GetPositionZ(), false, false,
-                  false, false, MovementPriority::MOVEMENT_FORCED, true);
+    // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the spacing.
+    float const angle = other->GetAngle(bot);
+    float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + 1.0f;
+    Position const destination(bot->GetPositionX() + distance * cos(angle),
+                               bot->GetPositionY() + distance * sin(angle), bot->GetPositionZ());
+
+    float x;
+    float y;
+    bool backwards;
+    if (!GetStepToPosition(bot, destination, 0.0f, wyrmguard, x, y, backwards))
+        return false;
+
+    float z = bot->GetPositionZ();
+    if (!GetStepEndAwayFromDrakes(bot, GetUnengagedDrakes(bot), x, y, z))
+        return false;
+
+    return MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
+                  backwards);
 }
 
 bool BwlDeathTalonWyrmguardRangedMoveAwayAction::MoveAwayFromWyrmguard(Unit* wyrmguard, float distance)
@@ -348,9 +372,7 @@ bool BwlDeathTalonWyrmguardRangedMoveAwayAction::MoveAwayFromWyrmguard(Unit* wyr
         float x = bot->GetPositionX() + distance * cos(angle);
         float y = bot->GetPositionY() + distance * sin(angle);
         float z = bot->GetPositionZ();
-        if (IsStepTowardsDrake(bot, drakes, x, y) ||
-            !bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), x, y, z))
+        if (!GetStepEndAwayFromDrakes(bot, drakes, x, y, z))
             continue;
 
         if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, true, MovementPriority::MOVEMENT_FORCED, true))
@@ -364,7 +386,7 @@ Unit* BwlDeathTalonWyrmguardRangedMoveAwayAction::GetTarget()
     // Find the closest wyrmguard within 16 yards
     Unit* closest = nullptr;
     float closestDist = WYRMGUARD_SAFE_DISTANCE;
-    for (Unit* unit : GetWyrmguardAttackers(botAI))
+    for (Unit* unit : GetWyrmguardAttackers(botAI, false))
     {
         float dist = bot->GetDistance2d(unit);
         if (dist < closestDist)

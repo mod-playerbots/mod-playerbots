@@ -165,17 +165,17 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
         return 1.0f;
 
     Unit const* target = action->GetTarget();
-    if (!IsDeathTalonWyrmguard(target) || !target->IsInCombat())
+    if (!IsPackWyrmguard(target) || !target->IsInCombat())
         return 1.0f;
 
     if (PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI))
         return 1.0f;
 
-    return IsWyrmguardHoldRunning(bot) && !AreWyrmguardsInPosition(bot, GetWyrmguardAttackers(botAI)) ? 0.0f : 1.0f;
+    return IsWyrmguardHoldRunning(bot) && !AreWyrmguardsHeldAndSpread(GetWyrmguardAttackers(botAI)) ? 0.0f : 1.0f;
 }
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 {
-    // Tank face walks away from the spot, and the walk back moves the Wyrmguard with it.
+    // Tank face walks the tank back to the group, and the Wyrmguard follows it out of its spacing.
     return dynamic_cast<TankFaceAction*>(action) && GetAssignedWyrmguard(botAI) ? 0.0f : 1.0f;
 }

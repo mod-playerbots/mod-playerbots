@@ -120,13 +120,11 @@ public:
     bool IsActive() override;
 };
 
-class BwlDeathTalonWyrmguardTankPositionTrigger : public Trigger
+class BwlDeathTalonWyrmguardTankSpreadTrigger : public Trigger
 {
 public:
-    BwlDeathTalonWyrmguardTankPositionTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "bwl death talon wyrmguard tank position", 1 * IN_MILLISECONDS)
-    {
-    }
+    BwlDeathTalonWyrmguardTankSpreadTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard tank spread") {}
     bool IsActive() override;
 };
 

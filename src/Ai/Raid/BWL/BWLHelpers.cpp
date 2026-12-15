@@ -18,7 +18,6 @@ namespace BlackwingLairHelpers
 {
     static constexpr uint8 WYRMGUARD_PACK_SIZE = 3;
     static constexpr float WYRMGUARD_HOME_TOLERANCE = 5.0f;
-    static constexpr float WYRMGUARD_IN_POSITION_DISTANCE = 8.0f;
     static constexpr uint32 WYRMGUARD_HOLD_LIMIT_MS = 20 * IN_MILLISECONDS;
     static constexpr uint32 WYRMGUARD_PACK_GAP_MS = 30 * IN_MILLISECONDS;
     static constexpr float DRAKE_SEARCH_RANGE = 55.0f;
@@ -31,20 +30,15 @@ namespace BlackwingLairHelpers
         struct WyrmguardPack
         {
             std::array<Position, WYRMGUARD_PACK_SIZE> homes;
-            std::array<Position, WYRMGUARD_PACK_SIZE> spots;
         };
 
         std::array<WyrmguardPack, 2> const WYRMGUARD_PACKS = {{
-            // Before Ebonroc: back into the room the raid came from.
+            // Before Ebonroc.
             { {{ Position(-7400.41f, -961.01f, 465.14f), Position(-7394.61f, -956.29f, 465.15f),
-                 Position(-7389.70f, -951.74f, 465.15f) }},
-              {{ Position(-7409.28f, -926.99f, 465.16f), Position(-7419.65f, -913.13f, 464.98f),
-                 Position(-7428.69f, -901.37f, 465.16f) }} },
-            // Before Chromaggus: back towards Flamegor's room.
+                 Position(-7389.70f, -951.74f, 465.15f) }} },
+            // Before Chromaggus.
             { {{ Position(-7450.65f, -1035.77f, 477.00f), Position(-7443.51f, -1045.13f, 477.02f),
-                 Position(-7437.04f, -1053.58f, 477.04f) }},
-              {{ Position(-7430.00f, -1025.00f, 477.35f), Position(-7410.00f, -1030.00f, 477.35f),
-                 Position(-7415.00f, -1045.00f, 477.35f) }} },
+                 Position(-7437.04f, -1053.58f, 477.04f) }} },
         }};
 
         struct WyrmguardHold
@@ -56,20 +50,19 @@ namespace BlackwingLairHelpers
         std::mutex wyrmguardHoldMutex;
         std::unordered_map<uint32, WyrmguardHold> wyrmguardHolds;
 
-        bool FindWyrmguardSlot(Unit const* wyrmguard, WyrmguardPack const*& pack, uint8& slot)
+        bool FindWyrmguardSlot(Unit const* wyrmguard, uint8& slot)
         {
             Creature const* creature = wyrmguard->ToCreature();
-            if (!creature)
+            if (!creature || creature->GetEntry() != static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD))
                 return false;
 
             Position const& home = creature->GetHomePosition();
-            for (WyrmguardPack const& candidate : WYRMGUARD_PACKS)
+            for (WyrmguardPack const& pack : WYRMGUARD_PACKS)
             {
                 for (uint8 i = 0; i < WYRMGUARD_PACK_SIZE; ++i)
                 {
-                    if (home.GetExactDist(&candidate.homes[i]) < WYRMGUARD_HOME_TOLERANCE)
+                    if (home.GetExactDist(&pack.homes[i]) < WYRMGUARD_HOME_TOLERANCE)
                     {
-                        pack = &candidate;
                         slot = i;
                         return true;
                     }
@@ -114,18 +107,6 @@ namespace BlackwingLairHelpers
                     return owner;
             }
             return tanks.size();
-        }
-
-        Position const* GetSpotOfOwner(std::vector<Player*> const& tanks, Unit const* wyrmguard)
-        {
-            WyrmguardPack const* pack = nullptr;
-            uint8 slot = 0;
-            if (!FindWyrmguardSlot(wyrmguard, pack, slot))
-                return nullptr;
-
-            // Beyond the pack's own spots a tank shares one: only three Wyrmguards need holding apart.
-            size_t const owner = GetOwnerIndex(tanks, slot);
-            return owner == tanks.size() ? nullptr : &pack->spots[owner % WYRMGUARD_PACK_SIZE];
         }
     }
 
@@ -246,12 +227,14 @@ namespace BlackwingLairHelpers
         return false;
     }
 
-    bool IsDeathTalonWyrmguard(Unit const* unit)
+    // The lone Wyrmguard with the Overseers spawns on no pack slot, so it is not a pack Wyrmguard.
+    bool IsPackWyrmguard(Unit const* unit)
     {
-        return unit && unit->GetEntry() == static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD);
+        uint8 slot = 0;
+        return unit && FindWyrmguardSlot(unit, slot);
     }
 
-    std::vector<Unit*> GetWyrmguardAttackers(PlayerbotAI* botAI)
+    std::vector<Unit*> GetWyrmguardAttackers(PlayerbotAI* botAI, bool packOnly)
     {
         std::vector<Unit*> wyrmguards;
         for (ObjectGuid const guid : botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->RefGet())
@@ -260,7 +243,7 @@ namespace BlackwingLairHelpers
                 continue;
 
             Unit* unit = botAI->GetUnit(guid);
-            if (unit && unit->IsAlive() && unit->IsInCombat())
+            if (unit && unit->IsAlive() && unit->IsInCombat() && (!packOnly || IsPackWyrmguard(unit)))
                 wyrmguards.push_back(unit);
         }
         return wyrmguards;
@@ -278,9 +261,8 @@ namespace BlackwingLairHelpers
         Unit* assigned = nullptr;
         for (Unit* wyrmguard : wyrmguards)
         {
-            WyrmguardPack const* pack = nullptr;
             uint8 slot = 0;
-            if (!FindWyrmguardSlot(wyrmguard, pack, slot))
+            if (!FindWyrmguardSlot(wyrmguard, slot))
                 continue;
 
             size_t const owner = GetOwnerIndex(tanks, slot);
@@ -322,19 +304,13 @@ namespace BlackwingLairHelpers
 
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard)
     {
-        WyrmguardPack const* pack = nullptr;
         uint8 slot = 0;
-        if (!FindWyrmguardSlot(wyrmguard, pack, slot))
+        if (!FindWyrmguardSlot(wyrmguard, slot))
             return false;
 
         std::vector<Player*> const tanks = GetWyrmguardTanks(bot);
         size_t const owner = GetOwnerIndex(tanks, slot);
         return owner != tanks.size() && tanks[owner] != bot;
-    }
-
-    Position const* GetWyrmguardSpot(Player* bot, Unit const* wyrmguard)
-    {
-        return GetSpotOfOwner(GetWyrmguardTanks(bot), wyrmguard);
     }
 
     // Shared by the raid, so a bot that joins late does not wait on its own. The window starts at the first check on
@@ -358,14 +334,37 @@ namespace BlackwingLairHelpers
         return getMSTimeDiff(hold.startedMs, now) < WYRMGUARD_HOLD_LIMIT_MS;
     }
 
-    bool AreWyrmguardsInPosition(Player* bot, std::vector<Unit*> const& wyrmguards)
+    // The nearest other Wyrmguard that is inside the War Stomp spacing of this one.
+    Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard)
     {
-        std::vector<Player*> const tanks = GetWyrmguardTanks(bot);
-        for (Unit const* wyrmguard : wyrmguards)
+        Unit* nearest = nullptr;
+        float nearestDistance = WYRMGUARD_SPREAD_DISTANCE;
+        for (Unit* other : GetWyrmguardAttackers(botAI))
         {
-            Position const* spot = GetSpotOfOwner(tanks, wyrmguard);
-            if (spot && wyrmguard->GetExactDist2d(spot) >= WYRMGUARD_IN_POSITION_DISTANCE)
+            float const distance = wyrmguard->GetExactDist(other);
+            if (other != wyrmguard && distance < nearestDistance)
+            {
+                nearest = other;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    bool AreWyrmguardsHeldAndSpread(std::vector<Unit*> const& wyrmguards)
+    {
+        for (size_t i = 0; i < wyrmguards.size(); ++i)
+        {
+            Unit* victim = wyrmguards[i]->GetVictim();
+            Player* tank = victim ? victim->ToPlayer() : nullptr;
+            if (!tank || !PlayerbotAI::IsTank(tank))
                 return false;
+
+            for (size_t j = i + 1; j < wyrmguards.size(); ++j)
+            {
+                if (wyrmguards[i]->GetExactDist(wyrmguards[j]) < WYRMGUARD_SPREAD_DISTANCE)
+                    return false;
+            }
         }
         return true;
     }
