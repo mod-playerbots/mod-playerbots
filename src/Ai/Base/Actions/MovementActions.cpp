@@ -3121,3 +3121,29 @@ bool MoveAwayFromPlayerWithDebuffAction::Execute(Event /*event*/)
 }
 
 bool MoveAwayFromPlayerWithDebuffAction::isPossible() { return bot->CanFreeMove(); }
+
+bool SwimToSurfaceAction::isUseful()
+{
+    return !botAI->IsInVehicle() && bot->GetLiquidData().Status == LIQUID_MAP_UNDER_WATER;
+}
+
+bool SwimToSurfaceAction::Execute(Event /*event*/)
+{
+    LiquidData const liquid = bot->GetLiquidData();
+    if (liquid.Level == INVALID_HEIGHT)
+        return false;
+
+    if (!IsMovingAllowed())
+        return false;
+
+    // Without the swim flag MoveTo searches a ground path, which ends on the lake bed. Set it after
+    // UpdateMovementState, which clears it on a bot that has just gained a water walk aura.
+    UpdateMovementState();
+    if (bot->SetSwim(true))
+        bot->SendMovementFlagUpdate();
+
+    // Aim at the water line, not above it: the core swims straight up only to a point in contact with water,
+    // and it stops the bot low enough to float with its head out, which makes the breath timer refill.
+    return MoveTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), liquid.Level, false, false, false, false,
+                  MovementPriority::MOVEMENT_FORCED);
+}
