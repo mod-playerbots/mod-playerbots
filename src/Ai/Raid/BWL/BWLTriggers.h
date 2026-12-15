@@ -130,6 +130,16 @@ public:
     bool IsActive() override;
 };
 
+class BwlDeathTalonWyrmguardHoldActiveTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardHoldActiveTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard hold active", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
 class BwlDeathTalonWyrmguardTakeTrigger : public Trigger
 {
 public:

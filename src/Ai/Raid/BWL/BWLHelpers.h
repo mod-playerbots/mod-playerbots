@@ -105,6 +105,7 @@ namespace BlackwingLairHelpers
     bool IsAssignedToOtherTank(PlayerbotAI* botAI, Unit const* wyrmguard);
     bool StartWyrmguardHold(Player* bot);
     bool IsWyrmguardHoldRunning(Player* bot);
+    bool IsWyrmguardHoldActive(PlayerbotAI* botAI);
     Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI);
     Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard);
     bool AreWyrmguardsHeldAndSpread(std::vector<Unit*> const& wyrmguards);

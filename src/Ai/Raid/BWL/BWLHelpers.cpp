@@ -422,6 +422,11 @@ namespace BlackwingLairHelpers
         return it != wyrmguardHolds.end() && getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
     }
 
+    bool IsWyrmguardHoldActive(PlayerbotAI* botAI)
+    {
+        return IsWyrmguardHoldRunning(botAI->GetBot()) && !AreWyrmguardsHeldAndSpread(GetWyrmguardAttackers(botAI));
+    }
+
     // The nearest Wyrmguard that is in War Stomp reach of a ranged bot and does not attack it.
     Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI)
     {

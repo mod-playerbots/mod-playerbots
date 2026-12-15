@@ -63,6 +63,8 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction("bwl death talon wyrmguard start hold", ACTION_RAID + 2) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard mark", {
         NextAction("bwl death talon wyrmguard mark", ACTION_RAID + 1) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard hold active", {
+        NextAction("bwl death talon wyrmguard hold select", ACTION_RAID) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard take", {
         NextAction("bwl death talon wyrmguard take", ACTION_RAID + 1) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard tank spread", {

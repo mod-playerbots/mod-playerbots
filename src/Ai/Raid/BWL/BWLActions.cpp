@@ -307,6 +307,8 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 
 // Trash
 
+static constexpr float WYRMGUARD_TAKE_RANGE = 25.0f;
+
 bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
 {
     return StartWyrmguardHold(bot);
@@ -317,11 +319,20 @@ bool BwlDeathTalonWyrmguardMarkAction::Execute(Event /*event*/)
     return MarkWyrmguards(botAI);
 }
 
+bool BwlDeathTalonWyrmguardHoldSelectAction::Execute(Event /*event*/)
+{
+    return SelectTarget(botAI, GetWyrmguardKillTarget(GetWyrmguardAttackers(botAI)));
+}
+
 bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
 {
     Unit* wyrmguard = GetAssignedWyrmguard(botAI);
     if (!wyrmguard)
         return false;
+
+    // The owner goes to its Wyrmguard at once, wherever the raid waits, and takes it in taunt range.
+    if (wyrmguard->GetVictim() != bot && bot->GetExactDist(wyrmguard) > WYRMGUARD_TAKE_RANGE)
+        return MoveTo(wyrmguard, WYRMGUARD_TAKE_RANGE - 5.0f, MovementPriority::MOVEMENT_FORCED);
 
     if (AI_VALUE(Unit*, "current target") != wyrmguard && !Attack(wyrmguard))
         return false;
