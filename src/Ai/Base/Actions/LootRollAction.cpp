@@ -136,6 +136,11 @@ RollVote LootRollAction::CalculateRollVote(ItemTemplate const* proto, ItemUsage 
         usage = AI_VALUE2(ItemUsage, "item usage", out.str());
     }
 
+    if (sRandomItemMgr.IsRewardToken(proto))
+        return StoreLootAction::IsLootAllowed(proto->ItemId, GET_PLAYERBOT_AI(bot))
+                   ? (BotWantsToken(proto, bot, usage) ? NEED : GREED)
+                   : PASS;
+
     RollVote needVote = PASS;
     switch (usage)
     {
