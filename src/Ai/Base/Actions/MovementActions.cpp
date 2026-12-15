@@ -1884,21 +1884,17 @@ bool AvoidAoeAction::isUseful()
 bool AvoidAoeAction::Execute(Event /*event*/)
 {
     // Case #1: Aura with dynamic object (e.g. rain of fire)
-    if (AvoidAuraWithDynamicObj())
-    {
-        return true;
-    }
     // Case #2: Trap game object with spell (e.g. lava bomb)
-    if (AvoidGameObjectWithDamage())
-    {
-        return true;
-    }
     // Case #3: Trigger npc (e.g. Lesser shadow fissure)
-    if (AvoidUnitWithDamageAura())
-    {
-        return true;
-    }
-    return false;
+    if (!AvoidAuraWithDynamicObj() && !AvoidGameObjectWithDamage() && !AvoidUnitWithDamageAura())
+        return false;
+
+    // The core holds a point move while a channel prevents movement. Each case returns true only after the
+    // bot makes a move, so a failed move does not stop a channel.
+    if (bot->IsMovementPreventedByCasting())
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+
+    return true;
 }
 
 namespace
@@ -2108,6 +2104,7 @@ bool AvoidAoeAction::AvoidUnitWithDamageAura()
                                     << " Radius " << radius << " - [Unit Trigger]";
                                 bot->Say(out.str(), LANG_UNIVERSAL);
                             }
+                            return true;
                         }
                     }
                 }
