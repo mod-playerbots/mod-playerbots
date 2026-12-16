@@ -267,6 +267,7 @@ private:
     bool wasMovementRestricted = false;
     // The spline id of the last move that LogMoveSpline wrote to bot_movement.csv.
     uint32 lastLoggedMoveSpline = 0;
+    uint32 lastMountCheckMs = 0;
     void DoMovePoint(Unit* unit, float x, float y, float z, bool generatePath, bool backwards);
 
     ObjectGuid dockingTransport;

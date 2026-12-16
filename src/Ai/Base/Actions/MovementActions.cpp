@@ -66,6 +66,7 @@ constexpr float TRANSPORT_BOARD_DISTANCE = 35.0f;
 
 constexpr float TRANSPORT_DECK_INSET = 4.0f;
 constexpr float TRANSPORT_STEP_ACROSS = 12.0f;
+constexpr uint32 MOUNT_CHECK_INTERVAL_MS = 2000;
 constexpr float BOARDING_STOP_RADIUS = 50.0f;
 constexpr float RIDE_SPOT_MIN_DEPTH = 0.2f;
 constexpr float RIDE_SPOT_MAX_DEPTH = 0.7f;
@@ -3789,6 +3790,17 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
         return false;
     }
 
+    if (!bot->IsMounted() && !bot->IsInCombat() && bot->IsOutdoors() && bot->IsAlive() &&
+        !bot->IsNonMeleeSpellCast(true) &&
+        (lastMove.IsHoldActive() || getMSTimeDiff(lastMountCheckMs, getMSTime()) >= MOUNT_CHECK_INTERVAL_MS))
+    {
+        lastMountCheckMs = getMSTime();
+        botAI->DoSpecificAction("check mount state", Event(), true);
+    }
+
+    if (IsWaitingForLastMove(priority))
+        return true;
+
     // Check the case where react is false, the bot moves, and the bot is on a transport or on the
     // map of the last path. If the end of the last path is near the end position, return true.
     // Then the bot continues its move.
@@ -3946,10 +3958,6 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
              << ") botToTail=" << botToTail << "y tailToDest=" << tailToDest << "y";
         botAI->TellMasterNoFacing(tlog);
     }
-
-    if (!bot->IsMounted() && !bot->IsInCombat() &&
-        bot->IsOutdoors() && bot->IsAlive())
-        botAI->DoSpecificAction("check mount state", Event(), true);
 
     bool const dispatched =
         DispatchMovement(path, endPos, "walk", priority, lessDelay, react);
