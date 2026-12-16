@@ -3494,7 +3494,7 @@ MovementAction::TransportStep MovementAction::LeaveTransport(Transport* transpor
         TRANSPORT_BOARD_DISTANCE)
         return TransportStep::NotReady;
 
-    auto detach = [this, transport](char const* why)
+    auto detach = [this, transport]([[maybe_unused]] char const* why)
     {
         transport->RemovePassenger(bot, true);
         bot->StopMovingOnCurrentPos();
