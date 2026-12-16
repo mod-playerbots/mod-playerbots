@@ -245,16 +245,26 @@ bool CheckMountStateAction::Mount()
         botAI->RemoveAura("tree of life");
     }
 
+    // Get bot mount data
+    MountData mountData = CollectMountData(bot);
+    int32 masterMountType = GetMountType(master);
+    int32 masterSpeed = CalculateMasterMountSpeed(master);
+    std::vector<Item*> items = AI_VALUE2(std::vector<Item*>, "inventory items", "mount");
+
+    bool const canCast =
+        !bot->IsInWater() && (mountData.allSpells.count(masterMountType) || !items.empty() ||
+                              bot->getClass() == CLASS_DRUID || mountCache.count(bot->GetGUID().GetRawValue()));
+    if (!canCast)
+    {
+        mountFailedMs = std::max(getMSTime(), 1u);
+        return false;
+    }
+
     if (StopForMountCast())
         return true;
 
     if (TryPreferredMount(master))
         return true;
-
-    // Get bot mount data
-    MountData mountData = CollectMountData(bot);
-    int32 masterMountType = GetMountType(master);
-    int32 masterSpeed = CalculateMasterMountSpeed(master);
 
     // Try shapeshift
     if (TryForms(master, masterMountType, masterSpeed))
@@ -269,7 +279,6 @@ bool CheckMountStateAction::Mount()
             return true;
     }
 
-    std::vector<Item*> items = AI_VALUE2(std::vector<Item*>, "inventory items", "mount");
     if (!items.empty() && UseItemAuto(*items.begin()))
     {
         HoldForMountCast(items.front()->GetTemplate()->Spells[0].SpellId);
