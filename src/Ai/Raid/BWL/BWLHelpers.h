@@ -86,6 +86,7 @@ namespace BlackwingLairHelpers
     };
 
     constexpr uint32 BWL_MAP_ID = 469;
+    constexpr uint8 WYRMGUARD_PACK_SIZE = 3;
     constexpr float BROODLORD_SAFE_DISTANCE = 18.0f;
     // War Stomp reaches 15 yd and melee on a Wyrmguard stands up to 7.83 yd from its center.
     constexpr float WYRMGUARD_SPREAD_DISTANCE = 23.0f;
@@ -109,8 +110,11 @@ namespace BlackwingLairHelpers
     };
     using WyrmguardOwners = std::vector<std::pair<Unit*, Player*>>;
 
-    // The group scan: only the value "bwl wyrmguard owners" calls this.
+    // Only the value "bwl wyrmguard owners" calls this.
     std::vector<WyrmguardOwnerGuids> CalculateWyrmguardOwners(PlayerbotAI* botAI);
+    // The group scan: only the value "bwl wyrmguard tanks" calls this, with its last result. The bot tanks are in the
+    // module's tank order (main tank, then the assist tanks); the first three own the slots.
+    std::vector<ObjectGuid> CalculateWyrmguardTanks(PlayerbotAI* botAI, std::vector<ObjectGuid> const& previous);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(Player* bot, WyrmguardOwners const& owners);
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);

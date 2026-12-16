@@ -19,10 +19,8 @@
 
 namespace BlackwingLairHelpers
 {
-    static constexpr uint8 WYRMGUARD_PACK_SIZE = 3;
     static constexpr float WYRMGUARD_HOME_TOLERANCE = 5.0f;
     static constexpr float WYRMGUARD_MARK_RANGE = 80.0f;
-    static constexpr float WYRMGUARD_PACK_RADIUS = 20.0f;
     static constexpr uint32 WYRMGUARD_HOLD_LIMIT_MS = 20 * IN_MILLISECONDS;
     static constexpr uint32 WYRMGUARD_PACK_GAP_MS = 30 * IN_MILLISECONDS;
     static constexpr float DRAKE_SEARCH_RANGE = 55.0f;
@@ -37,14 +35,14 @@ namespace BlackwingLairHelpers
             Position(-7400.41f, -961.01f, 465.14f), Position(-7394.61f, -956.29f, 465.15f),
             Position(-7389.70f, -951.74f, 465.15f)};
 
-        struct WyrmguardHold
+        struct WyrmguardInstanceState
         {
             uint32 startedMs = 0;
             uint32 lastSeenMs = 0;
         };
 
         std::mutex wyrmguardHoldMutex;
-        std::unordered_map<uint32, WyrmguardHold> wyrmguardHolds;
+        std::unordered_map<uint32, WyrmguardInstanceState> wyrmguardHolds;
 
         bool FindWyrmguardSlot(Unit const* wyrmguard, uint8& slot)
         {
@@ -64,41 +62,30 @@ namespace BlackwingLairHelpers
             return false;
         }
 
-        // Star, Circle and Diamond: a player moves one onto a tank to give that tank the slot, as at Twin Emperors.
-        constexpr std::array<uint8, WYRMGUARD_PACK_SIZE> WYRMGUARD_SLOT_ICONS = {
-            RtiTargetValue::starIndex, RtiTargetValue::circleIndex, RtiTargetValue::diamondIndex};
-
-        // The bot tanks in the instance, the flagged main tank first. Dead ones keep their place, so a death moves
-        // nobody else.
-        std::vector<Player*> GetWyrmguardBotTanks(Group* group, Player* bot)
+        // The bot tanks of the value "bwl wyrmguard tanks" by slot. A tank that is away from the map is null, so that
+        // no other slot moves.
+        std::vector<Player*> GetWyrmguardTanks(PlayerbotAI* botAI)
         {
-            ObjectGuid mainTank;
-            for (Group::MemberSlot const& slot : group->GetMemberSlots())
-            {
-                if (slot.flags & MEMBER_FLAG_MAINTANK)
-                    mainTank = slot.guid;
-            }
-
+            Player* bot = botAI->GetBot();
             std::vector<Player*> tanks;
-            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-            {
-                Player* member = ref->GetSource();
-                if (!member || !GET_PLAYERBOT_AI(member) || !bot->IsInMap(member) || !PlayerbotAI::IsTank(member))
-                    continue;
+            for (ObjectGuid const guid :
+                 botAI->GetAiObjectContext()->GetValue<std::vector<ObjectGuid>>("bwl wyrmguard tanks")->Get())
+                tanks.push_back(ObjectAccessor::GetPlayer(bot->GetMap(), guid));
 
-                tanks.insert(member->GetGUID() == mainTank ? tanks.begin() : tanks.end(), member);
-            }
             return tanks;
         }
 
-        Player* GetMarkedHumanTank(Group* group, Player* bot, uint8 slot)
+        // A pack fight runs while a Wyrmguard was in combat in the last WYRMGUARD_PACK_GAP_MS.
+        bool IsWyrmguardPackFightRunning(WyrmguardInstanceState const& state)
         {
-            ObjectGuid const guid = group->GetTargetIcon(WYRMGUARD_SLOT_ICONS[slot]);
-            Player* player = guid.IsPlayer() && group->IsMember(guid) ? ObjectAccessor::GetPlayer(bot->GetMap(), guid)
-                                                                      : nullptr;
-            return player && !GET_PLAYERBOT_AI(player) && bot->IsInMap(player) && PlayerbotAI::IsTank(player)
-                       ? player
-                       : nullptr;
+            return state.lastSeenMs && getMSTimeDiff(state.lastSeenMs, getMSTime()) < WYRMGUARD_PACK_GAP_MS;
+        }
+
+        bool IsWyrmguardPackFightRunning(Player* bot)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            auto const it = wyrmguardHolds.find(bot->GetInstanceId());
+            return it != wyrmguardHolds.end() && IsWyrmguardPackFightRunning(it->second);
         }
 
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
@@ -254,9 +241,8 @@ namespace BlackwingLairHelpers
         return wyrmguards;
     }
 
-    // A marked human tank or else the next bot tank in order owns slot i, so one death moves no other slot. If the
-    // owner is dead, a living bot tank that holds none takes it. A tank holds two only if every living bot tank holds
-    // one.
+    // The tanks own the slots in the order of the tank value, so one death moves no other slot. A bot tank that is
+    // alive and holds none takes the Wyrmguard of a dead owner. A tank holds two only if all of them hold one.
     std::vector<WyrmguardOwnerGuids> CalculateWyrmguardOwners(PlayerbotAI* botAI)
     {
         std::vector<WyrmguardOwnerGuids> owners;
@@ -266,15 +252,10 @@ namespace BlackwingLairHelpers
         if (wyrmguards.empty() || !group)
             return owners;
 
-        std::vector<Player*> const tanks = GetWyrmguardBotTanks(group, bot);
+        std::vector<Player*> const tanks = GetWyrmguardTanks(botAI);
         std::array<Player*, WYRMGUARD_PACK_SIZE> slotOwners = {};
-        size_t next = 0;
-        for (uint8 slot = 0; slot < WYRMGUARD_PACK_SIZE; ++slot)
-        {
-            slotOwners[slot] = GetMarkedHumanTank(group, bot, slot);
-            if (!slotOwners[slot] && next < tanks.size())
-                slotOwners[slot] = tanks[next++];
-        }
+        for (uint8 slot = 0; slot < WYRMGUARD_PACK_SIZE && slot < tanks.size(); ++slot)
+            slotOwners[slot] = tanks[slot];
 
         // By slot, so that every bot hands out the stand-ins in the same order.
         std::array<Unit*, WYRMGUARD_PACK_SIZE> bySlot = {};
@@ -309,7 +290,7 @@ namespace BlackwingLairHelpers
             for (Player* tank : tanks)
             {
                 size_t const holds = static_cast<size_t>(std::count(held.begin(), held.end(), tank));
-                if (tank->IsAlive() && (!standIn || holds < standInHolds))
+                if (tank && tank->IsAlive() && (!standIn || holds < standInHolds))
                 {
                     standIn = tank;
                     standInHolds = holds;
@@ -405,7 +386,7 @@ namespace BlackwingLairHelpers
     {
         std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
         uint32 const now = getMSTime();
-        WyrmguardHold& hold = wyrmguardHolds[bot->GetInstanceId()];
+        WyrmguardInstanceState& hold = wyrmguardHolds[bot->GetInstanceId()];
         bool const started = !hold.lastSeenMs || getMSTimeDiff(hold.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
         if (started)
         {
@@ -510,8 +491,8 @@ namespace BlackwingLairHelpers
         return bot->GetExactDist2d(WYRMGUARD_HOMES[1]) < WYRMGUARD_MARK_RANGE;
     }
 
-    // Before the pull the pack shows the icon of its slot on each Wyrmguard, if the bot is near it. In the fight the
-    // Wyrmguard that dies next has Skull. Returns true when it changes an icon.
+    // In the fight the Wyrmguard that dies next has Skull. Skull is cleared when the pack is dead. Returns true when it
+    // changes an icon.
     bool MarkWyrmguards(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -526,24 +507,54 @@ namespace BlackwingLairHelpers
                    EncounterHelpers::MarkTargetWithSkull(bot, GetWyrmguardKillTarget(wyrmguards));
         }
 
-        if (EncounterHelpers::ClearStrategyTargetIcon(
-                bot, RtiTargetValue::skullIndex, {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)}))
-            return true;
+        return EncounterHelpers::ClearStrategyTargetIcon(
+            bot, RtiTargetValue::skullIndex, {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)});
+    }
 
-        if (!IsNearWyrmguardPack(bot))
-            return false;
+    // The bot tanks in the module's order: the main tank, then the assist tanks. Humans are not in it. While a pack
+    // fight runs, the last order stays, dead tanks too, so that a death moves no slot.
+    std::vector<ObjectGuid> CalculateWyrmguardTanks(PlayerbotAI* botAI, std::vector<ObjectGuid> const& previous)
+    {
+        std::vector<ObjectGuid> ordered;
+        Player* bot = botAI->GetBot();
+        Group* group = bot->GetGroup();
+        if (!group)
+            return ordered;
 
-        for (ObjectGuid const guid : EncounterHelpers::FindCreatureGuidsAround(
-                 bot, WYRMGUARD_HOMES[1], WYRMGUARD_PACK_RADIUS,
-                 {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)}))
+        if (IsWyrmguardPackFightRunning(bot))
         {
-            Creature* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
-            uint8 slot = 0;
-            if (wyrmguard && FindWyrmguardSlot(wyrmguard, slot) && IsIconFree(bot, group, WYRMGUARD_SLOT_ICONS[slot]) &&
-                EncounterHelpers::MarkTargetWithIcon(bot, wyrmguard, WYRMGUARD_SLOT_ICONS[slot]))
-                return true;
+            std::copy_if(previous.begin(), previous.end(), std::back_inserter(ordered),
+                         [group](ObjectGuid const& guid) { return group->IsMember(guid); });
         }
-        return false;
+
+        auto const isOrdered = [&ordered](Player const* tank)
+        { return std::find(ordered.begin(), ordered.end(), tank->GetGUID()) != ordered.end(); };
+
+        std::vector<Player*> tanks;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (member && GET_PLAYERBOT_AI(member) && bot->IsInMap(member) && PlayerbotAI::IsTank(member) &&
+                !isOrdered(member))
+                tanks.push_back(member);
+        }
+
+        size_t const kept = ordered.size();
+        for (Player* tank : tanks)
+        {
+            if (PlayerbotAI::IsMainTank(tank))
+                ordered.push_back(tank->GetGUID());
+        }
+
+        for (uint8 index = 0; index < group->GetMembersCount() && ordered.size() - kept < tanks.size(); ++index)
+        {
+            for (Player* tank : tanks)
+            {
+                if (PlayerbotAI::IsAssistTankOfIndex(tank, index, false) && !isOrdered(tank))
+                    ordered.push_back(tank->GetGUID());
+            }
+        }
+        return ordered;
     }
 
     std::vector<Unit*> GetUnengagedDrakes(Player* bot)
