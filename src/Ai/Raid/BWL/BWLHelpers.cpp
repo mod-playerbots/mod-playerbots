@@ -255,8 +255,8 @@ namespace BlackwingLairHelpers
     }
 
     // A marked human tank or else the next bot tank in order owns slot i, so one death moves no other slot. If the
-    // owner is dead, a living bot tank that holds none takes it, and a tank holds two only if every living bot tank
-    // already holds one.
+    // owner is dead, a living bot tank that holds none takes it. A tank holds two only if every living bot tank holds
+    // one.
     std::vector<WyrmguardOwnerGuids> CalculateWyrmguardOwners(PlayerbotAI* botAI)
     {
         std::vector<WyrmguardOwnerGuids> owners;
@@ -323,14 +323,13 @@ namespace BlackwingLairHelpers
         return owners;
     }
 
-    // The owners of the Wyrmguards in combat, from the cached value. A Wyrmguard that is gone, dead or out of combat is
-    // left out. An owner that is dead or gone resets the value, so that the next read has the stand-in.
+    // The owners of the Wyrmguards in combat, from the cached value. The read skips a Wyrmguard that is gone, dead or
+    // out of combat, and it gives no owner for one that is dead or gone. The next calculation has the stand-in.
     WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
         auto* cached = botAI->GetAiObjectContext()->GetValue<std::vector<WyrmguardOwnerGuids>>("bwl wyrmguard owners");
         WyrmguardOwners owners;
-        bool stale = false;
         for (WyrmguardOwnerGuids const& entry : cached->Get())
         {
             Unit* wyrmguard = botAI->GetUnit(entry.wyrmguard);
@@ -338,13 +337,8 @@ namespace BlackwingLairHelpers
                 continue;
 
             Player* owner = entry.owner.IsEmpty() ? nullptr : ObjectAccessor::GetPlayer(bot->GetMap(), entry.owner);
-            stale |= !entry.owner.IsEmpty() && (!owner || !owner->IsAlive());
-            owners.emplace_back(wyrmguard, owner);
+            owners.emplace_back(wyrmguard, owner && owner->IsAlive() ? owner : nullptr);
         }
-
-        if (stale)
-            cached->Reset();
-
         return owners;
     }
 

@@ -166,10 +166,7 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
     if (PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI))
         return 1.0f;
 
-    if (!IsWyrmguardHoldRunning(bot) || AreWyrmguardsHeldAndSpread(botAI, GetWyrmguardAttackers(botAI)))
-        return 1.0f;
-
-    return GetDpsHoldValue(bot, action);
+    return IsWyrmguardHoldActive(botAI) ? GetDpsHoldValue(bot, action) : 1.0f;
 }
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
