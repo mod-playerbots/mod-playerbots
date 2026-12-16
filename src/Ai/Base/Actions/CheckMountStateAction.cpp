@@ -494,7 +494,8 @@ bool CheckMountStateAction::TryPreferredMount(Player* master) const
     return true;
 }
 
-bool CheckMountStateAction::TryRandomMountFiltered(std::map<int32, std::vector<uint32>> const& spells, int32 masterSpeed)
+bool CheckMountStateAction::TryRandomMountFiltered(std::map<int32, std::vector<uint32>> const& spells,
+                                                   int32 masterSpeed)
 {
     for (auto it = spells.rbegin(); it != spells.rend(); ++it)
     {

@@ -25,6 +25,23 @@ constexpr float LIFT_MIN_TRAVEL = 8.0f;
 constexpr float LIFT_LEVEL_HEIGHT = 8.0f;
 constexpr float LIFT_FOLLOW_RANGE = 40.0f;
 constexpr float LIFT_WAIT_DISTANCE = 10.0f;
+constexpr float LANDING_MIN_OFFSET = 0.5f;
+constexpr float LANDING_MAX_REACH = 20.0f;
+
+// Returns false when the master is at the centre, so no direction is known.
+bool LandingTowardMaster(Player* master, WorldPosition const& centre, WorldPosition& landing)
+{
+    float const dx = master->GetPositionX() - centre.GetPositionX();
+    float const dy = master->GetPositionY() - centre.GetPositionY();
+    float const len = std::sqrt(dx * dx + dy * dy);
+    if (len < LANDING_MIN_OFFSET)
+        return false;
+
+    float const reach = std::min(len, LANDING_MAX_REACH);
+    landing = WorldPosition(master->GetMapId(), centre.GetPositionX() + dx / len * reach,
+                            centre.GetPositionY() + dy / len * reach, master->GetPositionZ());
+    return true;
+}
 
 bool IsLift(Transport* transport)
 {
@@ -62,14 +79,8 @@ bool FollowAction::FollowOnLift(Player* master)
             std::fabs(master->GetPositionZ() - bot->GetPositionZ()) > LIFT_LEVEL_HEIGHT)
             return true;
 
-        float const dx = master->GetPositionX() - liftFloor.GetPositionX();
-        float const dy = master->GetPositionY() - liftFloor.GetPositionY();
-        float const len = std::sqrt(dx * dx + dy * dy);
-        float const reach = std::min(len, 20.0f);
         WorldPosition landing(master);
-        if (len > 0.5f)
-            landing = WorldPosition(bot->GetMapId(), liftFloor.GetPositionX() + dx / len * reach,
-                                    liftFloor.GetPositionY() + dy / len * reach, master->GetPositionZ());
+        LandingTowardMaster(master, liftFloor, landing);
 
         if (LeaveTransport(botRide, landing) == TransportStep::Done)
             ClearRideState();
@@ -144,19 +155,8 @@ bool FollowAction::LeaveMovingTransport(Player* master, Transport* ride)
         return false;
 
     WorldPosition landing = GetStopDock(ride);
-    if (landing.GetMapId() == MAPID_INVALID)
-    {
-        WorldPosition const centre = GetLiftFloor(ride);
-        float const dx = master->GetPositionX() - centre.GetPositionX();
-        float const dy = master->GetPositionY() - centre.GetPositionY();
-        float const len = std::sqrt(dx * dx + dy * dy);
-        if (len < 0.5f)
-            return false;
-
-        float const reach = std::min(len, 20.0f);
-        landing = WorldPosition(bot->GetMapId(), centre.GetPositionX() + dx / len * reach,
-                                centre.GetPositionY() + dy / len * reach, master->GetPositionZ());
-    }
+    if (landing.GetMapId() == MAPID_INVALID && !LandingTowardMaster(master, GetLiftFloor(ride), landing))
+        return false;
 
     TransportStep const step = LeaveTransport(ride, landing);
     if (step == TransportStep::Done)

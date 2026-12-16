@@ -60,6 +60,8 @@ struct Position;
 //     decreases the server cost. This stage waits for the teleport cooldown. DispatchMovement does the teleport.
 //  7. AT THE DESTINATION?  (short stop, TargetPosRecalcDistance) When the bot is nearer than the threshold, the
 //     journey ends. The bot stops, and the cached path is cleared.
+//     Then, out of combat, a bot that is not mounted runs the mount check, at most every 2 seconds. While a
+//     mount cast holds the movement, MoveTo2 stops here.
 //  8. GET A ROUTE.  (ResolveMovePath)
 //       - Use the cached path again while the destination moved only a small distance (less than 10% of the
 //         journey). This prevents a new plan at each tick.
@@ -70,7 +72,8 @@ struct Position;
 //         toward the goal in limited steps. Stop at the first probe that gives no progress, and write a log.
 //       - Regression guard: if a new plan ends farther from the goal than the cached plan, keep the cached plan.
 //       - Last fallback: a single point at the destination. Thus the bot always tries a move, and a failure shows
-//         as "no progress", not as no action.
+//         as "no progress", not as no action. A normal_only move and a move to a different map get no fallback.
+//         Then MoveTo2 returns false.
 //     ResolveMovePath only plans. It does not dispatch a move.
 //  9. TRIM THE PATH.  (makeShortCut) Remove the waypoints that the bot can walk to in a straight line. If the trim
 //     removed the full path, make a bridge to the nearest anchor on the path that the bot can reach.
