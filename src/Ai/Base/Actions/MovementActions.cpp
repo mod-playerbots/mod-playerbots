@@ -240,6 +240,20 @@ bool FindMeshEnd(Unit* mover, float fromX, float fromY, float fromZ, Position co
     out.Relocate(end.x, end.y, end.z);
     return true;
 }
+
+bool FindDockEdge(Unit* mover, Position const& dock, Position const& deck, Position& out)
+{
+    if (FindMeshEnd(mover, dock.GetPositionX(), dock.GetPositionY(), dock.GetPositionZ(), deck, out) &&
+        out.GetPositionZ() >= dock.GetPositionZ() - 2.0f)
+        return true;
+
+    if (dock.GetExactDist2d(deck.GetPositionX(), deck.GetPositionY()) > TRANSPORT_STEP_ACROSS ||
+        std::fabs(dock.GetPositionZ() - deck.GetPositionZ()) > 3.0f)
+        return false;
+
+    out.Relocate(dock.GetPositionX(), dock.GetPositionY(), dock.GetPositionZ());
+    return true;
+}
 }
 
 MovementAction::MovementAction(PlayerbotAI* botAI, std::string const name) : Action(botAI, name)
@@ -3400,10 +3414,7 @@ MovementAction::TransportStep MovementAction::BoardTransport(Transport* transpor
         return TransportStep::NotReady;
 
     Position meshEnd;
-    if (!FindMeshEnd(bot, dock.GetPositionX(), dock.GetPositionY(), dock.GetPositionZ(), deck, meshEnd))
-        return TransportStep::NotReady;
-
-    if (meshEnd.GetPositionZ() < dock.GetPositionZ() - 2.0f)
+    if (!FindDockEdge(bot, dock, deck, meshEnd))
         return TransportStep::NotReady;
 
     if (bot->GetExactDist2d(meshEnd.GetPositionX(), meshEnd.GetPositionY()) > 1.5f ||
@@ -3533,10 +3544,7 @@ MovementAction::TransportStep MovementAction::LeaveTransport(Transport* transpor
     Position edge;
     bool const haveDeck =
         FindDeckPoint(transport, landing.GetPositionX(), landing.GetPositionY(), landing.GetPositionZ(), deck);
-    bool const haveEdge =
-        haveDeck &&
-        FindMeshEnd(bot, landing.GetPositionX(), landing.GetPositionY(), landing.GetPositionZ(), deck, edge) &&
-        edge.GetPositionZ() >= landing.GetPositionZ() - 2.0f;
+    bool const haveEdge = haveDeck && FindDockEdge(bot, landing, deck, edge);
     float const toEdge = haveEdge ? bot->GetExactDist2d(edge.GetPositionX(), edge.GetPositionY()) : -1.0f;
     float const toDeck = haveDeck ? bot->GetExactDist2d(deck.GetPositionX(), deck.GetPositionY()) : -1.0f;
 
