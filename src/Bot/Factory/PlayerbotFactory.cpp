@@ -2450,6 +2450,8 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         std::vector<SlotPick> wearable;
         for (SlotPick const& candidate : ranked)
         {
+            if (candidate.score <= -1.0f)
+                break;
             // The first wearable item has the best score. If that score is 0 or less, the bot uses only that item.
             if (!wearable.empty() &&
                 (wearable.front().score <= 0.0f || candidate.score < wearable.front().score * scoreRatio))
