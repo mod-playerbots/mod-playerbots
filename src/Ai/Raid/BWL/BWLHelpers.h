@@ -93,6 +93,19 @@ namespace BlackwingLairHelpers
     constexpr float WYRMGUARD_SAFE_DISTANCE = 16.0f;
     // How often a bot refreshes the Wyrmguard tanks and owners (ms).
     constexpr uint32 WYRMGUARD_OWNERS_INTERVAL_MS = 500;
+    // The foot of Ebonroc's ramp: the last point of his route (waypoints 857800).
+    constexpr float EBONROC_RAMP_FOOT_X = -7414.41f;
+    constexpr float EBONROC_RAMP_FOOT_Y = -963.30f;
+    constexpr float EBONROC_RAMP_FOOT_Z = 466.54f;
+    // The puller tags a Wyrmguard only while Ebonroc walks up his route at least this far from the foot.
+    constexpr float EBONROC_PULL_CLEARANCE = 20.0f;
+    // A held Wyrmguard is pulled back until it is this far from the foot: aggro 23 yd, reach 7.83 yd and a margin.
+    constexpr float WYRMGUARD_PULL_BACK_DISTANCE = 45.0f;
+    // The puller waits at most this long for Ebonroc to walk up his route (a cycle of his is about 50 s), then the
+    // request ends with an error to the leader.
+    constexpr time_t WYRMGUARD_PULL_WAIT_LIMIT_S = 60;
+    // The puller walks to this far past WYRMGUARD_PULL_BACK_DISTANCE from the foot, so that the pack ends beyond it.
+    constexpr float WYRMGUARD_PULL_BACK_REACH = 10.0f;
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
     bool AreRazorgoreEggsAlive(PlayerbotAI* botAI);
@@ -114,6 +127,15 @@ namespace BlackwingLairHelpers
     // The group scan: only the value "bwl wyrmguard tanks" calls this, with its last result. The bot tanks are in the
     // module's tank order (main tank, then the assist tanks); the first three own the slots.
     std::vector<ObjectGuid> CalculateWyrmguardTanks(PlayerbotAI* botAI, std::vector<ObjectGuid> const& previous);
+    Player* GetWyrmguardPuller(PlayerbotAI* botAI);
+    // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
+    float GetWyrmguardPullBackAngle(PlayerbotAI* botAI);
+    // The request of the puller has waited WYRMGUARD_PULL_WAIT_LIMIT_S and extraS more for Ebonroc.
+    bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS = 0);
+    bool IsWyrmguardPullHeld(PlayerbotAI* botAI, Unit const* target);
+    Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI);
+    // The puller has cast on the Wyrmguard of its pull request: the tag is out.
+    bool IsWyrmguardPullTagged(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(Player* bot, WyrmguardOwners const& owners);
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);

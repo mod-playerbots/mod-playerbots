@@ -158,6 +158,23 @@ public:
     bool IsActive() override;
 };
 
+class BwlDeathTalonWyrmguardPullBackTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardPullBackTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard pull back") {}
+    bool IsActive() override;
+};
+
+// The request of the pull strategy ends at once for a bot that is not the puller, and when the wait of the puller for
+// Ebonroc ran out. The module ends the request of the puller when its tag is out.
+class BwlDeathTalonWyrmguardPullEndTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardPullEndTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl death talon wyrmguard pull end") {}
+    bool IsActive() override;
+};
+
 class BwlDeathTalonWyrmguardRangedTrigger : public Trigger
 {
 public:

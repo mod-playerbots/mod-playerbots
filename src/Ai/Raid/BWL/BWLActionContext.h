@@ -46,6 +46,8 @@ public:
         creators["bwl death talon wyrmguard hold select"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_hold_select;
         creators["bwl death talon wyrmguard take"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_take;
         creators["bwl death talon wyrmguard tank spread"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_tank_spread;
+        creators["bwl death talon wyrmguard pull back"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_pull_back;
+        creators["bwl death talon wyrmguard pull end"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_pull_end;
         creators["bwl death talon wyrmguard ranged move away"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_ranged_move_away;
     }
 
@@ -73,6 +75,8 @@ private:
     static Action* bwl_death_talon_wyrmguard_hold_select(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardHoldSelectAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_take(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTakeAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_tank_spread(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTankSpreadAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_pull_back(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardPullBackAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_pull_end(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardPullEndAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_ranged_move_away(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardRangedMoveAwayAction(botAI); }
 };
 

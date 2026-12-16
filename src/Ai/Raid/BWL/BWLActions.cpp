@@ -7,7 +7,9 @@
 #include "BWLActions.h"
 #include "BWLHelpers.h"
 #include "EncounterHelpers.h"
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "PullStrategy.h"
 #include "RtiTargetValue.h"
 
 using namespace BlackwingLairHelpers;
@@ -413,4 +415,50 @@ bool BwlDeathTalonWyrmguardRangedMoveAwayAction::Execute(Event /*event*/)
 {
     Unit* target = GetTarget();
     return target && MoveAwayFromWyrmguard(target, WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target));
+}
+
+// From the tag on, the puller runs towards the raid. It runs forward while the pack is far behind and backs up when
+// the pack is close, until the Wyrmguards it holds are far enough from the foot of Ebonroc's ramp.
+bool BwlDeathTalonWyrmguardPullBackAction::Execute(Event /*event*/)
+{
+    Unit* wyrmguard = FindWyrmguardToPullBack(botAI);
+    if (!wyrmguard || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
+        return false;
+
+    Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
+    float const angle = GetWyrmguardPullBackAngle(botAI);
+    float const distance = WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH;
+
+    std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
+    for (float offset : STEP_ANGLE_OFFSETS)
+    {
+        Position const destination(foot.GetPositionX() + distance * cos(angle + offset),
+                                   foot.GetPositionY() + distance * sin(angle + offset), bot->GetPositionZ());
+        float x;
+        float y;
+        bool backwards;
+        float z = bot->GetPositionZ();
+        if (!GetStepToPosition(bot, destination, 0.0f, wyrmguard, x, y, backwards) ||
+            !GetStepEndAwayFromDrakes(bot, drakes, x, y, z))
+            continue;
+
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
+                   backwards))
+            return true;
+    }
+    return false;
+}
+
+bool BwlDeathTalonWyrmguardPullEndAction::Execute(Event event)
+{
+    PullStrategy const* strategy = PullStrategy::Get(botAI);
+    Unit const* target = strategy ? strategy->GetTarget() : nullptr;
+    if (IsPackWyrmguard(target) && GetWyrmguardPuller(botAI) == bot)
+    {
+        if (!target->IsInCombat())
+            botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                "bwl_wyrmguard_pull_wait_error", "Pull cancelled: a drake is too close to the pack.", {}));
+    }
+
+    return PullEndAction::Execute(event);
 }

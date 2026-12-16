@@ -9,10 +9,13 @@
 #include "EncounterHelpers.h"
 #include "Group.h"
 #include "GroupReference.h"
+#include "LastSpellCastValue.h"
 #include "Playerbots.h"
+#include "PullStrategy.h"
 #include "RtiTargetValue.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iterator>
 #include <mutex>
 #include <unordered_map>
@@ -23,6 +26,11 @@ namespace BlackwingLairHelpers
     static constexpr float WYRMGUARD_MARK_RANGE = 80.0f;
     static constexpr uint32 WYRMGUARD_HOLD_LIMIT_MS = 20 * IN_MILLISECONDS;
     static constexpr uint32 WYRMGUARD_PACK_GAP_MS = 30 * IN_MILLISECONDS;
+    // Ebonroc walks his route within this distance of its foot, and the list is read again after this long.
+    static constexpr float EBONROC_SEARCH_RADIUS = 200.0f;
+    static constexpr uint32 EBONROC_CACHE_INTERVAL_MS = 5 * IN_MILLISECONDS;
+    // The puller walks back for this long after its tag, until a Wyrmguard has it as victim.
+    static constexpr time_t WYRMGUARD_TAG_WINDOW_S = 6;
     static constexpr float DRAKE_SEARCH_RANGE = 55.0f;
     // A step that ends inside this distance can pull the drake.
     static constexpr float DRAKE_SAFE_DISTANCE = 35.0f;
@@ -43,6 +51,7 @@ namespace BlackwingLairHelpers
             uint32 lastSeenMs = 0;
             // The Wyrmguard that this module marked with Skull.
             ObjectGuid skull;
+            EncounterHelpers::InstanceObjectList ebonroc;
         };
 
         std::mutex wyrmguardHoldMutex;
@@ -77,6 +86,54 @@ namespace BlackwingLairHelpers
                 tanks.push_back(ObjectAccessor::GetPlayer(bot->GetMap(), guid));
 
             return tanks;
+        }
+
+        GuidVector FindEbonrocGuids(Player* bot)
+        {
+            if (bot->GetMapId() != BWL_MAP_ID)
+                return {};
+
+            return EncounterHelpers::FindCreatureGuidsAround(
+                bot, Position(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z), EBONROC_SEARCH_RADIUS,
+                {static_cast<uint32>(BlackwingLairNPCs::NPC_EBONROC)});
+        }
+
+        // The list of the instance, shared by the raid, so that the cost is one search for all bots.
+        GuidVector GetInstanceGuids(Player* bot, EncounterHelpers::InstanceObjectList WyrmguardInstanceState::*list,
+                                    uint32 intervalMs, GuidVector (*search)(Player*))
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            return EncounterHelpers::GetInstanceObjectList(wyrmguardHolds[bot->GetInstanceId()].*list, intervalMs, bot,
+                                                           search);
+        }
+
+        // Ebonroc if he is alive.
+        Creature const* FindEbonroc(Player* bot)
+        {
+            for (ObjectGuid const& guid : GetInstanceGuids(bot, &WyrmguardInstanceState::ebonroc,
+                                                           EBONROC_CACHE_INTERVAL_MS, FindEbonrocGuids))
+            {
+                Creature const* ebonroc = ObjectAccessor::GetCreature(*bot, guid);
+                if (ebonroc && ebonroc->IsAlive())
+                    return ebonroc;
+            }
+            return nullptr;
+        }
+
+        // Ebonroc may stay out of the pull if he is dead or gone. Else he must walk up his route, out of combat, and be
+        // at least EBONROC_PULL_CLEARANCE from the foot, so that the pack is back before he walks down again.
+        bool IsEbonrocClearForPull(Player* bot)
+        {
+            Creature const* ebonroc = FindEbonroc(bot);
+            if (!ebonroc)
+                return true;
+
+            float const dx = ebonroc->GetPositionX() - EBONROC_RAMP_FOOT_X;
+            float const dy = ebonroc->GetPositionY() - EBONROC_RAMP_FOOT_Y;
+            float const facing = ebonroc->GetOrientation();
+            bool const walksAway = std::cos(facing) * dx + std::sin(facing) * dy > 0.0f;
+            return !ebonroc->IsInCombat() && ebonroc->isMoving() && walksAway &&
+                   std::hypot(dx, dy) >= EBONROC_PULL_CLEARANCE;
         }
 
         // A pack fight runs while a Wyrmguard was in combat in the last WYRMGUARD_PACK_GAP_MS.
@@ -589,6 +646,95 @@ namespace BlackwingLairHelpers
             }
         }
         return ordered;
+    }
+
+    float GetWyrmguardPullBackAngle(PlayerbotAI* botAI)
+    {
+        Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
+        Player* leader = botAI->GetMaster();
+        return leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY()) : foot.GetAngle(botAI->GetBot());
+    }
+
+    // The first bot tank that is alive is the puller: the main tank, unless that one is a human or dead.
+    Player* GetWyrmguardPuller(PlayerbotAI* botAI)
+    {
+        for (Player* tank : GetWyrmguardTanks(botAI))
+        {
+            if (tank && tank->IsAlive())
+                return tank;
+        }
+        return nullptr;
+    }
+
+    // True while a bot may not pull the pack yet: only the puller pulls, and only when Ebonroc is clear. With no bot
+    // tank nothing is held, so a human or another module can pull.
+    bool IsWyrmguardPullHeld(PlayerbotAI* botAI, Unit const* target)
+    {
+        if (!IsPackWyrmguard(target) || target->IsInCombat())
+            return false;
+
+        Player* puller = GetWyrmguardPuller(botAI);
+        if (!puller)
+            return false;
+
+        if (puller != botAI->GetBot())
+            return true;
+
+        return !IsEbonrocClearForPull(puller);
+    }
+
+    // The request has waited for Ebonroc this long, and the puller has not tagged.
+    bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS)
+    {
+        PullStrategy const* strategy = PullStrategy::Get(botAI);
+        return strategy && strategy->HasPullStarted() &&
+               time(nullptr) - strategy->GetPullStartTime() >= WYRMGUARD_PULL_WAIT_LIMIT_S + extraS;
+    }
+
+    // The cast of the puller on the Wyrmguard of its request: the tag is out.
+    bool IsWyrmguardPullTagged(PlayerbotAI* botAI)
+    {
+        PullStrategy const* strategy = PullStrategy::Get(botAI);
+        Unit const* target = strategy ? strategy->GetTarget() : nullptr;
+        if (!IsPackWyrmguard(target) || !strategy->HasPullStarted())
+            return false;
+
+        LastSpellCast const& last = botAI->GetAiObjectContext()->GetValue<LastSpellCast&>("last spell cast")->Get();
+        return last.target == target->GetGUID() && last.timer >= strategy->GetPullStartTime();
+    }
+
+    // The pack Wyrmguard that the puller cast on a moment ago and that is still near the foot.
+    static Unit* FindTaggedWyrmguard(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        LastSpellCast const& last = botAI->GetAiObjectContext()->GetValue<LastSpellCast&>("last spell cast")->Get();
+        if (!last.timer || time(nullptr) - last.timer >= WYRMGUARD_TAG_WINDOW_S || GetWyrmguardPuller(botAI) != bot)
+            return nullptr;
+
+        Unit* wyrmguard = botAI->GetUnit(last.target);
+        if (!IsPackWyrmguard(wyrmguard) || !wyrmguard->IsAlive())
+            return nullptr;
+
+        float const footDistance = wyrmguard->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y);
+        return footDistance < WYRMGUARD_PULL_BACK_DISTANCE ? wyrmguard : nullptr;
+    }
+
+    // The Wyrmguard that the puller walks away from: a held one nearer to the foot than WYRMGUARD_PULL_BACK_DISTANCE,
+    // else the one it cast on a moment ago, so that it walks while the tag is on its way.
+    Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        Unit* nearest = nullptr;
+        for (Unit* wyrmguard : GetWyrmguardAttackers(botAI))
+        {
+            if (wyrmguard->GetVictim() != bot ||
+                wyrmguard->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_PULL_BACK_DISTANCE)
+                continue;
+
+            if (!nearest || bot->GetExactDist(wyrmguard) < bot->GetExactDist(nearest))
+                nearest = wyrmguard;
+        }
+        return nearest ? nearest : FindTaggedWyrmguard(botAI);
     }
 
     std::vector<Unit*> GetUnengagedDrakes(Player* bot)

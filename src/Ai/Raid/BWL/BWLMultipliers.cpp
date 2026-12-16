@@ -12,6 +12,8 @@
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
 #include "Playerbots.h"
+#include "PullActions.h"
+#include "PullStrategy.h"
 #include "ReachTargetActions.h"
 
 using namespace BlackwingLairHelpers;
@@ -172,5 +174,46 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 {
     // Tank face walks the tank back to the group, and the Wyrmguard follows it out of its distance.
-    return dynamic_cast<TankFaceAction*>(action) && GetAssignedWyrmguard(botAI) ? 0.0f : 1.0f;
+    if (dynamic_cast<TankFaceAction*>(action) && GetAssignedWyrmguard(botAI))
+        return 0.0f;
+
+    // A tank that walks a Wyrmguard back uses no charge or reach towards the pack.
+    if ((dynamic_cast<ReachTargetAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) &&
+        PlayerbotAI::IsTank(bot) && FindWyrmguardToPullBack(botAI))
+        return 0.0f;
+
+    return 1.0f;
+}
+
+float DeathTalonWyrmguardPullMultiplier::GetValue(Action* action)
+{
+    Unit* target = nullptr;
+    bool const isPullEnd = dynamic_cast<PullEndAction*>(action) != nullptr;
+    if (isPullEnd || dynamic_cast<PullStartAction*>(action) || dynamic_cast<ReturnToPullPositionAction*>(action))
+    {
+        PullStrategy* strategy = PullStrategy::Get(botAI);
+        target = strategy ? strategy->GetTarget() : nullptr;
+    }
+    else if (dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action))
+        target = action->GetTarget();
+
+    if (!IsPackWyrmguard(target))
+        return 1.0f;
+
+    // The pack is pulled back by BwlDeathTalonWyrmguardPullBackAction, not by the pull strategy.
+    if (dynamic_cast<ReturnToPullPositionAction*>(action))
+        return 0.0f;
+
+    // The puller's request stays until the tag is cast. Our end action may close it when the wait for Ebonroc is over;
+    // the module's own end waits one more pull time.
+    if (isPullEnd)
+    {
+        if (target->IsInCombat() || GetWyrmguardPuller(botAI) != bot || IsWyrmguardPullTagged(botAI))
+            return 1.0f;
+
+        bool const ours = dynamic_cast<BwlDeathTalonWyrmguardPullEndAction*>(action) != nullptr;
+        return IsWyrmguardPullWaitOver(botAI, ours ? 0 : PullStrategy::GetMaxPullTime()) ? 1.0f : 0.0f;
+    }
+
+    return IsWyrmguardPullHeld(botAI, target) ? 0.0f : 1.0f;
 }

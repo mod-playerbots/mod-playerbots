@@ -10,6 +10,7 @@
 #include "Action.h"
 #include "AttackAction.h"
 #include "MovementActions.h"
+#include "PullActions.h"
 
 // General
 
@@ -131,6 +132,22 @@ class BwlDeathTalonWyrmguardTankSpreadAction : public MovementAction
 public:
     BwlDeathTalonWyrmguardTankSpreadAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "bwl death talon wyrmguard tank spread") {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardPullBackAction : public MovementAction
+{
+public:
+    BwlDeathTalonWyrmguardPullBackAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bwl death talon wyrmguard pull back") {}
+    bool Execute(Event event) override;
+};
+
+// Ends a request that the puller will not tag, and tells the leader why.
+class BwlDeathTalonWyrmguardPullEndAction : public PullEndAction
+{
+public:
+    BwlDeathTalonWyrmguardPullEndAction(PlayerbotAI* botAI) : PullEndAction(botAI) {}
     bool Execute(Event event) override;
 };
 
