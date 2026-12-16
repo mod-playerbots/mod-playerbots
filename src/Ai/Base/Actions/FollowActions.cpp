@@ -133,6 +133,11 @@ bool FollowAction::FollowOnLift(Player* master)
     return true;
 }
 
+bool FollowAction::IsRouteRide(Transport* ride)
+{
+    return AI_VALUE(LastMovement&, "last movement").lastTransportEntry == ride->GetEntry();
+}
+
 bool FollowAction::LeaveMovingTransport(Player* master, Transport* ride)
 {
     if (!IsTransportStopped(ride))
@@ -187,7 +192,7 @@ bool FollowAction::Execute(Event /*event*/)
         }
 
         Transport* const botRide = bot->GetTransport();
-        if (botRide && !botRide->IsStaticTransport() && master->GetTransport() != botRide)
+        if (botRide && !botRide->IsStaticTransport() && master->GetTransport() != botRide && !IsRouteRide(botRide))
             return LeaveMovingTransport(master, botRide);
 
         if (FollowOnLift(master))
@@ -368,7 +373,7 @@ bool FollowAction::isUseful()
             if (IsLift(botRide))
                 return true;
 
-            if (botRide && !botRide->IsStaticTransport())
+            if (botRide && !botRide->IsStaticTransport() && !IsRouteRide(botRide))
                 return true;
 
             if (IsLift(masterRide) && bot->GetExactDist2d(GetLiftFloor(masterRide)) < LIFT_FOLLOW_RANGE)
