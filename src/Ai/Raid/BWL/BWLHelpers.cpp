@@ -255,7 +255,8 @@ namespace BlackwingLairHelpers
     }
 
     // A marked human tank or else the next bot tank in order owns slot i, so one death moves no other slot. If the
-    // owner is dead, a living bot tank that holds none takes it, and a tank holds two only if no tank is left.
+    // owner is dead, a living bot tank that holds none takes it, and a tank holds two only if every living bot tank
+    // already holds one.
     std::vector<WyrmguardOwnerGuids> CalculateWyrmguardOwners(PlayerbotAI* botAI)
     {
         std::vector<WyrmguardOwnerGuids> owners;
@@ -276,20 +277,22 @@ namespace BlackwingLairHelpers
         }
 
         // By slot, so that every bot hands out the stand-ins in the same order.
-        std::vector<std::pair<uint8, Unit*>> bySlot;
+        std::array<Unit*, WYRMGUARD_PACK_SIZE> bySlot = {};
         for (Unit* wyrmguard : wyrmguards)
         {
             uint8 slot = 0;
-            FindWyrmguardSlot(wyrmguard, slot);
-            bySlot.emplace_back(slot, wyrmguard);
+            if (FindWyrmguardSlot(wyrmguard, slot))
+                bySlot[slot] = wyrmguard;
         }
-        std::sort(bySlot.begin(), bySlot.end(),
-                  [](auto const& left, auto const& right) { return left.first < right.first; });
 
         std::vector<Player*> held;
         std::vector<Unit*> orphans;
-        for (auto const& [slot, wyrmguard] : bySlot)
+        for (uint8 slot = 0; slot < WYRMGUARD_PACK_SIZE; ++slot)
         {
+            Unit* wyrmguard = bySlot[slot];
+            if (!wyrmguard)
+                continue;
+
             if (slotOwners[slot] && slotOwners[slot]->IsAlive())
             {
                 owners.push_back({wyrmguard->GetGUID(), slotOwners[slot]->GetGUID()});
@@ -320,22 +323,28 @@ namespace BlackwingLairHelpers
         return owners;
     }
 
-    // The owners of the Wyrmguards in combat, from the cached value. Entries of a Wyrmguard that is gone or dead are
-    // left out, and an owner that is gone is null.
+    // The owners of the Wyrmguards in combat, from the cached value. A Wyrmguard that is gone, dead or out of combat is
+    // left out. An owner that is dead or gone resets the value, so that the next read has the stand-in.
     WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
+        auto* cached = botAI->GetAiObjectContext()->GetValue<std::vector<WyrmguardOwnerGuids>>("bwl wyrmguard owners");
         WyrmguardOwners owners;
-        for (WyrmguardOwnerGuids const& entry :
-             botAI->GetAiObjectContext()->GetValue<std::vector<WyrmguardOwnerGuids>>("bwl wyrmguard owners")->Get())
+        bool stale = false;
+        for (WyrmguardOwnerGuids const& entry : cached->Get())
         {
             Unit* wyrmguard = botAI->GetUnit(entry.wyrmguard);
-            if (!wyrmguard || !wyrmguard->IsAlive())
+            if (!wyrmguard || !wyrmguard->IsAlive() || !wyrmguard->IsInCombat())
                 continue;
 
             Player* owner = entry.owner.IsEmpty() ? nullptr : ObjectAccessor::GetPlayer(bot->GetMap(), entry.owner);
+            stale |= !entry.owner.IsEmpty() && (!owner || !owner->IsAlive());
             owners.emplace_back(wyrmguard, owner);
         }
+
+        if (stale)
+            cached->Reset();
+
         return owners;
     }
 
@@ -384,11 +393,6 @@ namespace BlackwingLairHelpers
             }
         }
         return best;
-    }
-
-    bool IsAssignedToOtherTank(PlayerbotAI* botAI, Unit const* wyrmguard)
-    {
-        return IsAssignedToOtherTank(botAI->GetBot(), wyrmguard, GetWyrmguardOwners(botAI));
     }
 
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard, WyrmguardOwners const& owners)

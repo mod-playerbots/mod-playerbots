@@ -115,7 +115,6 @@ namespace BlackwingLairHelpers
     Unit* GetAssignedWyrmguard(Player* bot, WyrmguardOwners const& owners);
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);
     WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI);
-    bool IsAssignedToOtherTank(PlayerbotAI* botAI, Unit const* wyrmguard);
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard, WyrmguardOwners const& owners);
     bool StartWyrmguardHold(Player* bot);
     bool IsWyrmguardHoldRunning(Player* bot);

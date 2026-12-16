@@ -156,9 +156,6 @@ float NefarianCorruptedTotemMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 {
-    if (!IsWyrmguardHoldRunning(bot))
-        return 1.0f;
-
     if (!IsDpsHoldCandidate(bot, action))
         return 1.0f;
 
@@ -169,7 +166,10 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
     if (PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI))
         return 1.0f;
 
-    return IsWyrmguardHoldActive(botAI) ? GetDpsHoldValue(bot, action) : 1.0f;
+    if (!IsWyrmguardHoldRunning(bot) || AreWyrmguardsHeldAndSpread(botAI, GetWyrmguardAttackers(botAI)))
+        return 1.0f;
+
+    return GetDpsHoldValue(bot, action);
 }
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
