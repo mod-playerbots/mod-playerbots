@@ -39,6 +39,8 @@ namespace BlackwingLairHelpers
         {
             uint32 startedMs = 0;
             uint32 lastSeenMs = 0;
+            // The Wyrmguard that this module marked with Skull.
+            ObjectGuid skull;
         };
 
         std::mutex wyrmguardHoldMutex;
@@ -86,6 +88,20 @@ namespace BlackwingLairHelpers
             std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
             auto const it = wyrmguardHolds.find(bot->GetInstanceId());
             return it != wyrmguardHolds.end() && IsWyrmguardPackFightRunning(it->second);
+        }
+
+        void RememberSkull(Player* bot, ObjectGuid guid)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            wyrmguardHolds[bot->GetInstanceId()].skull = guid;
+        }
+
+        // The Skull that this module set, on a Wyrmguard that is left over after the fight.
+        bool IsLeftoverSkull(Player* bot, ObjectGuid guid)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            auto const it = wyrmguardHolds.find(bot->GetInstanceId());
+            return it != wyrmguardHolds.end() && it->second.skull == guid && !IsWyrmguardPackFightRunning(it->second);
         }
 
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
@@ -406,7 +422,8 @@ namespace BlackwingLairHelpers
     {
         std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
         auto const it = wyrmguardHolds.find(bot->GetInstanceId());
-        return it != wyrmguardHolds.end() && getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
+        return it != wyrmguardHolds.end() && it->second.startedMs &&
+               getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
     }
 
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI)
@@ -424,13 +441,13 @@ namespace BlackwingLairHelpers
         for (Unit* wyrmguard : GetWyrmguardAttackers(botAI, false))
         {
             float const distance = bot->GetDistance2d(wyrmguard);
-            if (distance < closestDistance)
+            if (distance < closestDistance && wyrmguard->GetVictim() != bot)
             {
                 closest = wyrmguard;
                 closestDistance = distance;
             }
         }
-        return closest && closest->GetVictim() != bot ? closest : nullptr;
+        return closest;
     }
 
     // The nearest other Wyrmguard that is inside the War Stomp spacing of this one.
@@ -491,8 +508,8 @@ namespace BlackwingLairHelpers
         return bot->GetExactDist2d(WYRMGUARD_HOMES[1]) < WYRMGUARD_MARK_RANGE;
     }
 
-    // In the fight the Wyrmguard that dies next has Skull. Skull is cleared when the pack is dead. Returns true when it
-    // changes an icon.
+    // In the fight the Wyrmguard that dies next has Skull. Skull is cleared when its Wyrmguard is dead or gone, or when
+    // it is our Skull on a Wyrmguard that is alive after the fight. Returns true when it changes an icon.
     bool MarkWyrmguards(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -503,12 +520,26 @@ namespace BlackwingLairHelpers
         std::vector<Unit*> const wyrmguards = GetWyrmguardAttackers(botAI);
         if (!wyrmguards.empty())
         {
-            return IsIconFree(bot, group, RtiTargetValue::skullIndex) &&
-                   EncounterHelpers::MarkTargetWithSkull(bot, GetWyrmguardKillTarget(wyrmguards));
+            Unit* target = GetWyrmguardKillTarget(wyrmguards);
+            if (!IsIconFree(bot, group, RtiTargetValue::skullIndex) ||
+                !EncounterHelpers::MarkTargetWithSkull(bot, target))
+                return false;
+
+            RememberSkull(bot, target->GetGUID());
+            return true;
         }
 
-        return EncounterHelpers::ClearStrategyTargetIcon(
-            bot, RtiTargetValue::skullIndex, {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)});
+        ObjectGuid const marked = group->GetTargetIcon(RtiTargetValue::skullIndex);
+        Unit const* unit = marked ? ObjectAccessor::GetUnit(*bot, marked) : nullptr;
+        if (unit && unit->IsAlive() && !IsLeftoverSkull(bot, marked))
+            return false;
+
+        if (!EncounterHelpers::ClearStrategyTargetIcon(
+                bot, RtiTargetValue::skullIndex, {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)}))
+            return false;
+
+        RememberSkull(bot, ObjectGuid::Empty);
+        return true;
     }
 
     // The bot tanks in the module's order: the main tank, then the assist tanks. Humans are not in it. While a pack

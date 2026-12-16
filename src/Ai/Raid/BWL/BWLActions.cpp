@@ -14,6 +14,8 @@ using namespace BlackwingLairHelpers;
 using namespace EncounterHelpers;
 
 static constexpr float INCREMENTAL_MOVE_STEP_DISTANCE = 3.0f;
+// Straight on, then 45 and 90 degrees to each side: a step slides along a wall and around a drake.
+static constexpr float STEP_ANGLE_OFFSETS[] = {0.0f, M_PI_4, -M_PI_4, M_PI_2, -M_PI_2};
 
 static constexpr float RAZORGORE_CONE_RADIUS = 15.0f;
 static constexpr float RAZORGORE_CONE_ARC = M_PI;
@@ -244,8 +246,7 @@ bool BwlVaelastraszMoveAwayAction::MoveAlongFleeDirection(Unit const* boss, floa
             continue;
 
         // Try 5 angles (0°, ±45°, ±90°) around the flee direction to slide along walls.
-        static constexpr float angleOffsets[] = {0.0f, M_PI_4, -M_PI_4, M_PI_2, -M_PI_2};
-        for (float offset : angleOffsets)
+        for (float offset : STEP_ANGLE_OFFSETS)
         {
             float angle = baseAngle + offset;
             float targetX = bot->GetPositionX() + INCREMENTAL_MOVE_STEP_DISTANCE * cos(angle);
@@ -310,7 +311,7 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 static constexpr float WYRMGUARD_TAKE_RANGE = 25.0f;
 // The owner stops this much inside the take range, so that the taunt reaches.
 static constexpr float WYRMGUARD_TAKE_MARGIN = 5.0f;
-// The spread walks this far past the missing distance, because the Wyrmguard follows a step behind.
+// The spread walks this far past the gap to the distance, because the Wyrmguard follows a step behind.
 static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
 
 bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
@@ -387,9 +388,7 @@ bool BwlDeathTalonWyrmguardRangedMoveAwayAction::MoveAwayFromWyrmguard(Unit* wyr
     std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
     float const baseAngle = wyrmguard->GetAngle(bot);
 
-    // 0, then +-45 and +-90 degrees: the halls are narrow and a drake may stand at the end of the straight line.
-    static constexpr float angleOffsets[] = {0.0f, M_PI_4, -M_PI_4, M_PI_2, -M_PI_2};
-    for (float offset : angleOffsets)
+    for (float offset : STEP_ANGLE_OFFSETS)
     {
         float const angle = baseAngle + offset;
         float x = bot->GetPositionX() + distance * cos(angle);
