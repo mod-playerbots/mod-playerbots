@@ -1772,7 +1772,7 @@ TravelNodeRoute TravelNodeMap::GetNodeRoute(TravelNode* start, TravelNode* goal,
             childNode->heuristic = h;
             childNode->parent = currentNode;
 
-            if (bot && !bot->isTaxiCheater())
+            if (bot)
                 childNode->currentGold = currentNode->currentGold - link.second->getPrice();
 
             childNode->closed = false;
