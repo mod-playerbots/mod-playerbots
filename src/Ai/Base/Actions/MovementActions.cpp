@@ -530,7 +530,7 @@ bool MovementAction::MoveToLOS(WorldObject* target, bool ranged)
 // duplicates. Then it dispatches the move directly (exact, flight, vehicle, or config
 // bypass), or it sends the move through the MoveTo2 pipeline.
 bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react,
-                            [[maybe_unused]] bool normal_only,
+                            bool normal_only,
                             bool exact_waypoint, MovementPriority priority, [[maybe_unused]] bool lessDelay,
                             bool backwards, bool ignoreEnemyTargets)
 {
@@ -580,7 +580,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
     }
 
     return MoveTo2(WorldPosition(mapId, x, y, z),
-                   idle, react, ignoreEnemyTargets, priority, lessDelay);
+                   idle, react, ignoreEnemyTargets, priority, lessDelay, normal_only);
 }
 
 bool MovementAction::MoveTo(WorldObject* target, float distance, MovementPriority priority)
@@ -2837,7 +2837,8 @@ bool MoveAwayFromPlayerWithDebuffAction::isPossible()
 
 // Makes a TravelPath from start to end. It uses the cached path when it is still valid, a
 // node graph route for long trips or trips to a different map, and an mmap probe for all others.
-TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition endPos, LastMovement& lastMove)
+TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition endPos, LastMovement& lastMove,
+                                           bool normalOnly)
 {
     bool const crossMap = startPos.GetMapId() != endPos.GetMapId();
 
@@ -2917,6 +2918,18 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
                   startPos.GetMapId(), startPos.GetPositionX(),
                   startPos.GetPositionY(), startPos.GetPositionZ(),
                   endPos.GetMapId(), endPos.GetPositionX(),
+                  endPos.GetPositionY(), endPos.GetPositionZ());
+        return {};
+    }
+
+    // A caller that requires a full path gets no beeline.
+    if (out.empty() && normalOnly && !noMesh)
+    {
+        LOG_DEBUG("playerbots",
+                  "[TravelGate] {} {} no path, normal_only refuses the beeline {:.0f}y: map {} "
+                  "({:.0f},{:.0f},{:.0f}) -> ({:.0f},{:.0f},{:.0f})",
+                  bot->GetName(), bot->GetGUID().ToString(), totalDistance, startPos.GetMapId(),
+                  startPos.GetPositionX(), startPos.GetPositionY(), startPos.GetPositionZ(), endPos.GetPositionX(),
                   endPos.GetPositionY(), endPos.GetPositionZ());
         return {};
     }
@@ -3745,7 +3758,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
                              bool idle, bool react,
                              bool ignoreEnemyTargets,
                              MovementPriority priority,
-                             [[maybe_unused]] bool lessDelay)
+                             [[maybe_unused]] bool lessDelay, bool normalOnly)
 {
     if (!endPos.IsValid())
         return false;
@@ -3812,7 +3825,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
         return true;
 
     // 8. Get the travel route.
-    TravelPath path = ResolveMovePath(botPos, endPos, lastMove);
+    TravelPath path = ResolveMovePath(botPos, endPos, lastMove, normalOnly);
     lastMove.setPath(path);
     if (path.empty())
         return false;

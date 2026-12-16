@@ -161,7 +161,8 @@ protected:
                  bool idle = false, bool react = false,
                  bool ignoreEnemyTargets = false,
                  MovementPriority priority = MovementPriority::MOVEMENT_NORMAL,
-                 bool lessDelay = false);
+                 bool lessDelay = false,
+                 bool normalOnly = false);
 
     // Stage 14: the central dispatch for walks.
     bool DispatchMovement(TravelPath path,
@@ -218,7 +219,8 @@ protected:
     // clears when it selects a new path.
     TravelPath ResolveMovePath(WorldPosition startPos,
                                WorldPosition endPos,
-                               LastMovement& lastMove);
+                               LastMovement& lastMove,
+                               bool normalOnly = false);
 
     // Stage 10: dispatches the special segment at the head of the path. The caller must call
     // TravelPath::UpcomingSpecialMovement first. Returns true when the special action used this tick.
