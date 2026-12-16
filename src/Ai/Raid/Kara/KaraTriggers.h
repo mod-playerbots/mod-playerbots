@@ -18,7 +18,7 @@ class KarazhanEncounterTrigger : public Trigger
 {
 public:
     KarazhanEncounterTrigger(
-        PlayerbotAI* botAI, std::string const name, KaraHelpers::KaraBosses boss,
+        PlayerbotAI* botAI, std::string const& name, KaraHelpers::KaraBosses boss,
         int32 checkInterval = 1)
         : Trigger(botAI, name, checkInterval), _boss(boss) {}
 
@@ -44,15 +44,15 @@ public:
     bool IsActive() override;
 };
 
-class KarazhanEnemiesCastFearTrigger : public Trigger
+class KarazhanShamanShouldProtectAgainstFearTrigger : public Trigger
 {
 public:
-    KarazhanEnemiesCastFearTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "karazhan enemies cast fear") {}
+    KarazhanShamanShouldProtectAgainstFearTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "karazhan shaman should protect against fear") {}
     bool IsActive() override;
 };
 
-// Trash
+// Trash (Mana Warps)
 
 class ManaWarpIncomingWarpBreachTrigger : public Trigger
 {
