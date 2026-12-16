@@ -108,9 +108,6 @@ struct Position;
 // in sight. Then the bot leaves its transport, moves to the target, and boards the transport of the target. All of
 // this occurs in one tick, before the follow of the engine.
 //
-// STUCK AND RESCUE. A bot is stuck after approximately 90 seconds with no progress, when it does not wait for a
-// valid reason. A failed map crossing teleports the bot to its planned arrival point. Each teleport writes a log.
-//
 // MOVENEAR SEMANTICS. MoveNear(WorldObject*, dist) means contact range. The function limits dist to
 // GetRange("follow"). Thus "near an object" is always a short distance, whatever the caller gives. A caller that
 // needs a real distance (spread mechanics: "stand 22y from the marked player") must use the coordinate overload
