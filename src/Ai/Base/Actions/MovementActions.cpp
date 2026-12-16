@@ -3007,7 +3007,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                     spellInfo = triggered;
             }
 
-            if (!spellInfo->HasEffect(SPELL_EFFECT_TELEPORT_UNITS))
+            if (!spellInfo->HasEffect(SPELL_EFFECT_TELEPORT_UNITS) && !spellInfo->HasEffect(SPELL_EFFECT_SCRIPT_EFFECT))
                 return false;
 
             // Mounted bots: dismount when the bot does not fly, or when it flies low
