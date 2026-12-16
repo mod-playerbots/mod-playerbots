@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_ICCSCRIPTS_H
 #define PLAYERBOTS_ICCSCRIPTS_H
 
+#include "AreaDefines.h"
 #include "ObjectGuid.h"
 #include "Position.h"
 #include <map>
@@ -133,7 +134,7 @@ namespace IcecrownHelpers
     std::vector<Position> ActiveGooPositions(uint32 instanceId, uint32 lifetimeMs);
 }
 
-constexpr uint32 ICC_MAP_ID = 631;
+constexpr uint32 ICC_MAP_ID = MAP_ICECROWN_CITADEL;
 constexpr uint32 ICC_RESET_GRACE_MS = 5000;
 
 // Putricide - Mutated Abomination vehicle

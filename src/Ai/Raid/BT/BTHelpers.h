@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_BTHELPERS_H
 #define PLAYERBOTS_BTHELPERS_H
 
+#include "AreaDefines.h"
 #include "Common.h"
 #include "EncounterHelpers.h"
 #include "ObjectGuid.h"
@@ -208,7 +209,7 @@ enum class BtObjects : uint32
     GO_FROST_TRAP                   = 164639, // dropped by 13809, despawns once sprung
 };
 
-inline constexpr uint32 BT_MAP_ID = 564;
+inline constexpr uint32 BT_MAP_ID = MAP_BLACK_TEMPLE;
 
 // DungeonEncounter.dbc encounterIndex, map 564
 enum class BtBosses : uint32

@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_AQ40HELPERS_H
 #define PLAYERBOTS_AQ40HELPERS_H
 
+#include "AreaDefines.h"
 #include "Common.h"
 #include "ObjectGuid.h"
 #include "Position.h"
@@ -155,7 +156,7 @@ enum class Aq40Spells : uint32
     SPELL_TREE_OF_LIFE = 33891
 };
 
-inline constexpr uint32 AQ40_MAP_ID = 531;
+inline constexpr uint32 AQ40_MAP_ID = MAP_AHN_QIRAJ_TEMPLE;
 
 // General
 

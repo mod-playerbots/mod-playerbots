@@ -36,12 +36,14 @@ bool ThaddiusAttackNearestPetAction::Execute(Event /*event*/)
     if (PlayerbotAI::IsTank(bot) && AI_VALUE2(bool, "has aggro", "current target"))
     {
         std::pair<float, float> posForTank = helper.PetPhaseGetPosForTank();
-        return MoveTo(533, posForTank.first, posForTank.second, helper.tankPosZ, false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+        return MoveTo(NAXX_MAP_ID, posForTank.first, posForTank.second, helper.tankPosZ, false, false, false, false,
+                      MovementPriority::MOVEMENT_COMBAT);
     }
     if (PlayerbotAI::IsRanged(bot))
     {
         std::pair<float, float> posForRanged = helper.PetPhaseGetPosForRanged();
-        return MoveTo(533, posForRanged.first, posForRanged.second, helper.tankPosZ, false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+        return MoveTo(NAXX_MAP_ID, posForRanged.first, posForRanged.second, helper.tankPosZ, false, false, false, false,
+                      MovementPriority::MOVEMENT_COMBAT);
     }
     return false;
 }

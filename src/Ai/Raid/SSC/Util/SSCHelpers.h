@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_SSCHELPERS_H
 #define PLAYERBOTS_SSCHELPERS_H
 
+#include "AreaDefines.h"
 #include "Common.h"
 #include "EncounterHelpers.h"
 #include "ObjectDefines.h"
@@ -152,7 +153,7 @@ enum class SscItems : uint32
 
 // Shared
 
-inline constexpr uint32 SSC_MAP_ID = 548;
+inline constexpr uint32 SSC_MAP_ID = MAP_COILFANG_SERPENTSHRINE_CAVERN;
 inline constexpr uint32 HAZARD_CACHE_INTERVAL_MS = 200;
 inline constexpr float PATH_STEP_DISTANCE = 3.5f;
 inline constexpr float PATH_BACKWARD_STEP_DISTANCE = 2.25f;

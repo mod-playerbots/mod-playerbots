@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_GRUULHELPERS_H
 #define PLAYERBOTS_GRUULHELPERS_H
 
+#include "AreaDefines.h"
 #include "Common.h"
 #include "EncounterHelpers.h"
 #include "ObjectGuid.h"
@@ -63,7 +64,7 @@ enum class GruulNpcs : uint32
 
 // Shared
 
-inline constexpr uint32 GRUUL_MAP_ID = 565;
+inline constexpr uint32 GRUUL_MAP_ID = MAP_GRUULS_LAIR;
 inline constexpr float GRUUL_ARRIVAL_DISTANCE = 2.0f;
 
 Unit* GetGruulsLairBoss(Player* bot, GruulBosses boss);

@@ -8,6 +8,7 @@
 #define PLAYERBOTS_NAXXBOSSHELPER_H
 
 #include "AiObject.h"
+#include "AreaDefines.h"
 #include "EventMap.h"
 #include "Log.h"
 #include "NamedObjectContext.h"
@@ -25,7 +26,7 @@
 
 class Aura;
 
-const uint32 NAXX_MAP_ID = 533;
+const uint32 NAXX_MAP_ID = MAP_NAXXRAMAS;
 
 template <class BossAiType>
 class GenericBossHelper : public AiObject

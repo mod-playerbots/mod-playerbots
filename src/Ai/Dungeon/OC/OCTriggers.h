@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_OCTRIGGERS_H
 #define PLAYERBOTS_OCTRIGGERS_H
 
+#include "AreaDefines.h"
 #include "DungeonStrategyUtils.h"
 #include "Trigger.h"
 
@@ -64,7 +65,7 @@ enum OculusIDs
 
 std::vector<uint32> const DRAKE_ITEMS = {ITEM_AMBER_ESSENCE, ITEM_EMERALD_ESSENCE, ITEM_RUBY_ESSENCE};
 std::vector<uint32> const DRAKE_SPELLS = {SPELL_AMBER_ESSENCE, SPELL_EMERALD_ESSENCE, SPELL_RUBY_ESSENCE};
-uint32 const OCULUS_MAP_ID = 578;
+uint32 const OCULUS_MAP_ID = MAP_THE_OCULUS;
 
 class DrakosUnstableSphereTrigger : public Trigger
 {

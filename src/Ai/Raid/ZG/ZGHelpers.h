@@ -7,11 +7,12 @@
 #ifndef PLAYERBOTS_ZGHELPERS_H
 #define PLAYERBOTS_ZGHELPERS_H
 
+#include "AreaDefines.h"
 #include "Define.h"
 
 namespace ZulGurubHelpers
 {
-constexpr uint32 ZG_MAP_ID = 309;
+constexpr uint32 ZG_MAP_ID = MAP_ZUL_GURUB;
 
 enum class ZulGurubSpells : uint32
 {

@@ -9,6 +9,7 @@
 
 #include "AiObject.h"
 #include "AiObjectContext.h"
+#include "AreaDefines.h"
 #include "EventMap.h"
 #include "ObjectGuid.h"
 #include "Player.h"
@@ -19,7 +20,7 @@
 #include <unordered_map>
 #include <vector>
 
-constexpr uint32 ULDUAR_MAP_ID = 603;
+constexpr uint32 ULDUAR_MAP_ID = MAP_ULDUAR;
 
 enum UlduarIDs
 {

@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_SWPSHARED_H
 #define PLAYERBOTS_SWPSHARED_H
 
+#include "AreaDefines.h"
 #include "Common.h"
 #include "ObjectGuid.h"
 #include "Position.h"
@@ -207,7 +208,7 @@ enum class SwpObjects : uint32
 
 // Shared
 
-inline constexpr uint32 SWP_MAP_ID = 580;
+inline constexpr uint32 SWP_MAP_ID = MAP_THE_SUNWELL;
 
 inline constexpr float PATH_STEP_DISTANCE = 3.5f;
 inline constexpr float PATH_BACKWARD_STEP_DISTANCE = 2.25f;

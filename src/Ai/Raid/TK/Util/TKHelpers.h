@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_TKHELPERS_H
 #define PLAYERBOTS_TKHELPERS_H
 
+#include "AreaDefines.h"
 #include "Common.h"
 #include "EncounterHelpers.h"
 #include "ObjectGuid.h"
@@ -112,7 +113,7 @@ enum class TkItems : uint32
 
 // Shared
 
-inline constexpr uint32 TK_MAP_ID = 550;
+inline constexpr uint32 TK_MAP_ID = MAP_TEMPEST_KEEP;
 inline constexpr uint32 TK_CACHE_INTERVAL_MS = 200;
 
 std::pair<Unit*, Unit*> GetTargetUnitPair(PlayerbotAI* botAI, uint32 entry);
