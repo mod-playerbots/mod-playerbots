@@ -260,6 +260,8 @@ protected:
 
     void LogMoveSpline(char const* kind, Unit* target);
     bool HasGroundPath(char const* kind, float x, float y, float z);
+    bool IsTransportStopped(Transport* transport);
+    WorldPosition GetStopDock(Transport* transport);
 
 private:
     bool wasMovementRestricted = false;
@@ -270,11 +272,9 @@ private:
     ObjectGuid dockingTransport;
     Position dockingPos;
     uint32 dockingSinceMs = 0;
-    bool IsTransportStopped(Transport* transport);
 
     WorldPosition stopDock;
     uint32 stopDockSinceMs = 0;
-    WorldPosition GetStopDock(Transport* transport);
     Position boardTarget;
     bool boardStepping = false;
 };

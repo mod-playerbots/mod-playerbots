@@ -22,6 +22,7 @@ public:
 
 private:
     bool FollowOnLift(Player* master);
+    bool LeaveMovingTransport(Player* master, Transport* ride);
 };
 
 #endif

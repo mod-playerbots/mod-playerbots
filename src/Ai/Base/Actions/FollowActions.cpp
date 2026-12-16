@@ -133,6 +133,33 @@ bool FollowAction::FollowOnLift(Player* master)
     return true;
 }
 
+bool FollowAction::LeaveMovingTransport(Player* master, Transport* ride)
+{
+    if (!IsTransportStopped(ride))
+        return false;
+
+    WorldPosition landing = GetStopDock(ride);
+    if (landing.GetMapId() == MAPID_INVALID)
+    {
+        WorldPosition const centre = GetLiftFloor(ride);
+        float const dx = master->GetPositionX() - centre.GetPositionX();
+        float const dy = master->GetPositionY() - centre.GetPositionY();
+        float const len = std::sqrt(dx * dx + dy * dy);
+        if (len < 0.5f)
+            return false;
+
+        float const reach = std::min(len, 20.0f);
+        landing = WorldPosition(bot->GetMapId(), centre.GetPositionX() + dx / len * reach,
+                                centre.GetPositionY() + dy / len * reach, master->GetPositionZ());
+    }
+
+    TransportStep const step = LeaveTransport(ride, landing);
+    if (step == TransportStep::Done)
+        ClearRideState();
+
+    return step != TransportStep::NotReady;
+}
+
 bool FollowAction::Execute(Event /*event*/)
 {
     Formation* formation = AI_VALUE(Formation*, "formation");
@@ -159,6 +186,10 @@ bool FollowAction::Execute(Event /*event*/)
             masterOnTransport = (transport != nullptr);
         }
 
+        Transport* const botRide = bot->GetTransport();
+        if (botRide && !botRide->IsStaticTransport() && master->GetTransport() != botRide)
+            return LeaveMovingTransport(master, botRide);
+
         if (FollowOnLift(master))
             return true;
 
@@ -168,15 +199,18 @@ bool FollowAction::Execute(Event /*event*/)
 
         if (transport && map && bot->GetTransport() != transport)
         {
-            float const botProbeZ = std::max(bot->GetPositionZ(), transport->GetPositionZ());
-            Transport* botSurfaceTransport = GetTransportForPosTolerant(map, bot, bot->GetPhaseMask(),
-                bot->GetPositionX(), bot->GetPositionY(), botProbeZ);
-
-            if (botSurfaceTransport == transport)
+            if (IsStandingOnTransport(transport, bot))
             {
                 transport->AddPassenger(bot, true);
                 bot->StopMovingOnCurrentPos();
                 return true;
+            }
+
+            if (IsMovingAllowed())
+            {
+                TransportStep const step = BoardTransport(transport);
+                if (step == TransportStep::Done || step == TransportStep::Walking)
+                    return true;
             }
 
             float const boardingAssistDistance = 60.0f;
@@ -207,35 +241,34 @@ bool FollowAction::Execute(Event /*event*/)
                     ? MovementPriority::MOVEMENT_COMBAT
                     : MovementPriority::MOVEMENT_NORMAL;
 
-                bool const movingAllowed = IsMovingAllowed();
-                bool const accepted = IsMoveAccepted(destX, destY, destZ, priority);
+                if (!IsMovingAllowed())
+                    return false;
 
-                if (movingAllowed && accepted)
-                {
-                    if (bot->IsSitState())
-                        bot->SetStandState(UNIT_STAND_STATE_STAND);
+                if (!IsMoveAccepted(destX, destY, destZ, priority))
+                    return bot->isMoving();
 
-                    bot->CastStop();
+                if (bot->IsSitState())
+                    bot->SetStandState(UNIT_STAND_STATE_STAND);
 
-                    if (MotionMaster* mm = bot->GetMotionMaster())
-                    {
-                        mm->MovePoint(
-                            /*id*/ 0,
-                            /*coords*/ destX, destY, destZ,
-                            /*forcedMovement*/ FORCED_MOVEMENT_NONE,
-                            /*speed*/ 0.0f,
-                            /*orientation*/ 0.0f,
-                            /*generatePath*/ false,
-                            /*forceDestination*/ false);
-                    }
-                    else
-                        return false;
+                bot->CastStop();
 
-                    AI_VALUE(LastMovement&, "last movement")
-                        .Set(mapId, destX, destY, destZ, bot->GetOrientation(), priority);
-                    ClearIdleState();
-                    return true;
-                }
+                MotionMaster* mm = bot->GetMotionMaster();
+                if (!mm)
+                    return false;
+
+                mm->MovePoint(
+                    /*id*/ 0,
+                    /*coords*/ destX, destY, destZ,
+                    /*forcedMovement*/ FORCED_MOVEMENT_NONE,
+                    /*speed*/ 0.0f,
+                    /*orientation*/ 0.0f,
+                    /*generatePath*/ false,
+                    /*forceDestination*/ false);
+
+                AI_VALUE(LastMovement&, "last movement")
+                    .Set(mapId, destX, destY, destZ, bot->GetOrientation(), priority);
+                ClearIdleState();
+                return true;
             }
         }
     }
@@ -333,6 +366,9 @@ bool FollowAction::isUseful()
         if (masterRide != botRide)
         {
             if (IsLift(botRide))
+                return true;
+
+            if (botRide && !botRide->IsStaticTransport())
                 return true;
 
             if (IsLift(masterRide) && bot->GetExactDist2d(GetLiftFloor(masterRide)) < LIFT_FOLLOW_RANGE)

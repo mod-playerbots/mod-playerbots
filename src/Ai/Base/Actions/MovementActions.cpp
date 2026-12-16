@@ -3315,7 +3315,8 @@ bool MovementAction::FindBoardingPointOnTransport(Map* map, Transport* expectedT
     int32 const boardStep = std::max(1, validSteps / 3);
     outX = refX + dx * boardStep;
     outY = refY + dy * boardStep;
-    outZ = refZ;
+    if (!GetHullHeight(expectedTransport, outX, outY, refZ, 3.0f, outZ))
+        outZ = refZ;
     return true;
 }
 
