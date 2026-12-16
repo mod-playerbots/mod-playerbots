@@ -26,6 +26,7 @@ LastMovement::LastMovement(LastMovement const& other)
     lastCompletedTransportEntry = other.lastCompletedTransportEntry;
     rideBoardedAt = other.rideBoardedAt;
     rideSettled = other.rideSettled;
+    flightRefusedUntil = other.flightRefusedUntil;
 }
 
 void LastMovement::clear()

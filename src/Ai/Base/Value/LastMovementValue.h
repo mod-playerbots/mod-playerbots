@@ -46,6 +46,7 @@ public:
         lastCompletedTransportEntry = other.lastCompletedTransportEntry;
         rideBoardedAt = other.rideBoardedAt;
         rideSettled = other.rideSettled;
+        flightRefusedUntil = other.flightRefusedUntil;
         return *this;
     };
 
