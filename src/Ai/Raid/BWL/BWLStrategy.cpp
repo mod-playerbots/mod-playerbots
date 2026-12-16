@@ -91,7 +91,7 @@ void RaidBwlStrategy::AppendWyrmguardTankExclusions(GuidSet& exclusions)
     if (owners.empty())
         return;
 
-    // A tank with no Wyrmguard of its own helps on the one DPS are killing.
+    // A tank without its own Wyrmguard attacks the DPS kill target.
     Player* bot = botAI->GetBot();
     bool hasOwn = false;
     std::vector<Unit*> wyrmguards;

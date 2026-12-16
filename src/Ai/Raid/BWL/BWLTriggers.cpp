@@ -158,13 +158,14 @@ bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit const* wyrmguard = GetAssignedWyrmguard(botAI);
+    WyrmguardOwners const owners = GetWyrmguardOwners(botAI);
+    Unit const* wyrmguard = GetAssignedWyrmguard(bot, owners);
     if (!wyrmguard)
         return false;
 
     Unit const* target = AI_VALUE(Unit*, "current target");
     return wyrmguard->GetVictim() != bot || !target ||
-           (IsPackWyrmguard(target) && IsAssignedToOtherTank(botAI, target));
+           (IsPackWyrmguard(target) && IsAssignedToOtherTank(bot, target, owners));
 }
 
 bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()

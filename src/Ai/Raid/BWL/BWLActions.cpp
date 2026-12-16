@@ -308,6 +308,10 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 // Trash
 
 static constexpr float WYRMGUARD_TAKE_RANGE = 25.0f;
+// The owner stops this much inside the take range, so that the taunt reaches.
+static constexpr float WYRMGUARD_TAKE_MARGIN = 5.0f;
+// The spread walks this far past the missing distance, because the Wyrmguard follows a step behind.
+static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
 
 bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
 {
@@ -332,7 +336,7 @@ bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
 
     // The owner goes to its Wyrmguard at once, wherever the raid waits, and takes it in taunt range.
     if (wyrmguard->GetVictim() != bot && bot->GetExactDist(wyrmguard) > WYRMGUARD_TAKE_RANGE)
-        return MoveTo(wyrmguard, WYRMGUARD_TAKE_RANGE - 5.0f, MovementPriority::MOVEMENT_FORCED);
+        return MoveTo(wyrmguard, WYRMGUARD_TAKE_RANGE - WYRMGUARD_TAKE_MARGIN, MovementPriority::MOVEMENT_FORCED);
 
     if (AI_VALUE(Unit*, "current target") != wyrmguard && !Attack(wyrmguard))
         return false;
@@ -357,7 +361,7 @@ bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
 
     // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the spacing.
     float const angle = other->GetAngle(bot);
-    float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + 1.0f;
+    float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + WYRMGUARD_SPREAD_MARGIN;
     Position const destination(bot->GetPositionX() + distance * cos(angle),
                                bot->GetPositionY() + distance * sin(angle), bot->GetPositionZ());
 

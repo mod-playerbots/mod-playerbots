@@ -91,6 +91,8 @@ namespace BlackwingLairHelpers
     constexpr float WYRMGUARD_SPREAD_DISTANCE = 23.0f;
     // Ranged bots keep this far from a Wyrmguard that does not attack them.
     constexpr float WYRMGUARD_SAFE_DISTANCE = 16.0f;
+    // How often a bot refreshes the owners from the group (ms).
+    constexpr uint32 WYRMGUARD_OWNERS_INTERVAL_MS = 500;
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
     bool AreRazorgoreEggsAlive(PlayerbotAI* botAI);
@@ -99,10 +101,22 @@ namespace BlackwingLairHelpers
     bool IsCorruptedWhelp(Unit const* unit);
     bool IsPackWyrmguard(Unit const* unit);
     std::vector<Unit*> GetWyrmguardAttackers(PlayerbotAI* botAI, bool packOnly = true);
+    // The owner of each Wyrmguard in combat, a guid pair so that a value can keep it from tick to tick.
+    struct WyrmguardOwnerGuids
+    {
+        ObjectGuid wyrmguard;
+        ObjectGuid owner;
+    };
+    using WyrmguardOwners = std::vector<std::pair<Unit*, Player*>>;
+
+    // The group scan: only the value "bwl wyrmguard owners" calls this.
+    std::vector<WyrmguardOwnerGuids> CalculateWyrmguardOwners(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
+    Unit* GetAssignedWyrmguard(Player* bot, WyrmguardOwners const& owners);
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);
-    std::vector<std::pair<Unit*, Player*>> GetWyrmguardOwners(PlayerbotAI* botAI);
+    WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI);
     bool IsAssignedToOtherTank(PlayerbotAI* botAI, Unit const* wyrmguard);
+    bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard, WyrmguardOwners const& owners);
     bool StartWyrmguardHold(Player* bot);
     bool IsWyrmguardHoldRunning(Player* bot);
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI);

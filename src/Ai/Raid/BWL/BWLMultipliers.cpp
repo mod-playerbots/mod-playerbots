@@ -156,6 +156,9 @@ float NefarianCorruptedTotemMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 {
+    if (!IsWyrmguardHoldRunning(bot))
+        return 1.0f;
+
     if (!IsDpsHoldCandidate(bot, action))
         return 1.0f;
 
