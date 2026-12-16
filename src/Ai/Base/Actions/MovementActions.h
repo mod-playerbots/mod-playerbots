@@ -37,8 +37,7 @@ struct Position;
 // where the movement needs improvement.
 //
 // The pipeline is a port of the cmangos playerbot movement code (MoveTo / MoveTo2 / DispatchMovement /
-// ResolveMovePath). In this header and in MovementActions.cpp, "the reference" is that implementation. The
-// comments tell where this port follows the reference and where it is intentionally different.
+// ResolveMovePath).
 //
 // --- MoveTo ----------------------------------------------------
 //  1. CAN THE BOT MOVE?  UpdateMovementState and IsMovingAllowed stop a bot that is dead, under crowd control,
@@ -137,11 +136,7 @@ public:
     MovementAction(PlayerbotAI* botAI, std::string const name);
 
 protected:
-    // Sends a one-line trace about the next movement. The function does nothing when the bot does not
-    // have the "debug move" non-combat strategy. Subclasses (for example, NewRpgBaseAction) can override
-    // it to add more context, such as the RPG status and the target name. The function adds the optional
-    // `extra` text without changes. Use it for hop labels such as "node:Stormwind innkeeper" or for
-    // fallback reasons.
+    // Only with the "debug move" non-combat strategy. Subclasses can override it to add context.
     virtual void EmitDebugMove(char const* method, char const* generator, float x, float y, float z,
                                char const* extra = nullptr);
 
@@ -149,9 +144,7 @@ protected:
     bool MoveNear(uint32 mapId, float x, float y, float z, float distance = sPlayerbotAIConfig.ContactDistance,
                   MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
     bool MoveToLOS(WorldObject* target, bool ranged = false);
-    // MoveTo(mapId,...) runs stages 1-4 of the funnel above. Then MoveTo2 runs stages 5-14, the routing
-    // pipeline, unless a stage-4 bypass sends the move directly to DoMovePoint. `react=true` removes this
-    // move from the early return of the "always active" rule.
+    // Stages 1-4 of the funnel above. `react=true` skips the early return of the "always active" rule.
     bool MoveTo(uint32 mapId, float x, float y, float z, bool idle = false, bool react = false,
                 bool normal_only = false, bool exact_waypoint = false,
                 MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
@@ -214,18 +207,14 @@ protected:
     PathResult GeneratePath(float x, float y, float z, uint32 acceptMask = DEFAULT_PATH_ACCEPT_MASK,
                             bool forceDestination = false);
 
-    // Stage 8: returns one TravelPath for the move. It reads `lastMove` (cache reuse, regression guard)
-    // and does not dispatch a move. The only value it writes is lastCompletedTransportEntry, which it
-    // clears when it selects a new path.
+    // Stage 8. The only value it writes is lastCompletedTransportEntry, which it clears for a new path.
     TravelPath ResolveMovePath(WorldPosition startPos,
                                WorldPosition endPos,
                                LastMovement& lastMove,
                                bool normalOnly = false);
 
-    // Stage 10: dispatches the special segment at the head of the path. The caller must call
-    // TravelPath::UpcomingSpecialMovement first. Returns true when the special action used this tick.
-    // Returns false when it did not. For example, for an AREA_TRIGGER with an entry, the function returns
-    // false until the bot is in the trigger radius. Then the caller dispatches the walk into the trigger.
+    // Stage 10. Call TravelPath::UpcomingSpecialMovement first. Returns false while the bot must still
+    // walk, for example into the radius of an area trigger.
     bool HandleSpecialMovement(TravelPath& path);
 
     void WaitForTransport();

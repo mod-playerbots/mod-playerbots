@@ -251,9 +251,7 @@ public:
 
     float getAngleBetween(WorldPosition dir1, WorldPosition dir2) { return abs(getAngleTo(dir1) - getAngleTo(dir2)); }
 
-    // Projects this point onto the line through p1 and p2. Returns t, where p1 + t*(p2-p1) is the
-    // projection. t=0 is at p1, t=1 is at p2, and 0<t<1 is between them. Callers use it to find if
-    // the bot passed a path waypoint and must go to the next one.
+    // Returns t, where p1 + t*(p2-p1) is the projection of this point. 0<t<1 is between p1 and p2.
     float projectOnSegment(WorldPosition const& p1, WorldPosition const& p2) const
     {
         if (p1.GetMapId() != p2.GetMapId() || p1.GetMapId() != GetMapId())
@@ -330,10 +328,8 @@ public:
 
     std::vector<WorldPosition> getPathTo(WorldPosition endPos, Unit* bot) { return endPos.getPathFrom(*this, bot); }
 
-    // The path "reaches" this position when its last point is on the same map, less than maxDistance
-    // away horizontally, and less than maxZDistance away vertically. A 3D Euclidean distance can
-    // accept a path that ends at the correct horizontal distance but on a roof or floor below.
-    // When maxDistance is 0, the function uses TargetPosRecalcDistance (default 0.1y).
+    // Horizontal and vertical limits are separate, so that a path to a roof or floor below does not pass.
+    // maxDistance 0 means TargetPosRecalcDistance.
     bool isPathTo(std::vector<WorldPosition> const& path, float const maxDistance = 0.0f,
                   float const maxZDistance = 2.0f) const
     {

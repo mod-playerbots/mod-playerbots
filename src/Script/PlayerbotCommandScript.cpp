@@ -275,14 +275,7 @@ public:
         return BGTactics::HandleConsoleCommand(handler, args);
     }
 
-    // Visual constants for the showpath markers. Two waypoint creatures give nodes and path waypoints
-    // different visuals. Both show at the default scale of their creature_template.
-    //   nodes (anchors) -> 15897, the large waypoint variant
-    //   path waypoints  -> 15631, the standard BG showpath waypoint
-    //
-    // SHOWPATH_PATH_DISPLAY_ID = 0 uses the default model of the path creature. To try a different
-    // model, set this to a creature display ID that you know is correct for your DB. Do not use a
-    // spell-visual ID. Not all spell-visual IDs are creature displays, and the markers can be invisible.
+    // SHOWPATH_PATH_DISPLAY_ID must be a creature display ID. A spell-visual ID can make the markers invisible.
     static constexpr uint32 SHOWPATH_NODE_CREATURE = 15897;
     static constexpr uint32 SHOWPATH_PATH_CREATURE = 15631;
     static constexpr uint32 SHOWPATH_PATH_DISPLAY_ID = 0;       // 0 = the default model
@@ -304,9 +297,6 @@ public:
         }
 
         char* cmd = strtok(const_cast<char*>(args), " ");
-        // showpath=all  -> nodes and cached path waypoints
-        // showpath=node -> only node anchors
-        // showpath=path -> only cached path waypoints (no anchors)
         bool showNodes = false;
         bool showLinks = false;
         if (cmd && strcmp(cmd, "showpath=all") == 0)
@@ -393,11 +383,7 @@ public:
             return true;
         }
 
-        // Path waypoint markers: a different creature from the node markers, so that the waypoints show
-        // as a trail between nodes and not as more anchors. The command shows the walk links of all nodes
-        // in the zone. The same-map filter for each waypoint stops the trail at other continents. The
-        // destination node can be in a different zone. Some zones (for example, Teldrassil) have only
-        // links to nodes in adjacent zones, and would show nothing with a zone filter on the destination.
+        // Do not filter the destination node by zone. Some zones (Teldrassil) link only to adjacent zones.
         constexpr uint32 MAX_PATH_MARKERS = 500;
         uint32 pathPlaced = 0;
         uint32 linksDrawn = 0;

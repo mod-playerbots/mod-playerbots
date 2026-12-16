@@ -184,9 +184,7 @@ float TravelNodePath::getCost(Player* bot, uint32 cGold)
                     return -1.0f;
             }
 
-            // The core can put conditions on the spell of a portal (Portal to Blasted Lands needs level
-            // 58, and there are also quest and class conditions). Then the cast fails, as in
-            // Spell::CheckCast. Almost all portals have no conditions, so the list is usually empty.
+            // Spell conditions can block a portal cast, for example level 58 for Portal to Blasted Lands.
             GameObjectTemplate const* goTemplate = sObjectMgr->GetGameObjectTemplate(pathObject);
             if (goTemplate && goTemplate->type == GAMEOBJECT_TYPE_SPELLCASTER && goTemplate->spellcaster.spellId)
             {
@@ -473,9 +471,7 @@ TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postP
     else
         backNodePath = endNode->getPathTo(this);
 
-    // The forward attempt failed. Use the reverse path: if it is complete, use it in the opposite
-    // direction. If the ends of the two partial paths meet (<5y), join them. Only a walk path is
-    // permitted. The path of a transport (the route of an airship) is not a walk link.
+    // A transport path (an airship route) is not a walk link. Do not reverse it.
     if (!canPath && backNodePath && backNodePath->getPathType() == TravelNodePathType::walk)
     {
         std::vector<WorldPosition> backPath = backNodePath->GetPath();
@@ -492,9 +488,7 @@ TravelNodePath* TravelNode::BuildPath(TravelNode* endNode, Unit* bot, bool postP
                 std::reverse(backPath.begin(), backPath.end());
                 path.insert(path.end(), backPath.begin(), backPath.end());
 
-                // Check the joined result again. A partial path keeps its geometry after a
-                // rejection. Thus the reverse half can contain a jump that its own build
-                // rejected.
+                // A rejected partial path keeps its geometry, so the reverse half can contain a jump.
                 canPath =
                     !TravelPath::IsPathCheating(path, getPosition()->distance(endNode->getPosition()), &cheatReason);
 
@@ -604,9 +598,6 @@ bool TravelNode::hasStructuralIncoming()
     if (structuralIncomingCache >= 0)
         return structuralIncomingCache != 0;
 
-    // Find a node in the graph that has an areaTrigger, transport, or portal link to this node.
-    // In a graph from the DB, this finds the exit nodes of portals and transports, and the prune
-    // passes keep them. The result is cached, because structural links do not change during a run.
     bool found = false;
     for (auto& other : TravelNodeMap::instance().getNodes())
     {
@@ -733,9 +724,7 @@ bool TravelNode::isUselessLink(TravelNode* farNode)
         }
         else
         {
-            // Use only alternate routes that stay on this map. Portal and flight edges cost
-            // almost nothing. With them, almost all direct walk links seem redundant, and
-            // the crop removes real overland connections.
+            // Portal and flight edges cost almost nothing. With them, almost all walk links seem redundant.
             if (!nearNode->hasRouteTo(farNode, true))
                 continue;
 
@@ -808,9 +797,7 @@ bool TravelNode::cropUselessLinks()
         if (!canCropWalkLinkTo(farNode) || !farNode->canCropWalkLinkTo(this))
             continue;
 
-        // Make the decision for both directions before a removal. isUselessLink
-        // reads links that the other removal changes. If one removal occurs first,
-        // the crop can remove both directions of a pair that must keep one.
+        // Decide both directions before a removal. If not, the crop can remove both links of a pair.
         bool const forwardUseless = this->hasLinkTo(farNode) && this->isUselessLink(farNode);
         bool const reverseUseless = farNode->hasLinkTo(this) && farNode->isUselessLink(this);
 
@@ -968,19 +955,15 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
             path.back().GetPositionZ() != p.GetPositionZ())
             path.push_back(p);
 
-    // Guard 0: walk paths have a point at each 4y. Thus a segment longer than 50y is a false
-    // jump, not a valid string pull. The check measures in 3D, so near-vertical drops count.
-    // It checks only segments on one map (pairs on two maps are areaTrigger or portal seams).
+    // Walk paths have a point at each 4y. A longer segment is a false jump, not a string pull.
     constexpr float MAX_WALK_SEGMENT = 50.0f;
     for (size_t i = 1; i < path.size(); ++i)
         if (path[i - 1].GetMapId() == path[i].GetMapId() &&
             path[i - 1].distance(path[i]) > MAX_WALK_SEGMENT)
             return fail("jump", i, path[i - 1], path[i]);
 
-    // Guard 0b: inside the path, mesh segments are shorter than approximately 8y (p99 7.5y in a
-    // full regeneration). A longer segment is a straight-line fallback of the pathfinder. The
-    // check skips the first and last segments, because they only join the raw node positions to
-    // the mesh. A structure bridge divides its 20y into two halves.
+    // Interior mesh segments are shorter than 8y (p99 7.5y). A longer one is a straight-line fallback.
+    // The end segments only join the raw node positions to the mesh.
     constexpr float MAX_INTERIOR_SEGMENT = 10.0f;
     for (size_t i = 2; i + 1 < path.size(); ++i)
         if (path[i - 1].GetMapId() == path[i].GetMapId() && path[i - 1].distance(path[i]) > MAX_INTERIOR_SEGMENT)
@@ -991,10 +974,8 @@ bool TravelPath::IsPathCheating(std::vector<WorldPosition> const& rawPath, float
     if (path.size() == 2 && endpointDistance > 5.0f)
         return fail("twopoint", 1, path[0], path[1]);
 
-    // Guard 2: steep near-vertical steps. The first and last segments only join the raw
-    // node position to the mesh, and the data often makes them steep with no risk. Thus a
-    // steep end segment fails the path only when the path is very short (<=3 points), the
-    // step has a real horizontal length (>5y), or the slope continues into the mesh.
+    // End segments that join a node to the mesh are often steep with no risk. They fail the path only
+    // for a short path, a step longer than 5y, or a slope that continues into the mesh.
     if (path.size() > 2)
     {
         auto const isSteep = [](WorldPosition const& a, WorldPosition const& b)
@@ -1203,9 +1184,7 @@ bool TravelPath::UpcomingSpecialMovement(Player* bot, float maxDist, bool onTran
         return true;
     }
 
-    // Flight path: give control to the taxi handler when the bot is near the node. The 20y range
-    // (larger than the interaction distance) permits node points at spots that the bot cannot
-    // reach. The handler checks the distance itself.
+    // The range is larger than the interaction distance, because some node points are out of reach.
     if (startP->type == PathNodeType::NODE_FLIGHTPATH)
     {
         float const fmDist = startPos.distance(startP->point);
@@ -1262,9 +1241,7 @@ void TravelPath::ClipPath(PlayerbotAI* ai, Unit* mover, bool ignoreEnemyTargets)
     if (startP == fullPath.end())
         return;
 
-    // cutTo finds the point again by value and removes all points before it. This makes
-    // startP invalid. Do not use the iterator after this call. (cutTo with including=false
-    // always keeps the found point, so the path is not empty.)
+    // cutTo makes startP invalid. Do not use the iterator after this call.
     cutTo(*startP, false);
 
     std::vector<std::pair<WorldPosition, float>> threats;
@@ -1395,9 +1372,7 @@ bool TravelPath::makeShortCut(WorldPosition startPos, float maxDist, Unit* bot)
         return true;
     }
 
-    // Give the bot to getPathTo, so that PathGenerator uses its collision, swim, and fly
-    // state. With nullptr, PathGenerator uses a generic mover, and the path can be a path
-    // that the bot cannot walk.
+    // With nullptr, PathGenerator uses a generic mover, and the bot can be unable to walk the path.
     std::vector<WorldPosition> toPath = startPos.getPathTo(beginPos, bot);
 
     // The bot cannot reach the new begin position. Follow the complete path.
@@ -1476,10 +1451,7 @@ TravelPath TravelNodeRoute::BuildPath(std::vector<WorldPosition> pathToStart, st
             }
             else if (nodePath->getPathType() == TravelNodePathType::transport)
             {
-                // Add the full waypoint route of the transport, not only the board and exit
-                // points. The intermediate points have the NODE_TRANSPORT type. Thus the
-                // executor sees the transport waypoints as one block (board at the first,
-                // disembark at the last).
+                // The executor boards at the first NODE_TRANSPORT point and disembarks at the last.
                 travelPath.addPath(nodePath->GetPath(), PathNodeType::NODE_TRANSPORT, nodePath->getPathObject());
             }
             else if (nodePath->getPathType() == TravelNodePathType::flightPath)
@@ -1719,9 +1691,8 @@ TravelNodeRoute TravelNodeMap::GetNodeRoute(TravelNode* start, TravelNode* goal,
         currentNode->closed = true;
         expansions++;
 
-        // For a goal on a different map, stop at the first walkable node on the map of the
-        // goal. The bot makes a new plan after the map crossing. Callers find the shorter
-        // route with back() != goal.
+        // For a goal on a different map, stop at the first walkable node on that map. The bot plans
+        // again after the crossing.
         if (currentNode->dataNode == goal ||
             (crossMap && currentNode->dataNode->GetMapId() == goal->GetMapId() && currentNode->dataNode->isWalking()))
         {
@@ -1919,10 +1890,7 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
 {
     TravelPath path;
 
-    // Tiered routing: a short trip on the same map (<= TravelNodeDirectDistance, default 300y)
-    // first tries a direct mmap path. Longer trips use the node graph. The direct probe at the
-    // bottom is only a fallback when there is no route. A failed short probe keeps its waypoints
-    // in beginPath, and the code below uses them again.
+    // A failed short probe keeps its waypoints in beginPath. The code below uses them again.
     std::vector<WorldPosition> beginPath;
     if (sPlayerbotAIConfig.TravelNodeProbeSteps > 0 &&
         botPos.GetMapId() == destination.GetMapId() &&
@@ -1991,16 +1959,11 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
             continue;
         WorldPosition endNodePos = *e->getPosition();
 
-        // Check that the endNode can reach the destination. Use a large tolerance (SpellDistance
-        // horizontally, 25y vertically). Destinations are often NPCs on high spots or off the mesh,
-        // and the bot moves the last distance locally after it arrives.
+        // Destinations are often NPCs on high spots or off the mesh. Thus the tolerance is large.
         constexpr float endMaxZ = 25.0f;
         std::vector<WorldPosition> endProbe;
         bool endPathOk = false;
-        // Probe the last leg only when the bot is on the destination map. Pathfinding on the
-        // navmesh of a different map from this thread races the update thread of that map, and
-        // can stop the world thread. For a route to a different map, the last leg is a stub,
-        // and the bot calculates it locally when it arrives.
+        // Pathfinding on the navmesh of a different map races the update thread of that map.
         if (endNodePos.GetMapId() == destination.GetMapId() &&
             bot && bot->GetMapId() == destination.GetMapId())
         {
@@ -2105,9 +2068,7 @@ TravelPath TravelNodeMap::GetFullPath(WorldPosition botPos,
         if (destination.isPathTo(direct, sPlayerbotAIConfig.SpellDistance))
             return TravelPath(direct);
 
-        // A partial probe also helps. The bot makes a new plan while it advances. Thus the
-        // partial legs make a chain of probes across a long journey, and the bot does not
-        // stop with a one-point path that has no use.
+        // The bot plans again while it advances, so partial legs make a chain across a long journey.
         float const remaining = direct.empty() ? -1.0f : destination.distance(direct.back());
         if (direct.size() > 1 &&
             remaining + 10.0f < destination.distance(botPos))
@@ -2286,9 +2247,7 @@ void TravelNodeMap::generateAreaTriggerNodes()
     }
 }
 
-// Finds where to wait for a boat that moors over open water. The ground under its stop is the sea floor, and
-// the pier is a WMO (vmap, not terrain) that goes out from the shore. The function tries bearings around the
-// stop. It selects the nearest dry surface on the navmesh, some yards inward, in the boarding distance.
+// For a boat that moors over open water. The ground under its stop is the sea floor, and the pier is a WMO.
 bool TravelNodeMap::FindPierWaitPoint(Map* map, WorldPosition stop, float maxRise, WorldPosition& waitPoint)
 {
     constexpr uint32 BEARINGS = 32;
@@ -2375,10 +2334,8 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
             FindPierWaitPoint(map, deckPos, 3.0f, exitPos);
     }
 
-    // A manually placed node with the name "<ship node name><dockName>" in 75y replaces the
-    // calculated dock position. Use it, and connect the boarding links to it. Older generators
-    // put docks on the sea floor, some next to a dry copy. Keep a dry copy and remove the wet
-    // copies, or move the only copy to the calculated dry point.
+    // A manual node named "<ship node name><dockName>" replaces the calculated dock. Older generators put
+    // docks on the sea floor. Keep a dry copy and remove the wet copies.
     std::string const curatedName = node->getName() + dockName;
     std::vector<TravelNode*> curated;
     for (TravelNode* n : _nodes)
@@ -3065,9 +3022,8 @@ void TravelNodeMap::generateTaxiPaths()
         TravelNodePath travelPath(0.1f, totalTime, (uint8)TravelNodePathType::flightPath, i, true);
         travelPath.setPath(ppath);
 
-        // Do not replace a valid walk link. The position lookup can find a node that is not a
-        // flight master, for example an innkeeper. Check hasLinkTo, not hasPathTo. Failed walk
-        // attempts are also in the paths map, and they would block real flight links.
+        // The lookup can find a node that is not a flight master. Use hasLinkTo: failed walk attempts
+        // are also in the paths map.
         if (startNode->hasLinkTo(endNode) &&
             startNode->getPathTo(endNode)->getPathType() == TravelNodePathType::walk)
             continue;
@@ -3231,10 +3187,7 @@ void TravelNodeMap::generatePaths()
 {
     linkAttemptStats.clear();
 
-    // Make the areaTrigger, transport, and portal links again in each run. Only this step makes
-    // them. Without it, a link reset removes the links of instance entrances, portals, and
-    // transports. This step must run before generateWalkPaths, which uses isTransport() and
-    // isPortal(). These links set those values.
+    // Only this step makes these links. Run it before generateWalkPaths, which uses isTransport() and isPortal().
     LOG_INFO("playerbots", "-Generating area trigger nodes");
     generateAreaTriggerNodes();
     LOG_INFO("playerbots", "-Generating transport nodes");
@@ -3512,9 +3465,7 @@ void TravelNodeMap::saveNodeStore()
         PlayerbotsDatabase.CommitTransaction(linkTrans);
     }
 
-    // Phase 4: the path points, with a commit at approximately each 10000 rows. One very large
-    // transaction (approximately 1.5M rows) is more than the MySQL limits. Then only a part
-    // commits, and the store becomes corrupt.
+    // Phase 4: the path points. One transaction of 1.5M rows is more than the MySQL limits.
     constexpr uint32 BATCH_SIZE = 500;
     constexpr uint32 BATCHES_PER_COMMIT = 20;  // 20 * 500 = 10000 rows for each transaction
     uint32 points = 0;
@@ -3928,9 +3879,6 @@ std::vector<uint32> TravelNodeMap::BuildPath(uint32 fromNode, uint32 toNode,
     return path;
 }
 
-// Logs the componentId partition: the number of components, the size of the main component, and
-// a limited list of the others. Components are weakly connected (undirected edges). Thus nodes in
-// different components have no path in either direction.
 void TravelNodeMap::logComponentConnectivity()
 {
     // The limit of detail lines, so that a graph with many fragments does not fill the log.
@@ -4185,9 +4133,7 @@ void TravelNodeMap::PrecomputeReachability(bool reportComponents)
             neighbors.insert(neighbors.end(), it->second.begin(), it->second.end());
     };
 
-    // Global components: all link types. They can cross maps through portal, transport, and
-    // flight edges. hasRouteTo(node) (mapOnly = false) uses them, for example for the early
-    // return of GetNodeRoute at runtime.
+    // Global components: all link types, also links to other maps.
     {
         std::unordered_set<TravelNode*> visited;
         uint32 nextId = 1;
@@ -4221,9 +4167,7 @@ void TravelNodeMap::PrecomputeReachability(bool reportComponents)
         }
     }
 
-    // Same-map components: the search does not follow links to other maps, so the partition
-    // is smaller. hasRouteTo(node, true) uses them. The crop pass uses that call, so that a
-    // cheap portal "route" through a different map does not count as an alternative on the map.
+    // Same-map components. The crop pass uses them, so that a portal route is not a map alternative.
     {
         std::unordered_set<TravelNode*> visited;
         uint32 nextId = 1;

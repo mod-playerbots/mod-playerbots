@@ -175,10 +175,7 @@ public:
 
     bool getCalculated() { return calculated; }
 
-    // A temporary marker that is not saved to the DB. BuildPath sets it to true when it builds this
-    // path in the current generation run. Thus the cheating-link sweep changes only new links, and not
-    // the curated links from the DB. The default is false. Paths from the DB keep false, because the
-    // DB does not store the marker.
+    // Not saved to the DB. The cheating-link sweep changes only links built in this run, not curated links.
     void setBuiltDuringRun(bool built = true) { builtDuringRun = built; }
     bool getBuiltDuringRun() { return builtDuringRun; }
 
@@ -313,10 +310,7 @@ public:
         return false;
     }
 
-    // A node is "structural" if it has an outgoing portal or transport link (isPortal/isTransport),
-    // an areaTrigger id, is a teleport target, or has an incoming structural link (exit nodes).
-    // The prune passes do not remove structural nodes. Thus the exit nodes of portals and
-    // transports also stay.
+    // The prune passes do not remove structural nodes. Incoming links make the exit nodes structural too.
     bool isStructural()
     {
         return isPortal() || isTransport() || getAreaTriggerId() ||
@@ -451,9 +445,7 @@ protected:
     // List of links to other nodes.
     std::unordered_map<TravelNode*, TravelNodePath*> links;
 
-    // The undirected connected-component ids that TravelNodeMap::PrecomputeReachability() sets.
-    // 0 = not set. hasRouteTo uses them. Nodes in different components have no route. The same
-    // component does not prove a route, because the components ignore the link direction.
+    // 0 = not set. The components ignore the link direction, so the same component does not prove a route.
     uint32 componentId = 0;
     uint32 mapComponentId = 0;
 
@@ -469,10 +461,7 @@ protected:
     // True when this node is the teleport destination of an areaTrigger (an exit node).
     bool areaTriggerTarget = false;
 
-    // The cache for hasStructuralIncoming(): -1 = not calculated, 0/1 = result. The generation
-    // makes the structural (areaTrigger/transport/staticPortal) links at its start, and the
-    // walk-link crop passes do not remove them. Thus the incoming structural status does not
-    // change during a generation run, and the cache is safe. The value is not saved.
+    // -1 = not calculated. Safe to cache, because structural links do not change during a generation run.
     int8 structuralIncomingCache = -1;
 
     // This node is a (moving) transport.
@@ -706,18 +695,13 @@ public:
     // does not depend on the runtime budget.
     static constexpr uint32 SEARCH_BUDGET_UNLIMITED = 0;
 
-    // Finds the best nodePath between two nodes (A* on the node graph). For a goal on a different
-    // map, the route can end at the first walkable node on the map of the goal, not at the goal.
-    // The caller finds this case with back() != goal. The executor makes a new plan after the
-    // map crossing. searchBudget limits the expansions. When the budget is used up, the function
-    // returns an empty route, the same as when there is no route.
+    // For a goal on a different map, the route can end at the first walkable node on that map (back() != goal).
+    // A used-up searchBudget returns an empty route, the same as no route.
     TravelNodeRoute GetNodeRoute(TravelNode* start, TravelNode* goal, Player* bot,
                                  uint32 searchBudget = SEARCH_BUDGET_DEFAULT, int64 presetGold = -1,
                                  bool* budgetExhausted = nullptr);
 
-    // Selects the nearest start and end nodes for two world positions and runs A* between them.
-    // Only the debug command uses it. A route to a different map can end at a map seam, not at
-    // the end node.
+    // Only the debug command uses it.
     TravelNodeRoute FindRouteNearestNodes(WorldPosition startPos, WorldPosition endPos,
                                           std::vector<WorldPosition>& startPath, Player* bot = nullptr);
 

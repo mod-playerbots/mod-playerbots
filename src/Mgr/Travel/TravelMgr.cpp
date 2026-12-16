@@ -296,9 +296,7 @@ bool WorldPosition::setAtWaterSurface()
     Map* map = getMap();
     if (!map)
         return false;
-    // GetWaterOrGroundLevel returns the water level when liquid is there, and the ground level
-    // if not. The isInWater/isUnderWater check above makes sure that liquid is there. Thus the
-    // +0.5y offset puts the point on the surface (the same as the surface snap of the reference).
+    // The water check above makes sure that this returns the water level, not the ground level.
     float const level = map->GetWaterOrGroundLevel(PHASEMASK_NORMAL,
                                                    GetPositionX(),
                                                    GetPositionY(),
@@ -724,13 +722,8 @@ std::vector<WorldPosition> WorldPosition::getPathStepFrom(WorldPosition startPos
     Movement::PointsArray points = path.GetPath();
     PathType type = path.GetPathType();
 
-    // PathType is a bitmask. The AC PathGenerator returns NORMAL | NOT_USING_PATH when the start or
-    // end poly is INVALID_POLYREF. Then BuildShortcut makes a 2-point straight line through all
-    // obstacles. Reject these results, because the bot must not get a shortcut that ignores geometry.
-    //
-    // AC also adds NOPATH or SHORT to the NORMAL bit when it replaces the geometry with a 2-point
-    // BuildShortcut line (PathGenerator.cpp point-cap overrun -> NORMAL|NOPATH, point-limit hit ->
-    // NORMAL|SHORT). Reject these composite results too. They are also shortcuts that ignore geometry.
+    // AC can set NORMAL together with NOT_USING_PATH, NOPATH or SHORT. Each one is a 2-point
+    // BuildShortcut line through the terrain.
     if (!(type & (PATHFIND_NORMAL | PATHFIND_INCOMPLETE)) ||
         (type & (PATHFIND_NOT_USING_PATH | PATHFIND_NOPATH | PATHFIND_SHORT)))
         return {};
@@ -739,9 +732,7 @@ std::vector<WorldPosition> WorldPosition::getPathStepFrom(WorldPosition startPos
     if (retvec.empty())
         return {};
 
-    // Underwater path extension. A PATHFIND_INCOMPLETE path can end less than 50y from the destination.
-    // If both endpoints are underwater and have LOS, add one 5y step (or the destination if it is
-    // nearer than 5y). This lets bots cross water volumes that have little navmesh.
+    // Add a 5y step underwater, because water volumes often have little navmesh.
     if (type & PATHFIND_INCOMPLETE)
     {
         WorldPosition end = *this;
@@ -819,9 +810,8 @@ std::vector<WorldPosition> WorldPosition::getPathFromPath(std::vector<WorldPosit
         return fullPath;
 
     PathGenerator path(pathUnit);
-    // A bot gets its runtime filter from CreateFilter. The temporary creature that makes the travel
-    // node links has no such filter, and would walk on lava and steep ground. The stored paths go to
-    // the spline without changes. Thus the creature gets the bot filter, and steep ground is excluded.
+    // The temporary creature that makes the node links has no bot filter. Without this, it walks on lava
+    // and steep ground, and the stored paths go to the spline without changes.
     if (!bot)
     {
         path.SetExcludeFlags(NAV_MAGMA | NAV_SLIME | NAV_GROUND_STEEP);
@@ -832,9 +822,7 @@ std::vector<WorldPosition> WorldPosition::getPathFromPath(std::vector<WorldPosit
     probe.stop = PathProbeStop::MaxSteps;
     for (uint32 i = 0; i < maxAttempt; i++)
     {
-        // Clear the cached poly state of the previous step, so that each call is a new A* search.
-        // If not, the prefix recycle in PathGenerator.cpp BuildPolyPath snaps the start to the
-        // cached corridor, and the chain bends.
+        // If not, BuildPolyPath recycles the old corridor, and the chain bends.
         path.Clear();
 
         subPath = getPathStepFrom(currentPos, path);

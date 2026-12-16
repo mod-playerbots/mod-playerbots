@@ -70,10 +70,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         botAI->rpgInfo.stuckAttempts = 0;
     }
 
-    // First, find an activity where a bot that does not move is not stuck: a transport, or a wait for a
-    // ship or zeppelin. The early return above handles the taxi.
-    // A destination on a different map gets no stuck check. bot->GetDistance(dest) compares the raw
-    // coordinates and does not check the map, thus the distance has no meaning.
+    // GetDistance does not check the map, so a destination on a different map gets no stuck check.
     bool const onTransport = bot->GetTransport() != nullptr;
     bool const crossMap = bot->GetMapId() != dest.GetMapId();
     bool const waitingAtDock = !onTransport && !crossMap && IsHoldingAtDockWait();

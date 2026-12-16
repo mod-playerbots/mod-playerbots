@@ -284,10 +284,7 @@ void MovementAction::EmitDebugMove(char const* method, char const* generator, fl
     bool const inCombat = botAI->GetState() == BOT_STATE_COMBAT;
     char const* statusName = inCombat ? "combat" : NewRpgInfo::StatusName(status);
 
-    // Find a target name that a person can read. In combat, the bot fights an enemy that is not
-    // related to the RPG target. Thus show that enemy, not the old RPG goal. Out of combat, use the
-    // RPG context: the quest objective, the wander NPC, the flight master, and so on. Names are
-    // more useful than coordinates.
+    // In combat, show the enemy, because the old RPG goal is not related to the fight.
     std::string targetName;
     if (inCombat)
     {
@@ -316,11 +313,7 @@ void MovementAction::EmitDebugMove(char const* method, char const* generator, fl
                     {
                         Quest const* q = data->quest;
                         std::string goal;
-                        // getQuestStatusMap() can have no entry while the bot
-                        // accepts or turns in a quest. Then .at() throws, and the
-                        // tick of the bot crashes for a debug trace. Thus, when
-                        // the entry is missing, skip the objective scan and use
-                        // the generic "quest:Title(id)" label.
+                        // The map can have no entry while the bot accepts or turns in a quest.
                         auto const questStatusItr = bot->getQuestStatusMap().find(data->questId);
                         if (questStatusItr != bot->getQuestStatusMap().end())
                         {
@@ -452,9 +445,7 @@ bool MovementAction::MoveNear(WorldObject* target, float distance, MovementPrior
     for (float angle = followAngle; angle <= followAngle + static_cast<float>(2 * M_PI);
          angle += static_cast<float>(M_PI / 4.f))
     {
-        // GetNearPoint uses the engine data. It snaps the point to terrain that the bot can walk
-        // on, avoids collision geometry, and limits Z. A raw cos/sin offset can put the bot in
-        // a wall or on a ledge. This is the same as MoveNear in the reference.
+        // GetNearPoint snaps to walkable terrain. A raw cos/sin offset can put the bot in a wall or on a ledge.
         float x = target->GetPositionX();
         float y = target->GetPositionY();
         float z = target->GetPositionZ();
@@ -526,9 +517,7 @@ bool MovementAction::MoveToLOS(WorldObject* target, bool ranged)
     return false;
 }
 
-// The main movement entry point for design stages 1-4. It checks the priority and the
-// duplicates. Then it dispatches the move directly (exact, flight, vehicle, or config
-// bypass), or it sends the move through the MoveTo2 pipeline.
+// Stages 1-4 of the design in MovementActions.h.
 bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react,
                             bool normal_only,
                             bool exact_waypoint, MovementPriority priority, [[maybe_unused]] bool lessDelay,
@@ -899,10 +888,7 @@ bool MovementAction::Follow(Unit* target, float distance, float angle)
 
     UpdateMovementState();
 
-    // Cross-transport follow: the bot and the target can be on different transports (or only one
-    // is on a transport) and in sight. Then the bot leaves its transport, moves to the target, and
-    // boards the transport of the target. This occurs before the distance checks. Thus a bot on a
-    // boat that does not move does not stop at "no need to follow" when its master boards.
+    // Do this before the distance check. If not, a bot near its master stops when the master boards a ship.
     if (FollowOnTransport(target))
         return true;
 
@@ -1038,9 +1024,7 @@ bool MovementAction::FollowOnTransport(Unit* target)
     if (!target)
         return false;
 
-    // A vehicle passenger is not "on a transport" as on a boat or a zeppelin. If NearTeleportTo
-    // moves a bot in a vehicle (or a bot that follows a target in a vehicle), the bot can lose
-    // sync or fall out of the vehicle. The transport change does not occur.
+    // NearTeleportTo on a vehicle passenger can desync the bot or drop it out of the vehicle.
     if (bot->GetVehicle() || target->GetVehicle())
         return false;
 
@@ -1446,11 +1430,7 @@ PathResult MovementAction::GeneratePath(float x, float y, float z, uint32 accept
     return result;
 }
 
-// Writes the spline that the engine started for a follow move to bot_movement.csv, one time for each spline.
-// The spline comes from the follow generator (kind "follow") or from the point move of a formation follow (kind
-// "formation"). The label contains the PathType that a new query returns for the same destination (0x10 = straight
-// shortcut, 0x08 = no path; then the point generator starts a straight 2-point line). It also contains the longest
-// straight segment and the steepest step.
+// Logs each new follow spline once. PathType 0x10 or 0x08 in the label shows a straight 2-point line.
 void MovementAction::LogMoveSpline(char const* kind, Unit* target)
 {
     if (!sPlayerbotAIConfig.HasLog("bot_movement.csv") || !bot->movespline || bot->movespline->Finalized())
@@ -1497,9 +1477,7 @@ void MovementAction::LogMoveSpline(char const* kind, Unit* target)
     sPlayerbotAIConfig.Log("bot_movement.csv", out.str().c_str());
 }
 
-// Returns true if the mesh has a path from the bot to (x, y, z). Without a path, a point move uses a straight line
-// through the terrain. Thus callers skip the move. The function writes the refusal to bot_movement.csv as
-// "<kind>-nopath".
+// Without a mesh path, a point move goes in a straight line through the terrain. Callers skip the move.
 bool MovementAction::HasGroundPath(char const* kind, float x, float y, float z)
 {
     PathGenerator path(bot);
@@ -2978,9 +2956,7 @@ void MovementAction::WaitForTransport()
     if (!lastMove.lastTransportEntry)
         return;
 
-    // The bot is not on the recorded transport (or it is on a different one). Thus the ride is
-    // complete, and the record is cleared. Clear the record only when the ride is complete,
-    // because lastTransportEntry also enables the ejection guard of the UpdateAI auto-sync.
+    // Clear the record only here: lastTransportEntry also enables the ejection guard of the UpdateAI auto-sync.
     Transport* transport = bot->GetTransport();
     if (!transport || transport->GetEntry() != lastMove.lastTransportEntry)
     {
@@ -2989,8 +2965,6 @@ void MovementAction::WaitForTransport()
     }
 }
 
-// Does the special step at the path head (or immediately after it): use a portal GO, use an
-// area trigger teleport, disembark, board a transport, or take a taxi flight.
 // Returns true when the special step used the tick.
 bool MovementAction::HandleSpecialMovement(TravelPath& path)
 {
@@ -3015,9 +2989,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                             goInfo->type != GAMEOBJECT_TYPE_GOOBER))
                 return false;
 
-            // GOOBER portals keep the teleport spell in data10 (goober.spellId).
-            // SPELLCASTER portals keep it in data0 (spellcaster.spellId). For a
-            // GOOBER, the incorrect union member gives goober.lockId, not the spell.
+            // The spell is in a different union field for each GO type. For a GOOBER, data0 is the lockId.
             uint32 const spellId = goInfo->type == GAMEOBJECT_TYPE_GOOBER
                                        ? goInfo->goober.spellId
                                        : goInfo->spellcaster.spellId;
@@ -3025,9 +2997,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             if (!spellInfo)
                 return false;
 
-            // EffectTriggerSpell indirection: some portal GOs cast a spell that
-            // triggers a different spell, and that spell is the teleport. Follow
-            // the chain one time before the TELEPORT_UNITS check, as the reference does.
+            // Some portal GOs cast a spell that triggers the teleport spell.
             if (spellInfo->Effects[0].TriggerSpell)
             {
                 if (SpellInfo const* triggered =
@@ -3038,9 +3008,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             if (!spellInfo->HasEffect(SPELL_EFFECT_TELEPORT_UNITS) && !spellInfo->HasEffect(SPELL_EFFECT_SCRIPT_EFFECT))
                 return false;
 
-            // Mounted bots: dismount when the bot does not fly, or when it flies low
-            // enough for a safe drop (the reference limit is 10y above the ground).
-            // If not, do not use the portal.
+            // A flying bot dismounts only when it is 10y or less above the ground.
             if (bot->IsMounted())
             {
                 if (bot->IsFlying())
@@ -3055,9 +3023,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                 }
                 bot->Dismount();
             }
-            // An AC safety step that the reference does not have: some shapeshift
-            // forms block the GO interaction. It has no effect when the bot is not
-            // in a form.
+            // Some shapeshift forms block the GO interaction.
             botAI->RemoveShapeshift();
 
             GuidVector nearGOs = AI_VALUE(GuidVector, "nearest game objects");
@@ -3066,11 +3032,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                 GameObject* go = botAI->GetGameObject(guid);
                 if (!go || go->GetEntry() != cur.entry)
                     continue;
-                // The AC GetGameObjectIfCanInteractWith checks that the type is
-                // the same. It has no "any type" value such as MAX_GAMEOBJECT_TYPE
-                // in the reference. Give the real type of the GO. Thus SPELLCASTER
-                // and GOOBER portals (accepted by the goInfo->type check above) pass
-                // the range check and the non-"Point" interaction check here.
+                // AC has no "any type" value here. Give the real type, so that GOOBER portals also pass.
                 if (!bot->GetGameObjectIfCanInteractWith(guid,
                         static_cast<GameobjectTypes>(go->GetGoType())))
                     continue;
@@ -3098,9 +3060,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                 bot->GetSession()->HandleAreaTriggerOpcode(packet);
                 return true;
             }
-            // No entry: teleport directly to the next point. As in the reference, use
-            // the stored orientation of the next point (the exit direction), not the
-            // current orientation of the bot.
+            // The stored orientation of the next point is the exit direction.
             if (hasNext)
             {
                 PathNodePoint const& dst = path[1];
@@ -3135,13 +3095,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             if (!map)
                 return false;
 
-            // As in the reference, always use the tick (return true) and wait 1s.
-            // This prevents a board attempt at each tick while the bot waits for
-            // the transport.
-            // Probe at the z of the bot, not at the stored z of the route point.
-            // Ship route points are at water level (z~0), and the deck is some
-            // yards higher. Thus a probe at the stored z misses the hull of a
-            // ship that is at the dock.
+            // Ship route points are at water level, below the deck. A probe at the stored z misses the hull.
             Transport* transport = GetTransportForPosTolerant(
                 map, bot, bot->GetPhaseMask(),
                 next.point.GetPositionX(),
@@ -3173,18 +3127,13 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             if (!fmInfo)
                 return false;
 
-            // As in NewRpgTravelFlightAction, find the creature by its position and
-            // template entry. Do not make a guid from the data. The map makes the
-            // low-guids of creatures in the world, and they are not the DB spawn id.
+            // The low-guid of a creature in the world is not its DB spawn id. Find the creature by entry.
             Creature* flightMaster =
                 bot->FindNearestCreature(fmInfo->templateEntry, 50.0f);
             if (!flightMaster || !flightMaster->IsAlive())
                 return false;
 
-            // The last approach goes to the live creature, not to the stored node
-            // point. The stored coordinates can be at a spot that the bot cannot
-            // reach (platform z-offsets). Then the bot stops out of interaction
-            // range (11y at the Booty Bay flight master).
+            // Move to the live creature. Some stored node points are out of interaction range (Booty Bay: 11y).
             if (bot->GetDistance(flightMaster) > INTERACTION_DISTANCE || !bot->IsWithinLOSInMap(flightMaster))
             {
                 return MoveTo(flightMaster->GetMapId(),
@@ -3193,10 +3142,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                               flightMaster->GetPositionZ());
             }
 
-            // The stored geometry of the flight link is a series of NODE_FLIGHTPATH
-            // points. path[1] is only the next point on the departure side, some
-            // yards away (from==to==19 at BB). The arrival is the last point of
-            // the flight series.
+            // path[1] is only the next point on the departure side. The arrival is the last NODE_FLIGHTPATH point.
             size_t lastFlightIdx = 1;
             while (lastFlightIdx + 1 < path.size() &&
                    path[lastFlightIdx + 1].type == PathNodeType::NODE_FLIGHTPATH)
@@ -3226,9 +3172,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             // activation does not fail on a node that the bot does not know.
             bot->GetSession()->SendLearnNewTaxiNode(flightMaster);
 
-            // With the "gold" cheat, give the bot money for the fare, so that the
-            // activation does not fail. Then set the real money of the bot again,
-            // whatever the result. Bots without the cheat pay the usual fare.
+            // With the "gold" cheat, the bot gets money for the fare. Then its real money is set again.
             uint32 const botMoney = bot->GetMoney();
             if (botAI->HasCheat(BotCheatMask::gold))
                 bot->SetMoney(10000000);
@@ -3323,9 +3267,8 @@ bool MovementAction::FindBoardingPointOnTransport(Map* map, Transport* expectedT
     if (!validSteps)
         return false;
 
-    // Board well inside the hull, not at the last valid probe. The steps go from the center to
-    // the bot. Thus the last valid step is the deck edge nearest to the bot, where a ship that
-    // moves or turns loses the passenger first. Use the inner third of the valid steps.
+    // The last valid step is the deck edge, where a ship that moves loses the passenger first.
+    // Use the inner third of the valid steps.
     int32 const boardStep = std::max(1, validSteps / 3);
     outX = refX + dx * boardStep;
     outY = refY + dy * boardStep;
@@ -3606,10 +3549,8 @@ MovementAction::TransportStep MovementAction::LeaveTransport(Transport* transpor
     return TransportStep::Walking;
 }
 
-// Removes the bot from its transport. If the bot is a real passenger of exceptTransport, it returns false.
-// MotionTransport::AddPassenger deadlocks the map when the bot points to that transport but is not in its
-// passenger set. RemovePassenger clears the pointer only for a listed passenger. Thus the function clears
-// an old pointer manually.
+// Returns false if the bot is a real passenger of exceptTransport. AddPassenger deadlocks the map when the
+// bot points to the transport but is not in its passenger set, so an old pointer is cleared manually.
 bool MovementAction::ClearTransportState(Transport* exceptTransport)
 {
     Transport* prior = bot->GetTransport();
@@ -3814,9 +3755,6 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
     if (IsWaitingForLastMove(priority))
         return true;
 
-    // Check the case where react is false, the bot moves, and the bot is on a transport or on the
-    // map of the last path. If the end of the last path is near the end position, return true.
-    // Then the bot continues its move.
     if (!react && bot->isMoving() && !lastMove.lastPath.empty() &&
         (bot->GetTransport() ||
          lastMove.lastPath.getFront().GetMapId() == botPos.GetMapId()) &&
@@ -3835,9 +3773,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
         path.makeShortCut(botPos, sPlayerbotAIConfig.ReactDistance, bot);
     if (path.empty())
     {
-        // makeShortCut removed the path, but the bot is not at the destination. Make a
-        // limited probe to the first anchor of the resolved path that is on the same map
-        // and that the bot can walk to. Do not only use the tick.
+        // makeShortCut removed the full path. Bridge to the first walkable anchor on this map.
         WorldPosition anchor{};
         for (PathNodePoint const& p : lastMove.lastPath.GetPathRef())
         {
@@ -3944,10 +3880,7 @@ bool MovementAction::MoveTo2(WorldPosition endPos,
         }
     }
 
-    // Trim the path behind the bot. Also cut the path at the first hostile creature in range, a hop
-    // that is not walkable, a point farther than ReactDistance, or a jump larger than 125 sqDist.
-    // Combat callers give ignoreEnemyTargets=true, so the chase does not stop at an enemy on the
-    // path. A short move (ReactDistance or less) also ignores enemies.
+    // A short move ignores enemies on the path, as a combat chase does.
     bool const localMove = totalDistance <= sPlayerbotAIConfig.ReactDistance;
     path.ClipPath(botAI, bot, ignoreEnemyTargets || localMove);
 
@@ -4052,9 +3985,7 @@ bool MovementAction::DispatchMovement(TravelPath path, [[maybe_unused]] WorldPos
         }
     }
 
-    // Use the walk speed of the master when the master walks and is nearer than 5y.
-    // The AC ForcedMovement enum has no FLIGHT value. The MovePoint speed and the
-    // flight flags below control flight, not the moveMode.
+    // AC ForcedMovement has no FLIGHT value. The speed and the flight flags below control flight.
     ForcedMovement moveMode = FORCED_MOVEMENT_RUN;
     if (Player* master = botAI->GetMaster())
     {

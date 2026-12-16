@@ -437,11 +437,8 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     {
         nextTransportCheck = 1000;
 
-        // Do not change an intentional ride. Skip the position re-sync when the bot rides the recorded
-        // transport (lastTransportEntry is set and RideTransport controls the ride). Also skip it when the
-        // bot is a passenger of a motion transport. GetTransportForPos does a raycast from the stored world
-        // position of the bot to the hull. On a ship that moves or turns, that old position can miss the model
-        // for a short time. Then RemovePassenger can drop the bot into the sea.
+        // On a ship that moves, the raycast from the old world position can miss the hull for a short time.
+        // Then RemovePassenger drops the bot into the sea.
         LastMovement& lastMove = aiObjectContext->GetValue<LastMovement&>("last movement")->Get();
         Transport* const transport = bot->GetTransport();
         bool const intentionalRide =

@@ -295,9 +295,8 @@ bool FollowAction::Execute(Event /*event*/)
         float const y = loc.GetPositionY();
         float const z = loc.GetPositionZ();
 
-        // A formation spot is a short distance from the master. When the master moves far in one step, the bot uses
-        // the long-move route, and thus the travel graph. A bot on the ground does not move to a near spot that has
-        // no mesh path, because the engine then moves the bot in a straight line through the terrain.
+        // A far spot uses MoveTo and the travel graph. A near spot with no mesh path is refused, because the
+        // engine then moves the bot in a straight line through the terrain.
         bool const walking = loc.GetMapId() == bot->GetMapId() && !bot->IsFlying() && !bot->isSwimming() &&
                              !bot->GetVehicle() && !bot->GetTransport();
         if (walking && bot->GetExactDist(x, y, z) > sPlayerbotAIConfig.SightDistance)
