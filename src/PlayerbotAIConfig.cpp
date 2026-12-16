@@ -176,7 +176,7 @@ bool PlayerbotAIConfig::Initialize()
     RandomGearLoweringChance = sConfigMgr->GetOption<float>("Playerbots.RandomGearLoweringChance", 0.0f);
     RandomGearQualityLimit = sConfigMgr->GetOption<int32>("Playerbots.RandomGearQualityLimit", 3);
     RandomGearScoreLimit = sConfigMgr->GetOption<int32>("Playerbots.RandomGearScoreLimit", 0);
-    RandomGearScoreRatio = sConfigMgr->GetOption<float>("Playerbots.RandomGearScoreRatio", 0.9f);
+    RandomGearScoreRatio = sConfigMgr->GetOption<float>("Playerbots.RandomGearScoreRatio", 0.5f);
     PreferClassArmorType  = sConfigMgr->GetOption<bool>("Playerbots.PreferClassArmorType", false);
     PreferredSpecWeapons  = sConfigMgr->GetOption<bool>("Playerbots.PreferredSpecWeapons", false);
 

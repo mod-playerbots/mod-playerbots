@@ -1236,8 +1236,8 @@ Playerbots.RandomGearLoweringChance = 0
 # The bot picks gear at random from the items whose score is at least this ratio of the best item's score.
 # This applies to randomized gear, autogear, init, and the gear upgrade at levelup.
 # Set the value between 0 and 1. Set the value to 1 to always use the item with the highest score.
-# Default: 0.9 (an item can score up to 10% less than the best item)
-Playerbots.RandomGearScoreRatio = 0.9
+# Default: 0.5 (an item can score up to 50% less than the best item)
+Playerbots.RandomGearScoreRatio = 0.5
 
 # Unobtainable or unusable items (comma-separated list of item IDs)
 # Defaults: Chilton Wand (12468), Frenzyheart Insignia of Fury test/on-use row (44869),
