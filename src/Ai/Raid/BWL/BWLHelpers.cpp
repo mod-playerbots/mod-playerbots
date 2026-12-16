@@ -31,20 +31,11 @@ namespace BlackwingLairHelpers
 
     namespace
     {
-        // Each Wyrmguard belongs to the slot of its spawn point, so the rest keep their tank when one of them dies.
-        struct WyrmguardPack
-        {
-            std::array<Position, WYRMGUARD_PACK_SIZE> homes;
-        };
-
-        std::array<WyrmguardPack, 2> const WYRMGUARD_PACKS = {{
-            // Before Ebonroc.
-            { {{ Position(-7400.41f, -961.01f, 465.14f), Position(-7394.61f, -956.29f, 465.15f),
-                 Position(-7389.70f, -951.74f, 465.15f) }} },
-            // Before Chromaggus.
-            { {{ Position(-7450.65f, -1035.77f, 477.00f), Position(-7443.51f, -1045.13f, 477.02f),
-                 Position(-7437.04f, -1053.58f, 477.04f) }} },
-        }};
+        // The pack before Ebonroc. Each Wyrmguard belongs to the slot of its spawn point, so the others keep their tank
+        // when one of them dies.
+        std::array<Position, WYRMGUARD_PACK_SIZE> const WYRMGUARD_HOMES = {
+            Position(-7400.41f, -961.01f, 465.14f), Position(-7394.61f, -956.29f, 465.15f),
+            Position(-7389.70f, -951.74f, 465.15f)};
 
         struct WyrmguardHold
         {
@@ -62,15 +53,12 @@ namespace BlackwingLairHelpers
                 return false;
 
             Position const& home = creature->GetHomePosition();
-            for (WyrmguardPack const& pack : WYRMGUARD_PACKS)
+            for (uint8 i = 0; i < WYRMGUARD_PACK_SIZE; ++i)
             {
-                for (uint8 i = 0; i < WYRMGUARD_PACK_SIZE; ++i)
+                if (home.GetExactDist(&WYRMGUARD_HOMES[i]) < WYRMGUARD_HOME_TOLERANCE)
                 {
-                    if (home.GetExactDist(&pack.homes[i]) < WYRMGUARD_HOME_TOLERANCE)
-                    {
-                        slot = i;
-                        return true;
-                    }
+                    slot = i;
+                    return true;
                 }
             }
             return false;
@@ -111,23 +99,6 @@ namespace BlackwingLairHelpers
             return player && !GET_PLAYERBOT_AI(player) && bot->IsInMap(player) && PlayerbotAI::IsTank(player)
                        ? player
                        : nullptr;
-        }
-
-        // The nearest pack within the mark range, so two packs in reach do not take the same icons from each other.
-        WyrmguardPack const* FindNearbyWyrmguardPack(Player const* bot)
-        {
-            WyrmguardPack const* nearest = nullptr;
-            float nearestDistance = WYRMGUARD_MARK_RANGE;
-            for (WyrmguardPack const& pack : WYRMGUARD_PACKS)
-            {
-                float const distance = bot->GetExactDist2d(pack.homes[1]);
-                if (distance < nearestDistance)
-                {
-                    nearest = &pack;
-                    nearestDistance = distance;
-                }
-            }
-            return nearest;
         }
 
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
@@ -260,7 +231,8 @@ namespace BlackwingLairHelpers
         return false;
     }
 
-    // The lone Wyrmguard with the Overseers spawns on no pack slot, so it is not a pack Wyrmguard.
+    // Only the pack before Ebonroc counts. Other Wyrmguards, the lone one with the Overseers and the pack before
+    // Chromaggus, are ordinary trash.
     bool IsPackWyrmguard(Unit const* unit)
     {
         uint8 slot = 0;
@@ -482,11 +454,11 @@ namespace BlackwingLairHelpers
 
     bool IsNearWyrmguardPack(Player const* bot)
     {
-        return FindNearbyWyrmguardPack(bot) != nullptr;
+        return bot->GetExactDist2d(WYRMGUARD_HOMES[1]) < WYRMGUARD_MARK_RANGE;
     }
 
-    // Before the pull each Wyrmguard of a pack near the bot shows the icon of its slot. In the fight the Wyrmguard
-    // that dies next has Skull. Returns true when it changes an icon.
+    // Before the pull the pack shows the icon of its slot on each Wyrmguard, if the bot is near it. In the fight the
+    // Wyrmguard that dies next has Skull. Returns true when it changes an icon.
     bool MarkWyrmguards(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -505,12 +477,11 @@ namespace BlackwingLairHelpers
                 bot, RtiTargetValue::skullIndex, {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)}))
             return true;
 
-        WyrmguardPack const* pack = FindNearbyWyrmguardPack(bot);
-        if (!pack)
+        if (!IsNearWyrmguardPack(bot))
             return false;
 
         for (ObjectGuid const guid : EncounterHelpers::FindCreatureGuidsAround(
-                 bot, pack->homes[1], WYRMGUARD_PACK_RADIUS,
+                 bot, WYRMGUARD_HOMES[1], WYRMGUARD_PACK_RADIUS,
                  {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)}))
         {
             Creature* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
