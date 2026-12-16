@@ -27,7 +27,10 @@ void GoTravel::Start(PlayerbotAI* botAI, WorldPosition const& destination, std::
 void GoTravel::End(PlayerbotAI* botAI, bool restoreFollow)
 {
     GoTravelInfo& info = botAI->GetAiObjectContext()->GetValue<GoTravelInfo&>("go travel")->Get();
-    bool const addFollow = restoreFollow && info.active && info.restoreFollow;
+    Player* master = botAI->GetMaster();
+    bool const shouldFollow =
+        info.active ? info.restoreFollow : master && master != botAI->GetBot() && !GET_PLAYERBOT_AI(master);
+    bool const addFollow = restoreFollow && shouldFollow;
 
     info = GoTravelInfo();
 
