@@ -101,11 +101,19 @@ namespace BlackwingLairHelpers
     constexpr float EBONROC_PULL_CLEARANCE = 20.0f;
     // A held Wyrmguard is pulled back until it is this far from the foot: aggro 23 yd, reach 7.83 yd and a margin.
     constexpr float WYRMGUARD_PULL_BACK_DISTANCE = 45.0f;
+    // An owner takes its Wyrmguard when it is this close (taunt range is 30 yd).
+    constexpr float WYRMGUARD_TAKE_RANGE = 25.0f;
     // The puller waits at most this long for Ebonroc to walk up his route (a cycle of his is about 50 s), then the
     // request ends with an error to the leader.
     constexpr time_t WYRMGUARD_PULL_WAIT_LIMIT_S = 60;
     // The puller walks to this far past WYRMGUARD_PULL_BACK_DISTANCE from the foot, so that the pack ends beyond it.
     constexpr float WYRMGUARD_PULL_BACK_REACH = 10.0f;
+    // The off-tanks go to their stations while the leader is this close to the foot of Ebonroc's ramp.
+    constexpr float WYRMGUARD_STATION_LEADER_RANGE = 110.0f;
+    // A station is this far to the side of the point where the puller ends the pull back, so that the Wyrmguards
+    // arrive within taunt reach of both off-tanks.
+    constexpr float WYRMGUARD_STATION_SIDE = 10.0f;
+    constexpr float WYRMGUARD_STATION_RADIUS = 3.0f;
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
     bool AreRazorgoreEggsAlive(PlayerbotAI* botAI);
@@ -130,6 +138,11 @@ namespace BlackwingLairHelpers
     Player* GetWyrmguardPuller(PlayerbotAI* botAI);
     // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
     float GetWyrmguardPullBackAngle(PlayerbotAI* botAI);
+    // The station of an off-tank: beside the point where the puller ends the pull back. False for slot 0 and for a bot
+    // that is not an owner.
+    bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station);
+    // True while an off-tank must wait at its station: before the pull, and after it until the Wyrmguard is in reach.
+    bool IsWyrmguardStationActive(PlayerbotAI* botAI);
     // The request of the puller has waited WYRMGUARD_PULL_WAIT_LIMIT_S and extraS more for Ebonroc.
     bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS = 0);
     bool IsWyrmguardPullHeld(PlayerbotAI* botAI, Unit const* target);

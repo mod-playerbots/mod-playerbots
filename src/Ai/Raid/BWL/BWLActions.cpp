@@ -311,9 +311,6 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 
 // Trash
 
-static constexpr float WYRMGUARD_TAKE_RANGE = 25.0f;
-// The owner stops this much inside the take range, so that the taunt reaches.
-static constexpr float WYRMGUARD_TAKE_MARGIN = 5.0f;
 // The spread walks this far past the gap to the distance, because the Wyrmguard follows a step behind.
 static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
 
@@ -337,10 +334,6 @@ bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
     Unit* wyrmguard = GetAssignedWyrmguard(botAI);
     if (!wyrmguard)
         return false;
-
-    // The owner goes to its Wyrmguard at once, wherever the raid waits, and takes it in taunt range.
-    if (wyrmguard->GetVictim() != bot && bot->GetExactDist(wyrmguard) > WYRMGUARD_TAKE_RANGE)
-        return MoveTo(wyrmguard, WYRMGUARD_TAKE_RANGE - WYRMGUARD_TAKE_MARGIN, MovementPriority::MOVEMENT_FORCED);
 
     if (AI_VALUE(Unit*, "current target") != wyrmguard && !Attack(wyrmguard))
         return false;
@@ -461,4 +454,17 @@ bool BwlDeathTalonWyrmguardPullEndAction::Execute(Event event)
     }
 
     return PullEndAction::Execute(event);
+}
+
+// Before the pull the two other owners wait on each side of the point where the puller ends the pull back, so that
+// the Wyrmguards arrive within taunt reach of them and far from the healers and the DPS.
+bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)
+{
+    Position station;
+    if (!IsMovingAllowed() || !GetWyrmguardStation(botAI, station) ||
+        bot->GetExactDist2d(station) < WYRMGUARD_STATION_RADIUS)
+        return false;
+
+    return MoveTo(bot->GetMapId(), station.GetPositionX(), station.GetPositionY(), station.GetPositionZ(), false,
+                  false, false, false, MovementPriority::MOVEMENT_NORMAL, true);
 }

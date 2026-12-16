@@ -164,9 +164,12 @@ bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
     if (!wyrmguard)
         return false;
 
+    // An owner takes its Wyrmguard when it comes in taunt reach, and does not walk to it.
+    if (wyrmguard->GetVictim() != bot)
+        return bot->GetExactDist(wyrmguard) <= WYRMGUARD_TAKE_RANGE;
+
     Unit const* target = AI_VALUE(Unit*, "current target");
-    return wyrmguard->GetVictim() != bot || !target ||
-           (IsPackWyrmguard(target) && IsAssignedToOtherTank(bot, target, owners));
+    return !target || (IsPackWyrmguard(target) && IsAssignedToOtherTank(bot, target, owners));
 }
 
 bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()
@@ -186,6 +189,11 @@ bool BwlDeathTalonWyrmguardRangedTrigger::IsActive()
 bool BwlDeathTalonWyrmguardPullBackTrigger::IsActive()
 {
     return PlayerbotAI::IsTank(bot) && FindWyrmguardToPullBack(botAI);
+}
+
+bool BwlDeathTalonWyrmguardTakePositionTrigger::IsActive()
+{
+    return IsWyrmguardStationActive(botAI);
 }
 
 bool BwlDeathTalonWyrmguardPullEndTrigger::IsActive()

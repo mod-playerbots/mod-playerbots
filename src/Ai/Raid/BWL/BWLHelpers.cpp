@@ -26,6 +26,9 @@ namespace BlackwingLairHelpers
     static constexpr float WYRMGUARD_MARK_RANGE = 80.0f;
     static constexpr uint32 WYRMGUARD_HOLD_LIMIT_MS = 20 * IN_MILLISECONDS;
     static constexpr uint32 WYRMGUARD_PACK_GAP_MS = 30 * IN_MILLISECONDS;
+    // The pack stands within this distance of the middle home, and the list is read again after this long.
+    static constexpr float WYRMGUARD_PACK_SEARCH_RADIUS = 30.0f;
+    static constexpr uint32 WYRMGUARD_PACK_CACHE_INTERVAL_MS = 5 * IN_MILLISECONDS;
     // Ebonroc walks his route within this distance of its foot, and the list is read again after this long.
     static constexpr float EBONROC_SEARCH_RADIUS = 200.0f;
     static constexpr uint32 EBONROC_CACHE_INTERVAL_MS = 5 * IN_MILLISECONDS;
@@ -51,6 +54,7 @@ namespace BlackwingLairHelpers
             uint32 lastSeenMs = 0;
             // The Wyrmguard that this module marked with Skull.
             ObjectGuid skull;
+            EncounterHelpers::InstanceObjectList pack;
             EncounterHelpers::InstanceObjectList ebonroc;
         };
 
@@ -86,6 +90,30 @@ namespace BlackwingLairHelpers
                 tanks.push_back(ObjectAccessor::GetPlayer(bot->GetMap(), guid));
 
             return tanks;
+        }
+
+        // The slot of the bot among the tanks that own a Wyrmguard, or -1.
+        int GetWyrmguardTankSlot(PlayerbotAI* botAI)
+        {
+            ObjectGuid const self = botAI->GetBot()->GetGUID();
+            auto const tanks =
+                botAI->GetAiObjectContext()->GetValue<std::vector<ObjectGuid>>("bwl wyrmguard tanks")->Get();
+            for (uint8 slot = 0; slot < WYRMGUARD_PACK_SIZE && slot < tanks.size(); ++slot)
+            {
+                if (tanks[slot] == self)
+                    return slot;
+            }
+            return -1;
+        }
+
+        GuidVector FindWyrmguardPackGuids(Player* bot)
+        {
+            if (bot->GetMapId() != BWL_MAP_ID)
+                return {};
+
+            return EncounterHelpers::FindCreatureGuidsAround(
+                bot, WYRMGUARD_HOMES[1], WYRMGUARD_PACK_SEARCH_RADIUS,
+                {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)});
         }
 
         GuidVector FindEbonrocGuids(Player* bot)
@@ -134,6 +162,20 @@ namespace BlackwingLairHelpers
             bool const walksAway = std::cos(facing) * dx + std::sin(facing) * dy > 0.0f;
             return !ebonroc->IsInCombat() && ebonroc->isMoving() && walksAway &&
                    std::hypot(dx, dy) >= EBONROC_PULL_CLEARANCE;
+        }
+
+        // At least one Wyrmguard of the pack is alive.
+        bool IsWyrmguardPackAlive(Player* bot)
+        {
+            GuidVector const guids = GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
+                                                      WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids);
+            for (ObjectGuid const& guid : guids)
+            {
+                Creature const* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
+                if (wyrmguard && wyrmguard->IsAlive() && IsPackWyrmguard(wyrmguard))
+                    return true;
+            }
+            return false;
         }
 
         // A pack fight runs while a Wyrmguard was in combat in the last WYRMGUARD_PACK_GAP_MS.
@@ -653,6 +695,40 @@ namespace BlackwingLairHelpers
         Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
         Player* leader = botAI->GetMaster();
         return leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY()) : foot.GetAngle(botAI->GetBot());
+    }
+
+    bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station)
+    {
+        int const slot = GetWyrmguardTankSlot(botAI);
+        if (slot < 1 || !botAI->GetMaster())
+            return false;
+
+        float const angle = GetWyrmguardPullBackAngle(botAI);
+        float const side = angle + (slot == 1 ? M_PI_2 : -M_PI_2);
+        float const distance = WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH;
+        station.Relocate(EBONROC_RAMP_FOOT_X + distance * std::cos(angle) + WYRMGUARD_STATION_SIDE * std::cos(side),
+                         EBONROC_RAMP_FOOT_Y + distance * std::sin(angle) + WYRMGUARD_STATION_SIDE * std::sin(side),
+                         botAI->GetBot()->GetPositionZ());
+        return true;
+    }
+
+    // The off-tank waits at its station while the leader is near the live pack, until it is in combat or its own
+    // Wyrmguard has it or is in take range. The station trigger and the follow multiplier read this answer.
+    bool IsWyrmguardStationActive(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        Player* leader = botAI->GetMaster();
+        if (!PlayerbotAI::IsTank(bot) || bot->IsInCombat() || !leader ||
+            leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
+            GetWyrmguardTankSlot(botAI) < 1 || GetWyrmguardPuller(botAI) == bot || !IsWyrmguardPackAlive(bot))
+            return false;
+
+        if (GetWyrmguardAttackers(botAI).empty())
+            return true;
+
+        // The owners come up to 500 ms after the first attacker, so no own Wyrmguard yet is no reason to leave.
+        Unit const* own = GetAssignedWyrmguard(botAI);
+        return !own || (own->GetVictim() != bot && bot->GetExactDist(own) > WYRMGUARD_TAKE_RANGE);
     }
 
     // The first bot tank that is alive is the puller: the main tank, unless that one is a human or dead.

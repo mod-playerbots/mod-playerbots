@@ -9,6 +9,7 @@
 #include "BWLHelpers.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
+#include "FollowActions.h"
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
 #include "Playerbots.h"
@@ -182,7 +183,10 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
         PlayerbotAI::IsTank(bot) && FindWyrmguardToPullBack(botAI))
         return 0.0f;
 
-    return 1.0f;
+    // Follow, tank assist and reach pull an off-tank away from its station, to the leader or to the pack.
+    bool const leavesStation = dynamic_cast<FollowAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
+                               dynamic_cast<ReachTargetAction*>(action);
+    return leavesStation && IsWyrmguardStationActive(botAI) ? 0.0f : 1.0f;
 }
 
 float DeathTalonWyrmguardPullMultiplier::GetValue(Action* action)

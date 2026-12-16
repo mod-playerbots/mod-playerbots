@@ -49,6 +49,7 @@ public:
         creators["bwl death talon wyrmguard tank spread"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_tank_spread;
         creators["bwl death talon wyrmguard pull back"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_pull_back;
         creators["bwl death talon wyrmguard pull end"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_pull_end;
+        creators["bwl death talon wyrmguard take position"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_take_position;
         creators["bwl death talon wyrmguard ranged"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_ranged;
     }
 
@@ -82,6 +83,7 @@ private:
     static Trigger* bwl_death_talon_wyrmguard_tank_spread(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTankSpreadTrigger(botAI); }
     static Trigger* bwl_death_talon_wyrmguard_pull_back(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardPullBackTrigger(botAI); }
     static Trigger* bwl_death_talon_wyrmguard_pull_end(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardPullEndTrigger(botAI); }
+    static Trigger* bwl_death_talon_wyrmguard_take_position(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTakePositionTrigger(botAI); }
     static Trigger* bwl_death_talon_wyrmguard_ranged(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardRangedTrigger(botAI); }
 };
 
