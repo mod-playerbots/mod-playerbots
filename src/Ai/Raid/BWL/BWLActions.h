@@ -151,6 +151,14 @@ public:
     bool Execute(Event event) override;
 };
 
+class BwlDeathTalonWyrmguardPullStanceAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardPullStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "bwl death talon wyrmguard pull stance") {}
+    bool Execute(Event event) override;
+};
+
 class BwlDeathTalonWyrmguardTakePositionAction : public MovementAction
 {
 public:

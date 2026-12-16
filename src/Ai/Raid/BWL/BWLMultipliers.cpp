@@ -216,6 +216,9 @@ float DeathTalonWyrmguardPullMultiplier::GetValue(Action* action)
             return 1.0f;
 
         bool const ours = dynamic_cast<BwlDeathTalonWyrmguardPullEndAction*>(action) != nullptr;
+        if (ours && NeedsWyrmguardPullStance(botAI))
+            return 1.0f;
+
         return IsWyrmguardPullWaitOver(botAI, ours ? 0 : PullStrategy::GetMaxPullTime()) ? 1.0f : 0.0f;
     }
 

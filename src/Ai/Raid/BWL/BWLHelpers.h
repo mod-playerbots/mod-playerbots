@@ -145,6 +145,9 @@ namespace BlackwingLairHelpers
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
     // The request of the puller has waited WYRMGUARD_PULL_WAIT_LIMIT_S and extraS more for Ebonroc.
     bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS = 0);
+    // A warrior puller that is not in Defensive Stance yet, and the same while the leader is near the live pack.
+    bool NeedsWyrmguardPullStance(PlayerbotAI* botAI);
+    bool IsWyrmguardPullStanceDue(PlayerbotAI* botAI);
     bool IsWyrmguardPullHeld(PlayerbotAI* botAI, Unit const* target);
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI);
     // The puller has cast on the Wyrmguard of its pull request: the tag is out.

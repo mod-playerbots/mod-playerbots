@@ -196,6 +196,11 @@ bool BwlDeathTalonWyrmguardTakePositionTrigger::IsActive()
     return IsWyrmguardStationActive(botAI);
 }
 
+bool BwlDeathTalonWyrmguardPullStanceTrigger::IsActive()
+{
+    return IsWyrmguardPullStanceDue(botAI);
+}
+
 bool BwlDeathTalonWyrmguardPullEndTrigger::IsActive()
 {
     if (!PlayerbotAI::IsTank(bot))
@@ -203,5 +208,6 @@ bool BwlDeathTalonWyrmguardPullEndTrigger::IsActive()
 
     PullStrategy const* strategy = PullStrategy::Get(botAI);
     Unit const* target = strategy ? strategy->GetTarget() : nullptr;
-    return IsPackWyrmguard(target) && (GetWyrmguardPuller(botAI) != bot || IsWyrmguardPullWaitOver(botAI));
+    return IsPackWyrmguard(target) && (GetWyrmguardPuller(botAI) != bot || NeedsWyrmguardPullStance(botAI) ||
+                                       IsWyrmguardPullWaitOver(botAI));
 }

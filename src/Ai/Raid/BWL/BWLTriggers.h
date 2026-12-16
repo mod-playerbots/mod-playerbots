@@ -166,12 +166,21 @@ public:
     bool IsActive() override;
 };
 
-// The request of the pull strategy ends at once for a bot that is not the puller, and when the wait of the puller for
-// Ebonroc ran out. The module ends the request of the puller when its tag is out.
+// The request of the pull strategy ends at once for a bot that is not the puller or a warrior puller without Defensive
+// Stance, and when the wait of the puller for Ebonroc ran out. The module ends it when the tag is out.
 class BwlDeathTalonWyrmguardPullEndTrigger : public Trigger
 {
 public:
     BwlDeathTalonWyrmguardPullEndTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl death talon wyrmguard pull end") {}
+    bool IsActive() override;
+};
+
+// A warrior puller takes Defensive Stance when the leader comes near the pack, before a pull request exists.
+class BwlDeathTalonWyrmguardPullStanceTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardPullStanceTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard pull stance") {}
     bool IsActive() override;
 };
 

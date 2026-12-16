@@ -742,8 +742,8 @@ namespace BlackwingLairHelpers
         return nullptr;
     }
 
-    // True while a bot may not pull the pack yet: only the puller pulls, and only when Ebonroc is clear. With no bot
-    // tank nothing is held, so a human or another module can pull.
+    // True while a bot may not pull the pack yet: only the puller pulls, and only when Ebonroc is clear and a warrior
+    // is in Defensive Stance. With no bot tank nothing is held, so a human or another module can pull.
     bool IsWyrmguardPullHeld(PlayerbotAI* botAI, Unit const* target)
     {
         if (!IsPackWyrmguard(target) || target->IsInCombat())
@@ -756,7 +756,24 @@ namespace BlackwingLairHelpers
         if (puller != botAI->GetBot())
             return true;
 
-        return !IsEbonrocClearForPull(puller);
+        return NeedsWyrmguardPullStance(botAI) || !IsEbonrocClearForPull(puller);
+    }
+
+    bool NeedsWyrmguardPullStance(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        return bot->getClass() == CLASS_WARRIOR && botAI->HasSpell("defensive stance") &&
+               !botAI->HasAura("defensive stance", bot);
+    }
+
+    // A warrior puller takes Defensive Stance while the leader is near the live pack, before any request exists.
+    bool IsWyrmguardPullStanceDue(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        Player* leader = botAI->GetMaster();
+        return NeedsWyrmguardPullStance(botAI) && !bot->IsInCombat() && leader &&
+               leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < WYRMGUARD_STATION_LEADER_RANGE &&
+               GetWyrmguardPuller(botAI) == bot && IsWyrmguardPackAlive(bot);
     }
 
     // The request has waited for Ebonroc this long, and the puller has not tagged.

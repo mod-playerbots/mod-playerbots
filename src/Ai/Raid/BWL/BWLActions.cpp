@@ -448,12 +448,21 @@ bool BwlDeathTalonWyrmguardPullEndAction::Execute(Event event)
     Unit const* target = strategy ? strategy->GetTarget() : nullptr;
     if (IsPackWyrmguard(target) && GetWyrmguardPuller(botAI) == bot)
     {
-        if (!target->IsInCombat())
-            botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                "bwl_wyrmguard_pull_wait_error", "Pull cancelled: a drake is too close to the pack.", {}));
+        PlayerbotTextMgr& texts = PlayerbotTextMgr::instance();
+        if (NeedsWyrmguardPullStance(botAI))
+            botAI->TellError(texts.GetBotTextOrDefault("bwl_wyrmguard_pull_stance_error",
+                                                       "Pull cancelled: I need Defensive Stance first.", {}));
+        else if (!target->IsInCombat())
+            botAI->TellError(texts.GetBotTextOrDefault("bwl_wyrmguard_pull_wait_error",
+                                                       "Pull cancelled: a drake is too close to the pack.", {}));
     }
 
     return PullEndAction::Execute(event);
+}
+
+bool BwlDeathTalonWyrmguardPullStanceAction::Execute(Event event)
+{
+    return botAI->DoSpecificAction("defensive stance", event, true);
 }
 
 // Before the pull the two other owners wait on each side of the point where the puller ends the pull back, so that
