@@ -138,7 +138,7 @@ bool CheckMountStateAction::Execute(Event /*event*/)
     }
 
     bool inBattleground = bot->InBattleground();
-    bool const noRealMaster = (!master || master == bot || GoTravel::IsActive(botAI));
+    bool const noRealMaster = (!master || master == bot);
     // Dismounting sends SMSG_FORCE_RUN_SPEED_CHANGE, which re-runs this action; don't remount over in-range loot.
     bool const lootTargetInRange = IsLootTargetInRange();
 
@@ -179,7 +179,7 @@ bool CheckMountStateAction::isUseful()
         !bot->IsOutdoors() || bot->InArena())
         return false;
 
-    master = GetMaster();
+    master = GoTravel::IsActive(botAI) ? nullptr : GetMaster();
 
     // Get shapeshift states, only applicable when there's a master
     if (master)
@@ -585,7 +585,7 @@ int32 CheckMountStateAction::CalculateMasterMountSpeed(Player* master) const
         return 59;
 
     // check if bot has master and if master is self
-    bool const noRealMaster = (!master || master == bot || GoTravel::IsActive(botAI));
+    bool const noRealMaster = (!master || master == bot);
 
     if (!noRealMaster && !bot->InBattleground())
     {
@@ -616,7 +616,7 @@ int32 CheckMountStateAction::CalculateMasterMountSpeed(Player* master) const
 
 uint32 CheckMountStateAction::GetMountType(Player* master) const
 {
-    bool const noRealMaster = (!master || master == bot || GoTravel::IsActive(botAI));
+    bool const noRealMaster = (!master || master == bot);
 
     if (noRealMaster)
         return (!bot->InBattleground() && BotCanUseFlyingMount(bot)) ? 1 : 0;
