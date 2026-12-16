@@ -69,6 +69,8 @@ namespace
     }};
 
     constexpr std::array<uint32, 2> LIFT_DECORATIONS = {186452, 190119};
+
+    constexpr std::array<uint32, 1> QUEST_SHIPS = {187038};
 }
 
 // Prints all path properties as a comma-separated string (in the same order as the constructor arguments).
@@ -2287,12 +2289,13 @@ void TravelNodeMap::generateAreaTriggerNodes()
 // Finds where to wait for a boat that moors over open water. The ground under its stop is the sea floor, and
 // the pier is a WMO (vmap, not terrain) that goes out from the shore. The function tries bearings around the
 // stop. It selects the nearest dry surface on the navmesh, some yards inward, in the boarding distance.
-bool TravelNodeMap::FindPierWaitPoint(Map* map, WorldPosition stop, WorldPosition& waitPoint)
+bool TravelNodeMap::FindPierWaitPoint(Map* map, WorldPosition stop, float maxRise, WorldPosition& waitPoint)
 {
     constexpr uint32 BEARINGS = 32;
     constexpr float PROBE_STEP = 2.0f;
     constexpr float PIER_INSET = 3.0f;
     constexpr float MAX_WAIT_DISTANCE = 35.0f;  // The boarding distance of MovementAction
+    constexpr float MAX_WAIT_DROP = 10.0f;
 
     dtNavMesh const* navMesh = map->GetMapCollisionData().GetMMapData().GetNavMesh();
     dtNavMeshQuery const* query = map->GetMapCollisionData().GetMMapData().GetNavMeshQuery();
@@ -2306,8 +2309,8 @@ bool TravelNodeMap::FindPierWaitPoint(Map* map, WorldPosition stop, WorldPositio
         float const x = stop.GetPositionX() + std::cos(angle) * d;
         float const y = stop.GetPositionY() + std::sin(angle) * d;
         map->EnsureGridCreated(Acore::ComputeGridCoord(x, y));
-        float const z = map->GetHeight(x, y, stop.GetPositionZ() + 15.0f, true, 40.0f);
-        if (z <= INVALID_HEIGHT)
+        float const z = map->GetHeight(x, y, stop.GetPositionZ() + maxRise, true, 40.0f);
+        if (z <= INVALID_HEIGHT || z < stop.GetPositionZ() - MAX_WAIT_DROP)
             return false;
 
         WorldPosition surface(stop.GetMapId(), x, y, z);
@@ -2367,9 +2370,9 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
         // Ship stops are in the middle of the harbor, so the point on the ground is the sea floor. Thus
         // wait on the pier. A stop with no pier in the boarding range keeps the position on the ground.
         if (exitPos.isInWater())
-            FindPierWaitPoint(map, *node->getPosition(), exitPos);
+            FindPierWaitPoint(map, *node->getPosition(), 15.0f, exitPos);
         else if (dockName == "dock" && deckPos.GetPositionZ() - exitPos.GetPositionZ() > 5.0f)
-            FindPierWaitPoint(map, deckPos, exitPos);
+            FindPierWaitPoint(map, deckPos, 3.0f, exitPos);
     }
 
     // A manually placed node with the name "<ship node name><dockName>" in 75y replaces the
@@ -2415,17 +2418,6 @@ void TravelNodeMap::makeDockNode(TravelNode* node, WorldPosition exitPos, std::s
 
         if (n->getPosition()->isInWater() && !exitPos.isInWater())
             n->setPoint(exitPos);
-
-        if (dockName == "dock" && !exitPos.isInWater() &&
-            n->getPosition()->GetPositionZ() < exitPos.GetPositionZ() - 5.0f)
-        {
-            LOG_INFO("playerbots",
-                     "-- dock '{}' moved from the tower foot (z {:.1f}) to the platform ({:.1f},{:.1f},{:.1f})",
-                     n->getName(), n->getPosition()->GetPositionZ(), exitPos.GetPositionX(), exitPos.GetPositionY(),
-                     exitPos.GetPositionZ());
-            n->removeLinkTo(nullptr, true);
-            n->setPoint(exitPos);
-        }
 
         for (TravelNode* copy : curated)
             if (copy != n && copy->getPosition()->isInWater())
@@ -2521,7 +2513,8 @@ void TravelNodeMap::generateTransportNodes()
         if (!data || (data->type != GAMEOBJECT_TYPE_TRANSPORT && data->type != GAMEOBJECT_TYPE_MO_TRANSPORT))
             continue;
 
-        if (data->displayId == DISPLAY_ID_PLUNGER || IsLiftDecoration(entry))
+        if (data->displayId == DISPLAY_ID_PLUNGER || IsLiftDecoration(entry) ||
+            std::find(QUEST_SHIPS.begin(), QUEST_SHIPS.end(), entry) != QUEST_SHIPS.end())
             continue;
 
         uint32 pathId = data->moTransport.taxiPathId;

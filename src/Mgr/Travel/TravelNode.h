@@ -731,7 +731,7 @@ public:
     void generatePortalNodes();
     void makeDockNode(TravelNode* node, WorldPosition exitPos,
                       std::string const dockName);
-    bool FindPierWaitPoint(Map* map, WorldPosition stop, WorldPosition& waitPoint);
+    bool FindPierWaitPoint(Map* map, WorldPosition stop, float maxRise, WorldPosition& waitPoint);
     void generateZoneMeanNodes();
 
     void generateWalkPathMap(uint32 mapId);
