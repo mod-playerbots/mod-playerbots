@@ -108,7 +108,7 @@ namespace BlackwingLairHelpers
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI);
     Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI);
     Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard);
-    bool AreWyrmguardsHeldAndSpread(std::vector<Unit*> const& wyrmguards);
+    bool AreWyrmguardsHeldAndSpread(PlayerbotAI* botAI, std::vector<Unit*> const& wyrmguards);
     bool IsNearWyrmguardPack(Player const* bot);
     bool MarkWyrmguards(PlayerbotAI* botAI);
     std::vector<Unit*> GetUnengagedDrakes(Player* bot);

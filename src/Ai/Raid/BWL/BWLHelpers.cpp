@@ -396,7 +396,8 @@ namespace BlackwingLairHelpers
 
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI)
     {
-        return IsWyrmguardHoldRunning(botAI->GetBot()) && !AreWyrmguardsHeldAndSpread(GetWyrmguardAttackers(botAI));
+        return IsWyrmguardHoldRunning(botAI->GetBot()) &&
+               !AreWyrmguardsHeldAndSpread(botAI, GetWyrmguardAttackers(botAI));
     }
 
     // The nearest Wyrmguard that is in War Stomp reach of a ranged bot and does not attack it.
@@ -424,8 +425,9 @@ namespace BlackwingLairHelpers
         float nearestDistance = WYRMGUARD_SPREAD_DISTANCE;
         for (Unit* other : GetWyrmguardAttackers(botAI))
         {
+            // Two Wyrmguards on one tank are no reason for the tank to move.
             float const distance = wyrmguard->GetExactDist(other);
-            if (other != wyrmguard && distance < nearestDistance)
+            if (other != wyrmguard && distance < nearestDistance && other->GetVictim() != wyrmguard->GetVictim())
             {
                 nearest = other;
                 nearestDistance = distance;
@@ -434,8 +436,19 @@ namespace BlackwingLairHelpers
         return nearest;
     }
 
-    bool AreWyrmguardsHeldAndSpread(std::vector<Unit*> const& wyrmguards)
+    bool AreWyrmguardsHeldAndSpread(PlayerbotAI* botAI, std::vector<Unit*> const& wyrmguards)
     {
+        auto const owners = GetWyrmguardOwners(botAI);
+        auto const ownerOf = [&owners](Unit const* wyrmguard) -> Player const*
+        {
+            for (auto const& [candidate, owner] : owners)
+            {
+                if (candidate == wyrmguard)
+                    return owner;
+            }
+            return nullptr;
+        };
+
         for (size_t i = 0; i < wyrmguards.size(); ++i)
         {
             Unit* victim = wyrmguards[i]->GetVictim();
@@ -445,7 +458,13 @@ namespace BlackwingLairHelpers
 
             for (size_t j = i + 1; j < wyrmguards.size(); ++j)
             {
-                if (wyrmguards[i]->GetExactDist(wyrmguards[j]) < WYRMGUARD_SPREAD_DISTANCE)
+                // Two on one tank are held only when that tank owns both, and they stand together by design.
+                if (wyrmguards[j]->GetVictim() == victim)
+                {
+                    if (ownerOf(wyrmguards[i]) != tank || ownerOf(wyrmguards[j]) != tank)
+                        return false;
+                }
+                else if (wyrmguards[i]->GetExactDist(wyrmguards[j]) < WYRMGUARD_SPREAD_DISTANCE)
                     return false;
             }
         }
