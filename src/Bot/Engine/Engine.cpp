@@ -38,6 +38,12 @@ void ActionExecutionListeners::After(Action* action, bool executed, Event event)
     }
 }
 
+void ActionExecutionListeners::OnActionSkipped(std::string const& name, ActionSkipReason reason)
+{
+    for (ActionExecutionListener* listener : listeners)
+        listener->OnActionSkipped(name, reason);
+}
+
 bool ActionExecutionListeners::OverrideResult(Action* action, bool executed, Event event)
 {
     bool result = executed;
@@ -142,6 +148,15 @@ void Engine::Init()
     }
 }
 
+void Engine::NotifyActionSkipped(ActionNode* node, ActionSkipReason reason)
+{
+    if (actionExecutionListeners.Empty())
+        return;
+
+    Action* action = node->getAction();
+    actionExecutionListeners.OnActionSkipped(action ? action->getName() : node->getName(), reason);
+}
+
 bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
 {
     LogAction("--- AI Tick ---");
@@ -182,6 +197,7 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
         if (!action)
         {
             LogAction("A:%s - UNKNOWN", actionNode->getName().c_str());
+            NotifyActionSkipped(actionNode, ActionSkipReason::UnknownAction);
         }
         else if (action->isUseful())
         {
@@ -215,6 +231,7 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
 
                     if (MultiplyAndPush(actionNode->getPrerequisites(), relevance + 0.002f, false, event, "prereq"))
                     {
+                        NotifyActionSkipped(actionNode, ActionSkipReason::Prerequisite);
                         PushAgain(actionNode, relevance + 0.001f, event);
                         continue;
                     }
@@ -242,12 +259,15 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
             else
             {
                 LogAction("A:%s - IMPOSSIBLE", action->getName().c_str());
+                NotifyActionSkipped(actionNode,
+                                    relevance > 0 ? ActionSkipReason::Impossible : ActionSkipReason::NoRelevance);
                 MultiplyAndPush(actionNode->getAlternatives(), relevance + 0.003f, false, event, "alt");
             }
         }
         else
         {
             LogAction("A:%s - USELESS", action->getName().c_str());
+            NotifyActionSkipped(actionNode, ActionSkipReason::NotUseful);
             lastRelevance = relevance;
         }
 
@@ -323,12 +343,10 @@ ActionResult Engine::ExecuteAction(std::string const name, Event event, std::str
     bool result = false;
 
     ActionNode* actionNode = CreateActionNode(name);
-    if (!actionNode)
-        return ACTION_RESULT_UNKNOWN;
-
-    Action* action = InitializeAction(actionNode);
+    Action* action = actionNode ? InitializeAction(actionNode) : nullptr;
     if (!action)
     {
+        actionExecutionListeners.OnActionSkipped(name, ActionSkipReason::UnknownAction);
         delete actionNode;
         return ACTION_RESULT_UNKNOWN;
     }
@@ -341,12 +359,14 @@ ActionResult Engine::ExecuteAction(std::string const name, Event event, std::str
 
     if (!action->isUseful())
     {
+        NotifyActionSkipped(actionNode, ActionSkipReason::NotUseful);
         delete actionNode;
         return ACTION_RESULT_USELESS;
     }
 
     if (!action->isPossible())
     {
+        NotifyActionSkipped(actionNode, ActionSkipReason::Impossible);
         delete actionNode;
         return ACTION_RESULT_IMPOSSIBLE;
     }
@@ -599,10 +619,15 @@ bool Engine::ListenAndExecute(Action* action, Event event)
         return actionExecuted;
     }
 
-    if (actionExecutionListeners.Before(action, event))
+    if (!actionExecutionListeners.Before(action, event))
+        actionExecutionListeners.OnActionSkipped(action->getName(), ActionSkipReason::BeforeVeto);
+    else if (!actionExecutionListeners.AllowExecution(action, event))
     {
-        actionExecuted = actionExecutionListeners.AllowExecution(action, event) ? action->Execute(event) : true;
+        actionExecutionListeners.OnActionSkipped(action->getName(), ActionSkipReason::ExecutionDenied);
+        actionExecuted = true;
     }
+    else
+        actionExecuted = action->Execute(event);
 
     if (botAI->HasStrategy("debug", BOT_STATE_NON_COMBAT))
     {

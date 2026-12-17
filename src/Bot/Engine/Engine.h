@@ -30,6 +30,18 @@ enum ActionResult
     ACTION_RESULT_FAILED
 };
 
+enum class ActionSkipReason
+{
+    UnknownAction,
+    NotUseful,
+    NoControl,
+    NoRelevance,
+    Impossible,
+    Prerequisite,
+    BeforeVeto,
+    ExecutionDenied
+};
+
 class ActionExecutionListener
 {
 public:
@@ -39,6 +51,11 @@ public:
     virtual bool AllowExecution(Action* action, Event event) = 0;
     virtual void After(Action* action, bool executed, Event event) = 0;
     virtual bool OverrideResult(Action* action, bool executed, Event event) = 0;
+
+    // The engine did not call Execute for this candidate. A prerequisite can cause a later retry.
+    // Use the resolved action name as in Before/After, or the requested name for UnknownAction.
+    // A listener veto still produces the usual After callback with the final engine result.
+    virtual void OnActionSkipped(std::string const& /*name*/, ActionSkipReason /*reason*/) {}
 };
 
 class ActionExecutionListeners : public ActionExecutionListener
@@ -50,6 +67,9 @@ public:
     bool AllowExecution(Action* action, Event event) override;
     void After(Action* action, bool executed, Event event) override;
     bool OverrideResult(Action* action, bool executed, Event event) override;
+    void OnActionSkipped(std::string const& name, ActionSkipReason reason) override;
+
+    bool Empty() const { return listeners.empty(); }
 
     void Add(ActionExecutionListener* listener) { listeners.push_back(listener); }
 
@@ -103,6 +123,7 @@ private:
 
 protected:
     void LogAction(char const* format, ...);
+    void NotifyActionSkipped(ActionNode* node, ActionSkipReason reason);
     bool MultiplyAndPush(std::vector<NextAction> actions, float forceRelevance, bool skipPrerequisites, Event event,
                          char const* pushType);
     void Reset();
