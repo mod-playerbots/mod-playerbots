@@ -2966,7 +2966,6 @@ bool MoveOutOfHarmfulLiquidAction::Execute(Event /*event*/)
 
 bool MoveOutOfHarmfulLiquidAction::FindDryGround()
 {
-    // Search the rings from the inside out, so that the bot goes to the nearest safe ground.
     static constexpr std::array<float, 12> RING_RADII = {2.0f,  4.0f,  6.0f,  9.0f,  12.0f, 16.0f,
                                                          20.0f, 25.0f, 30.0f, 40.0f, 50.0f, 60.0f};
     constexpr uint32 DIRECTIONS = 16;

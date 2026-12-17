@@ -64,6 +64,7 @@ private:
 
     WorldLocation _checkedSpot;
     bool _checkedSpotHarmful = false;
+    uint32 _checkedMs = 0;
 };
 
 class FormationValue : public ManualSetValue<Formation*>

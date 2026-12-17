@@ -102,12 +102,16 @@ WorldLocation MoveAheadFormation::GetSpotLocation()
 
 bool MoveAheadFormation::IsInHarmfulLiquid(WorldLocation const& spot)
 {
-    // Follow asks for the spot on each tick. Query the terrain again only after the spot moves.
+    // Follow asks for the spot on each tick. Query the terrain again after the spot moves or after a short time.
+    // A small move can put the spot across the edge of the lava.
     constexpr float RECHECK_DISTANCE = 0.5f;
+    constexpr uint32 RECHECK_MS = 2 * IN_MILLISECONDS;
 
-    if (_checkedSpot.GetMapId() != spot.GetMapId() || _checkedSpot.GetExactDist(spot) > RECHECK_DISTANCE)
+    if (_checkedSpot.GetMapId() != spot.GetMapId() || _checkedSpot.GetExactDist(spot) > RECHECK_DISTANCE ||
+        GetMSTimeDiffToNow(_checkedMs) > RECHECK_MS)
     {
         _checkedSpot = spot;
+        _checkedMs = getMSTime();
         _checkedSpotHarmful =
             ai::liquid::IsHarmfulAt(bot, spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ());
     }
