@@ -28,46 +28,60 @@ class LastMovement
 {
 public:
     LastMovement();
-    LastMovement(LastMovement& other);
+    LastMovement(LastMovement const& other);
 
     LastMovement& operator=(LastMovement const& other)
     {
         taxiNodes = other.taxiNodes;
         taxiMaster = other.taxiMaster;
-        lastFollow = other.lastFollow;
         lastAreaTrigger = other.lastAreaTrigger;
         lastMoveShort = other.lastMoveShort;
         lastPath = other.lastPath;
         nextTeleport = other.nextTeleport;
         priority = other.priority;
+        msTime = other.msTime;
+        holdStartMs = other.holdStartMs;
+        holdDurationMs = other.holdDurationMs;
+        lastTransportEntry = other.lastTransportEntry;
+        lastCompletedTransportEntry = other.lastCompletedTransportEntry;
+        rideBoardedAt = other.rideBoardedAt;
+        rideSettled = other.rideSettled;
+        flightRefusedUntil = other.flightRefusedUntil;
         return *this;
     };
 
     void clear();
 
     void Set(Unit* follow);
-    void Set(uint32 mapId, float x, float y, float z, float ori, float delayTime, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
+    void Set(uint32 mapId, float x, float y, float z, float ori,
+             MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
+    // SetHold is separate from Set. Thus a bot can hold its position and keep its last movement information.
+    void SetHold(uint32 durationMs, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
+    bool IsHoldActive() const;
 
     void setShort(WorldPosition point);
     void setPath(TravelPath path);
 
     std::vector<uint32> taxiNodes;
     ObjectGuid taxiMaster;
-    Unit* lastFollow;
     uint32 lastAreaTrigger;
     time_t lastFlee;
-    uint32 lastMoveToMapId;
-    float lastMoveToX;
-    float lastMoveToY;
-    float lastMoveToZ;
-    float lastMoveToOri;
-    float lastdelayTime;
     WorldPosition lastMoveShort;
     uint32 msTime;
     MovementPriority priority;
+    uint32 holdStartMs{0};
+    uint32 holdDurationMs{0};
     TravelPath lastPath;
     time_t nextTeleport;
-    std::future<TravelPath> future;
+    // The entry of the transport that the bot rides during the journey. RideTransport controls the ride
+    // while the bot is on it. WaitForTransport clears the entry when the bot leaves the transport. 0 = none.
+    uint32 lastTransportEntry{0};
+    // The board wait skips this entry, so the bot does not board again the ship that it left.
+    // Known limit: a round trip on the same ship.
+    uint32 lastCompletedTransportEntry{0};
+    WorldPosition rideBoardedAt;
+    bool rideSettled{false};
+    time_t flightRefusedUntil{0};
 };
 
 class LastMovementValue : public ManualSetValue<LastMovement&>

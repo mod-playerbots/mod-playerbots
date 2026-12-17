@@ -275,8 +275,8 @@ namespace
 {
 
 // Fun fact: bool exact_waypoint, the 8th parameter of MovementAction::MoveTo(), does not actually
-// issue a straight-line movement to the point. It skips the module's SearchForBestPath (which
-// determines the destination's height) but not the core's pathfinding via MotionMaster::MovePoint.
+// issue a straight-line movement to the point. It skips the route pipeline of the module (MoveTo2),
+// but not the pathfinding of the core through MotionMaster::MovePoint.
 bool MoveStraightTo(PlayerbotAI* botAI, float x, float y, float z, MovementPriority priority)
 {
     if (!botAI->CanMove())
@@ -302,13 +302,8 @@ bool MoveStraightTo(PlayerbotAI* botAI, float x, float y, float z, MovementPrior
     motionMaster->Clear();
     motionMaster->MoveSplinePath(&path);
 
-    float const delay = std::clamp(
-        IN_MILLISECONDS * distance / bot->GetSpeed(MOVE_RUN) -
-            static_cast<float>(botAI->GetReactDelay()),
-        0.0f, static_cast<float>(sPlayerbotAIConfig.MaxWaitForMove));
-
     botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get().Set(
-        SSC_MAP_ID, x, y, z, bot->GetOrientation(), delay, priority);
+        SSC_MAP_ID, x, y, z, bot->GetOrientation(), priority);
     return true;
 }
 
