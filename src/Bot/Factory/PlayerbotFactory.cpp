@@ -43,6 +43,7 @@
 #include "World.h"
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <unordered_set>
 #include <utility>
 
@@ -2426,8 +2427,9 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         float score = -1.0f;
     };
 
-    // Pick at random among the wearable candidates that score at least RandomGearScoreRatio of the best one.
-    auto pickItemForSlot = [&](uint8 slot, std::vector<std::pair<uint32, int32>> const& ids) -> SlotPick
+    // Pick at random among the wearable candidates that score at least RandomGearScoreRatio of the best one
+    // and at least minScore.
+    auto pickItemForSlot = [&](uint8 slot, std::vector<std::pair<uint32, int32>> const& ids, float minScore) -> SlotPick
     {
         std::vector<SlotPick> ranked;
         ranked.reserve(ids.size());
@@ -2450,7 +2452,7 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         std::vector<SlotPick> wearable;
         for (SlotPick const& candidate : ranked)
         {
-            if (candidate.score <= -1.0f)
+            if (candidate.score <= -1.0f || candidate.score < minScore)
                 break;
             // The first wearable item has the best score. If that score is 0 or less, the bot uses only that item.
             if (!wearable.empty() &&
@@ -2463,6 +2465,9 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
             if (!CanEquipUnseenItem(slot, dest, candidate.itemId))
                 continue;
             wearable.push_back(candidate);
+            // A ratio of 1 keeps the first best item, so ties do not add randomness.
+            if (scoreRatio >= 1.0f)
+                break;
         }
 
         if (wearable.empty())
@@ -2641,8 +2646,12 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
             continue;
         }
 
-        SlotPick const pick = pickItemForSlot(slot, ids);
-        float const bestScoreForSlot = pick.score;
+        // An incremental upgrade must score at least 1.2 times the equipped item.
+        float minScore = std::numeric_limits<float>::lowest();
+        if (incremental && oldItem)
+            minScore = 1.2f * calculator.CalculateItem(oldItem->GetEntry(), oldItem->GetItemRandomPropertyId(), slot);
+
+        SlotPick const pick = pickItemForSlot(slot, ids, minScore);
         uint32 const bestItemForSlot = pick.itemId;
         int32 const bestRandomPropForSlot = pick.randomProp;
 
@@ -2654,13 +2663,6 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         if (!CanEquipUnseenItem(slot, dest, bestItemForSlot))
         {
             continue;
-        }
-
-        if (incremental && oldItem)
-        {
-            float old_score = calculator.CalculateItem(oldItem->GetEntry(), oldItem->GetItemRandomPropertyId(), slot);
-            if (bestScoreForSlot < 1.2f * old_score)
-                continue;
         }
         if (oldItem)
         {
@@ -2734,7 +2736,7 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
             if (ids.empty())
                 continue;
 
-            SlotPick const pick = pickItemForSlot(slot, ids);
+            SlotPick const pick = pickItemForSlot(slot, ids, std::numeric_limits<float>::lowest());
             uint32 const bestItemForSlot = pick.itemId;
             int32 const bestRandomPropForSlot = pick.randomProp;
 
