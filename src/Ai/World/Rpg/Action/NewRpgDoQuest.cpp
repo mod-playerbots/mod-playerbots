@@ -84,7 +84,7 @@ bool NewRpgAttackQuestTargetAction::Execute(Event /*event*/)
     bot->SetSelection(target->GetGUID());
     context->GetValue<Unit*>("current target")->Set(target);
 
-    // Halt even when the attack is deferred: the in-flight spline ends on the mob itself.
+    // Stop the move before the attack. The active spline ends at the position of the mob.
     LastMovement& lastMovement = AI_VALUE(LastMovement&, "last movement");
     bool moveControlled = bot->GetMotionMaster()->GetMotionSlotType(MOTION_SLOT_CONTROLLED) != NULL_MOTION_TYPE;
     if (bot->isMoving() && lastMovement.priority < MovementPriority::MOVEMENT_COMBAT && !moveControlled)
@@ -140,7 +140,7 @@ QuestStatusData const* NewRpgDoQuestAction::GetQuestStatus(uint32 questId) const
 
 bool NewRpgDoQuestAction::IsObjectiveCompleted(NewRpgInfo::DoQuest const& data) const
 {
-    // -1 while heading to turn-in; a quest that reverted to incomplete needs a fresh objective.
+    // The index is -1 for the turn-in. If the quest becomes incomplete again, the bot selects a new objective.
     if (data.objectiveIdx < 0)
         return true;
 
@@ -256,7 +256,7 @@ bool NewRpgDoQuestAction::SelectObjectivePoi(NewRpgInfo::DoQuest& data)
     return true;
 }
 
-// Quest POI rows carry x/y only, so the turn-in goes by the ender's spawn point.
+// A quest POI has no height, so the bot goes to the spawn point of the quest ender.
 bool NewRpgDoQuestAction::SelectQuestEnder(NewRpgInfo::DoQuest& data)
 {
     GuidPosition const* spawn = sTravelMgr.SelectQuestEnderSpawn(bot, data.questId, data.triedSpawns, data.ordered);
@@ -329,7 +329,7 @@ bool NewRpgDoQuestAction::HasNeededQuestItem(GameObject* go) const
     return false;
 }
 
-// Bounded: a despawned corpse leaves "loot target" set with nothing to clear it.
+// The hold has a time limit, because nothing clears "loot target" after the corpse despawns.
 bool NewRpgDoQuestAction::HoldForLoot(NewRpgInfo::DoQuest& data)
 {
     if (AI_VALUE(LootObject, "loot target").IsEmpty())
@@ -379,7 +379,7 @@ WorldObject* NewRpgDoQuestAction::ScanEntryObjectives(NewRpgInfo::DoQuest const&
 
         if (entry > 0)
         {
-            // A credit marker is never spawned itself; only its kill sources are.
+            // A credit marker has no spawn, so add the creatures that give its kill credit.
             creatureEntries.push_back(uint32(entry));
             std::vector<uint32> const& sources = sTravelMgr.GetQuestKillSources(data.questId, uint32(idx));
             creatureEntries.insert(creatureEntries.end(), sources.begin(), sources.end());
@@ -572,13 +572,13 @@ bool NewRpgDoQuestAction::EngageCreature(NewRpgInfo::DoQuest& data, Creature* cr
 
     if (!bot->IsValidAttackTarget(creature))
     {
-        // Most item-on-target quests lack the CAST flag, so try the quest's source item first.
+        // Most quests that use an item on a target have no CAST flag. Try the source item first.
         if (data.quest && data.quest->GetSrcItemId())
             if (Item* item = bot->GetItemByEntry(data.quest->GetSrcItemId()))
                 if (GetItemUseSpell(item))
                     return EngageCastTarget(data, creature, item);
 
-        // Speak-to credit only for gossip NPCs; triggers and immune mobs need something the bot can't do.
+        // Only a gossip NPC gives speak-to credit. The bot cannot get credit from a trigger or an immune mob.
         if (creature->HasNpcFlag(UNIT_NPC_FLAG_GOSSIP))
             return EngageTalkTarget(data, creature);
 
@@ -592,7 +592,7 @@ bool NewRpgDoQuestAction::EngageCreature(NewRpgInfo::DoQuest& data, Creature* cr
 
     float const dist = bot->GetDistance(creature);
 
-    // Switching needs a 2x closer target, so equidistant mobs can't ping-pong.
+    // Change the target only for one at half the distance. This prevents a loop between two mobs.
     if (dist > engageRange && (!data.lastScan || GetMSTimeDiffToNow(data.lastScan) >= scanInterval))
     {
         data.lastScan = getMSTime();
@@ -637,7 +637,7 @@ bool NewRpgDoQuestAction::EngageGameObject(NewRpgInfo::DoQuest& data, GameObject
         return true;
     }
 
-    // The core grants gameobject credit only to goobers; a chest progresses through its loot.
+    // The core gives gameobject credit only for goobers. A chest gives progress through its loot.
     LootObject lootObj(bot, go->GetGUID());
     if (go->GetGoType() == GAMEOBJECT_TYPE_CHEST && !lootObj.IsEmpty())
     {
@@ -649,7 +649,7 @@ bool NewRpgDoQuestAction::EngageGameObject(NewRpgInfo::DoQuest& data, GameObject
         return AI_VALUE(LootObjectStack*, "available loot")->Add(go->GetGUID());
     }
 
-    // One try: buttons credit only through a linked trap.
+    // Use the object one time only. A button gives credit only through a linked trap.
     WorldPacket packet(CMSG_GAMEOBJ_USE, 8);
     packet << go->GetGUID();
     bot->GetSession()->HandleGameObjectUseOpcode(packet);
@@ -661,7 +661,7 @@ bool NewRpgDoQuestAction::EngageGameObject(NewRpgInfo::DoQuest& data, GameObject
 
 bool NewRpgDoQuestAction::EngageTalkTarget(NewRpgInfo::DoQuest& data, Creature* creature)
 {
-    // No isMoving yield: a competing strategy would pull the bot off a target it cannot attack.
+    // Do not yield while the bot moves. A different strategy would pull the bot away from the target.
     if (bot->GetDistance(creature) > INTERACTION_DISTANCE - 1.0f)
     {
         if (MoveFarTo(data.targetPos))
@@ -675,8 +675,7 @@ bool NewRpgDoQuestAction::EngageTalkTarget(NewRpgInfo::DoQuest& data, Creature* 
         return true;
     }
 
-    // TalkedToCreature grants the SPEAKTO credit directly. The gossip handler's own call is
-    // commented out (NPCHandler.cpp), so opening a gossip menu would credit nothing.
+    // Call TalkedToCreature directly for the SPEAKTO credit. The gossip handler of the core does not call it.
     bot->SetFacingToObject(creature);
     bot->TalkedToCreature(creature->GetEntry(), creature->GetGUID());
     LOG_DEBUG("playerbots", "[New RPG] {} talked to quest npc {} for quest {}", bot->GetName(), creature->GetEntry(),
@@ -708,7 +707,7 @@ uint32 NewRpgDoQuestAction::GetItemUseSpell(Item* item)
 
 bool NewRpgDoQuestAction::EngageTransformTarget(NewRpgInfo::DoQuest& data, Creature* creature, Item* item)
 {
-    // From range: combat pauses this engine, so a bot in melee would kill the mob untransformed.
+    // Use the item from range. Combat stops this engine, and a bot in melee kills the mob before the transform.
     if (bot->GetDistance(creature) > transformCastRange || !bot->IsWithinLOSInMap(creature))
     {
         if (MoveFarTo(data.targetPos))
@@ -726,7 +725,7 @@ bool NewRpgDoQuestAction::EngageTransformTarget(NewRpgInfo::DoQuest& data, Creat
     if (spellId && bot->GetSpellHistory()->HasCooldown(spellId, item->GetEntry()))
         return true;
 
-    // Not written off: SmartAI changes the entry in place, so the same guid becomes the kill target.
+    // Do not write off the target. SmartAI changes the entry in place, so the same GUID becomes the kill target.
     bot->SetFacingToObject(creature);
     botAI->ImbueItem(item, creature);
     LOG_DEBUG("playerbots", "[New RPG] {} used quest item {} to transform npc {} for quest {}", bot->GetName(),
@@ -844,8 +843,7 @@ bool NewRpgDoQuestAction::DoSummonObjective(NewRpgInfo::DoQuest& data, QuestSumm
         if (bot->GetItemCount(reagent.item, false) < reagent.count)
             return false;
 
-    // Re-summoning replaces a trigger before its timer fires, but only suppress while it is
-    // still near the fight - engaging a kill-anchor walks away from where it was planted.
+    // A second summon replaces the first one before its timer ends. Wait while the summoned creature is near.
     int32 const summoned = data.quest->RequiredNpcOrGo[data.objectiveIdx];
     if (anchor.summonsObjective && summoned > 0 && FindCreatureAnchor(uint32(summoned), summonTriggerNearRange))
         return false;
@@ -893,8 +891,8 @@ GameObject* NewRpgDoQuestAction::FindFocusAnchor(uint32 focusId) const
             go->GetGOInfo()->spellFocus.focusId != focusId)
             continue;
 
-        // GameObjectFocusCheck - the rule the core casts by - accepts the caster at half the
-        // template's dist. A yard of margin so a cast that starts in range also finishes there.
+        // The core accepts a caster within half of the spell focus dist (GameObjectFocusCheck).
+        // Keep one yard of margin, so the bot stays in range for the full cast.
         float const useRange = std::max(float(go->GetGOInfo()->spellFocus.dist) / 2.0f - 1.0f, 2.0f);
         float const dist = bot->GetDistance(go);
         if (dist <= useRange && dist < nearest)
@@ -942,7 +940,7 @@ bool NewRpgDoQuestAction::DoExploreObjective(NewRpgInfo::DoQuest& data)
     if (!quest || !quest->HasSpecialFlag(QUEST_SPECIAL_FLAGS_EXPLORATION_OR_EVENT))
         return false;
 
-    // Explored is separate from the objective counts; once set, what remains is a scripted event.
+    // Explored is not part of the objective counts. When it is set, only a scripted event remains.
     QuestStatusData const* q_status = GetQuestStatus(data.questId);
     if (!q_status || q_status->Explored)
         return false;
@@ -955,7 +953,7 @@ bool NewRpgDoQuestAction::DoExploreObjective(NewRpgInfo::DoQuest& data)
     if (!at || at->map != bot->GetMapId())
         return false;
 
-    // HandleAreaTriggerOpcode re-validates the radius and calls AreaExploredOrEventHappens.
+    // HandleAreaTriggerOpcode checks the radius again and calls AreaExploredOrEventHappens.
     if (bot->IsInAreaTriggerRadius(at, 0.0f))
     {
         WorldPacket p(CMSG_AREATRIGGER);
@@ -1023,7 +1021,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         return true;
     }
 
-    // Timed from when the spawn was picked, not arrival: an unpathable spawn is never reached.
+    // The timer starts when the bot selects the spawn, because the bot cannot reach some spawns.
     if (data.spawnSince && GetMSTimeDiffToNow(data.spawnSince) >= poiStayTime + data.travelTime)
     {
         LOG_DEBUG("playerbots", "[New RPG] {} quest {} objective {}: {} after {} s at this spawn, {} tried",
@@ -1048,7 +1046,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
                                          ? sTravelMgr.GetQuestSummonAnchor(data.questId, uint32(data.objectiveIdx))
                                          : QuestSummonAnchor{};
 
-    // A kill-anchor gets the item before the fight, or it is fought un-primed.
+    // Use the item on a kill anchor before the fight starts.
     if (anchor.killAnchor && DoSummonObjective(data, anchor))
         return true;
 
@@ -1075,7 +1073,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         return MoveRandomNear(10.0f);
     }
 
-    // One scan window after arrival: the cell may only just have loaded.
+    // Wait for one scan interval after arrival, because the grid cell can be newly loaded.
     if (!data.lastReachPOI)
     {
         data.lastReachPOI = getMSTime();
@@ -1102,10 +1100,10 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 
     if (data.objectiveIdx != -1)
     {
-        // The turn-in walk would outrun the random "add all loot" trigger.
+        // Add the loot now. The bot leaves before the random "add all loot" trigger occurs.
         botAI->DoSpecificAction("add all loot", Event(), true);
         ClearTarget(data);
-        // "attack anything" outranks this action and would interrupt the turn-in walk.
+        // "attack anything" has a higher priority than this action and would stop the turn-in walk.
         data.poiFallback = false;
         BroadcastHelper::BroadcastQuestUpdateComplete(botAI, bot, quest);
         botAI->RecordQuestCompleted(questId);
@@ -1157,7 +1155,7 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
         return MoveRandomNear(10.0f);
     }
 
-    // The hand-in itself happens in SearchQuestGiverAndAcceptOrReward.
+    // SearchQuestGiverAndAcceptOrReward does the hand-in.
     if (!data.lastReachPOI)
     {
         data.lastReachPOI = getMSTime();
@@ -1178,7 +1176,7 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 
     if (GetMSTimeDiffToNow(data.lastReachPOI) >= poiStayTime)
     {
-        // e.g. Can not reward quest to gameobjects
+        // For example, the bot cannot hand in a quest to a gameobject.
         /// @TODO: It may be better to make lowPriorityQuest a global set shared by all bots (or saved in db)
         botAI->lowPriorityQuest.insert(questId);
         botAI->RecordQuestAbandoned(questId, QuestAbandonReason::CannotTurnIn);

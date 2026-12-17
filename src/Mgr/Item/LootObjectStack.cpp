@@ -267,7 +267,7 @@ bool LootObject::IsNeededForQuest(Player* bot, uint32 itemId)
             return true;
         }
 
-        // ItemDrops and use-reagents: needed for the quest, but named by no RequiredItemId.
+        // The quest needs its ItemDrop items and reagents, but no RequiredItemId names them.
         if (ItemUsageValue::IsQuestExtraItemWanted(bot, qInfo, itemId))
             return true;
     }

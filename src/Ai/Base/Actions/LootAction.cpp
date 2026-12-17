@@ -618,7 +618,7 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
         if (!quest)
             continue;
 
-        // ItemDrops and use-reagents: needed for the quest, but named by no RequiredItemId.
+        // The quest needs its ItemDrop items and reagents, but no RequiredItemId names them.
         if (ItemUsageValue::IsQuestExtraItemWanted(botAI->GetBot(), quest, itemid))
             return true;
 

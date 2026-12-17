@@ -28,14 +28,14 @@
 #include "Timer.h"
 #include "TravelMgr.h"
 
-// Every entry a spawn point can hold: the base from `creature`, plus up to two
-// `creature_multispawn` alternates rolled between on respawn. 0 = no alternate.
+// All entries that a spawn point can hold: the base entry and two creature_multispawn alternates.
+// The respawn selects one of them. 0 = no alternate.
 static std::array<uint32, 3> SpawnEntries(CreatureData const& creData)
 {
     return {creData.id, creData.id2, creData.id3};
 }
 
-// Above this an item objective is a world drop, with no useful spawn to walk to.
+// With more spawns than this, an item objective is a world drop and has no useful spawn.
 static constexpr size_t MAX_ITEM_OBJECTIVE_SPAWNS = 500;
 
 static uint32 GetItemSpell(uint32 itemId)
@@ -53,7 +53,7 @@ static uint32 GetItemSpell(uint32 itemId)
 
 static uint32 GetSrcItemSpell(Quest const* quest) { return GetItemSpell(quest->GetSrcItemId()); }
 
-// SMART_EVENT_SPELLHIT (8) -> SMART_ACTION_UPDATE_TEMPLATE (36): spell -> (pre, post) entries.
+// Maps a spell to (pre, post) entries: SMART_EVENT_SPELLHIT (8) with SMART_ACTION_UPDATE_TEMPLATE (36).
 static std::unordered_map<uint32, std::vector<std::pair<uint32, uint32>>> LoadSpellTransforms()
 {
     std::unordered_map<uint32, std::vector<std::pair<uint32, uint32>>> transforms;
@@ -73,8 +73,8 @@ static std::unordered_map<uint32, std::vector<std::pair<uint32, uint32>>> LoadSp
     return transforms;
 }
 
-// target_type 19 = SMART_TARGET_CLOSEST_CREATURE, which links a summoned trigger and the NPC
-// reacting to it; either side is a creature the item has to be used next to.
+// target_type 19 = SMART_TARGET_CLOSEST_CREATURE. It links a summoned trigger and the NPC that reacts to it.
+// The bot must use the item near one of the two.
 static std::unordered_map<uint32, std::vector<uint32>> LoadSmartAnchorHints(
     std::unordered_map<uint32, std::vector<uint32>>& deathAnchors)
 {
@@ -94,7 +94,7 @@ static std::unordered_map<uint32, std::vector<uint32>> LoadSmartAnchorHints(
         hints[owner].push_back(target);
         hints[target].push_back(owner);
 
-        // A reactor acting from its own death event only credits once killed.
+        // A reactor with a death event gives the credit only when the bot kills it.
         if (fields[2].Get<uint32>() == SMART_EVENT_DEATH)
             deathAnchors[target].push_back(owner);
     } while (result->NextRow());
@@ -130,8 +130,7 @@ static uint32 SpellSummonEntry(uint32 spellId)
     return 0;
 }
 
-// action 11 = SMART_ACTION_CAST, 33 = SMART_ACTION_CALL_KILLEDMONSTER. Spells go through
-// sSpellMgr, not Spell.dbc: many of them are server-side.
+// action 11 = SMART_ACTION_CAST, 33 = SMART_ACTION_CALL_KILLEDMONSTER.
 static std::unordered_map<uint32, std::vector<uint32>> LoadObjectiveKillSources()
 {
     std::unordered_map<uint32, std::vector<uint32>> sources;
@@ -219,13 +218,13 @@ static std::unordered_map<uint32, uint32> LoadSpellNearCreature()
 static void CollectWantedDrops(LootTemplateAccess const* loot, std::unordered_set<uint32> const& wanted, int32 entry,
                                std::unordered_map<uint32, std::vector<int32>>& dropSources, uint32 depth = 0)
 {
-    // References nest a level or two in practice; the guard is only against a cyclic table.
+    // The depth limit prevents an endless loop on a cyclic reference table.
     if (!loot || depth > 3)
         return;
 
     for (auto const& item : loot->Entries)
     {
-        // Negative references are ordinary in the shipped tables; the core uses the absolute value.
+        // A reference can be negative. The core uses the absolute value.
         if (item->reference)
         {
             CollectWantedDrops(reinterpret_cast<LootTemplateAccess const*>(
@@ -270,7 +269,7 @@ void TravelMgr::FileSpawnPositions(std::unordered_map<int32, std::vector<std::pa
 {
     for (auto const& [spawnId, creData] : sObjectMgr->GetAllCreatureData())
     {
-        // Filed under each wanted alternate entry: the respawn decides which one appears.
+        // File the spawn under each wanted entry, because the respawn selects which entry appears.
         for (uint32 entry : SpawnEntries(creData))
         {
             if (!entry || !entryMap.count(int32(entry)))
@@ -322,7 +321,7 @@ void TravelMgr::FileObjectiveEntries(std::unordered_map<int32, std::vector<std::
         spawned.emplace(entry, std::move(objectives));
     }
 
-    // The world-drop cap applies to the objective's total spawns, not to each dropper.
+    // The world drop limit applies to the total spawns of the objective, not to each dropper.
     std::unordered_map<uint32, std::unordered_map<uint32, size_t>> spawnTotals;
     for (auto const& [entry, wants] : spawned)
         for (auto const& [questId, flag] : wants)
@@ -361,7 +360,7 @@ void TravelMgr::PrepareQuestObjectiveIndex()
     std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> entryMap;
     std::unordered_set<uint32> questItems;
 
-    // Enders get an empty want-list: spawn positions only, no objective.
+    // A quest ender gets an empty list: the index keeps its spawn positions but no objective.
     for (auto const& [entry, questId] : *sObjectMgr->GetCreatureQuestInvolvedRelationMap())
     {
         questEnderEntries[questId].push_back(int32(entry));
@@ -481,8 +480,8 @@ void TravelMgr::PrepareQuestObjectiveIndex()
 
                 for (int32 entry : src->second)
                 {
-                    // An unspawned dropper only exists after a SmartAI transform by the quest's item, so index the
-                    // spawned pre-transform creature instead.
+                    // A dropper with no spawn exists only after the quest item transforms a creature.
+                    // Index the spawned creature from before the transform.
                     if (entry > 0 && !spawnedEntries.count(uint32(entry)))
                     {
                         auto tf = spellTransforms.find(srcSpellId);
@@ -547,7 +546,7 @@ void TravelMgr::PrepareQuestObjectiveIndex()
                 if (srcSpell->Effects[e].Effect == SPELL_EFFECT_SUMMON && srcSpell->Effects[e].MiscValue == entry)
                     summoned = true;
 
-            // Spell focus wins: the core enforces it, even for an objective that is already spawned.
+            // The spell focus has priority. The core requires it, also when the objective has a spawn.
             if (srcSpell->RequiresSpellFocus)
             {
                 questSummonAnchors[questId][idx].focusId = srcSpell->RequiresSpellFocus;
@@ -600,7 +599,7 @@ void TravelMgr::PrepareQuestObjectiveIndex()
             castQuests.insert((*result)[0].Get<uint32>());
         } while (result->NextRow());
 
-    // ObjectMgr indexes trigger -> quest only, so read the reverse straight off the table it loads from.
+    // ObjectMgr has only the trigger to quest index, so read the quest to trigger pairs from the table.
     if (QueryResult result = WorldDatabase.Query("SELECT id, quest FROM areatrigger_involvedrelation ORDER BY id"))
         do
         {

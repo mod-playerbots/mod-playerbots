@@ -169,7 +169,7 @@ bool CheckMountStateAction::Execute(Event /*event*/)
     if ((noRealMaster || inBattleground) && !bot->IsMounted() &&
         noAttackers && shouldMount && !bot->IsInCombat() && !lootTargetInRange)
     {
-        // Don't mount for a leg that ends in a dismount.
+        // Do not mount when the bot must dismount at the end of the move.
         if (auto const* doQuest = std::get_if<NewRpgInfo::DoQuest>(&botAI->rpgInfo.data))
         {
             float const arrival = doQuest->targetGuid ? NEW_RPG_ENGAGE_RANGE : 10.0f;

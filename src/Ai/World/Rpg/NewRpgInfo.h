@@ -64,18 +64,17 @@ struct NewRpgInfo
         WorldPosition targetPos{};
         uint32 lastScan{0};
         uint32 targetSince{0};
-        // Combat pauses this engine; a large gap since the last engage restarts targetSince
-        // instead of writing off a still-valid target.
+        // Combat stops this engine. After a long gap, targetSince starts again and the target stays valid.
         uint32 lastEngage{0};
         std::unordered_map<ObjectGuid, uint32> visited;
         uint32 lootHoldSince{0};
-        // GuidPosition raw value; 0 = none picked.
+        // The raw value of a GuidPosition. 0 = no spawn selected.
         uint64 spawnGuid{0};
         std::unordered_set<uint64> triedSpawns;
-        // Shared by every item-use path, so no use is re-issued while a cast is in flight.
+        // All item uses share this time, so the bot does not use an item again during a cast.
         uint32 lastItemUse{0};
         ObjectGuid lastSummonAnchor{};
-        // Set when no objective has a spawn in reach; grind stays on to do the killing at the POI.
+        // True when no objective has a spawn in reach. The grind stays on, so the bot kills at the POI.
         bool poiFallback{false};
         bool ordered{false};
     };

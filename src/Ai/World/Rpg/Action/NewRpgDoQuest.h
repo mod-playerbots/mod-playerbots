@@ -48,7 +48,7 @@ protected:
     bool DoIncompleteQuest(NewRpgInfo::DoQuest& data);
     bool DoCompletedQuest(NewRpgInfo::DoQuest& data);
 
-    // nullptr once the quest has left the log.
+    // Returns nullptr when the quest is not in the quest log.
     QuestStatusData const* GetQuestStatus(uint32 questId) const;
     bool IsObjectiveCompleted(NewRpgInfo::DoQuest const& data) const;
     bool HasObjectiveProgress(NewRpgInfo::DoQuest const& data) const;
@@ -72,7 +72,7 @@ protected:
     static uint32 GetItemUseSpell(Item* item);
     static uint32 QuestItemUseGrace(uint32 spellId);
 
-    // The quest's own entry, not a kill or drop source standing in for it.
+    // True only for an entry that the quest names, not for a kill source or a drop source.
     bool IsIncompleteObjectiveEntry(NewRpgInfo::DoQuest const& data, uint32 entry) const;
     Item* GetCastQuestItem(NewRpgInfo::DoQuest const& data);
 
@@ -94,22 +94,21 @@ protected:
     const uint32 lootHoldTime = 15 * IN_MILLISECONDS;
     const uint32 poiStayTime = 5 * MINUTE * IN_MILLISECONDS;
     const float travelDetourFactor = 1.5f;
-    // The questgiver search covers 80 yd every tick, so an ender that has not taken the quest by
-    // now is not there.
+    // The quest giver search covers 80 yd on each tick. After this time, the ender is not there.
     const uint32 enderWaitTime = 30 * IN_MILLISECONDS;
     const uint32 writeOffTime = poiStayTime;
-    // Whole-quest budget: the spawn rotation never gives up on its own.
+    // The time limit for the full quest. The spawn rotation has no end of its own.
     const uint32 questStayTime = 30 * MINUTE * IN_MILLISECONDS;
     const uint32 scanInterval = 2 * IN_MILLISECONDS;
     const float objectiveScanRange = 150.0f;
     const uint32 targetEngageTimeout = 45 * IN_MILLISECONDS;
     const float engageRange = NEW_RPG_ENGAGE_RANGE;
-    // Inside the shortest transform spell's range, outside the usual aggro pull.
+    // Less than the shortest range of a transform spell, and more than the usual aggro range.
     const float transformCastRange = 30.0f;
-    // Past half of any spell-focus template's dist, which is the core's own casting rule.
+    // More than half of the dist of a spell focus, which is the cast limit in the core.
     const float summonAnchorScanRange = 25.0f;
     const float summonCreatureAnchorRange = 5.0f;
-    // The item has to land before the mob aggroes; combat pauses this engine.
+    // The item must hit before the mob attacks, because combat stops this engine.
     const float summonKillAnchorRange = 30.0f;
     const float summonTriggerNearRange = 12.0f;
 };

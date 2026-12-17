@@ -2341,7 +2341,7 @@ void TravelMgr::PrepareDestinationCache()
     uint32 bankerCount = 0;
 
     LOG_INFO("playerbots", "Preparing destination caches for {} levels...", maxLevel);
-    // Temporary map to group grind creatures by map and 50 yd grid cell
+    // A temporary map that groups the grind creatures by map and by 50 yd grid cell.
     std::map<std::tuple<uint16, int32, int32, int32>, std::vector<CreatureData>> tempLocsCache;
     for (auto const& [guid, creatureData] : sObjectMgr->GetAllCreatureData())
     {

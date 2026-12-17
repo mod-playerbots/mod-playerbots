@@ -35,7 +35,7 @@ bool ChooseTravelTargetAction::Execute(Event /*event*/)
 }
 
 // Select a new travel target.
-// Currently this selectes mostly based on priority.
+// Currently this selects mostly by priority.
 //
 // Eventually we want to rewrite this to be more intelligent.
 void ChooseTravelTargetAction::getNewTarget(TravelTarget* newTarget, TravelTarget* oldTarget)

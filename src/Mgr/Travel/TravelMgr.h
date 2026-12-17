@@ -803,7 +803,7 @@ struct QuestSummonAnchor
     uint32 focusId{0};
     uint32 creature{0};
     bool killAnchor{false};
-    // When false the objective is an ordinary spawned mob, so its presence must not block a re-use.
+    // False: the objective is a normal spawned mob, so its presence does not stop a second item use.
     bool summonsObjective{false};
 };
 
@@ -864,9 +864,10 @@ public:
     bool SelectAuctioneerByMap(Player* bot, NpcLocation& outAuctioneer);
     std::vector<WorldLocation> const& GetLocsPerLevelCache(uint8 level) { return locsPerLevelCache[level]; }
 
-    // Quest objective index, built once at startup by PrepareQuestObjectiveIndex. Entry keys: negative = gameobject.
+    // The quest objective index. PrepareQuestObjectiveIndex builds it at startup.
+    // A negative entry is a gameobject.
     std::vector<GuidPosition> const& GetEntrySpawns(int32 entry, uint32 mapId) const;
-    // objectiveFlag is 1 << idx; item objectives sit at idx QUEST_OBJECTIVES_COUNT + i.
+    // objectiveFlag is 1 << idx. Item objective i has idx QUEST_OBJECTIVES_COUNT + i.
     std::vector<int32> const& GetQuestObjectiveEntries(uint32 questId, uint32 objectiveFlag) const;
     std::vector<int32> const& GetQuestEnderEntries(uint32 questId) const;
     std::unordered_set<uint32> const& GetQuestTransformSources(uint32 questId) const;
@@ -875,8 +876,8 @@ public:
     std::vector<QuestCraftReagent> const& GetQuestCraftReagents(uint32 questId, uint32 itemObjectiveIdx) const;
     uint32 GetQuestCraftItem(uint32 questId, uint32 itemObjectiveIdx) const;
     std::vector<QuestCraftReagent> const& GetQuestItemReagents(uint32 questId) const;
-    // Raw quest_template_addon.SpecialFlags & 0x20: ObjectMgr ORs KILL|CAST|SPEAKTO onto
-    // every creature-objective quest at load, so the runtime flag is unusable.
+    // Reads the raw quest_template_addon.SpecialFlags & 0x20. The runtime flag is not reliable:
+    // ObjectMgr sets KILL|CAST|SPEAKTO on each quest that has a creature objective.
     bool IsCastQuest(uint32 questId) const;
     uint32 GetQuestAreaTrigger(uint32 questId) const;
 
@@ -1005,7 +1006,7 @@ private:
     // Keyed by (level -> team -> candidates) so the hot path is an O(1) bucket lookup.
     std::map<uint32, std::map<TeamId, std::vector<QuestGiverTeleportCandidate>>> questGiverTeleportIndex;
 
-    // Quest objective index, built once at startup by PrepareQuestObjectiveIndex.
+    // The quest objective index. PrepareQuestObjectiveIndex builds it at startup.
     std::unordered_map<int32, std::unordered_map<uint32, std::vector<GuidPosition>>> entrySpawns;
     std::unordered_map<uint64, uint32> spawnAreaLevels;
     std::unordered_map<uint32, std::unordered_map<uint32, std::vector<int32>>> questObjectiveEntries;
