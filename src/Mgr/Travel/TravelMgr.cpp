@@ -2794,7 +2794,6 @@ void TravelMgr::PrepareDestinationCache()
     bankerLocsPerLevelCache.clear();
     bankerEntryToLocation.clear();
     locsPerLevelCache.clear();
-    creatureSpawnsByTemplate.clear();
 
     uint32 maxLevel = sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL);
     uint32 flightMastersCount = 0;
@@ -2802,9 +2801,8 @@ void TravelMgr::PrepareDestinationCache()
     uint32 bankerCount = 0;
 
     LOG_INFO("playerbots", "Preparing destination caches for {} levels...", maxLevel);
-    // Temporary map to group creatures by entry and area
+    // Temporary map to group grind creatures by map and 50 yd grid cell
     std::map<std::tuple<uint16, int32, int32, int32>, std::vector<CreatureData>> tempLocsCache;
-    std::map<uint32, std::map<uint32, std::vector<WorldLocation>>> tempCreatureCache;
     for (auto const& [guid, creatureData] : sObjectMgr->GetAllCreatureData())
     {
         CreatureTemplate const* creatureTemplate = sObjectMgr->GetCreatureTemplate(creatureData.id);
@@ -2850,7 +2848,6 @@ void TravelMgr::PrepareDestinationCache()
             int32 roundY = static_cast<int32>(std::lround(y / 50.0f));
             int32 roundZ = static_cast<int32>(std::lround(z / 50.0f));
             tempLocsCache[std::make_tuple(mapId, roundX, roundY, roundZ)].push_back(creatureData);
-            tempCreatureCache[templateEntry][areaId].push_back(WorldLocation(mapId, x, y, z));
         }
         // FLIGHT MASTERS
         // Skip entry 29480, Grimwing (Storm Peaks). It has the FLIGHTMASTER flag, but it is not a
@@ -2990,26 +2987,6 @@ void TravelMgr::PrepareDestinationCache()
 
                 locsPerLevelCache[(uint8)l].push_back(loc);
             }
-        }
-    }
-    for (auto const& [entry, areaMap] : tempCreatureCache)
-    {
-        for (auto const& [area, locList] : areaMap)
-        {
-            if (locList.size() > 3)
-                continue;
-
-            float totalX = 0, totalY = 0, totalZ = 0;
-            for (auto const& loc : locList)
-            {
-                totalX += loc.GetPositionX();
-                totalY += loc.GetPositionY();
-                totalZ += loc.GetPositionZ();
-            }
-            float avgX = totalX / locList.size();
-            float avgY = totalY / locList.size();
-            float avgZ = totalZ / locList.size();
-            creatureSpawnsByTemplate[entry].push_back(WorldLocation(locList[0].GetMapId(), avgX, avgY, avgZ, 0));
         }
     }
     // Add travel hubs based on player start locations

@@ -1042,7 +1042,6 @@ private:
     std::map<uint8, std::vector<NpcLocation>> bankerLocsPerLevelCache;
     std::unordered_map<uint32, WorldLocation> bankerEntryToLocation;
     std::map<uint8, std::vector<WorldLocation>> locsPerLevelCache;
-    std::unordered_map<uint32, std::vector<WorldLocation>> creatureSpawnsByTemplate;
     std::map<uint32, LevelBracket> zone2LevelBracket;
     // Quest-giver teleport index, built once at startup by PrepareQuestGiverTeleportIndex.
     // Keyed by (level -> team -> candidates) so the hot path is an O(1) bucket lookup.
