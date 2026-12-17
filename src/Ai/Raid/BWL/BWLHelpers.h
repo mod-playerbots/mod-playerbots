@@ -145,7 +145,8 @@ namespace BlackwingLairHelpers
     // The direction out to the side of an off-tank, at right angles to the line from the foot to the leader. sign is +1
     // for slot 1 and -1 for slot 2.
     bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign = nullptr);
-    // True while an off-tank must stay at its station: before the pull, and after it until its own Wyrmguard has it.
+    // True while an off-tank must stay at its station: out of combat before the pull, and while its own Wyrmguard
+    // attacks the puller.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
     // The request of the puller has waited WYRMGUARD_PULL_WAIT_LIMIT_S and extraS more for Ebonroc.
     bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS = 0);

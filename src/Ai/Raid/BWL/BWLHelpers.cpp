@@ -181,11 +181,20 @@ namespace BlackwingLairHelpers
             return false;
         }
 
+        // The leader that every bot reads: the group leader, or the master of the bot if the leader is not in the map.
+        Player* GetWyrmguardLeader(PlayerbotAI* botAI)
+        {
+            Player* bot = botAI->GetBot();
+            Group* group = bot->GetGroup();
+            Player* leader = group ? ObjectAccessor::GetPlayer(bot->GetMap(), group->GetLeaderGUID()) : nullptr;
+            return leader ? leader : botAI->GetMaster();
+        }
+
         // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
         float GetLeaderPullBackAngle(PlayerbotAI* botAI)
         {
             Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
-            Player* leader = botAI->GetMaster();
+            Player* leader = GetWyrmguardLeader(botAI);
             return leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY())
                           : foot.GetAngle(botAI->GetBot());
         }
@@ -720,7 +729,7 @@ namespace BlackwingLairHelpers
     bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign)
     {
         int const slot = GetWyrmguardTankSlot(botAI);
-        if (slot < 1 || !botAI->GetMaster())
+        if (slot < 1 || !GetWyrmguardLeader(botAI))
             return false;
 
         float const side = slot == 1 ? 1.0f : -1.0f;
@@ -745,21 +754,23 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    // The off-tank stays at its station while the leader is near the live pack, until its own Wyrmguard has left the
-    // puller: it has the off-tank, another target, or is dead. The station trigger and the multiplier for follow, tank
-    // assist and reach read this answer.
+    // The off-tank waits at its station out of combat while the leader is near the live pack, until its own Wyrmguard
+    // is gone, loose or on the off-tank. The station trigger and the multiplier for follow, assist and reach read it.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
-        Player* leader = botAI->GetMaster();
-        Player* puller = GetWyrmguardPuller(botAI);
+        Player* leader = GetWyrmguardLeader(botAI);
         if (!PlayerbotAI::IsTank(bot) || !leader ||
             leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
-            GetWyrmguardTankSlot(botAI) < 1 || puller == bot || !IsWyrmguardPackAlive(bot))
+            GetWyrmguardTankSlot(botAI) < 1 || !IsWyrmguardPackAlive(bot))
+            return false;
+
+        Player* puller = GetWyrmguardPuller(botAI);
+        if (puller == bot || bot->IsInCombat())
             return false;
 
         if (GetWyrmguardAttackers(botAI).empty())
-            return !bot->IsInCombat();
+            return !leader->IsInCombat();
 
         // The owners come up to 500 ms after the first attacker, so no owners yet is no reason to leave.
         WyrmguardOwners const owners = GetWyrmguardOwners(botAI);
@@ -809,7 +820,7 @@ namespace BlackwingLairHelpers
     bool IsWyrmguardPullStanceDue(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
-        Player* leader = botAI->GetMaster();
+        Player* leader = GetWyrmguardLeader(botAI);
         return NeedsWyrmguardPullStance(botAI) && !bot->IsInCombat() && leader &&
                leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < WYRMGUARD_STATION_LEADER_RANGE &&
                GetWyrmguardPuller(botAI) == bot && IsWyrmguardPackAlive(bot);

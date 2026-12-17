@@ -365,9 +365,9 @@ bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
 
     // An off-tank tries straight out and 45 degrees to each side, in mirrored order for slot 1 and 2. 90 degrees
     // would take it back towards the foot or the raid.
-    float const quarter = M_PI_4;
+    float const diagonal = M_PI_4;
     std::vector<float> const offsets =
-        offTank ? std::vector<float>{0.0f, side * quarter, -side * quarter}
+        offTank ? std::vector<float>{0.0f, side * diagonal, -side * diagonal}
                 : std::vector<float>(std::begin(STEP_ANGLE_OFFSETS), std::end(STEP_ANGLE_OFFSETS));
 
     std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
