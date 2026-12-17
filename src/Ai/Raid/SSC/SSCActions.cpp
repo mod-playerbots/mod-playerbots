@@ -2588,6 +2588,8 @@ bool LadyVashjMeleeMoveAroundToxicSporesAction::Execute(Event event)
 {
     constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
 
+    // Vashj's target skips the check, because the avoid action below then moves at forced priority,
+    // and a check at this action's combat priority could block a move that MoveTo would accept.
     Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if ((!vashj || vashj->GetVictim() != bot) && IsWaitingForLastMove(priority))
         return false;

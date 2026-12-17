@@ -498,8 +498,8 @@ float GetArrivingPathLength(Player* bot, float x, float y, float z, float tolera
 }
 
 // Fun fact: bool exact_waypoint, the 8th parameter of MovementAction::MoveTo, does not actually
-// issue a straight-line movement to the point. It skips the route pipeline of the module (MoveTo2),
-// but not the pathfinding of the core through MotionMaster::MovePoint.
+// issue a straight-line movement to the point. It skips the module's route pipeline (MoveTo2) but
+// not the core's pathfinding through MotionMaster::MovePoint.
 bool MoveStraightTo(PlayerbotAI* botAI, float x, float y, float z, MovementPriority priority)
 {
     if (!botAI->CanMove())
