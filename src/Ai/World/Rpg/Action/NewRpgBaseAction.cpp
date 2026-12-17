@@ -560,7 +560,11 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return false;
     }
 
-    QuestStatusData const& q_status = bot->getQuestStatusMap().at(questId);
+    auto const statusItr = bot->getQuestStatusMap().find(questId);
+    if (statusItr == bot->getQuestStatusMap().end())
+        return false;
+
+    QuestStatusData const& q_status = statusItr->second;
 
     if (toComplete && q_status.Status == QUEST_STATUS_COMPLETE)
     {
