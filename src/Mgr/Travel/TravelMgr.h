@@ -881,9 +881,13 @@ public:
     uint32 GetQuestAreaTrigger(uint32 questId) const;
 
     QuestSpawnChoice SelectQuestObjectiveSpawn(Player* bot, uint32 questId,
-                                               std::unordered_set<uint64> const& triedSpawns) const;
+                                               std::unordered_set<uint64> const& triedSpawns,
+                                               bool ordered = false) const;
     GuidPosition const* SelectQuestEnderSpawn(Player* bot, uint32 questId,
-                                              std::unordered_set<uint64> const& triedSpawns) const;
+                                              std::unordered_set<uint64> const& triedSpawns,
+                                              bool ordered = false) const;
+    static float GetQuestTravelRange(Player* bot);
+    bool IsQuestAreaAllowed(Player* bot, uint32 areaId) const;
 
     template <class D, class W, class URBG>
     void weighted_shuffle(D first, D last, W first_weight, W last_weight, URBG&& g)
@@ -961,7 +965,10 @@ private:
     void FileObjectiveEntries(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap);
     size_t GetEntrySpawnCount(int32 entry) const;
     GuidPosition const* FindNearestSpawn(Player* bot, std::vector<int32> const& entries,
-                                         std::unordered_set<uint64> const& triedSpawns, float& nearestDist) const;
+                                         std::unordered_set<uint64> const& triedSpawns, bool ordered,
+                                         float& nearestDist) const;
+    uint32 GetAreaLevel(uint32 areaId) const;
+    void FileSpawnAreaLevel(GuidPosition const& spawn);
     bool destinationCachesReady = false;
     std::unordered_map<uint32, Creature*> pathingCreatures;
 
@@ -1000,6 +1007,7 @@ private:
 
     // Quest objective index, built once at startup by PrepareQuestObjectiveIndex.
     std::unordered_map<int32, std::unordered_map<uint32, std::vector<GuidPosition>>> entrySpawns;
+    std::unordered_map<uint64, uint32> spawnAreaLevels;
     std::unordered_map<uint32, std::unordered_map<uint32, std::vector<int32>>> questObjectiveEntries;
     std::unordered_map<uint32, std::vector<int32>> questEnderEntries;
     std::unordered_map<uint32, std::unordered_set<uint32>> questTransformSources;

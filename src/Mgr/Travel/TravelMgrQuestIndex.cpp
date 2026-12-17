@@ -17,9 +17,11 @@
 #include "Log.h"
 #include "LootMgr.h"
 #include "LootValues.h"
+#include "MapMgr.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "Playerbots.h"
+#include "QuestLevelRules.h"
 #include "SmartScriptMgr.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -237,6 +239,33 @@ static void CollectWantedDrops(LootTemplateAccess const* loot, std::unordered_se
     }
 }
 
+// Adapted from the CMaNGOS playerbots project (https://github.com/cmangos/playerbots), GPL v2.
+uint32 TravelMgr::GetAreaLevel(uint32 areaId) const
+{
+    AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId);
+    if (!area || (area->flags & AREA_FLAG_CAPITAL))
+        return 0;
+
+    if (area->area_level > 0)
+        return uint32(area->area_level);
+
+    auto bracket = zone2LevelBracket.find(area->zone ? area->zone : area->ID);
+    return bracket != zone2LevelBracket.end() ? bracket->second.low : 0;
+}
+
+void TravelMgr::FileSpawnAreaLevel(GuidPosition const& spawn)
+{
+    if (spawnAreaLevels.count(spawn.GetRawValue()))
+        return;
+
+    Map* map = sMapMgr->FindMap(spawn.GetMapId(), 0);
+    if (!map)
+        return;
+
+    spawnAreaLevels[spawn.GetRawValue()] = GetAreaLevel(
+        map->GetAreaId(PHASEMASK_NORMAL, spawn.GetPositionX(), spawn.GetPositionY(), spawn.GetPositionZ()));
+}
+
 void TravelMgr::FileSpawnPositions(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap)
 {
     for (auto const& [spawnId, creData] : sObjectMgr->GetAllCreatureData())
@@ -244,15 +273,23 @@ void TravelMgr::FileSpawnPositions(std::unordered_map<int32, std::vector<std::pa
         // Filed under each wanted alternate entry: the respawn decides which one appears.
         for (uint32 entry : SpawnEntries(creData))
         {
-            if (entry && entryMap.count(int32(entry)))
-                entrySpawns[int32(entry)][creData.mapid].push_back(GuidPosition(creData));
+            if (!entry || !entryMap.count(int32(entry)))
+                continue;
+
+            GuidPosition const spawn(creData);
+            entrySpawns[int32(entry)][creData.mapid].push_back(spawn);
+            FileSpawnAreaLevel(spawn);
         }
     }
 
     for (auto const& [spawnId, goData] : sObjectMgr->GetAllGOData())
     {
-        if (entryMap.count(-int32(goData.id)))
-            entrySpawns[-int32(goData.id)][goData.mapid].push_back(GuidPosition(goData));
+        if (!entryMap.count(-int32(goData.id)))
+            continue;
+
+        GuidPosition const spawn(goData);
+        entrySpawns[-int32(goData.id)][goData.mapid].push_back(spawn);
+        FileSpawnAreaLevel(spawn);
     }
 }
 
@@ -309,6 +346,7 @@ void TravelMgr::PrepareQuestObjectiveIndex()
     uint32 const startMSTime = getMSTime();
 
     entrySpawns.clear();
+    spawnAreaLevels.clear();
     questObjectiveEntries.clear();
     questEnderEntries.clear();
     questTransformSources.clear();
@@ -661,8 +699,26 @@ uint32 TravelMgr::GetQuestAreaTrigger(uint32 questId) const
     return it == questAreaTriggers.end() ? 0 : it->second;
 }
 
+static bool IsAreaLevelAllowed(Player* bot, uint32 areaLevel)
+{
+    uint32 const botLevel = std::max<uint32>(bot->GetLevel(), QUEST_AREA_MIN_BOT_LEVEL);
+    return areaLevel <= botLevel + uint32(QUEST_MAX_LEVELS_ABOVE_BOT);
+}
+
+float TravelMgr::GetQuestTravelRange(Player* bot)
+{
+    float const level = float(bot->GetLevel());
+    return std::min(QUEST_TRAVEL_RANGE_BASE + QUEST_TRAVEL_RANGE_PER_LEVEL_SQ * level * level, QUEST_TRAVEL_RANGE_MAX);
+}
+
+bool TravelMgr::IsQuestAreaAllowed(Player* bot, uint32 areaId) const
+{
+    return IsAreaLevelAllowed(bot, GetAreaLevel(areaId));
+}
+
 GuidPosition const* TravelMgr::FindNearestSpawn(Player* bot, std::vector<int32> const& entries,
-                                                std::unordered_set<uint64> const& triedSpawns, float& nearestDist) const
+                                                std::unordered_set<uint64> const& triedSpawns, bool ordered,
+                                                float& nearestDist) const
 {
     GuidPosition const* nearest = nullptr;
     for (int32 entry : entries)
@@ -673,11 +729,18 @@ GuidPosition const* TravelMgr::FindNearestSpawn(Player* bot, std::vector<int32> 
                 continue;
 
             float const dist = bot->GetDistance(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ());
-            if (dist < nearestDist)
+            if (dist >= nearestDist)
+                continue;
+
+            if (!ordered)
             {
-                nearestDist = dist;
-                nearest = &pos;
+                auto areaLevel = spawnAreaLevels.find(pos.GetRawValue());
+                if (areaLevel != spawnAreaLevels.end() && !IsAreaLevelAllowed(bot, areaLevel->second))
+                    continue;
             }
+
+            nearestDist = dist;
+            nearest = &pos;
         }
     }
 
@@ -685,7 +748,7 @@ GuidPosition const* TravelMgr::FindNearestSpawn(Player* bot, std::vector<int32> 
 }
 
 QuestSpawnChoice TravelMgr::SelectQuestObjectiveSpawn(Player* bot, uint32 questId,
-                                                      std::unordered_set<uint64> const& triedSpawns) const
+                                                      std::unordered_set<uint64> const& triedSpawns, bool ordered) const
 {
     QuestSpawnChoice choice;
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
@@ -695,7 +758,7 @@ QuestSpawnChoice TravelMgr::SelectQuestObjectiveSpawn(Player* bot, uint32 questI
         return choice;
 
     QuestStatusData const& status = statusItr->second;
-    float nearestDist = FLT_MAX;
+    float nearestDist = ordered ? FLT_MAX : GetQuestTravelRange(bot);
 
     for (int32 idx = 0; idx < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT; ++idx)
     {
@@ -713,7 +776,7 @@ QuestSpawnChoice TravelMgr::SelectQuestObjectiveSpawn(Player* bot, uint32 questI
         }
 
         if (GuidPosition const* spawn =
-                FindNearestSpawn(bot, GetQuestObjectiveEntries(questId, 1u << idx), triedSpawns, nearestDist))
+                FindNearestSpawn(bot, GetQuestObjectiveEntries(questId, 1u << idx), triedSpawns, ordered, nearestDist))
         {
             choice.spawn = spawn;
             choice.objectiveIdx = idx;
@@ -724,8 +787,8 @@ QuestSpawnChoice TravelMgr::SelectQuestObjectiveSpawn(Player* bot, uint32 questI
 }
 
 GuidPosition const* TravelMgr::SelectQuestEnderSpawn(Player* bot, uint32 questId,
-                                                     std::unordered_set<uint64> const& triedSpawns) const
+                                                     std::unordered_set<uint64> const& triedSpawns, bool ordered) const
 {
-    float nearestDist = FLT_MAX;
-    return FindNearestSpawn(bot, GetQuestEnderEntries(questId), triedSpawns, nearestDist);
+    float nearestDist = ordered ? FLT_MAX : GetQuestTravelRange(bot);
+    return FindNearestSpawn(bot, GetQuestEnderEntries(questId), triedSpawns, ordered, nearestDist);
 }

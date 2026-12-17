@@ -53,7 +53,7 @@ bool StartRpgDoQuestAction::Execute(Event event)
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     if (quest)
     {
-        botAI->rpgInfo.ChangeToDoQuest(questId, quest);
+        botAI->rpgInfo.ChangeToDoQuest(questId, quest, true);
         bot->Whisper("Start to do quest " + std::to_string(questId), LANG_UNIVERSAL, owner);
         return true;
     }
@@ -202,14 +202,23 @@ void NewRpgDoQuestAction::ResetObjectiveSpawn(NewRpgInfo::DoQuest& data)
     data.objectiveIdx = 0;
     data.lastReachPOI = 0;
     data.spawnSince = 0;
+    data.travelTime = 0;
     data.lastScan = 0;
     data.poiFallback = false;
     ClearTarget(data);
 }
 
+void NewRpgDoQuestAction::AllowTravelTime(NewRpgInfo::DoQuest& data)
+{
+    float const seconds = bot->GetDistance(data.pos) * travelDetourFactor / playerBaseMoveSpeed[MOVE_RUN];
+    data.travelTime = uint32(seconds * IN_MILLISECONDS);
+    data.longestTravelTime = std::max(data.longestTravelTime, data.travelTime);
+}
+
 bool NewRpgDoQuestAction::SelectObjectiveSpawn(NewRpgInfo::DoQuest& data)
 {
-    QuestSpawnChoice const choice = sTravelMgr.SelectQuestObjectiveSpawn(bot, data.questId, data.triedSpawns);
+    QuestSpawnChoice const choice =
+        sTravelMgr.SelectQuestObjectiveSpawn(bot, data.questId, data.triedSpawns, data.ordered);
     if (!choice.spawn)
     {
         if (data.triedSpawns.empty())
@@ -224,6 +233,7 @@ bool NewRpgDoQuestAction::SelectObjectiveSpawn(NewRpgInfo::DoQuest& data)
     data.pos = *choice.spawn;
     data.lastReachPOI = 0;
     data.spawnSince = getMSTime();
+    AllowTravelTime(data);
     data.lastScan = 0;
     return true;
 }
@@ -241,6 +251,7 @@ bool NewRpgDoQuestAction::SelectObjectivePoi(NewRpgInfo::DoQuest& data)
     data.poiFallback = true;
     data.lastReachPOI = 0;
     data.spawnSince = getMSTime();
+    AllowTravelTime(data);
     data.lastScan = 0;
     return true;
 }
@@ -248,7 +259,7 @@ bool NewRpgDoQuestAction::SelectObjectivePoi(NewRpgInfo::DoQuest& data)
 // Quest POI rows carry x/y only, so the turn-in goes by the ender's spawn point.
 bool NewRpgDoQuestAction::SelectQuestEnder(NewRpgInfo::DoQuest& data)
 {
-    GuidPosition const* spawn = sTravelMgr.SelectQuestEnderSpawn(bot, data.questId, data.triedSpawns);
+    GuidPosition const* spawn = sTravelMgr.SelectQuestEnderSpawn(bot, data.questId, data.triedSpawns, data.ordered);
     if (!spawn)
         return false;
 
@@ -981,7 +992,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     if (HoldForLoot(data))
         return false;
 
-    if (botAI->rpgInfo.HasStatusPersisted(questStayTime))
+    if (botAI->rpgInfo.HasStatusPersisted(questStayTime + data.longestTravelTime))
     {
         botAI->lowPriorityQuest.insert(questId);
         botAI->RecordQuestAbandoned(questId, QuestAbandonReason::NoProgress);
@@ -998,12 +1009,12 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
                 return true;
             if (SelectObjectivePoi(data))
             {
-                LOG_DEBUG("playerbots", "[New RPG] {} quest {} objective {}: no spawn indexed, POI fallback",
+                LOG_DEBUG("playerbots", "[New RPG] {} quest {} objective {}: no spawn in reach, POI fallback",
                           bot->GetName(), questId, data.objectiveIdx);
                 return true;
             }
-            LOG_DEBUG("playerbots", "[New RPG] {} gave up quest {}: no spawn and no POI on map {}", bot->GetName(),
-                      questId, bot->GetMapId());
+            LOG_DEBUG("playerbots", "[New RPG] {} gave up quest {}: no spawn and no POI in reach on map {}",
+                      bot->GetName(), questId, bot->GetMapId());
             botAI->rpgInfo.ChangeToIdle();
             return true;
         }
@@ -1013,11 +1024,11 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     }
 
     // Timed from when the spawn was picked, not arrival: an unpathable spawn is never reached.
-    if (data.spawnSince && GetMSTimeDiffToNow(data.spawnSince) >= poiStayTime)
+    if (data.spawnSince && GetMSTimeDiffToNow(data.spawnSince) >= poiStayTime + data.travelTime)
     {
         LOG_DEBUG("playerbots", "[New RPG] {} quest {} objective {}: {} after {} s at this spawn, {} tried",
                   bot->GetName(), questId, data.objectiveIdx, HasObjectiveProgress(data) ? "progress" : "nothing",
-                  poiStayTime / 1000, data.triedSpawns.size());
+                  (poiStayTime + data.travelTime) / 1000, data.triedSpawns.size());
 
         if (!HasObjectiveProgress(data))
         {
@@ -1118,7 +1129,7 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
             if (!GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
             {
                 LOG_DEBUG("playerbots",
-                          "[New RPG] {} quest {} complete but no turn-in on map {}: "
+                          "[New RPG] {} quest {} complete but no turn-in in reach on map {}: "
                           "{} ender entries indexed ({} spawns tried), no POI either",
                           bot->GetName(), questId, bot->GetMapId(), sTravelMgr.GetQuestEnderEntries(questId).size(),
                           data.triedSpawns.size());
@@ -1133,6 +1144,7 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
                       bot->GetName(), questId, uint32(bot->GetDistance(data.pos)),
                       sTravelMgr.GetQuestEnderEntries(questId).size(), data.triedSpawns.size());
         }
+        AllowTravelTime(data);
     }
 
     if (HoldForLoot(data))

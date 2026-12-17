@@ -58,6 +58,8 @@ struct NewRpgInfo
         WorldPosition pos{};
         uint32 lastReachPOI{0};
         uint32 spawnSince{0};
+        uint32 travelTime{0};
+        uint32 longestTravelTime{0};
         ObjectGuid targetGuid{};
         WorldPosition targetPos{};
         uint32 lastScan{0};
@@ -73,8 +75,9 @@ struct NewRpgInfo
         // Shared by every item-use path, so no use is re-issued while a cast is in flight.
         uint32 lastItemUse{0};
         ObjectGuid lastSummonAnchor{};
-        // Set when no objective has a spawn point; grind stays on to do the killing at the POI.
+        // Set when no objective has a spawn in reach; grind stays on to do the killing at the POI.
         bool poiFallback{false};
+        bool ordered{false};
     };
     // RPG_TRAVEL_FLIGHT
     struct TravelFlight
@@ -146,7 +149,7 @@ struct NewRpgInfo
     void ChangeToGoCamp(WorldPosition pos);
     void ChangeToWanderNpc();
     void ChangeToWanderRandom();
-    void ChangeToDoQuest(uint32 questId, Quest const* quest);
+    void ChangeToDoQuest(uint32 questId, Quest const* quest, bool ordered = false);
     void ChangeToTravelFlight(uint32 flightMasterEntry, WorldPosition flightMasterPos, std::vector<uint32> path);
     void ChangeToOutdoorPvp(ObjectGuid::LowType capturePointSpawnId = 0);
     void ChangeToDoGather();

@@ -548,6 +548,27 @@ static std::vector<float> GenerateRandomWeights(int n)
     return weights;
 }
 
+bool NewRpgBaseAction::HasQuestDestination(uint32 questId)
+{
+    std::unordered_set<uint64> const noneTried;
+    QuestStatus const status = bot->GetQuestStatus(questId);
+    if (status == QUEST_STATUS_COMPLETE)
+    {
+        if (sTravelMgr.SelectQuestEnderSpawn(bot, questId, noneTried))
+            return true;
+    }
+    else if (status == QUEST_STATUS_INCOMPLETE)
+    {
+        if (sTravelMgr.SelectQuestObjectiveSpawn(bot, questId, noneTried).spawn)
+            return true;
+    }
+    else
+        return false;
+
+    std::vector<POIInfo> poiInfo;
+    return GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true);
+}
+
 bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector<POIInfo>& poiInfo, bool toComplete)
 {
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
@@ -565,6 +586,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return false;
 
     QuestStatusData const& q_status = statusItr->second;
+    float const travelRange = TravelMgr::GetQuestTravelRange(bot);
 
     if (toComplete && q_status.Status == QUEST_STATUS_COMPLETE)
     {
@@ -589,7 +611,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
                 dy += point.y * weights[i];
             }
 
-            if (bot->GetDistance2d(dx, dy) >= 1500.0f)
+            if (bot->GetDistance2d(dx, dy) >= travelRange)
                 continue;
 
             float dz = std::max(bot->GetMap()->GetHeight(dx, dy, MAX_HEIGHT), bot->GetMap()->GetWaterLevel(dx, dy));
@@ -597,7 +619,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
                 dz = bot->GetPositionZ();
 
-            if (bot->GetZoneId() != bot->GetMap()->GetZoneId(bot->GetPhaseMask(), dx, dy, dz))
+            if (!sTravelMgr.IsQuestAreaAllowed(bot, bot->GetMap()->GetAreaId(bot->GetPhaseMask(), dx, dy, dz)))
                 continue;
 
             poiInfo.push_back({{dx, dy}, qPoi.ObjectiveIndex, dz});
@@ -661,7 +683,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             dy += point.y * weights[i];
         }
 
-        if (bot->GetDistance2d(dx, dy) >= 1500.0f)
+        if (bot->GetDistance2d(dx, dy) >= travelRange)
             continue;
 
         float dz = std::max(bot->GetMap()->GetHeight(dx, dy, MAX_HEIGHT), bot->GetMap()->GetWaterLevel(dx, dy));
@@ -669,7 +691,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
             continue;
 
-        if (bot->GetZoneId() != bot->GetMap()->GetZoneId(bot->GetPhaseMask(), dx, dy, dz))
+        if (!sTravelMgr.IsQuestAreaAllowed(bot, bot->GetMap()->GetAreaId(bot->GetPhaseMask(), dx, dy, dz)))
             continue;
 
         poiInfo.push_back({{dx, dy}, qPoi.ObjectiveIndex, dz});
@@ -879,11 +901,8 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
                 if (botAI->lowPriorityQuest.find(questId) != botAI->lowPriorityQuest.end())
                     continue;
 
-                std::vector<POIInfo> poiInfo;
-                if (GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
-                {
+                if (HasQuestDestination(questId))
                     availableQuests.push_back(questId);
-                }
             }
             if (availableQuests.size())
             {
@@ -969,18 +988,14 @@ bool NewRpgBaseAction::CheckRpgStatusAvailable(NewRpgStatus status)
         }
         case RPG_DO_QUEST:
         {
-            std::vector<uint32> availableQuests;
             for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
             {
                 uint32 questId = bot->GetQuestSlotQuestId(slot);
                 if (botAI->lowPriorityQuest.find(questId) != botAI->lowPriorityQuest.end())
                     continue;
 
-                std::vector<POIInfo> poiInfo;
-                if (GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
-                {
+                if (HasQuestDestination(questId))
                     return true;
-                }
             }
             return false;
         }

@@ -54,6 +54,7 @@ protected:
     bool OrganizeQuestLog();
 
 protected:
+    bool HasQuestDestination(uint32 questId);
     bool GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector<POIInfo>& poiInfo, bool toComplete = false);
     static WorldPosition SelectRandomGrindPos(Player* bot);
     static WorldPosition SelectRandomCampPos(Player* bot);

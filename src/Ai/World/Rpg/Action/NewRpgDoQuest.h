@@ -58,6 +58,7 @@ protected:
     bool SelectObjectiveSpawn(NewRpgInfo::DoQuest& data);
     bool SelectObjectivePoi(NewRpgInfo::DoQuest& data);
     bool SelectQuestEnder(NewRpgInfo::DoQuest& data);
+    void AllowTravelTime(NewRpgInfo::DoQuest& data);
 
     bool ScanForObjectiveTarget(NewRpgInfo::DoQuest& data, float maxDist);
     WorldObject* ScanEntryObjectives(NewRpgInfo::DoQuest const& data, float scanRange) const;
@@ -92,6 +93,7 @@ protected:
 
     const uint32 lootHoldTime = 15 * IN_MILLISECONDS;
     const uint32 poiStayTime = 5 * MINUTE * IN_MILLISECONDS;
+    const float travelDetourFactor = 1.5f;
     // The questgiver search covers 80 yd every tick, so an ender that has not taken the quest by
     // now is not there.
     const uint32 enderWaitTime = 30 * IN_MILLISECONDS;

@@ -188,8 +188,7 @@ bool TellRpgStatusAction::Execute(Event event)
                 uint32 qid = bot->GetQuestSlotQuestId(slot);
                 if (!qid)
                     continue;
-                std::vector<POIInfo> poi;
-                if (GetQuestPOIPosAndObjectiveIdx(qid, poi, true))
+                if (HasQuestDestination(qid))
                 {
                     questId = qid;
                     break;
@@ -213,7 +212,7 @@ bool TellRpgStatusAction::Execute(Event event)
             bot->Whisper(msg, LANG_UNIVERSAL, owner);
             return false;
         }
-        info.ChangeToDoQuest(questId, quest);
+        info.ChangeToDoQuest(questId, quest, true);
         WhisperStatusChange(owner, "DO_QUEST " + std::to_string(questId));
         return true;
     }
@@ -285,7 +284,8 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         case RPG_DO_QUEST:
         {
             // DO_QUEST -> IDLE
-            if (info.HasStatusPersisted(statusDoQuestDuration))
+            auto const& data = std::get<NewRpgInfo::DoQuest>(info.data);
+            if (info.HasStatusPersisted(statusDoQuestDuration + data.longestTravelTime))
             {
                 info.ChangeToIdle();
                 return true;
