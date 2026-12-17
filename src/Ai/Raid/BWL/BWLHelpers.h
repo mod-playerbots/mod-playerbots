@@ -101,8 +101,8 @@ namespace BlackwingLairHelpers
     constexpr float EBONROC_PULL_CLEARANCE = 20.0f;
     // A held Wyrmguard is pulled back until it is this far from the foot: aggro 23 yd, reach 7.83 yd and a margin.
     constexpr float WYRMGUARD_PULL_BACK_DISTANCE = 45.0f;
-    // An owner takes its Wyrmguard when it is this close (taunt range is 30 yd).
-    constexpr float WYRMGUARD_TAKE_RANGE = 25.0f;
+    // An owner taunts its Wyrmguard as soon as it is this close (the taunt reaches 30 yd).
+    constexpr float WYRMGUARD_TAKE_RANGE = 28.0f;
     // The puller waits at most this long for Ebonroc to walk up his route (a cycle of his is about 50 s), then the
     // request ends with an error to the leader.
     constexpr time_t WYRMGUARD_PULL_WAIT_LIMIT_S = 60;
@@ -141,7 +141,9 @@ namespace BlackwingLairHelpers
     // The station of an off-tank: beside the point where the puller ends the pull back. False for slot 0 and for a bot
     // that is not an owner.
     bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station);
-    // True while an off-tank must wait at its station: before the pull, and after it until the Wyrmguard is in reach.
+    // The direction out to the side of an off-tank, at right angles to the line from the foot to the leader.
+    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle);
+    // True while an off-tank must stay at its station: before the pull, and after it until its own Wyrmguard has it.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
     // The request of the puller has waited WYRMGUARD_PULL_WAIT_LIMIT_S and extraS more for Ebonroc.
     bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS = 0);

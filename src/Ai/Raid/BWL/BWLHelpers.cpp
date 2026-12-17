@@ -697,14 +697,23 @@ namespace BlackwingLairHelpers
         return leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY()) : foot.GetAngle(botAI->GetBot());
     }
 
-    bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station)
+    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle)
     {
         int const slot = GetWyrmguardTankSlot(botAI);
         if (slot < 1 || !botAI->GetMaster())
             return false;
 
+        angle = GetWyrmguardPullBackAngle(botAI) + (slot == 1 ? M_PI_2 : -M_PI_2);
+        return true;
+    }
+
+    bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station)
+    {
+        float side;
+        if (!GetWyrmguardSideAngle(botAI, side))
+            return false;
+
         float const angle = GetWyrmguardPullBackAngle(botAI);
-        float const side = angle + (slot == 1 ? M_PI_2 : -M_PI_2);
         float const distance = WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH;
         station.Relocate(EBONROC_RAMP_FOOT_X + distance * std::cos(angle) + WYRMGUARD_STATION_SIDE * std::cos(side),
                          EBONROC_RAMP_FOOT_Y + distance * std::sin(angle) + WYRMGUARD_STATION_SIDE * std::sin(side),
@@ -712,13 +721,13 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    // The off-tank waits at its station while the leader is near the live pack, until it is in combat or its own
-    // Wyrmguard has it or is in take range. The station trigger and the follow multiplier read this answer.
+    // The off-tank stays at its station while the leader is near the live pack, until its own Wyrmguard has it. The
+    // station trigger and the multiplier for follow, tank assist and reach read this answer.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
         Player* leader = botAI->GetMaster();
-        if (!PlayerbotAI::IsTank(bot) || bot->IsInCombat() || !leader ||
+        if (!PlayerbotAI::IsTank(bot) || !leader ||
             leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
             GetWyrmguardTankSlot(botAI) < 1 || GetWyrmguardPuller(botAI) == bot || !IsWyrmguardPackAlive(bot))
             return false;
@@ -728,7 +737,7 @@ namespace BlackwingLairHelpers
 
         // The owners come up to 500 ms after the first attacker, so no own Wyrmguard yet is no reason to leave.
         Unit const* own = GetAssignedWyrmguard(botAI);
-        return !own || (own->GetVictim() != bot && bot->GetExactDist(own) > WYRMGUARD_TAKE_RANGE);
+        return !own || own->GetVictim() != bot;
     }
 
     // The first bot tank that is alive is the puller: the main tank, unless that one is a human or dead.

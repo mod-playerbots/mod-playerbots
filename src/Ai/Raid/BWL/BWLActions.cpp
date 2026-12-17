@@ -356,24 +356,30 @@ bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
     if (!other || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
         return false;
 
-    // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the distance.
-    float const angle = other->GetAngle(bot);
+    // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the distance. An off-tank
+    // walks out to its own side, the others away from the nearest Wyrmguard.
+    float angle = other->GetAngle(bot);
+    GetWyrmguardSideAngle(botAI, angle);
     float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + WYRMGUARD_SPREAD_MARGIN;
-    Position const destination(bot->GetPositionX() + distance * cos(angle),
-                               bot->GetPositionY() + distance * sin(angle), bot->GetPositionZ());
 
-    float x;
-    float y;
-    bool backwards;
-    if (!GetStepToPosition(bot, destination, 0.0f, wyrmguard, x, y, backwards))
-        return false;
+    std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
+    for (float offset : STEP_ANGLE_OFFSETS)
+    {
+        Position const destination(bot->GetPositionX() + distance * cos(angle + offset),
+                                   bot->GetPositionY() + distance * sin(angle + offset), bot->GetPositionZ());
+        float x;
+        float y;
+        bool backwards;
+        float z = bot->GetPositionZ();
+        if (!GetStepToPosition(bot, destination, 0.0f, wyrmguard, x, y, backwards) ||
+            !GetStepEndAwayFromDrakes(bot, drakes, x, y, z))
+            continue;
 
-    float z = bot->GetPositionZ();
-    if (!GetStepEndAwayFromDrakes(bot, GetUnengagedDrakes(bot), x, y, z))
-        return false;
-
-    return MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
-                  backwards);
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
+                   backwards))
+            return true;
+    }
+    return false;
 }
 
 bool BwlDeathTalonWyrmguardRangedMoveAwayAction::MoveAwayFromWyrmguard(Unit* wyrmguard, float distance)

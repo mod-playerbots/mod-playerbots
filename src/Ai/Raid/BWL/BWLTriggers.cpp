@@ -164,7 +164,7 @@ bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
     if (!wyrmguard)
         return false;
 
-    // An owner takes its Wyrmguard when it comes in taunt reach, and does not walk to it.
+    // An owner taunts its Wyrmguard as soon as it is in reach, whoever it attacks, and does not walk to it.
     if (wyrmguard->GetVictim() != bot)
         return bot->GetExactDist(wyrmguard) <= WYRMGUARD_TAKE_RANGE;
 
