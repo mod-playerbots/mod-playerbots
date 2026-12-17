@@ -1326,13 +1326,8 @@ bool FathomLordKarathressDropToGroundAfterCycloneAction::StepOffPillarLedge(Posi
     mm->Clear();
     mm->MoveSplinePath(&path);
 
-    float const distance = bot->GetExactDist2d(x, y) + (startZ - floorZ);
-    float const delay = std::clamp(
-        IN_MILLISECONDS * MoveDelay(distance) - static_cast<float>(botAI->GetReactDelay()),
-        0.0f, static_cast<float>(sPlayerbotAIConfig.MaxWaitForMove));
-
     AI_VALUE(LastMovement&, "last movement").Set(
-        SSC_MAP_ID, x, y, floorZ, bot->GetOrientation(), delay, MovementPriority::MOVEMENT_FORCED);
+        SSC_MAP_ID, x, y, floorZ, bot->GetOrientation(), MovementPriority::MOVEMENT_FORCED);
     return true;
 }
 
