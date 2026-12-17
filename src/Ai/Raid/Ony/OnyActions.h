@@ -8,6 +8,7 @@
 #ifndef PLAYERBOTS_ONYACTIONS_H
 #define PLAYERBOTS_ONYACTIONS_H
 
+#include "Action.h"
 #include "AttackAction.h"
 #include "GenericSpellActions.h"
 #include "MovementActions.h"
@@ -71,15 +72,15 @@ private:
                     SafeZone{Position(-75.0f, -210.0f, -83.4f), 5.0f},
                 };  // Left Safe Zone
 
-            case 18564:  // SE to NW
-            case 18584:  // NW to SE
+            case 18584:  // SE to NW
+            case 18617:  // NW to SE
                 return {
                     SafeZone{Position(-60.0f, -195.0f, -85.0f), 5.0f},
                     SafeZone{Position(10.0f, -240.0f, -85.9f), 5.0f},
                 };  // NW Safe Zone
 
             case 18596:  // SW to NE
-            case 18617:  // NE to SW
+            case 18564:  // NE to SW
                 return {
                     SafeZone{Position(7.0f, -185.0f, -86.2f), 5.0f},
                     SafeZone{Position(-60.0f, -240.0f, -85.2f), 5.0f},
@@ -101,6 +102,20 @@ public:
     {
     }
 
+    bool Execute(Event event) override;
+};
+
+class OnyxiaStopAttackAction : public Action
+{
+public:
+    OnyxiaStopAttackAction(PlayerbotAI* botAI) : Action(botAI, "ony stop attack") {}
+    bool Execute(Event event) override;
+};
+
+class OnyxiaResetEncounterStateAction : public Action
+{
+public:
+    OnyxiaResetEncounterStateAction(PlayerbotAI* botAI) : Action(botAI, "ony reset encounter state") {}
     bool Execute(Event event) override;
 };
 

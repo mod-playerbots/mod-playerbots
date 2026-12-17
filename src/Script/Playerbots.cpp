@@ -19,6 +19,7 @@
 #include "GatherNodeMgr.h"
 #include "GlobalScript.h"
 #include "GuildTaskMgr.h"
+#include "LootAction.h"
 #include "NewRpgDoQuest.h"
 #include "PlayerScript.h"
 #include "PlayerbotAIConfig.h"
@@ -142,7 +143,8 @@ public:
         PLAYERHOOK_CAN_PLAYER_USE_GUILD_CHAT,
         PLAYERHOOK_CAN_PLAYER_USE_CHANNEL_CHAT,
         PLAYERHOOK_ON_GIVE_EXP,
-        PLAYERHOOK_ON_BEFORE_TELEPORT
+        PLAYERHOOK_ON_BEFORE_TELEPORT,
+        PLAYERHOOK_ON_MAP_CHANGED
     }) {}
 
     void OnPlayerLogin(Player* player) override
@@ -189,6 +191,7 @@ public:
     void OnPlayerCreatureKillCredit(Player* player, Creature* killed) override
     {
         GuildTaskMgr::instance().CheckKillTask(player, killed);
+        StoreLootAction::HandOffKeyClaim(killed);
     }
 
     void OnPlayerBeforePetitionSign(Player* player, ObjectGuid /*petitionGuid*/, bool& alreadySignedByAccount) override
@@ -245,6 +248,21 @@ public:
         */
 
         return true;
+    }
+
+    // Bots update map strategies in HandleTeleportAck, which selfbots never reach.
+    void OnPlayerMapChanged(Player* player) override
+    {
+        if (!IsSelfBot(player))
+            return;
+
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+
+        if (sPlayerbotAIConfig.ApplyInstanceStrategies)
+            botAI->ApplyInstanceStrategies(player->GetMapId(), true);
+
+        if (sPlayerbotAIConfig.RestrictHealerDPS)
+            botAI->EvaluateHealerDpsStrategy();
     }
 
     void OnPlayerAfterUpdate(Player* player, uint32 diff) override
@@ -625,12 +643,15 @@ public:
 
 void AddPlayerbotsSecureLoginScripts();
 void AddPlayerbotsSelfBotAfkScripts();
-void AddSC_MagtheridonBotScripts();
-void AddSC_SerpentshrineCavernBotScripts();
-void AddSC_TempestKeepBotScripts();
+void AddSC_Aq40BotScripts();
+void AddSC_BlackTempleBotScripts();
 void AddSC_HyjalBotScripts();
 void AddSC_IcecrownBotScripts();
+void AddSC_MagtheridonBotScripts();
 void AddSC_RubySanctumBotScripts();
+void AddSC_SerpentshrineCavernBotScripts();
+void AddSC_TempestKeepBotScripts();
+void AddSC_SunwellBotScripts();
 void AddSC_randombot_level_mgr();
 
 void AddPlayerbotsScripts()
@@ -649,11 +670,14 @@ void AddPlayerbotsScripts()
     AddPlayerbotsSelfBotAfkScripts();
     AddPlayerbotsCommandscripts();
     PlayerBotsGuildValidationScript();
-    AddSC_MagtheridonBotScripts();
-    AddSC_SerpentshrineCavernBotScripts();
-    AddSC_TempestKeepBotScripts();
+    AddSC_Aq40BotScripts();
+    AddSC_BlackTempleBotScripts();
     AddSC_HyjalBotScripts();
     AddSC_IcecrownBotScripts();
+    AddSC_MagtheridonBotScripts();
     AddSC_RubySanctumBotScripts();
+    AddSC_SerpentshrineCavernBotScripts();
+    AddSC_TempestKeepBotScripts();
+    AddSC_SunwellBotScripts();
     AddSC_randombot_level_mgr();
 }

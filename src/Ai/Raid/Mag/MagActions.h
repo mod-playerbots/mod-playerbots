@@ -44,11 +44,19 @@ public:
     bool Execute(Event event) override;
 };
 
-class MagtheridonAssignDpsPriorityAction : public AttackAction
+class MagtheridonAttackAndMarkChannelersAction : public AttackAction
 {
 public:
-    MagtheridonAssignDpsPriorityAction(PlayerbotAI* botAI)
-        : AttackAction(botAI, "magtheridon assign dps priority") {}
+    MagtheridonAttackAndMarkChannelersAction(PlayerbotAI* botAI)
+        : AttackAction(botAI, "magtheridon attack and mark channelers") {}
+    bool Execute(Event event) override;
+};
+
+class MagtheridonSelectTargetForHoldAction : public Action
+{
+public:
+    MagtheridonSelectTargetForHoldAction(PlayerbotAI* botAI)
+        : Action(botAI, "magtheridon select target for hold") {}
     bool Execute(Event event) override;
 };
 

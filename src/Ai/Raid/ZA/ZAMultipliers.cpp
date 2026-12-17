@@ -7,20 +7,19 @@
 #include "ZAMultipliers.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
-#include "FollowActions.h"
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
-#include "MageActions.h"
 #include "PaladinActions.h"
 #include "Playerbots.h"
 #include "PriestActions.h"
 #include "ReachTargetActions.h"
-#include "RogueActions.h"
 #include "ShamanActions.h"
-#include "ThreatManager.h"
-#include "WarriorActions.h"
+#include "Spell.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "ZAActions.h"
 #include "ZAHelpers.h"
+#include <optional>
 
 using namespace ZaHelpers;
 using namespace EncounterHelpers;
@@ -28,42 +27,29 @@ using namespace EncounterHelpers;
 namespace
 {
 
-bool IsApproachMovement(Action* action)
+// CombatFormationMoveAction is the parent of SetBehindTargetAction, which circles around targets
+// when they are near, even if the bot is otherwise held in position.
+bool IsApproachMovement(Player* bot, Action* action)
 {
     return dynamic_cast<ReachTargetAction*>(action) ||
         dynamic_cast<CastReachTargetSpellAction*>(action) ||
-        dynamic_cast<CombatFormationMoveAction*>(action);
-        // CombatFormationMoveAction is the parent of SetBehindTargetAction, which circles around
-        // targets when they are near, even if the bot is otherwise held in position.
+        dynamic_cast<CombatFormationMoveAction*>(action) || IsKillingSpree(bot, action);
 }
 
-bool IsHazardousMovement(Action* action)
+bool IsHazardousMovement(Player* bot, Action* action)
 {
     return (dynamic_cast<MovementAction*>(action) && !dynamic_cast<AttackAction*>(action)) ||
-        dynamic_cast<CastReachTargetSpellAction*>(action) ||
-        dynamic_cast<CastKillingSpreeAction*>(action) ||
-        dynamic_cast<CastBlinkBackAction*>(action) ||
-        dynamic_cast<CastDisengageAction*>(action);
+        dynamic_cast<CastReachTargetSpellAction*>(action) || IsKillingSpree(bot, action) ||
+        IsBlinkOrDisengage(bot, action);
 }
 
-bool IsZulAmanBoss(uint32 entry)
+// Only harmful spells in the magic damage class can be reflected, unless they're flagged otherwise.
+// Melee abilities, hunter shots, Judgements, and ground AoEs like Blizzard all go through.
+bool IsReflectable(SpellInfo const* spell)
 {
-    return entry == Id(ZaNpcs::NPC_AKILZON) || entry == Id(ZaNpcs::NPC_NALORAKK) ||
-        entry == Id(ZaNpcs::NPC_JANALAI) || entry == Id(ZaNpcs::NPC_HALAZZI) ||
-        entry == Id(ZaNpcs::NPC_HALAZZI_TROLL) || entry == Id(ZaNpcs::NPC_HEX_LORD_MALACRASS) ||
-        entry == Id(ZaNpcs::NPC_ZULJIN);
-}
-
-Unit* GetZulAmanBoss(Player* bot)
-{
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
-    {
-        Unit* unit = ref->GetOwner();
-        if (unit && IsZulAmanBoss(unit->GetEntry()))
-            return unit;
-    }
-
-    return nullptr;
+    return spell && spell->DmgClass == SPELL_DAMAGE_CLASS_MAGIC && !spell->IsPositive() &&
+        !spell->HasAttribute(SPELL_ATTR0_IS_ABILITY) &&
+        !spell->HasAttribute(SPELL_ATTR1_NO_REFLECTION);
 }
 
 }
@@ -72,79 +58,48 @@ Unit* GetZulAmanBoss(Player* bot)
 
 float ZulAmanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT)
-        return 1.0f;
-
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    Unit* boss = GetZulAmanBoss(bot);
-    if (!boss)
+    std::optional<uint32> const bossId = GetBossInProgress(bot, ZA_MAP_ID);
+    if (!bossId)
         return 1.0f;
 
-    if (boss->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT)
+    // A boss the bot can't find mid-encounter usually means the bot was just resurrected and isn't
+    // on the boss's threat list yet, so hold cooldowns.
+    ZaBosses const bossInProgress = static_cast<ZaBosses>(*bossId);
+    Unit* boss = GetZaBoss(bot, bossInProgress);
+    if (!boss)
         return 0.0f;
 
-    // Further restrictions on Bloodlust for Zul'jin and Jan'alai.
-    if (bot->getClass() != CLASS_SHAMAN)
-        return 1.0f;
+    if (bossInProgress == ZaBosses::DATA_ZULJIN && IsZuljinTransforming(boss))
+        return 0.0f;
 
-    if (!dynamic_cast<CastBloodlustAction*>(action) &&
-        !dynamic_cast<CastHeroismAction*>(action))
+    // Special Bloodlust/Heroism rules apply for Zul'jin and Jan'alai only. Other bosses treat it
+    // the same as other DPS cooldowns.
+    if (bot->getClass() == CLASS_SHAMAN &&
+        (dynamic_cast<CastBloodlustAction*>(action) || dynamic_cast<CastHeroismAction*>(action)))
     {
-        return 1.0f;
+        // Zul'jin: hold until Phase 3 (or later).
+        if (bossInProgress == ZaBosses::DATA_ZULJIN &&
+            !boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_EAGLE)) &&
+            !boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_LYNX)) &&
+            !boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_DRAGONHAWK)))
+        {
+            return 0.0f;
+        }
+
+        // Jan'alai: hold until time to burn Hatchlings (see comments to constants in ZAHelpers.h).
+        if (bossInProgress == ZaBosses::DATA_JANALAI &&
+            boss->GetHealthPct() > JANALAI_HATCH_ALL_HEALTH_PCT &&
+            CountJanalaiHatchlingsByEntry(bot) < JANALAI_BLOODLUST_HATCHLING_COUNT)
+        {
+            return 0.0f;
+        }
     }
 
-    // Zul'jin: hold until Phase 3 (or later).
-    if (boss->GetEntry() == Id(ZaNpcs::NPC_ZULJIN))
-    {
-        return (boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_EAGLE)) ||
-            boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_LYNX)) ||
-            boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_DRAGONHAWK))) ? 1.0f : 0.0f;
-    }
-
-    // Jan'alai: hold until time to burn Hatchlings (see comments to the constants in ZAHelpers.h).
-    if (boss->GetEntry() == Id(ZaNpcs::NPC_JANALAI))
-    {
-        if (boss->GetHealthPct() <= JANALAI_HATCH_ALL_HEALTH_PCT)
-            return 1.0f;
-
-        return CountJanalaiHatchlingsByEntry(botAI) >= JANALAI_BLOODLUST_HATCHLING_COUNT ?
-            1.0f : 0.0f;
-    }
-
-    return 1.0f;
-}
-
-// Malacrass siphoning a Warrior soul and Zul'jin in troll form have very similar Whirlwinds.
-float ZulAmanAvoidWhirlwindMultiplier::GetValueInEncounter(Action* action)
-{
-    if (!IsApproachMovement(action) && !dynamic_cast<CastKillingSpreeAction*>(action))
-        return 1.0f;
-
-    Unit* boss = nullptr;
-    uint32 whirlwind = 0;
-    if (Unit* zuljin = AI_VALUE2(Unit*, "find target", "zul'jin"))
-    {
-        boss = zuljin;
-        whirlwind = Id(ZaSpells::SPELL_ZULJIN_WHIRLWIND);
-    }
-    else if (Unit* malacrass = AI_VALUE2(Unit*, "find target", "hex lord malacrass"))
-    {
-        boss = malacrass;
-        whirlwind = Id(ZaSpells::SPELL_HEX_LORD_WHIRLWIND);
-    }
-
-    if (!boss)
-        return 1.0f;
-
-    if (boss->GetVictim() == bot)
-        return 1.0f;
-
-    if (!boss->HasAura(whirlwind))
-        return 1.0f;
-
-    return bot->GetExactDist2d(boss) <= ZA_WHIRLWIND_HOLD_DISTANCE ? 0.0f : 1.0f;
+    // For all bosses, hold cooldowns until 95%.
+    return boss->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT ? 0.0f : 1.0f;
 }
 
 float ZulAmanDisableTankActionsMultiplier::GetValueInEncounter(Action* action)
@@ -162,15 +117,18 @@ float ZulAmanDisableTankActionsMultiplier::GetValueInEncounter(Action* action)
     if (!isTankFace && !isTankAssist && !isTaunt)
         return 1.0f;
 
-    Unit* boss = GetZulAmanBoss(bot);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, ZA_MAP_ID);
+    if (!bossId)
+        return 1.0f;
+
+    ZaBosses const bossInProgress = static_cast<ZaBosses>(*bossId);
+    Unit* boss = GetZaBoss(bot, bossInProgress);
     if (!boss)
         return 1.0f;
 
-    uint32 const bossEntry = boss->GetEntry();
-
-    // Nalorakk: A tank swap is used by form, so only the tank assigned to the current form may
-    // taunt. Same as NalorakkTanksPositionBossAction: main tank gets bear, assist tank gets troll.
-    if (bossEntry == Id(ZaNpcs::NPC_NALORAKK))
+    // Nalorakk: The tanks swap by form, so only the current form's tank may taunt. As in
+    // NalorakkTanksPositionBossAction, the main tank gets bear, and the assist tank gets troll.
+    if (bossInProgress == ZaBosses::DATA_NALORAKK)
     {
         if (!isTaunt)
             return 0.0f;
@@ -181,8 +139,8 @@ float ZulAmanDisableTankActionsMultiplier::GetValueInEncounter(Action* action)
         return isFormTank ? 1.0f : 0.0f;
     }
 
-    // Halazzi: The assist tank picks up the lynx so disable the main tank from taunting it.
-    if (bossEntry == Id(ZaNpcs::NPC_HALAZZI) || bossEntry == Id(ZaNpcs::NPC_HALAZZI_TROLL))
+    // Halazzi: The assist tank picks up the Lynx, so the main tank may not taunt it.
+    if (bossInProgress == ZaBosses::DATA_HALAZZI)
     {
         if (!isTaunt)
             return 0.0f;
@@ -198,7 +156,7 @@ float ZulAmanDisableTankActionsMultiplier::GetValueInEncounter(Action* action)
         return 1.0f;
 
     // Zul'jin: Allow tank face in Phase 5 for the tank to turn him away from the raid.
-    if (bossEntry == Id(ZaNpcs::NPC_ZULJIN))
+    if (bossInProgress == ZaBosses::DATA_ZULJIN)
     {
         return isTankFace &&
             !boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_DRAGONHAWK)) ? 0.0f : 1.0f;
@@ -207,7 +165,7 @@ float ZulAmanDisableTankActionsMultiplier::GetValueInEncounter(Action* action)
     // Jan'alai: Allow tank assist for the assist tank to pick up the Hatchlings. Tank face is
     // already disabled as part of ZulAmanDisableCombatFormationMoveMultiplier so the addition here
     // is just belt-and-suspenders for no cost.
-    if (bossEntry == Id(ZaNpcs::NPC_JANALAI))
+    if (bossInProgress == ZaBosses::DATA_JANALAI)
         return isTankFace || PlayerbotAI::IsMainTank(bot) ? 0.0f : 1.0f;
 
     // Akil'zon disables only tank face action, and that is already handled by
@@ -215,66 +173,96 @@ float ZulAmanDisableTankActionsMultiplier::GetValueInEncounter(Action* action)
     return 1.0f;
 }
 
-// Nalorakk's troll form and Halazzi's lynx add need to be handled by the assist tank.
+// Nalorakk's troll form and Halazzi's Lynx add need to be handled by the assist tank.
 float ZulAmanControlMisdirectionMultiplier::GetValueInEncounter(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT)
-        return 1.0f;
-
     if (bot->getClass() != CLASS_HUNTER)
         return 1.0f;
 
     if (!dynamic_cast<CastMisdirectionOnMainTankAction*>(action))
         return 1.0f;
 
-    return AI_VALUE2(Unit*, "find target", "nalorakk") ||
-        AI_VALUE2(Unit*, "find target", "halazzi") ? 0.0f : 1.0f;
+    return IsBossInProgress(bot, ZA_MAP_ID, Id(ZaBosses::DATA_NALORAKK)) ||
+        IsBossInProgress(bot, ZA_MAP_ID, Id(ZaBosses::DATA_HALAZZI)) ? 0.0f : 1.0f;
 }
 
-// CombatFormationMoveAction is the action for the "disperse" command. It is also the parent class
-// for SetBehindTargetAction and TankFaceAction.
 float ZulAmanDisableCombatFormationMoveMultiplier::GetValueInEncounter(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT)
-        return 1.0f;
-
     if (!dynamic_cast<CombatFormationMoveAction*>(action))
         return 1.0f;
 
     if (dynamic_cast<SetBehindTargetAction*>(action))
         return 1.0f;
 
-    Unit* boss = GetZulAmanBoss(bot);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, ZA_MAP_ID);
+    if (!bossId)
+        return 1.0f;
+
+    ZaBosses const bossInProgress = static_cast<ZaBosses>(*bossId);
+    Unit* boss = GetZaBoss(bot, bossInProgress);
     if (!boss)
         return 1.0f;
 
-    uint32 const bossEntry = boss->GetEntry();
-    if (bossEntry == Id(ZaNpcs::NPC_ZULJIN))
-        return boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_EAGLE)) ? 0.0f : 1.0f;
+    switch (bossInProgress)
+    {
+        case ZaBosses::DATA_ZULJIN:
+            return boss->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_EAGLE)) ? 0.0f : 1.0f;
+        case ZaBosses::DATA_JANALAI:
+        case ZaBosses::DATA_AKILZON:
+            return 0.0f;
+        default:
+            return 1.0f;
+    }
+}
 
-    return bossEntry == Id(ZaNpcs::NPC_JANALAI) || bossEntry == Id(ZaNpcs::NPC_AKILZON) ?
-        0.0f : 1.0f;
+// Malacrass siphoning a Warrior soul and Zul'jin in troll form have very similar Whirlwinds.
+float ZulAmanAvoidWhirlwindMultiplier::GetValueInEncounter(Action* action)
+{
+    if (!IsApproachMovement(bot, action))
+        return 1.0f;
+
+    Unit* boss = nullptr;
+    uint32 whirlwind = 0;
+    if (Unit* zuljin = GetZaBoss(bot, ZaBosses::DATA_ZULJIN))
+    {
+        boss = zuljin;
+        whirlwind = Id(ZaSpells::SPELL_ZULJIN_WHIRLWIND);
+    }
+    else if (Unit* malacrass = GetZaBoss(bot, ZaBosses::DATA_HEX_LORD_MALACRASS))
+    {
+        boss = malacrass;
+        whirlwind = Id(ZaSpells::SPELL_HEX_LORD_WHIRLWIND);
+    }
+
+    if (!boss || !boss->HasAura(whirlwind) || boss->GetVictim() == bot)
+        return 1.0f;
+
+    return bot->GetExactDist2d(boss) <= ZA_WHIRLWIND_HOLD_DISTANCE ? 0.0f : 1.0f;
+}
+
+// The gong ringer must continuously channel Zul'Aman Object Visual (45222) for 5s.
+float ZulAmanContinueRingingGongMultiplier::GetValue(Action* action)
+{
+    Spell const* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!channel || channel->GetSpellInfo()->Id != Id(ZaSpells::SPELL_ZULAMAN_OBJECT_VISUAL))
+        return 1.0f;
+
+    return dynamic_cast<MovementAction*>(action) ? 0.0f : 1.0f;
 }
 
 // Akil'zon <Eagle Avatar>
 
 float AkilzonStayInEyeOfTheStormMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!IsHazardousMovement(action))
-        return 1.0f;
-
-    Unit* akilzon = AI_VALUE2(Unit*, "find target", "akil'zon");
-    if (!akilzon)
+    if (!IsHazardousMovement(bot, action))
         return 1.0f;
 
     if (dynamic_cast<AkilzonMoveToEyeOfTheStormAction*>(action))
         return 1.0f;
 
-    std::optional<uint32> const& stormTimer = ZaState(bot->GetInstanceId()).akilzonStormTimer;
-    if (!stormTimer)
-        return 1.0f;
-
-    return IsInStormWindow(*stormTimer) ? 0.0f : 1.0f;
+    std::optional<uint32> const& stormCycleStartMs =
+        ZaState(bot->GetInstanceId()).akilzonStormCycleStartMs;
+    return stormCycleStartMs && IsInStormWindow(*stormCycleStartMs) ? 0.0f : 1.0f;
 }
 
 // Nalorakk <Bear Avatar>
@@ -285,24 +273,18 @@ float AkilzonStayInEyeOfTheStormMultiplier::GetValueInEncounter(Action* action)
 
 float JanalaiStayAwayFromFireBombsMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!IsHazardousMovement(action))
+    if (!IsHazardousMovement(bot, action))
         return 1.0f;
 
     if (dynamic_cast<JanalaiAvoidFireBombsAction*>(action))
         return 1.0f;
 
-    Unit* janalai = AI_VALUE2(Unit*, "find target", "jan'alai");
-    if (!janalai)
-        return 1.0f;
-
-    return IsJanalaiBombing(janalai) ? 0.0f : 1.0f;
+    Unit* janalai = GetEncounterBoss();
+    return janalai && IsJanalaiBombing(janalai) ? 0.0f : 1.0f;
 }
 
 float JanalaiDoNotCrowdControlHatchersMultiplier::GetValueInEncounter(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT)
-        return 1.0f;
-
     if (!dynamic_cast<CastCrowdControlSpellAction*>(action))
         return 1.0f;
 
@@ -312,21 +294,13 @@ float JanalaiDoNotCrowdControlHatchersMultiplier::GetValueInEncounter(Action* ac
 
 // Halazzi <Lynx Avatar>
 
-float HalazziDisableAutoDpsTargetingMultiplier::GetValueInEncounter(Action* action)
+float HalazziDisableAutoTargetingMultiplier::GetValueInEncounter(Action* action)
 {
     if (botAI->GetState() == BOT_STATE_NON_COMBAT)
         return 1.0f;
 
-    if (!PlayerbotAI::IsDps(bot))
-        return 1.0f;
-
-    if (!dynamic_cast<DpsAssistAction*>(action) &&
-        !dynamic_cast<CastDebuffSpellOnAttackerAction*>(action))
-    {
-        return 1.0f;
-    }
-
-    return AI_VALUE2(Unit*, "find target", "halazzi") ? 0.0f : 1.0f;
+    return dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
+        dynamic_cast<CastDebuffSpellOnAttackerAction*>(action) ? 0.0f : 1.0f;
 }
 
 // Hex Lord Malacrass
@@ -334,104 +308,91 @@ float HalazziDisableAutoDpsTargetingMultiplier::GetValueInEncounter(Action* acti
 // Weirdly, Unstable Affliction is considered a magic effect, not a curse.
 float HexLordMalacrassUnstableAfflictionMultiplier::GetValueInEncounter(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT)
-        return 1.0f;
-
-    if (bot->getClass() == CLASS_PRIEST)
+    switch (bot->getClass())
     {
-        if (!dynamic_cast<CastDispelMagicOnPartyAction*>(action) &&
-            !dynamic_cast<CastDispelMagicAction*>(action) &&
-            !dynamic_cast<CastMassDispelAction*>(action))
+        case CLASS_PRIEST:
         {
-            return 1.0f;
+            if (!dynamic_cast<CastDispelMagicOnPartyAction*>(action) &&
+                !dynamic_cast<CastDispelMagicAction*>(action))
+            {
+                return 1.0f;
+            }
+            break;
         }
-    }
-    else if (bot->getClass() == CLASS_PALADIN)
-    {
-        if (!dynamic_cast<CastCleanseMagicOnPartyAction*>(action) &&
-            !dynamic_cast<CastCleanseMagicAction*>(action))
+        case CLASS_PALADIN:
         {
-            return 1.0f;
+            // Cleanse also dispels magic when it is cast for a poison or disease.
+            if (!dynamic_cast<CastCleanseMagicOnPartyAction*>(action) &&
+                !dynamic_cast<CastCleanseMagicAction*>(action) &&
+                !dynamic_cast<CastCleansePoisonOnPartyAction*>(action) &&
+                !dynamic_cast<CastCleansePoisonAction*>(action) &&
+                !dynamic_cast<CastCleanseDiseaseOnPartyAction*>(action) &&
+                !dynamic_cast<CastCleanseDiseaseAction*>(action))
+            {
+                return 1.0f;
+            }
+            break;
         }
-    }
-    else
-    {
-        return 1.0f;
+        default:
+            return 1.0f;
     }
 
-    Unit* malacrass = AI_VALUE2(Unit*, "find target", "hex lord malacrass");
-    if (!malacrass)
-        return 1.0f;
-
-    Unit* target = AI_VALUE2(Unit*, "party member to dispel", DISPEL_MAGIC);
+    Unit* target = action->GetTarget();
     return target && target->HasAura(Id(ZaSpells::SPELL_UNSTABLE_AFFLICTION)) ? 0.0f : 1.0f;
 }
 
 float HexLordMalacrassSpellReflectionMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!PlayerbotAI::IsCaster(bot))
-        return 1.0f;
-
     if (dynamic_cast<CastHealingSpellAction*>(action))
         return 1.0f;
 
-    if (!dynamic_cast<CastSpellAction*>(action))
+    CastSpellAction* castSpellAction = dynamic_cast<CastSpellAction*>(action);
+    if (!castSpellAction)
         return 1.0f;
 
-    Unit* malacrass = AI_VALUE2(Unit*, "find target", "hex lord malacrass");
-    if (!malacrass)
+    Unit* malacrass = GetEncounterBoss();
+    if (!malacrass || !malacrass->HasAura(Id(ZaSpells::SPELL_HEX_LORD_SPELL_REFLECTION)))
         return 1.0f;
 
-    return malacrass->HasAura(Id(ZaSpells::SPELL_HEX_LORD_SPELL_REFLECTION)) ? 0.0f : 1.0f;
+    SpellInfo const* spell = sSpellMgr->GetSpellInfo(
+        AI_VALUE2(uint32, "spell id", castSpellAction->getSpell()));
+    if (!spell)
+        return 1.0f;
+
+    if (IsReflectable(spell))
+        return 0.0f;
+
+    // Arcane Missiles isn't reflectable itself, but the missiles it triggers are.
+    for (SpellEffectInfo const& effect : spell->GetEffects())
+    {
+        if (effect.TriggerSpell && IsReflectable(sSpellMgr->GetSpellInfo(effect.TriggerSpell)))
+            return 0.0f;
+    }
+
+    return 1.0f;
 }
 
 float HexLordMalacrassStayAwayFromFreezingTrapMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!IsApproachMovement(action))
-        return 1.0f;
-
-    return GetNearbyFreezingTrap(botAI) ? 0.0f : 1.0f;
+    return IsApproachMovement(bot, action) && GetNearbyFreezingTrap(botAI) ? 0.0f : 1.0f;
 }
 
 // Zul'jin
 
 float ZuljinNoAttackingDuringPhaseChangeMultiplier::GetValueInEncounter(Action* action)
 {
-    if (PlayerbotAI::IsTank(bot))
+    if (PlayerbotAI::IsTank(bot) || !IsDpsHoldCandidate(bot, action))
         return 1.0f;
 
-    if (!dynamic_cast<CastSpellAction*>(action) && !dynamic_cast<AttackAction*>(action))
-        return 1.0f;
-
-    if (dynamic_cast<CastHealingSpellAction*>(action))
-        return 1.0f;
-
-    // Above 80% is Phase 1.
-    Unit* zuljin = AI_VALUE2(Unit*, "find target", "zul'jin");
-    if (!zuljin || zuljin->GetHealthPct() > 80.0f)
-        return 1.0f;
-
-    // After 80%, Zul'jin drops into troll form only during transformation sequences.
-    bool const isZuljinTransformed =
-        zuljin->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_BEAR)) ||
-        zuljin->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_EAGLE)) ||
-        zuljin->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_LYNX)) ||
-        zuljin->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_DRAGONHAWK));
-
-    return isZuljinTransformed ? 1.0f : 0.0f;
+    Unit* zuljin = GetEncounterBoss();
+    return zuljin && IsZuljinTransforming(zuljin) ? GetDpsHoldValue(bot, action) : 1.0f;
 }
 
 float ZuljinEagleDisableAvoidAoeMultiplier::GetValueInEncounter(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT)
-        return 1.0f;
-
     if (!dynamic_cast<AvoidAoeAction*>(action))
         return 1.0f;
 
-    Unit* zuljin = AI_VALUE2(Unit*, "find target", "zul'jin");
-    if (!zuljin)
-        return 1.0f;
-
-    return zuljin->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_EAGLE)) ? 0.0f : 1.0f;
+    Unit* zuljin = GetEncounterBoss();
+    return zuljin && zuljin->HasAura(Id(ZaSpells::SPELL_SHAPE_OF_THE_EAGLE)) ? 0.0f : 1.0f;
 }
