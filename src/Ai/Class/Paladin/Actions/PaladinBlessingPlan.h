@@ -40,12 +40,12 @@ namespace ai::blessing
         bool  hasSanctuary = false;
         int32 mightStrength  = 0;
         int32 wisdomStrength = 0;
+        BlessingStrategyPreferences preferences;
     };
 
     struct BlessingConstraints
     {
         std::vector<PaladinFlags> paladins;
-        std::vector<std::pair<ObjectGuid, BaseBlessingCategory>> forced;
     };
 
     // Priority weight of `cat` for `role`: rank 0 -> highest … last rank -> 1; 0 if not wanted.
@@ -111,16 +111,15 @@ namespace ai::blessing
         return false;
     }
 
-    // Assigns each bot paladin (sorted by GUID) a DISTINCT class-wide greater category for one
-    // class, by priority-weighted demand.  Forced strategy casts pin a bot to its category;
-    // Might/Wisdom go to the strongest free caster, Sanctuary to a talented one; the rest take the
-    // highest-demand unclaimed category they can cast.  Deterministic: every paladin computes the
-    // same result.
+    // Assigns each GUID-sorted bot paladin one distinct class-wide greater category.
+    // Manual policies pin their category. Might/Wisdom use the strongest free caster.
+    // Sanctuary uses a talented paladin. Other bots take the highest-demand category they can cast.
+    // Every paladin computes the same result.
     inline std::vector<BaseBlessingCategory> AssignClassGreaters(
         std::vector<PaladinFlags> const& bots,
         std::array<int, BLESSING_CATEGORY_SLOTS> const& demand,
         std::array<bool, BLESSING_CATEGORY_SLOTS> const& honoredHuman,
-        std::vector<std::pair<ObjectGuid, BaseBlessingCategory>> const& forced,
+        std::vector<std::pair<ObjectGuid, BaseBlessingCategory>> const& manual,
         bool suppressSanctuary)
     {
         std::vector<BaseBlessingCategory> greaters(bots.size(), BASE_NONE);
@@ -131,9 +130,9 @@ namespace ai::blessing
             if (honoredHuman[category])
                 claimed[category] = true;
 
-        // 1. Forced strategy casts: a forced bot greaters its forced category.  Two bots forced to
-        //    one category would overwrite each other's greater; the first in group order keeps it.
-        for (auto const& [pinnedGuid, pinnedCategory] : forced)
+        // 1. Manual policy selections: a manually assigned bot greaters its selected category.
+        //    Duplicate manual choices are already elected to one provider before this function.
+        for (auto const& [pinnedGuid, pinnedCategory] : manual)
         {
             if (suppressSanctuary && pinnedCategory == BASE_SANCTUARY)
                 continue;
@@ -148,7 +147,7 @@ namespace ai::blessing
                 }
         }
 
-        // 2. Choose which categories the free (non-forced) bots will greater: the highest-demand
+        // 2. Choose which categories the free (non-manual) bots will greater: the highest-demand
         //    castable, unclaimed categories, capped to the number of free bots.
         size_t freeCount = 0;
         for (size_t i = 0; i < bots.size(); ++i)
