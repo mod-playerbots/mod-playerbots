@@ -5,6 +5,9 @@
  */
 
 #include "Engine.h"
+
+#include <algorithm>
+
 #include "Action.h"
 #include "Event.h"
 #include "PerfMonitor.h"
@@ -642,16 +645,23 @@ void Engine::LogAction(char const* format, ...)
 
     va_list ap;
     va_start(ap, format);
-    vsnprintf(buf, sizeof(buf), format, ap);
+    int const length = vsnprintf(buf, sizeof(buf), format, ap);
     va_end(ap);
 
-    lastAction += "|";
-    lastAction += buf;
-    if (lastAction.size() > 512)
+    constexpr int maxHistorySize = 512;
+    if (length >= 0 && length < maxHistorySize)
     {
-        lastAction = lastAction.substr(512);
-        size_t pos = lastAction.find("|");
-        lastAction = (pos == std::string::npos ? "" : lastAction.substr(pos));
+        // Each entry starts with '|'. Remove only whole entries to make space.
+        size_t const messageSize = static_cast<size_t>(length);
+        size_t const newSize = lastAction.size() + 1 + messageSize;
+        if (newSize > maxHistorySize)
+            lastAction.erase(0, lastAction.find('|', newSize - maxHistorySize));
+
+        lastAction += '|';
+        size_t const start = lastAction.size();
+        lastAction.append(buf, messageSize);
+        // A custom action may contain the history delimiter. Keep the original text in the server log.
+        std::replace(lastAction.data() + start, lastAction.data() + lastAction.size(), '|', '/');
     }
 
     if (testMode)
