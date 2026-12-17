@@ -2444,6 +2444,7 @@ void TravelMgr::Init()
             else
                 questGiverTeleportIndex.clear();
 
+            PrepareQuestObjectiveIndex();
             destinationCachesReady = true;
         }
     }

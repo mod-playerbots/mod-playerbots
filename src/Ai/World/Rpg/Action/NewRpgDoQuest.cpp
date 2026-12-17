@@ -14,7 +14,6 @@
 #include "CellImpl.h"
 #include "ChatHelper.h"
 #include "Creature.h"
-#include "DatabaseEnv.h"
 #include "G3D/Vector2.h"
 #include "GameObject.h"
 #include "GridNotifiers.h"
@@ -234,9 +233,9 @@ bool NewRpgDoQuestAction::SelectObjectiveSpawn(NewRpgInfo::DoQuest& data)
                 continue;
         }
 
-        for (int32 entry : GetQuestObjectiveEntries(data.questId, static_cast<uint32>(1 << idx)))
+        for (int32 entry : sTravelMgr.GetQuestObjectiveEntries(data.questId, static_cast<uint32>(1 << idx)))
         {
-            for (GuidPosition const& pos : GetEntrySpawns(entry, bot->GetMapId()))
+            for (GuidPosition const& pos : sTravelMgr.GetEntrySpawns(entry, bot->GetMapId()))
             {
                 if (data.triedSpawns.count(pos.GetRawValue()))
                     continue;
@@ -292,9 +291,9 @@ bool NewRpgDoQuestAction::SelectQuestEnder(NewRpgInfo::DoQuest& data)
 {
     GuidPosition const* best = nullptr;
     float bestDist = FLT_MAX;
-    for (int32 entry : GetQuestEnderEntries(data.questId))
+    for (int32 entry : sTravelMgr.GetQuestEnderEntries(data.questId))
     {
-        for (GuidPosition const& pos : GetEntrySpawns(entry, bot->GetMapId()))
+        for (GuidPosition const& pos : sTravelMgr.GetEntrySpawns(entry, bot->GetMapId()))
         {
             if (data.triedSpawns.count(pos.GetRawValue()))
                 continue;
@@ -429,7 +428,7 @@ WorldObject* NewRpgDoQuestAction::ScanEntryObjectives(NewRpgInfo::DoQuest const&
         {
             // A credit marker is never spawned itself; only its kill sources are.
             creatureEntries.push_back(uint32(entry));
-            std::vector<uint32> const& sources = GetQuestKillSources(data.questId, uint32(idx));
+            std::vector<uint32> const& sources = sTravelMgr.GetQuestKillSources(data.questId, uint32(idx));
             creatureEntries.insert(creatureEntries.end(), sources.begin(), sources.end());
         }
         else
@@ -462,8 +461,8 @@ WorldObject* NewRpgDoQuestAction::ScanEntryObjectives(NewRpgInfo::DoQuest const&
 WorldObject* NewRpgDoQuestAction::ScanItemObjective(NewRpgInfo::DoQuest const& data, float scanRange) const
 {
     std::vector<int32> const* craftSources = nullptr;
-    if (!GetQuestCraftReagents(data.questId, uint32(data.objectiveIdx) - QUEST_OBJECTIVES_COUNT).empty())
-        craftSources = &GetQuestObjectiveEntries(data.questId, 1u << data.objectiveIdx);
+    if (!sTravelMgr.GetQuestCraftReagents(data.questId, uint32(data.objectiveIdx) - QUEST_OBJECTIVES_COUNT).empty())
+        craftSources = &sTravelMgr.GetQuestObjectiveEntries(data.questId, 1u << data.objectiveIdx);
 
     WorldObject* nearest = nullptr;
     float nearestDist = scanRange;
@@ -477,7 +476,7 @@ WorldObject* NewRpgDoQuestAction::ScanItemObjective(NewRpgInfo::DoQuest const& d
         }
     };
 
-    std::unordered_set<uint32> const& transformSources = GetQuestTransformSources(data.questId);
+    std::unordered_set<uint32> const& transformSources = sTravelMgr.GetQuestTransformSources(data.questId);
     std::unordered_map<uint32, bool> questLoot;
     std::list<Unit*> units;
     Acore::AnyUnitInObjectRangeCheck check(bot, scanRange);
@@ -614,7 +613,7 @@ bool NewRpgDoQuestAction::EngageCreature(NewRpgInfo::DoQuest& data, Creature* cr
         if (Item* castItem = GetCastQuestItem(data))
             return EngageCastTarget(data, creature, castItem);
 
-    if (data.quest && GetQuestTransformSources(data.questId).count(creature->GetEntry()))
+    if (data.quest && sTravelMgr.GetQuestTransformSources(data.questId).count(creature->GetEntry()))
         if (Item* item = bot->GetItemByEntry(data.quest->GetSrcItemId()))
             return EngageTransformTarget(data, creature, item);
 
@@ -733,32 +732,9 @@ bool NewRpgDoQuestAction::EngageTalkTarget(NewRpgInfo::DoQuest& data, Creature* 
     return true;
 }
 
-void NewRpgDoQuestAction::BuildCaches()
-{
-    IsCastQuest(0);
-    GetQuestAreaTrigger(0);
-}
-
-bool NewRpgDoQuestAction::IsCastQuest(uint32 questId)
-{
-    static std::unordered_set<uint32> const castQuests = []
-    {
-        std::unordered_set<uint32> s;
-        if (QueryResult result =
-                WorldDatabase.Query("SELECT ID FROM quest_template_addon WHERE (SpecialFlags & 0x20) <> 0"))
-            do
-            {
-                s.insert((*result)[0].Get<uint32>());
-            } while (result->NextRow());
-        return s;
-    }();
-
-    return castQuests.count(questId) != 0;
-}
-
 Item* NewRpgDoQuestAction::GetCastQuestItem(NewRpgInfo::DoQuest const& data)
 {
-    if (!IsCastQuest(data.questId) || !data.quest)
+    if (!sTravelMgr.IsCastQuest(data.questId) || !data.quest)
         return nullptr;
 
     uint32 itemId = data.quest->GetSrcItemId();
@@ -838,7 +814,7 @@ bool NewRpgDoQuestAction::DoCraftObjective(NewRpgInfo::DoQuest& data)
         return false;
 
     uint32 const itemIdx = uint32(data.objectiveIdx) - QUEST_OBJECTIVES_COUNT;
-    std::vector<QuestCraftReagent> const& craft = GetQuestCraftReagents(data.questId, itemIdx);
+    std::vector<QuestCraftReagent> const& craft = sTravelMgr.GetQuestCraftReagents(data.questId, itemIdx);
     if (craft.empty() || IsObjectiveCompleted(data))
         return false;
 
@@ -846,7 +822,7 @@ bool NewRpgDoQuestAction::DoCraftObjective(NewRpgInfo::DoQuest& data)
         if (bot->GetItemCount(reagent.item, false) < reagent.count)
             return false;
 
-    Item* item = bot->GetItemByEntry(GetQuestCraftItem(data.questId, itemIdx));
+    Item* item = bot->GetItemByEntry(sTravelMgr.GetQuestCraftItem(data.questId, itemIdx));
     if (!item)
         return false;
 
@@ -878,7 +854,7 @@ WorldObject* NewRpgDoQuestAction::SelectSummonAnchor(NewRpgInfo::DoQuest const& 
 
     Creature* best = nullptr;
     float nearest = summonKillAnchorRange;
-    for (uint32 entry : GetQuestKillSources(data.questId, uint32(data.objectiveIdx)))
+    for (uint32 entry : sTravelMgr.GetQuestKillSources(data.questId, uint32(data.objectiveIdx)))
     {
         Creature* candidate = FindCreatureAnchor(entry, summonKillAnchorRange);
         if (!candidate || candidate->GetGUID() == data.lastSummonAnchor)
@@ -911,7 +887,7 @@ bool NewRpgDoQuestAction::DoSummonObjective(NewRpgInfo::DoQuest& data, QuestSumm
     if (!spellId)
         return false;
 
-    for (QuestCraftReagent const& reagent : GetQuestItemReagents(data.questId))
+    for (QuestCraftReagent const& reagent : sTravelMgr.GetQuestItemReagents(data.questId))
         if (bot->GetItemCount(reagent.item, false) < reagent.count)
             return false;
 
@@ -1007,25 +983,6 @@ uint32 NewRpgDoQuestAction::QuestItemUseGrace(uint32 spellId)
     return std::max<uint32>(2000, (info ? info->CalcCastTime() : 0) + 1000);
 }
 
-uint32 NewRpgDoQuestAction::GetQuestAreaTrigger(uint32 questId)
-{
-    // ObjectMgr indexes trigger -> quest only, so read the reverse straight off the table it
-    // loads from. DoExploreObjective re-checks the trigger and the quest flag at use time.
-    static std::unordered_map<uint32, uint32> const questToTrigger = []
-    {
-        std::unordered_map<uint32, uint32> m;
-        if (QueryResult result = WorldDatabase.Query("SELECT id, quest FROM areatrigger_involvedrelation ORDER BY id"))
-            do
-            {
-                m[(*result)[1].Get<uint32>()] = (*result)[0].Get<uint32>();
-            } while (result->NextRow());
-        return m;
-    }();
-
-    auto it = questToTrigger.find(questId);
-    return it == questToTrigger.end() ? 0 : it->second;
-}
-
 bool NewRpgDoQuestAction::DoExploreObjective(NewRpgInfo::DoQuest& data)
 {
     Quest const* quest = data.quest;
@@ -1037,7 +994,7 @@ bool NewRpgDoQuestAction::DoExploreObjective(NewRpgInfo::DoQuest& data)
     if (!q_status || q_status->Explored)
         return false;
 
-    uint32 triggerId = GetQuestAreaTrigger(data.questId);
+    uint32 triggerId = sTravelMgr.GetQuestAreaTrigger(data.questId);
     if (!triggerId)
         return false;
 
@@ -1134,8 +1091,9 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         return true;
     }
 
-    QuestSummonAnchor const anchor =
-        data.objectiveIdx >= 0 ? GetQuestSummonAnchor(data.questId, uint32(data.objectiveIdx)) : QuestSummonAnchor{};
+    QuestSummonAnchor const anchor = data.objectiveIdx >= 0
+                                         ? sTravelMgr.GetQuestSummonAnchor(data.questId, uint32(data.objectiveIdx))
+                                         : QuestSummonAnchor{};
 
     // A kill-anchor gets the item before the fight, or it is fought un-primed.
     if (anchor.killAnchor && DoSummonObjective(data, anchor))
@@ -1220,7 +1178,7 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
                 LOG_DEBUG("playerbots",
                           "[New RPG] {} quest {} complete but no turn-in on map {}: "
                           "{} ender entries indexed ({} spawns tried), no POI either",
-                          bot->GetName(), questId, bot->GetMapId(), GetQuestEnderEntries(questId).size(),
+                          bot->GetName(), questId, bot->GetMapId(), sTravelMgr.GetQuestEnderEntries(questId).size(),
                           data.triedSpawns.size());
                 botAI->rpgInfo.ChangeToIdle();
                 return false;
@@ -1230,8 +1188,8 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
             LOG_DEBUG("playerbots",
                       "[New RPG] {} quest {} complete, turn-in POI {} yd away ({} ender entries, "
                       "{} spawns tried)",
-                      bot->GetName(), questId, uint32(bot->GetDistance(data.pos)), GetQuestEnderEntries(questId).size(),
-                      data.triedSpawns.size());
+                      bot->GetName(), questId, uint32(bot->GetDistance(data.pos)),
+                      sTravelMgr.GetQuestEnderEntries(questId).size(), data.triedSpawns.size());
         }
     }
 

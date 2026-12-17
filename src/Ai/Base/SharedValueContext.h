@@ -58,9 +58,6 @@ private:
         creators["drop map"] = &SharedValueContext::drop_map;
         creators["item drop list"] = &SharedValueContext::item_drop_list;
         creators["entry loot list"] = &SharedValueContext::entry_loot_list;
-
-        creators["entry quest relation"] = &SharedValueContext::entry_quest_relation;
-        creators["quest guidp map"] = &SharedValueContext::quest_guidp_map;
     }
     ~SharedValueContext() = default;
 
@@ -74,10 +71,6 @@ private:
     static UntypedValue* drop_map(PlayerbotAI* botAI) { return new DropMapValue(botAI); }
     static UntypedValue* item_drop_list(PlayerbotAI* botAI) { return new ItemDropListValue(botAI); }
     static UntypedValue* entry_loot_list(PlayerbotAI* botAI) { return new EntryLootListValue(botAI); }
-
-    static UntypedValue* entry_quest_relation(PlayerbotAI* botAI) { return new EntryQuestRelationMapValue(botAI); }
-    static UntypedValue* quest_guidp_map(PlayerbotAI* botAI) { return new QuestGuidpMapValue(botAI); }
-
 };
 
 #define sSharedValueContext SharedValueContext::instance()

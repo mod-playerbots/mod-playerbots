@@ -11,7 +11,7 @@
 #include "NewRpgBaseAction.h"
 #include "NewRpgInfo.h"
 #include "PlayerbotAI.h"
-#include "QuestValues.h"
+#include "TravelMgr.h"
 
 class Creature;
 class GameObject;
@@ -44,9 +44,6 @@ public:
     NewRpgDoQuestAction(PlayerbotAI* botAI) : NewRpgBaseAction(botAI, "new rpg do quest") {}
     bool Execute(Event event) override;
 
-    // Warm the static caches at load: IsCastQuest runs a blocking query.
-    static void BuildCaches();
-
 protected:
     bool DoIncompleteQuest(NewRpgInfo::DoQuest& data);
     bool DoCompletedQuest(NewRpgInfo::DoQuest& data);
@@ -77,9 +74,6 @@ protected:
     // The quest's own entry, not a kill or drop source standing in for it.
     bool IsIncompleteObjectiveEntry(NewRpgInfo::DoQuest const& data, uint32 entry) const;
     Item* GetCastQuestItem(NewRpgInfo::DoQuest const& data);
-    // Raw quest_template_addon.SpecialFlags & 0x20: ObjectMgr ORs KILL|CAST|SPEAKTO onto
-    // every creature-objective quest at load, so the runtime flag is unusable.
-    static bool IsCastQuest(uint32 questId);
 
     bool DoCraftObjective(NewRpgInfo::DoQuest& data);
 
@@ -89,7 +83,6 @@ protected:
     Creature* FindCreatureAnchor(uint32 entry, float range) const;
 
     bool DoExploreObjective(NewRpgInfo::DoQuest& data);
-    static uint32 GetQuestAreaTrigger(uint32 questId);
     void WriteOffTarget(NewRpgInfo::DoQuest& data);
     bool IsWrittenOff(NewRpgInfo::DoQuest const& data, ObjectGuid guid) const;
     bool IsValidCreatureTarget(NewRpgInfo::DoQuest const& data, Creature* creature) const;

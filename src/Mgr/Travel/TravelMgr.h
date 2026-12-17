@@ -12,9 +12,12 @@
 #include "GameObject.h"
 #include "GridDefines.h"
 #include "PlayerbotAIConfig.h"
+#include "QuestDef.h"
+#include <array>
 #include <boost/functional/hash.hpp>
 #include <map>
 #include <random>
+#include <unordered_set>
 
 // This include must come after the core headers. On MSVC, <math.h> gives M_PI only when
 // _USE_MATH_DEFINES is set before it. Define.h (included through AiObject.h) sets it.
@@ -887,6 +890,21 @@ protected:
     WorldPosition* wPosition = nullptr;
 };
 
+struct QuestSummonAnchor
+{
+    uint32 focusId{0};
+    uint32 creature{0};
+    bool killAnchor{false};
+    // When false the objective is an ordinary spawned mob, so its presence must not block a re-use.
+    bool summonsObjective{false};
+};
+
+struct QuestCraftReagent
+{
+    uint32 item{0};
+    uint32 count{0};
+};
+
 // General container for all travel destinations.
 class TravelMgr
 {
@@ -931,6 +949,23 @@ public:
     std::vector<uint32> GetFlightNodesInZone(uint32 zoneId, TeamId team, uint32 excludeNode = 0) const;
     bool SelectAuctioneerByMap(Player* bot, NpcLocation& outAuctioneer);
     std::vector<WorldLocation> const& GetLocsPerLevelCache(uint8 level) { return locsPerLevelCache[level]; }
+
+    // Quest objective index, built once at startup by PrepareQuestObjectiveIndex. Entry keys: negative = gameobject.
+    std::vector<GuidPosition> const& GetEntrySpawns(int32 entry, uint32 mapId) const;
+    // objectiveFlag is 1 << idx; item objectives sit at idx QUEST_OBJECTIVES_COUNT + i.
+    std::vector<int32> const& GetQuestObjectiveEntries(uint32 questId, uint32 objectiveFlag) const;
+    std::vector<int32> const& GetQuestEnderEntries(uint32 questId) const;
+    std::unordered_set<uint32> const& GetQuestTransformSources(uint32 questId) const;
+    QuestSummonAnchor GetQuestSummonAnchor(uint32 questId, uint32 objectiveIdx) const;
+    std::vector<uint32> const& GetQuestKillSources(uint32 questId, uint32 objectiveIdx) const;
+    std::vector<QuestCraftReagent> const& GetQuestCraftReagents(uint32 questId, uint32 itemObjectiveIdx) const;
+    uint32 GetQuestCraftItem(uint32 questId, uint32 itemObjectiveIdx) const;
+    std::vector<QuestCraftReagent> const& GetQuestItemReagents(uint32 questId) const;
+    bool IsQuestExtraItemWanted(Player* bot, Quest const* quest, uint32 itemId) const;
+    // Raw quest_template_addon.SpecialFlags & 0x20: ObjectMgr ORs KILL|CAST|SPEAKTO onto
+    // every creature-objective quest at load, so the runtime flag is unusable.
+    bool IsCastQuest(uint32 questId) const;
+    uint32 GetQuestAreaTrigger(uint32 questId) const;
 
     template <class D, class W, class URBG>
     void weighted_shuffle(D first, D last, W first_weight, W last_weight, URBG&& g)
@@ -1011,6 +1046,10 @@ private:
     void PrepareZone2LevelBracket();
     void PrepareDestinationCache();
     void PrepareQuestGiverTeleportIndex();
+    void PrepareQuestObjectiveIndex();
+    void FileSpawnPositions(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap);
+    void FileObjectiveEntries(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap);
+    size_t GetEntrySpawnCount(int32 entry) const;
     bool destinationCachesReady = false;
     std::unordered_map<uint32, Creature*> pathingCreatures;
 
@@ -1046,6 +1085,20 @@ private:
     // Quest-giver teleport index, built once at startup by PrepareQuestGiverTeleportIndex.
     // Keyed by (level -> team -> candidates) so the hot path is an O(1) bucket lookup.
     std::map<uint32, std::map<TeamId, std::vector<QuestGiverTeleportCandidate>>> questGiverTeleportIndex;
+
+    // Quest objective index, built once at startup by PrepareQuestObjectiveIndex.
+    std::unordered_map<int32, std::unordered_map<uint32, std::vector<GuidPosition>>> entrySpawns;
+    std::unordered_map<uint32, std::unordered_map<uint32, std::vector<int32>>> questObjectiveEntries;
+    std::unordered_map<uint32, std::vector<int32>> questEnderEntries;
+    std::unordered_map<uint32, std::unordered_set<uint32>> questTransformSources;
+    std::unordered_map<uint32, std::array<QuestSummonAnchor, QUEST_OBJECTIVES_COUNT>> questSummonAnchors;
+    std::unordered_map<uint32, std::array<std::vector<uint32>, QUEST_OBJECTIVES_COUNT>> questKillSources;
+    std::unordered_map<uint32, std::vector<QuestCraftReagent>> questItemReagents;
+    std::unordered_map<uint32, std::array<std::vector<QuestCraftReagent>, QUEST_ITEM_OBJECTIVES_COUNT>>
+        questCraftReagents;
+    std::unordered_map<uint32, std::array<uint32, QUEST_ITEM_OBJECTIVES_COUNT>> questCraftItems;
+    std::unordered_set<uint32> castQuests;
+    std::unordered_map<uint32, uint32> questAreaTriggers;
 };
 
 #define sTravelMgr TravelMgr::instance()
