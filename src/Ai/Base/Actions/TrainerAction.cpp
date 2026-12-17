@@ -202,7 +202,6 @@ bool MaintenanceAction::Execute(Event /*event*/)
         factory.InitBags(false);
         factory.InitAmmo();
         factory.InitFood();
-        factory.InitReagents();
         factory.InitConsumables();
         factory.InitPotions();
         factory.InitTalentsTree(true);
@@ -232,9 +231,6 @@ bool MaintenanceAction::Execute(Event /*event*/)
 
         if (sPlayerbotAIConfig.AltMaintenanceFood)
             factory.InitFood();
-
-        if (sPlayerbotAIConfig.AltMaintenanceReagents)
-            factory.InitReagents();
 
         if (sPlayerbotAIConfig.AltMaintenanceConsumables)
             factory.InitConsumables();
@@ -279,6 +275,10 @@ bool MaintenanceAction::Execute(Event /*event*/)
             bot->GetLevel() >= sPlayerbotAIConfig.MinEnchantingBotLevel)
             factory.ApplyEnchantAndGemsNew();
     }
+
+    // After spells and glyphs, so a spell learnt here gets its reagent and a glyph that makes it free stops it.
+    if (!botAI->IsAltBot() || sPlayerbotAIConfig.AltMaintenanceReagents)
+        factory.InitReagents();
 
     bot->DurabilityRepairAll(false, 1.0f, false);
     bot->SendTalentsInfoData(false);
