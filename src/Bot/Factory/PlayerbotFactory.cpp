@@ -3035,13 +3035,28 @@ bool PlayerbotFactory::CanEquipUnseenItem(uint8 slot, uint16& dest, uint32 item)
     return false;
 }
 
-void PlayerbotFactory::InitTradeSkills()
+void PlayerbotFactory::RandomizeProfessions()
 {
-    if (!sRandomPlayerbotMgr.IsRandomBot(bot))
+    InitTradeSkills(true);
+}
+
+void PlayerbotFactory::InitTradeSkills(bool canReplace)
+{
+    if (!sRandomPlayerbotMgr.IsRandomBot(bot) && !canReplace)
         return;
 
     uint32 const maxPrimaryTradeSkills =
         std::min<uint32>(2, sWorld->getIntConfig(CONFIG_MAX_PRIMARY_TRADE_SKILL));
+
+    if (canReplace)
+    {
+        for (uint32 tradeSkill : tradeSkills)
+            if (IsPrimaryTradeSkill(tradeSkill) && bot->HasSkill(tradeSkill))
+                bot->SetSkill(tradeSkill, 0, 0, 0);
+
+        sRandomPlayerbotMgr.SetValue(bot, "firstSkill", 0);
+        sRandomPlayerbotMgr.SetValue(bot, "secondSkill", 0);
+    }
 
     uint16 firstSkill = sRandomPlayerbotMgr.GetValue(bot, "firstSkill");
     uint16 secondSkill = sRandomPlayerbotMgr.GetValue(bot, "secondSkill");
