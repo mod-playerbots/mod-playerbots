@@ -298,7 +298,7 @@ void RaidKarazhanStrategy::AppendTargetExclusions(
     GuidSet& exclusions, TargetValueExclusionType type)
 {
     Player* bot = botAI->GetBot();
-    std::optional<uint32> const bossId = GetBossInProgress(bot, KARA_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_KARAZHAN);
     if (!bossId)
         return;
 

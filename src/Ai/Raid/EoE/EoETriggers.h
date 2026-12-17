@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_EOETRIGGERS_H
 #define PLAYERBOTS_EOETRIGGERS_H
 
-#include "AreaDefines.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Trigger.h"
@@ -44,8 +43,6 @@ enum EyeOfEternityIDs
     SPELL_FLAME_SHIELD                  = 57108,
     SPELL_BLAZING_SPEED                 = 57092,
 };
-
-const uint32 EOE_MAP_ID = MAP_THE_EYE_OF_ETERNITY;
 
 class MalygosTrigger : public Trigger
 {

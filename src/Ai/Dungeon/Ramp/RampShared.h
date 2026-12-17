@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_RAMPSHARED_H
 #define PLAYERBOTS_RAMPSHARED_H
 
-#include "AreaDefines.h"
 #include "Common.h"
 #include "Position.h"
 
@@ -19,8 +18,6 @@ enum class RampSpells : uint32
     SPELL_TREACHEROUS_AURA  = 30695,
     SPELL_BANE_OF_TREACHERY = 37566,
 };
-
-inline constexpr uint32 RAMP_MAP_ID = MAP_HELLFIRE_CITADEL_RAMPARTS;
 
 inline Position const VAZRUDEN_TANK_POSITION = { -1407.405f, 1744.521f, 81.075f };
 

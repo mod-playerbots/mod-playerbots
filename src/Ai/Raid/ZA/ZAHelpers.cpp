@@ -55,7 +55,7 @@ constexpr std::string_view BossName(ZaBosses boss)
 
 Unit* GetZaBoss(Player* bot, ZaBosses boss)
 {
-    if (!IsBossInProgress(bot, ZA_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_ZUL_AMAN, Id(boss)))
         return nullptr;
 
     return FindThreatTarget(bot, BossName(boss));
@@ -324,7 +324,7 @@ Creature* GetNearestCorruptedLightningTotem(Player* bot)
 
 ObjectGuid FindNearbyFreezingTrapGuid(Player* bot)
 {
-    if (bot->GetMapId() != ZA_MAP_ID)
+    if (bot->GetMapId() != MAP_ZUL_AMAN)
         return ObjectGuid::Empty;
 
     GameObject* trap = bot->FindNearestGameObject(

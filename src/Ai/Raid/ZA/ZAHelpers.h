@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_ZAHELPERS_H
 #define PLAYERBOTS_ZAHELPERS_H
 
-#include "AreaDefines.h"
 #include "Common.h"
 #include "EncounterHelpers.h"
 #include "ObjectGuid.h"
@@ -110,7 +109,6 @@ enum class ZaObjects : uint32
 
 // Shared
 
-inline constexpr uint32 ZA_MAP_ID = MAP_ZUL_AMAN;
 // The bot must be this close to the STRANGE_GONG_POSITION to move to and ring the gong.
 inline constexpr float STRANGE_GONG_APPROACH_RADIUS = 30.0f;
 // Ringing the gong has two separate parts. Using it causes the ringer to channel Zul'Aman Object

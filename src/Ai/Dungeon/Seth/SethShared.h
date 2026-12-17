@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_SETHSHARED_H
 #define PLAYERBOTS_SETHSHARED_H
 
-#include "AreaDefines.h"
 #include "Common.h"
 #include "Position.h"
 #include <type_traits>
@@ -38,7 +37,6 @@ enum class SethNpcs : uint32
     NPC_EAGLE_SPIRIT          = 23136,
 };
 
-inline constexpr uint32 SETH_MAP_ID = MAP_AUCHINDOUN_SETHEKK_HALLS;
 inline constexpr uint32 REJUVENATION_SPELL_ICON_ID = 64;
 
 inline Position const PILLAR_CENTER   = { 23.730f, 309.230f };

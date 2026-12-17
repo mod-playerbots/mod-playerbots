@@ -25,7 +25,7 @@ float GruulsLairDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, GRUUL_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_GRUULS_LAIR);
     if (!bossId)
         return 1.0f;
 

@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_MGTSHARED_H
 #define PLAYERBOTS_MGTSHARED_H
 
-#include "AreaDefines.h"
 #include "Define.h"
 #include "ObjectGuid.h"
 #include <string>
@@ -19,8 +18,6 @@ class Unit;
 
 namespace MagistersTerrace
 {
-constexpr uint32 MAP_MAGISTERS_TERRACE = ::MAP_MAGISTERS_TERRACE;  // MapIDs in AreaDefines.h
-
 constexpr float SELIN_LEASH_X   = 216.0f;
 constexpr float SELIN_SAFE_X    = SELIN_LEASH_X + 4.0f;
 constexpr float SELIN_REGROUP_X = 232.0f;

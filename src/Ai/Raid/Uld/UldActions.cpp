@@ -719,7 +719,7 @@ bool RazorscaleIgnoreBossAction::Execute(Event /*event*/)
                            RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y) >
         RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS + 25.0f)
     {
-        return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+        return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                           RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y, bot->GetPositionZ(),
                           RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS - 10.0f, MovementPriority::MOVEMENT_NORMAL);
     }
@@ -757,7 +757,7 @@ bool RazorscaleIgnoreBossAction::Execute(Event /*event*/)
     }
 
     // Tanks move inside the arena
-    return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+    return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                       RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y, bot->GetPositionZ(),
                       RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS - 10.0f, MovementPriority::MOVEMENT_NORMAL);
 }
@@ -914,13 +914,13 @@ bool RazorscaleGroundedAction::Execute(Event /*event*/)
         {
             // If at the initial landing position, use 12-yard radius with a
             // 20 yard offset on the Y axis so everyone is behind the boss
-            return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+            return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                               RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y - 20.0f, bot->GetPositionZ(),
                               RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS - 12.0f, MovementPriority::MOVEMENT_COMBAT);
         }
 
         // Otherwise, move inside a 12-yard radius around the arena center
-        return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+        return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                           RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y, bot->GetPositionZ(), 12.0f,
                           MovementPriority::MOVEMENT_COMBAT);
     }

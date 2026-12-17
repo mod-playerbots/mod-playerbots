@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_MAGHELPERS_H
 #define PLAYERBOTS_MAGHELPERS_H
 
-#include "AreaDefines.h"
 #include "Common.h"
 #include "EncounterHelpers.h"
 #include "ObjectGuid.h"
@@ -67,7 +66,6 @@ struct CubeInfo
     float y;
 };
 
-inline constexpr uint32 MAG_MAP_ID = MAP_MAGTHERIDONS_LAIR;
 inline constexpr uint32 MAG_CACHE_INTERVAL_MS = 200;
 inline constexpr float MAG_ARRIVAL_DISTANCE = 2.0f;
 

@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_KARAHELPERS_H
 #define PLAYERBOTS_KARAHELPERS_H
 
-#include "AreaDefines.h"
 #include "Common.h"
 #include "EncounterHelpers.h"
 #include "ObjectGuid.h"
@@ -171,7 +170,6 @@ enum class KaraNpcs : uint32
 
 // Shared
 
-inline constexpr uint32 KARA_MAP_ID = MAP_KARAZHAN;
 inline constexpr float KARA_ARRIVAL_DISTANCE = 2.0f;
 
 Unit* GetKaraBoss(Player* bot, KaraBosses boss);

@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_OSTRIGGERS_H
 #define PLAYERBOTS_OSTRIGGERS_H
 
-#include "AreaDefines.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Trigger.h"
@@ -72,8 +71,6 @@ enum ObsidianSanctumIDs
     GO_NORMAL_PORTAL                            = 193989,
     SPELL_TWILIGHT_SHIFT                        = 57874,
 };
-
-const uint32 OS_MAP_ID = MAP_THE_OBSIDIAN_SANCTUM;
 
 class SartharionTankTrigger : public Trigger
 {

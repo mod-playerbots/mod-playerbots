@@ -91,7 +91,7 @@ constexpr std::string_view BossName(KaraBosses boss)
 
 Unit* GetKaraBoss(Player* bot, KaraBosses boss)
 {
-    if (!IsBossInProgress(bot, KARA_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_KARAZHAN, Id(boss)))
         return nullptr;
 
     return FindThreatTarget(bot, BossName(boss));
@@ -101,7 +101,7 @@ Unit* GetKaraBoss(Player* bot, KaraBosses boss)
 // fight. This returns null until then.
 Unit* GetOperaActor(Player* bot, std::string_view name)
 {
-    if (!IsBossInProgress(bot, KARA_MAP_ID, Id(KaraBosses::DATA_OPERA_PERFORMANCE)))
+    if (!IsBossInProgress(bot, MAP_KARAZHAN, Id(KaraBosses::DATA_OPERA_PERFORMANCE)))
         return nullptr;
 
     Unit* actor = FindThreatTarget(bot, name);

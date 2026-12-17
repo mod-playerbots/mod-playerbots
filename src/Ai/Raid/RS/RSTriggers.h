@@ -7,12 +7,9 @@
 #ifndef PLAYERBOTS_RST_H
 #define PLAYERBOTS_RST_H
 
-#include "AreaDefines.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Trigger.h"
-
-inline constexpr uint32 RS_MAP_RUBY_SANCTUM = MAP_THE_RUBY_SANCTUM;
 
 enum CreatureIdsRS
 {

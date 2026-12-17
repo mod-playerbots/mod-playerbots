@@ -15,11 +15,11 @@ bool LoathebPositionAction::Execute(Event /*event*/)
     if (PlayerbotAI::IsTank(bot))
     {
         if (AI_VALUE2(bool, "has aggro", "boss target"))
-            return MoveTo(NAXX_MAP_ID, helper.mainTankPos.first, helper.mainTankPos.second, bot->GetPositionZ(), false,
-                          false, false, false, MovementPriority::MOVEMENT_COMBAT);
+            return MoveTo(MAP_NAXXRAMAS, helper.mainTankPos.first, helper.mainTankPos.second, bot->GetPositionZ(),
+                          false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
     }
     else if (PlayerbotAI::IsRanged(bot))
-        return MoveInside(NAXX_MAP_ID, helper.rangePos.first, helper.rangePos.second, bot->GetPositionZ(), 1.0f,
+        return MoveInside(MAP_NAXXRAMAS, helper.rangePos.first, helper.rangePos.second, bot->GetPositionZ(), 1.0f,
                           MovementPriority::MOVEMENT_COMBAT);
     return false;
 }

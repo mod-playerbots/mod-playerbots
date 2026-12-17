@@ -16,12 +16,12 @@ using namespace EncounterHelpers;
 
 bool GruulsLairNoEncounterInProgressTrigger::IsActive()
 {
-    return !IsEncounterInProgress(bot, GRUUL_MAP_ID);
+    return !IsEncounterInProgress(bot, MAP_GRUULS_LAIR);
 }
 
 bool GruulsLairClassRolesShouldBeAssignedTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, GRUUL_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_GRUULS_LAIR);
 }
 
 // High King Maulgar <Lord of the Ogres>
