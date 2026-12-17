@@ -29,6 +29,8 @@ namespace BlackwingLairHelpers
 
     namespace
     {
+        constexpr uint8 WYRMGUARD_PACK_SIZE = 3;
+
         // The pack before Ebonroc. Each Wyrmguard belongs to the slot of its spawn point, so the others keep their tank
         // when one of them dies.
         std::array<Position, WYRMGUARD_PACK_SIZE> const WYRMGUARD_HOMES = {
@@ -102,6 +104,14 @@ namespace BlackwingLairHelpers
             std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
             auto const it = wyrmguardHolds.find(bot->GetInstanceId());
             return it != wyrmguardHolds.end() && it->second.skull == guid && !IsWyrmguardPackFightRunning(it->second);
+        }
+
+        bool IsWyrmguardHoldRunning(Player* bot)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            auto const it = wyrmguardHolds.find(bot->GetInstanceId());
+            return it != wyrmguardHolds.end() && it->second.startedMs &&
+                   getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
         }
 
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
@@ -409,21 +419,14 @@ namespace BlackwingLairHelpers
             hold.startedMs = now;
             for (auto it = wyrmguardHolds.begin(); it != wyrmguardHolds.end();)
             {
-                bool const stale = getMSTimeDiff(it->second.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
+                bool const stale =
+                    !it->second.skull && getMSTimeDiff(it->second.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
                 it = stale && &it->second != &hold ? wyrmguardHolds.erase(it) : std::next(it);
             }
         }
 
         hold.lastSeenMs = now;
         return started;
-    }
-
-    bool IsWyrmguardHoldRunning(Player* bot)
-    {
-        std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
-        auto const it = wyrmguardHolds.find(bot->GetInstanceId());
-        return it != wyrmguardHolds.end() && it->second.startedMs &&
-               getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
     }
 
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI)
@@ -450,7 +453,7 @@ namespace BlackwingLairHelpers
         return closest;
     }
 
-    // The nearest other Wyrmguard that is inside the War Stomp spacing of this one.
+    // The nearest other Wyrmguard that is inside the War Stomp distance of this one.
     Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard)
     {
         Unit* nearest = nullptr;

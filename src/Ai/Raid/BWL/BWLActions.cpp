@@ -14,7 +14,7 @@ using namespace BlackwingLairHelpers;
 using namespace EncounterHelpers;
 
 static constexpr float INCREMENTAL_MOVE_STEP_DISTANCE = 3.0f;
-// Straight on, then 45 and 90 degrees to each side: a step slides along a wall and around a drake.
+// Straight on, then 45 and 90 degrees to each side: a step slides around a drake.
 static constexpr float STEP_ANGLE_OFFSETS[] = {0.0f, M_PI_4, -M_PI_4, M_PI_2, -M_PI_2};
 
 static constexpr float RAZORGORE_CONE_RADIUS = 15.0f;
@@ -246,7 +246,8 @@ bool BwlVaelastraszMoveAwayAction::MoveAlongFleeDirection(Unit const* boss, floa
             continue;
 
         // Try 5 angles (0°, ±45°, ±90°) around the flee direction to slide along walls.
-        for (float offset : STEP_ANGLE_OFFSETS)
+        static constexpr float angleOffsets[] = {0.0f, M_PI_4, -M_PI_4, M_PI_2, -M_PI_2};
+        for (float offset : angleOffsets)
         {
             float angle = baseAngle + offset;
             float targetX = bot->GetPositionX() + INCREMENTAL_MOVE_STEP_DISTANCE * cos(angle);
@@ -360,7 +361,7 @@ bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
     if (!other || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
         return false;
 
-    // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the spacing.
+    // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the distance.
     float const angle = other->GetAngle(bot);
     float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + WYRMGUARD_SPREAD_MARGIN;
     Position const destination(bot->GetPositionX() + distance * cos(angle),

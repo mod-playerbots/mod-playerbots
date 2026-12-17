@@ -86,13 +86,12 @@ namespace BlackwingLairHelpers
     };
 
     constexpr uint32 BWL_MAP_ID = 469;
-    constexpr uint8 WYRMGUARD_PACK_SIZE = 3;
     constexpr float BROODLORD_SAFE_DISTANCE = 18.0f;
     // War Stomp reaches 15 yd and melee on a Wyrmguard stands up to 7.83 yd from its center.
     constexpr float WYRMGUARD_SPREAD_DISTANCE = 23.0f;
     // Ranged bots keep this far from a Wyrmguard that does not attack them.
     constexpr float WYRMGUARD_SAFE_DISTANCE = 16.0f;
-    // How often a bot refreshes the owners from the group (ms).
+    // How often a bot refreshes the Wyrmguard tanks and owners (ms).
     constexpr uint32 WYRMGUARD_OWNERS_INTERVAL_MS = 500;
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
@@ -121,7 +120,6 @@ namespace BlackwingLairHelpers
     WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI);
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard, WyrmguardOwners const& owners);
     bool StartWyrmguardHold(Player* bot);
-    bool IsWyrmguardHoldRunning(Player* bot);
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI);
     Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI);
     Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard);

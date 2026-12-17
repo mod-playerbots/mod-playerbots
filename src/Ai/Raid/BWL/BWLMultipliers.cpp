@@ -171,6 +171,6 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 {
-    // Tank face walks the tank back to the group, and the Wyrmguard follows it out of its spacing.
+    // Tank face walks the tank back to the group, and the Wyrmguard follows it out of its distance.
     return dynamic_cast<TankFaceAction*>(action) && GetAssignedWyrmguard(botAI) ? 0.0f : 1.0f;
 }
