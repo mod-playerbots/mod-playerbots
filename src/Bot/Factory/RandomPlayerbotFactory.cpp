@@ -173,6 +173,12 @@ Player* RandomPlayerbotFactory::CreateRandomBot(WorldSession* session, uint8 cls
         if (charSection->RaceID != race || charSection->SexID != gender)
             continue;
 
+        if (!(charSection->Flags & SECTION_FLAG_PLAYER)) // e.g. NPC-only hair styles
+            continue;
+
+        if ((charSection->Flags & SECTION_FLAG_DEATH_KNIGHT) && cls != CLASS_DEATH_KNIGHT)
+            continue;
+
         switch (charSection->BaseSection)
         {
             case SECTION_TYPE_SKIN:
