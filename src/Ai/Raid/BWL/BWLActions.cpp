@@ -316,7 +316,7 @@ static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
 
 bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
 {
-    return StartWyrmguardHold(bot);
+    return StartWyrmguardHold(botAI);
 }
 
 bool BwlDeathTalonWyrmguardMarkAction::Execute(Event /*event*/)
@@ -359,11 +359,19 @@ bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
     // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the distance. An off-tank
     // walks out to its own side, the others away from the nearest Wyrmguard.
     float angle = other->GetAngle(bot);
-    GetWyrmguardSideAngle(botAI, angle);
+    float side = 0.0f;
+    bool const offTank = GetWyrmguardSideAngle(botAI, angle, &side);
     float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + WYRMGUARD_SPREAD_MARGIN;
 
+    // An off-tank tries straight out and 45 degrees to each side, in mirrored order for slot 1 and 2. 90 degrees
+    // would take it back towards the foot or the raid.
+    float const quarter = M_PI_4;
+    std::vector<float> const offsets =
+        offTank ? std::vector<float>{0.0f, side * quarter, -side * quarter}
+                : std::vector<float>(std::begin(STEP_ANGLE_OFFSETS), std::end(STEP_ANGLE_OFFSETS));
+
     std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
-    for (float offset : STEP_ANGLE_OFFSETS)
+    for (float offset : offsets)
     {
         Position const destination(bot->GetPositionX() + distance * cos(angle + offset),
                                    bot->GetPositionY() + distance * sin(angle + offset), bot->GetPositionZ());
@@ -471,8 +479,8 @@ bool BwlDeathTalonWyrmguardPullStanceAction::Execute(Event event)
     return botAI->DoSpecificAction("defensive stance", event, true);
 }
 
-// Before the pull the two other owners wait on each side of the point where the puller ends the pull back, so that
-// the Wyrmguards arrive within taunt reach of them and far from the healers and the DPS.
+// The two other owners wait on each side of the point where the puller ends the pull back, so that the Wyrmguards
+// arrive within taunt reach of them and far from the healers and the DPS.
 bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)
 {
     Position station;

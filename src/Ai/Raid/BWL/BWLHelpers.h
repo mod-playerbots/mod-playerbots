@@ -136,13 +136,15 @@ namespace BlackwingLairHelpers
     // module's tank order (main tank, then the assist tanks); the first three own the slots.
     std::vector<ObjectGuid> CalculateWyrmguardTanks(PlayerbotAI* botAI, std::vector<ObjectGuid> const& previous);
     Player* GetWyrmguardPuller(PlayerbotAI* botAI);
-    // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
+    // The angle from the foot of Ebonroc's ramp to the leader at the start of the pack fight (to the leader now before
+    // it), or to the bot if it has none.
     float GetWyrmguardPullBackAngle(PlayerbotAI* botAI);
     // The station of an off-tank: beside the point where the puller ends the pull back. False for slot 0 and for a bot
     // that is not an owner.
     bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station);
-    // The direction out to the side of an off-tank, at right angles to the line from the foot to the leader.
-    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle);
+    // The direction out to the side of an off-tank, at right angles to the line from the foot to the leader. sign is +1
+    // for slot 1 and -1 for slot 2.
+    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign = nullptr);
     // True while an off-tank must stay at its station: before the pull, and after it until its own Wyrmguard has it.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
     // The request of the puller has waited WYRMGUARD_PULL_WAIT_LIMIT_S and extraS more for Ebonroc.
@@ -159,7 +161,7 @@ namespace BlackwingLairHelpers
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);
     WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI);
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard, WyrmguardOwners const& owners);
-    bool StartWyrmguardHold(Player* bot);
+    bool StartWyrmguardHold(PlayerbotAI* botAI);
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI);
     Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI);
     Unit* FindWyrmguardToSpreadFrom(PlayerbotAI* botAI, Unit const* wyrmguard);

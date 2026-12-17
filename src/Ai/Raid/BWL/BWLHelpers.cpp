@@ -54,6 +54,9 @@ namespace BlackwingLairHelpers
             uint32 lastSeenMs = 0;
             // The Wyrmguard that this module marked with Skull.
             ObjectGuid skull;
+            // The pull back direction at the start of the pack fight: the stations stay put when the leader moves.
+            float pullAngle = 0.0f;
+            bool pullAngleLocked = false;
             EncounterHelpers::InstanceObjectList pack;
             EncounterHelpers::InstanceObjectList ebonroc;
         };
@@ -176,6 +179,15 @@ namespace BlackwingLairHelpers
                     return true;
             }
             return false;
+        }
+
+        // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
+        float GetLeaderPullBackAngle(PlayerbotAI* botAI)
+        {
+            Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
+            Player* leader = botAI->GetMaster();
+            return leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY())
+                          : foot.GetAngle(botAI->GetBot());
         }
 
         // A pack fight runs while a Wyrmguard was in combat in the last WYRMGUARD_PACK_GAP_MS.
@@ -507,8 +519,10 @@ namespace BlackwingLairHelpers
 
     // Shared by the raid, so a bot that joins late does not wait on its own. A gap of 30 s without a Wyrmguard in
     // combat ends the pack. Returns true when this call starts the window.
-    bool StartWyrmguardHold(Player* bot)
+    bool StartWyrmguardHold(PlayerbotAI* botAI)
     {
+        Player* bot = botAI->GetBot();
+        float const pullAngle = GetLeaderPullBackAngle(botAI);
         std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
         uint32 const now = getMSTime();
         WyrmguardInstanceState& hold = wyrmguardHolds[bot->GetInstanceId()];
@@ -516,6 +530,8 @@ namespace BlackwingLairHelpers
         if (started)
         {
             hold.startedMs = now;
+            hold.pullAngle = pullAngle;
+            hold.pullAngleLocked = true;
             for (auto it = wyrmguardHolds.begin(); it != wyrmguardHolds.end();)
             {
                 bool const stale =
@@ -692,18 +708,26 @@ namespace BlackwingLairHelpers
 
     float GetWyrmguardPullBackAngle(PlayerbotAI* botAI)
     {
-        Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
-        Player* leader = botAI->GetMaster();
-        return leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY()) : foot.GetAngle(botAI->GetBot());
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            auto const it = wyrmguardHolds.find(botAI->GetBot()->GetInstanceId());
+            if (it != wyrmguardHolds.end() && it->second.pullAngleLocked && IsWyrmguardPackFightRunning(it->second))
+                return it->second.pullAngle;
+        }
+        return GetLeaderPullBackAngle(botAI);
     }
 
-    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle)
+    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign)
     {
         int const slot = GetWyrmguardTankSlot(botAI);
         if (slot < 1 || !botAI->GetMaster())
             return false;
 
-        angle = GetWyrmguardPullBackAngle(botAI) + (slot == 1 ? M_PI_2 : -M_PI_2);
+        float const side = slot == 1 ? 1.0f : -1.0f;
+        angle = GetWyrmguardPullBackAngle(botAI) + side * M_PI_2;
+        if (sign)
+            *sign = side;
+
         return true;
     }
 
@@ -721,23 +745,29 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    // The off-tank stays at its station while the leader is near the live pack, until its own Wyrmguard has it. The
-    // station trigger and the multiplier for follow, tank assist and reach read this answer.
+    // The off-tank stays at its station while the leader is near the live pack, until its own Wyrmguard has left the
+    // puller: it has the off-tank, another target, or is dead. The station trigger and the multiplier for follow, tank
+    // assist and reach read this answer.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
         Player* leader = botAI->GetMaster();
+        Player* puller = GetWyrmguardPuller(botAI);
         if (!PlayerbotAI::IsTank(bot) || !leader ||
             leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
-            GetWyrmguardTankSlot(botAI) < 1 || GetWyrmguardPuller(botAI) == bot || !IsWyrmguardPackAlive(bot))
+            GetWyrmguardTankSlot(botAI) < 1 || puller == bot || !IsWyrmguardPackAlive(bot))
             return false;
 
         if (GetWyrmguardAttackers(botAI).empty())
+            return !bot->IsInCombat();
+
+        // The owners come up to 500 ms after the first attacker, so no owners yet is no reason to leave.
+        WyrmguardOwners const owners = GetWyrmguardOwners(botAI);
+        if (owners.empty())
             return true;
 
-        // The owners come up to 500 ms after the first attacker, so no own Wyrmguard yet is no reason to leave.
-        Unit const* own = GetAssignedWyrmguard(botAI);
-        return !own || own->GetVictim() != bot;
+        Unit const* own = GetAssignedWyrmguard(bot, owners);
+        return own && puller && own->GetVictim() == puller;
     }
 
     // The first bot tank that is alive is the puller: the main tank, unless that one is a human or dead.
