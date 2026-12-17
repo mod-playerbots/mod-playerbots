@@ -794,7 +794,7 @@ bool NewRpgDoQuestAction::EngageTransformTarget(NewRpgInfo::DoQuest& data, Creat
     }
 
     uint32 const spellId = GetItemUseSpell(item);
-    if (spellId && bot->HasSpellItemCooldown(spellId, item->GetEntry()))
+    if (spellId && bot->GetSpellHistory()->HasCooldown(spellId, item->GetEntry()))
         return true;
 
     // Not written off: SmartAI changes the entry in place, so the same guid becomes the kill target.
@@ -821,7 +821,7 @@ bool NewRpgDoQuestAction::EngageCastTarget(NewRpgInfo::DoQuest& data, Creature* 
     }
 
     uint32 const spellId = GetItemUseSpell(item);
-    if (spellId && bot->HasSpellItemCooldown(spellId, item->GetEntry()))
+    if (spellId && bot->GetSpellHistory()->HasCooldown(spellId, item->GetEntry()))
         return true;
 
     bot->SetFacingToObject(creature);
@@ -851,7 +851,7 @@ bool NewRpgDoQuestAction::DoCraftObjective(NewRpgInfo::DoQuest& data)
         return false;
 
     uint32 const spellId = GetItemUseSpell(item);
-    if (!spellId || bot->HasSpellItemCooldown(spellId, item->GetEntry()))
+    if (!spellId || bot->GetSpellHistory()->HasCooldown(spellId, item->GetEntry()))
         return false;
 
     if (data.lastItemUse && GetMSTimeDiffToNow(data.lastItemUse) < QuestItemUseGrace(spellId))
@@ -927,7 +927,7 @@ bool NewRpgDoQuestAction::DoSummonObjective(NewRpgInfo::DoQuest& data, QuestSumm
     if (bot->IsNonMeleeSpellCast(false))
         return true;
 
-    if (bot->HasSpellItemCooldown(spellId, item->GetEntry()))
+    if (bot->GetSpellHistory()->HasCooldown(spellId, item->GetEntry()))
         return false;
 
     WorldObject* target = SelectSummonAnchor(data, anchor);
