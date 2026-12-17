@@ -170,7 +170,6 @@ enum class KaraNpcs : uint32
 
 // Shared
 
-inline constexpr uint32 KARA_MAP_ID = 532;
 inline constexpr float KARA_ARRIVAL_DISTANCE = 2.0f;
 
 Unit* GetKaraBoss(Player* bot, KaraBosses boss);

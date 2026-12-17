@@ -61,7 +61,7 @@ float ZulAmanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, ZA_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_ZUL_AMAN);
     if (!bossId)
         return 1.0f;
 
@@ -117,7 +117,7 @@ float ZulAmanDisableTankActionsMultiplier::GetValueInEncounter(Action* action)
     if (!isTankFace && !isTankAssist && !isTaunt)
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, ZA_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_ZUL_AMAN);
     if (!bossId)
         return 1.0f;
 
@@ -182,8 +182,8 @@ float ZulAmanControlMisdirectionMultiplier::GetValueInEncounter(Action* action)
     if (!dynamic_cast<CastMisdirectionOnMainTankAction*>(action))
         return 1.0f;
 
-    return IsBossInProgress(bot, ZA_MAP_ID, Id(ZaBosses::DATA_NALORAKK)) ||
-        IsBossInProgress(bot, ZA_MAP_ID, Id(ZaBosses::DATA_HALAZZI)) ? 0.0f : 1.0f;
+    return IsBossInProgress(bot, MAP_ZUL_AMAN, Id(ZaBosses::DATA_NALORAKK)) ||
+        IsBossInProgress(bot, MAP_ZUL_AMAN, Id(ZaBosses::DATA_HALAZZI)) ? 0.0f : 1.0f;
 }
 
 float ZulAmanDisableCombatFormationMoveMultiplier::GetValueInEncounter(Action* action)
@@ -194,7 +194,7 @@ float ZulAmanDisableCombatFormationMoveMultiplier::GetValueInEncounter(Action* a
     if (dynamic_cast<SetBehindTargetAction*>(action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, ZA_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_ZUL_AMAN);
     if (!bossId)
         return 1.0f;
 

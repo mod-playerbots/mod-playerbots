@@ -18,7 +18,7 @@ using namespace RampShared;
 
 bool GargolmarHellfireWatchersAreActiveTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, RAMP_MAP_ID) && FindThreatTarget(bot, "hellfire watcher");
+    return IsMechanicTrackerBot(bot, MAP_HELLFIRE_CITADEL_RAMPARTS) && FindThreatTarget(bot, "hellfire watcher");
 }
 
 // Omor the Unscarred
@@ -56,7 +56,7 @@ bool OmorRangedSpreadTrigger::IsActive()
 
 bool OmorFiendishHoundIsActiveTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, RAMP_MAP_ID) && FindThreatTarget(bot, "fiendish hound");
+    return IsMechanicTrackerBot(bot, MAP_HELLFIRE_CITADEL_RAMPARTS) && FindThreatTarget(bot, "fiendish hound");
 }
 
 // Vazruden & Nazan
@@ -72,7 +72,7 @@ bool VazrudenTankPositionBossTrigger::IsActive()
 
 bool VazrudenBossIsActiveTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, RAMP_MAP_ID) && FindThreatTarget(bot, "vazruden");
+    return IsMechanicTrackerBot(bot, MAP_HELLFIRE_CITADEL_RAMPARTS) && FindThreatTarget(bot, "vazruden");
 }
 
 bool NazanBossTremorTotemTrigger::IsActive()

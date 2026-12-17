@@ -258,7 +258,8 @@ WorldPosition& WorldPosition::operator-=(WorldPosition const& p1)
 
 bool WorldPosition::isOverworld()
 {
-    return GetMapId() == 0 || GetMapId() == 1 || GetMapId() == 530 || GetMapId() == 571;
+    return GetMapId() == MAP_EASTERN_KINGDOMS || GetMapId() == MAP_KALIMDOR || GetMapId() == MAP_OUTLAND ||
+           GetMapId() == MAP_NORTHREND;
 }
 
 bool WorldPosition::isInWater()

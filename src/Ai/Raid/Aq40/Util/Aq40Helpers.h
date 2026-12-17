@@ -155,8 +155,6 @@ enum class Aq40Spells : uint32
     SPELL_TREE_OF_LIFE = 33891
 };
 
-inline constexpr uint32 AQ40_MAP_ID = 531;
-
 // General
 
 // The tracker rescans encounter units within this distance of the boss.

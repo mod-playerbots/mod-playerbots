@@ -84,7 +84,7 @@ bool KarazhanResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
-    if (!IsMechanicTrackerBot(bot, KARA_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_KARAZHAN))
         return reset;
 
     reset |= ClearStrategyTargetIcon(bot, RtiTargetValue::skullIndex, {
@@ -272,7 +272,7 @@ bool AttumenTheHuntsmanAssistTankPositionUnmountedAction::Execute(Event /*event*
     }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -310,7 +310,7 @@ bool AttumenTheHuntsmanTankPositionMountedAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -325,7 +325,7 @@ bool AttumenTheHuntsmanStackBehindAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        KARA_MAP_ID, position->GetPositionX(), position->GetPositionY(), position->GetPositionZ(),
+        MAP_KARAZHAN, position->GetPositionX(), position->GetPositionY(), position->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -417,7 +417,7 @@ bool MaidenOfVirtueTankPositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -441,7 +441,7 @@ bool MaidenOfVirtueMoveBossToStunnedHealerAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -472,7 +472,7 @@ bool MaidenOfVirtuePositionRangedBetweenPillarsAction::Execute(Event /*event*/)
 
     Position const& position = MAIDEN_OF_VIRTUE_RANGED_POSITIONS[index];
     return MoveTo(
-        KARA_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_KARAZHAN, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -511,7 +511,7 @@ bool BigBadWolfTankPositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -575,7 +575,7 @@ bool BigBadWolfRedHoodRunAwayAction::Execute(Event /*event*/)
     }
 
     if (!MoveTo(
-            KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, backwards))
     {
         return false;
@@ -726,7 +726,7 @@ bool TheCuratorTankPositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -804,7 +804,7 @@ bool ShadeOfAranRunAwayFromArcaneExplosionAction::Execute(Event /*event*/)
         bot, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), x, y, z);
 
     return MoveTo(
-        KARA_MAP_ID, x, y, z, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false);
+        MAP_KARAZHAN, x, y, z, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false);
 }
 
 bool ShadeOfAranMoveBehindBlizzardAction::Execute(Event /*event*/)
@@ -819,7 +819,7 @@ bool ShadeOfAranMoveBehindBlizzardAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, position->GetPositionX(), position->GetPositionY(), position->GetPositionZ(),
+        MAP_KARAZHAN, position->GetPositionX(), position->GetPositionY(), position->GetPositionZ(),
         false, false, false, false, priority, true, false);
 }
 
@@ -889,7 +889,7 @@ bool ShadeOfAranRangedMaintainDistanceAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
         backwards);
 }
 
@@ -953,7 +953,7 @@ bool NetherspiteBlockRedBeamAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        KARA_MAP_ID, x, y, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, x, y, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -980,7 +980,7 @@ bool NetherspiteBlockBlueOrGreenBeamAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
+        MAP_KARAZHAN, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
         false, false, priority, true, false);
 }
 
@@ -1007,7 +1007,7 @@ bool NetherspiteWaitToBlockBeamAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
+        MAP_KARAZHAN, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
         false, false, priority, true, false);
 }
 
@@ -1035,7 +1035,7 @@ bool NetherspiteMoveBetweenBlueAndGreenBeamsAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, _destination->GetPositionX(), _destination->GetPositionY(),
+        MAP_KARAZHAN, _destination->GetPositionX(), _destination->GetPositionY(),
         bot->GetPositionZ(), false, false, false, false, priority, true, false);
 }
 
@@ -1062,7 +1062,7 @@ bool NetherspiteMoveToBanishSlotAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
+        MAP_KARAZHAN, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
         false, false, priority, true, false);
 }
 
@@ -1664,7 +1664,7 @@ bool PrinceMalchezaarEnfeebledBotRunToSafetyAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
         backwards);
 }
 
@@ -1705,7 +1705,7 @@ bool PrinceMalchezaarMoveClearOfHazardsAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
         backwards);
 }
 
@@ -1757,7 +1757,7 @@ bool PrinceMalchezaarTankPositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
         backwards);
 }
 
@@ -1800,7 +1800,7 @@ bool NightbaneTankPositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
         backwards);
 }
 
@@ -1826,7 +1826,7 @@ bool NightbaneRangedMoveFromCharredEarthAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
@@ -1853,7 +1853,7 @@ bool NightbaneMeleeMoveFromCharredEarthAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
@@ -1915,7 +1915,7 @@ bool NightbaneStackAwayFromRainOfBonesAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        KARA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 

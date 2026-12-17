@@ -66,7 +66,6 @@ struct CubeInfo
     float y;
 };
 
-inline constexpr uint32 MAG_MAP_ID = 544;
 inline constexpr uint32 MAG_CACHE_INTERVAL_MS = 200;
 inline constexpr float MAG_ARRIVAL_DISTANCE = 2.0f;
 
