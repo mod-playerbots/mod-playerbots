@@ -807,6 +807,12 @@ struct QuestSummonAnchor
     bool summonsObjective{false};
 };
 
+struct QuestSpawnChoice
+{
+    GuidPosition const* spawn{nullptr};
+    int32 objectiveIdx{0};
+};
+
 struct QuestCraftReagent
 {
     uint32 item{0};
@@ -873,6 +879,11 @@ public:
     // every creature-objective quest at load, so the runtime flag is unusable.
     bool IsCastQuest(uint32 questId) const;
     uint32 GetQuestAreaTrigger(uint32 questId) const;
+
+    QuestSpawnChoice SelectQuestObjectiveSpawn(Player* bot, uint32 questId,
+                                               std::unordered_set<uint64> const& triedSpawns) const;
+    GuidPosition const* SelectQuestEnderSpawn(Player* bot, uint32 questId,
+                                              std::unordered_set<uint64> const& triedSpawns) const;
 
     template <class D, class W, class URBG>
     void weighted_shuffle(D first, D last, W first_weight, W last_weight, URBG&& g)
@@ -949,6 +960,8 @@ private:
     void FileSpawnPositions(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap);
     void FileObjectiveEntries(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap);
     size_t GetEntrySpawnCount(int32 entry) const;
+    GuidPosition const* FindNearestSpawn(Player* bot, std::vector<int32> const& entries,
+                                         std::unordered_set<uint64> const& triedSpawns, float& nearestDist) const;
     bool destinationCachesReady = false;
     std::unordered_map<uint32, Creature*> pathingCreatures;
 

@@ -209,49 +209,8 @@ void NewRpgDoQuestAction::ResetObjectiveSpawn(NewRpgInfo::DoQuest& data)
 
 bool NewRpgDoQuestAction::SelectObjectiveSpawn(NewRpgInfo::DoQuest& data)
 {
-    Quest const* quest = data.quest;
-    QuestStatusData const* q_status = GetQuestStatus(data.questId);
-    if (!quest || !q_status)
-        return false;
-
-    GuidPosition const* best = nullptr;
-    int32 bestObjective = 0;
-    float bestDist = FLT_MAX;
-
-    for (int32 idx = 0; idx < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT; ++idx)
-    {
-        if (idx < QUEST_OBJECTIVES_COUNT)
-        {
-            if (!quest->RequiredNpcOrGo[idx] || q_status->CreatureOrGOCount[idx] >= quest->RequiredNpcOrGoCount[idx])
-                continue;
-        }
-        else
-        {
-            int32 const item = idx - QUEST_OBJECTIVES_COUNT;
-            if (!quest->RequiredItemId[item] || !quest->RequiredItemCount[item] ||
-                q_status->ItemCount[item] >= quest->RequiredItemCount[item])
-                continue;
-        }
-
-        for (int32 entry : sTravelMgr.GetQuestObjectiveEntries(data.questId, static_cast<uint32>(1 << idx)))
-        {
-            for (GuidPosition const& pos : sTravelMgr.GetEntrySpawns(entry, bot->GetMapId()))
-            {
-                if (data.triedSpawns.count(pos.GetRawValue()))
-                    continue;
-
-                float const dist = bot->GetDistance(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ());
-                if (dist < bestDist)
-                {
-                    bestDist = dist;
-                    best = &pos;
-                    bestObjective = idx;
-                }
-            }
-        }
-    }
-
-    if (!best)
+    QuestSpawnChoice const choice = sTravelMgr.SelectQuestObjectiveSpawn(bot, data.questId, data.triedSpawns);
+    if (!choice.spawn)
     {
         if (data.triedSpawns.empty())
             return false;
@@ -260,9 +219,9 @@ bool NewRpgDoQuestAction::SelectObjectiveSpawn(NewRpgInfo::DoQuest& data)
         return true;
     }
 
-    data.spawnGuid = best->GetRawValue();
-    data.objectiveIdx = bestObjective;
-    data.pos = *best;
+    data.spawnGuid = choice.spawn->GetRawValue();
+    data.objectiveIdx = choice.objectiveIdx;
+    data.pos = *choice.spawn;
     data.lastReachPOI = 0;
     data.spawnSince = getMSTime();
     data.lastScan = 0;
@@ -289,29 +248,12 @@ bool NewRpgDoQuestAction::SelectObjectivePoi(NewRpgInfo::DoQuest& data)
 // Quest POI rows carry x/y only, so the turn-in goes by the ender's spawn point.
 bool NewRpgDoQuestAction::SelectQuestEnder(NewRpgInfo::DoQuest& data)
 {
-    GuidPosition const* best = nullptr;
-    float bestDist = FLT_MAX;
-    for (int32 entry : sTravelMgr.GetQuestEnderEntries(data.questId))
-    {
-        for (GuidPosition const& pos : sTravelMgr.GetEntrySpawns(entry, bot->GetMapId()))
-        {
-            if (data.triedSpawns.count(pos.GetRawValue()))
-                continue;
-
-            float const dist = bot->GetDistance(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ());
-            if (dist < bestDist)
-            {
-                bestDist = dist;
-                best = &pos;
-            }
-        }
-    }
-
-    if (!best)
+    GuidPosition const* spawn = sTravelMgr.SelectQuestEnderSpawn(bot, data.questId, data.triedSpawns);
+    if (!spawn)
         return false;
 
-    data.spawnGuid = best->GetRawValue();
-    data.pos = *best;
+    data.spawnGuid = spawn->GetRawValue();
+    data.pos = *spawn;
     return true;
 }
 

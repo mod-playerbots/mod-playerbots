@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cstdlib>
 #include <unordered_map>
 #include <unordered_set>
@@ -17,6 +18,7 @@
 #include "LootMgr.h"
 #include "LootValues.h"
 #include "ObjectMgr.h"
+#include "Player.h"
 #include "Playerbots.h"
 #include "SmartScriptMgr.h"
 #include "SpellInfo.h"
@@ -657,4 +659,73 @@ uint32 TravelMgr::GetQuestAreaTrigger(uint32 questId) const
 {
     auto it = questAreaTriggers.find(questId);
     return it == questAreaTriggers.end() ? 0 : it->second;
+}
+
+GuidPosition const* TravelMgr::FindNearestSpawn(Player* bot, std::vector<int32> const& entries,
+                                                std::unordered_set<uint64> const& triedSpawns, float& nearestDist) const
+{
+    GuidPosition const* nearest = nullptr;
+    for (int32 entry : entries)
+    {
+        for (GuidPosition const& pos : GetEntrySpawns(entry, bot->GetMapId()))
+        {
+            if (triedSpawns.count(pos.GetRawValue()))
+                continue;
+
+            float const dist = bot->GetDistance(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ());
+            if (dist < nearestDist)
+            {
+                nearestDist = dist;
+                nearest = &pos;
+            }
+        }
+    }
+
+    return nearest;
+}
+
+QuestSpawnChoice TravelMgr::SelectQuestObjectiveSpawn(Player* bot, uint32 questId,
+                                                      std::unordered_set<uint64> const& triedSpawns) const
+{
+    QuestSpawnChoice choice;
+    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+    auto const& statusMap = bot->getQuestStatusMap();
+    auto const statusItr = statusMap.find(questId);
+    if (!quest || statusItr == statusMap.end())
+        return choice;
+
+    QuestStatusData const& status = statusItr->second;
+    float nearestDist = FLT_MAX;
+
+    for (int32 idx = 0; idx < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT; ++idx)
+    {
+        if (idx < QUEST_OBJECTIVES_COUNT)
+        {
+            if (!quest->RequiredNpcOrGo[idx] || status.CreatureOrGOCount[idx] >= quest->RequiredNpcOrGoCount[idx])
+                continue;
+        }
+        else
+        {
+            int32 const item = idx - QUEST_OBJECTIVES_COUNT;
+            if (!quest->RequiredItemId[item] || !quest->RequiredItemCount[item] ||
+                status.ItemCount[item] >= quest->RequiredItemCount[item])
+                continue;
+        }
+
+        if (GuidPosition const* spawn =
+                FindNearestSpawn(bot, GetQuestObjectiveEntries(questId, 1u << idx), triedSpawns, nearestDist))
+        {
+            choice.spawn = spawn;
+            choice.objectiveIdx = idx;
+        }
+    }
+
+    return choice;
+}
+
+GuidPosition const* TravelMgr::SelectQuestEnderSpawn(Player* bot, uint32 questId,
+                                                     std::unordered_set<uint64> const& triedSpawns) const
+{
+    float nearestDist = FLT_MAX;
+    return FindNearestSpawn(bot, GetQuestEnderEntries(questId), triedSpawns, nearestDist);
 }
