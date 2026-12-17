@@ -961,7 +961,6 @@ public:
     std::vector<QuestCraftReagent> const& GetQuestCraftReagents(uint32 questId, uint32 itemObjectiveIdx) const;
     uint32 GetQuestCraftItem(uint32 questId, uint32 itemObjectiveIdx) const;
     std::vector<QuestCraftReagent> const& GetQuestItemReagents(uint32 questId) const;
-    bool IsQuestExtraItemWanted(Player* bot, Quest const* quest, uint32 itemId) const;
     // Raw quest_template_addon.SpecialFlags & 0x20: ObjectMgr ORs KILL|CAST|SPEAKTO onto
     // every creature-objective quest at load, so the runtime flag is unusable.
     bool IsCastQuest(uint32 questId) const;

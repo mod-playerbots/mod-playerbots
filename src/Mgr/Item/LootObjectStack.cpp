@@ -6,11 +6,11 @@
 
 #include "LootObjectStack.h"
 
+#include "ItemUsageValue.h"
 #include "LootMgr.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
-#include "TravelMgr.h"
 #include "Unit.h"
 
 #define MAX_LOOT_OBJECT_COUNT 200
@@ -268,7 +268,7 @@ bool LootObject::IsNeededForQuest(Player* bot, uint32 itemId)
         }
 
         // ItemDrops and use-reagents: needed for the quest, but named by no RequiredItemId.
-        if (sTravelMgr.IsQuestExtraItemWanted(bot, qInfo, itemId))
+        if (ItemUsageValue::IsQuestExtraItemWanted(bot, qInfo, itemId))
             return true;
     }
 

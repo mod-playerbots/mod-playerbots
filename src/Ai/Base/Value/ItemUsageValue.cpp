@@ -17,8 +17,11 @@
 #include "RandomItemMgr.h"
 #include "ServerFacade.h"
 #include "StatsWeightCalculator.h"
+#include "TravelMgr.h"
 
 #include <unordered_set>
+
+static constexpr uint32 REAGENT_STOCK_CASTS = 5;
 
 static bool IsRoguePoison(ItemTemplate const* proto);
 
@@ -684,6 +687,31 @@ bool ItemUsageValue::IsItemUsefulForQuest(Player* player, ItemTemplate const* pr
     }
 
     return false; // Item is not useful for any active quests
+}
+
+bool ItemUsageValue::IsQuestExtraItemWanted(Player* bot, Quest const* quest, uint32 itemId)
+{
+    if (!bot || !quest || !itemId)
+        return false;
+
+    for (uint8 i = 0; i < QUEST_SOURCE_ITEM_IDS_COUNT; ++i)
+    {
+        if (quest->ItemDrop[i] != itemId)
+            continue;
+
+        uint32 const need = quest->ItemDropQuantity[i];
+        return !need || bot->GetItemCount(itemId, false) < need;
+    }
+
+    for (QuestCraftReagent const& reagent : sTravelMgr.GetQuestItemReagents(quest->GetQuestId()))
+    {
+        if (reagent.item != itemId)
+            continue;
+
+        return bot->GetItemCount(itemId, false) < reagent.count * REAGENT_STOCK_CASTS;
+    }
+
+    return false;
 }
 
 bool ItemUsageValue::IsStartQuestItemUsefulFor(Player* player, ItemTemplate const* proto)

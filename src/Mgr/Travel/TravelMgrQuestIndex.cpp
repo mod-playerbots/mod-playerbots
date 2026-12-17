@@ -17,7 +17,6 @@
 #include "LootMgr.h"
 #include "LootValues.h"
 #include "ObjectMgr.h"
-#include "Player.h"
 #include "Playerbots.h"
 #include "SmartScriptMgr.h"
 #include "SpellInfo.h"
@@ -34,8 +33,6 @@ static std::array<uint32, 3> SpawnEntries(CreatureData const& creData)
 
 // Above this an item objective is a world drop, with no useful spawn to walk to.
 static constexpr size_t MAX_ITEM_OBJECTIVE_SPAWNS = 500;
-
-static constexpr uint32 REAGENT_STOCK_CASTS = 5;
 
 static uint32 GetItemSpell(uint32 itemId)
 {
@@ -623,31 +620,6 @@ std::vector<QuestCraftReagent> const& TravelMgr::GetQuestItemReagents(uint32 que
     static std::vector<QuestCraftReagent> const empty;
     auto it = questItemReagents.find(questId);
     return it != questItemReagents.end() ? it->second : empty;
-}
-
-bool TravelMgr::IsQuestExtraItemWanted(Player* bot, Quest const* quest, uint32 itemId) const
-{
-    if (!bot || !quest || !itemId)
-        return false;
-
-    for (uint8 i = 0; i < QUEST_SOURCE_ITEM_IDS_COUNT; ++i)
-    {
-        if (quest->ItemDrop[i] != itemId)
-            continue;
-
-        uint32 const need = quest->ItemDropQuantity[i];
-        return !need || bot->GetItemCount(itemId, false) < need;
-    }
-
-    for (QuestCraftReagent const& reagent : GetQuestItemReagents(quest->GetQuestId()))
-    {
-        if (reagent.item != itemId)
-            continue;
-
-        return bot->GetItemCount(itemId, false) < reagent.count * REAGENT_STOCK_CASTS;
-    }
-
-    return false;
 }
 
 std::vector<QuestCraftReagent> const& TravelMgr::GetQuestCraftReagents(uint32 questId, uint32 itemObjectiveIdx) const

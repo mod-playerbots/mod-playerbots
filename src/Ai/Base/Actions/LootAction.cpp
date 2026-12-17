@@ -19,7 +19,6 @@
 #include "PlayerbotSpellRepository.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
-#include "TravelMgr.h"
 #include "UseItemAction.h"
 
 namespace
@@ -620,7 +619,7 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
             continue;
 
         // ItemDrops and use-reagents: needed for the quest, but named by no RequiredItemId.
-        if (sTravelMgr.IsQuestExtraItemWanted(botAI->GetBot(), quest, itemid))
+        if (ItemUsageValue::IsQuestExtraItemWanted(botAI->GetBot(), quest, itemid))
             return true;
 
         for (uint8 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; i++)
