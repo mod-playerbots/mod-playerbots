@@ -13,8 +13,9 @@ in game (docks, lift landings, walk pass points). Keep the links of the other ty
 Do these steps with the worldserver stopped:
 
 1. Back up the three tables with `mysqldump`.
-2. If a file of the `2026_08_27_00` to `_05` series changed after the last start, write its SHA1 (upper case)
-   into `updates.hash`. If you do not, the startup updater applies the old snapshot again over the reset.
+2. If a travel node update file in `data/sql/playerbots/updates/` changed after the last start, write its SHA1
+   (upper case) into `updates.hash`. If you do not, the startup updater applies the old snapshot again over the
+   reset.
 3. Delete the walk links and their paths, and unlink every node:
 
    ```sql
