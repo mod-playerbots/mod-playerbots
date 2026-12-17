@@ -114,6 +114,14 @@ void TankPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     );
     triggers.push_back(
         new TriggerNode(
+            "holy wrath undead aoe",
+            {
+                NextAction("holy wrath", ACTION_HIGH + 8)
+            }
+        )
+    );
+    triggers.push_back(
+        new TriggerNode(
             "lose aggro",
             {
                 NextAction("hand of reckoning", ACTION_HIGH + 7)
