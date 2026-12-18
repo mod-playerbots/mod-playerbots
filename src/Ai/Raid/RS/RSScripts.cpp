@@ -53,7 +53,7 @@ public:
 
     void OnAllCreatureUpdate(Creature* creature, uint32 ) override
     {
-        if (!creature || creature->GetMapId() != RS_MAP_RUBY_SANCTUM)
+        if (!creature || creature->GetMapId() != MAP_THE_RUBY_SANCTUM)
             return;
 
         if (creature->GetEntry() == NPC_METEOR_STRIKE_MARK)
