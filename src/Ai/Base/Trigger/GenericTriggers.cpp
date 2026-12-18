@@ -486,7 +486,7 @@ bool HasNoAuraTrigger::IsActive() { return !botAI->HasAura(getName(), GetTarget(
 Event TankAssistTrigger::Check()
 {
     if (IsActive())
-        return Event(getName());
+        return Event("tank assist");
 
     if (bot->GetGroup() && !AI_VALUE(Unit*, "current target") && AI_VALUE(bool, "last sheep"))
         return Event("last sheep");

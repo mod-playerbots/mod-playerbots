@@ -171,16 +171,20 @@ bool AttackAnythingAction::isPossible() { return GetTarget() && AttackAction::is
 
 bool TankAssistAction::Execute(Event event)
 {
-    if (event.GetSource() != "last sheep")
+    std::string const source = event.GetSource();
+    if (source != "last sheep" && source != "tank assist")
         return AttackAction::Execute(event);
 
-    CurrentTargetValue* current = CurrentTargetValue::GetCurrent(context);
-    if (current->Get() || !botAI->HasStrategy("tank assist", botAI->GetState()))
+    if (!botAI->HasStrategy("tank assist", botAI->GetState()))
         return false;
 
-    // A replacement must pass the ordinary assist trigger's range check.
+    // The queue keeps the first event when two assists coalesce. Recheck both paths.
+    CurrentTargetValue* current = CurrentTargetValue::GetCurrent(context);
     if (Unit* target = GetTarget())
-        return AI_VALUE(uint8, "attacker count") && Attack(target);
+        return (source != "last sheep" || !current->Get()) && AI_VALUE(uint8, "attacker count") && Attack(target);
+
+    if (current->Get())
+        return false;
 
     Unit* sheep = TankTargetValue::FindLastSheep(botAI);
     if (!sheep || !Attack(sheep))
