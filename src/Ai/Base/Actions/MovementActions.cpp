@@ -76,6 +76,14 @@ constexpr float RIDE_SPOT_CENTRE_CLEAR = 2.0f;
 constexpr float LIFT_STOP_HEIGHT = 8.0f;
 constexpr time_t FLIGHT_REFUSED_BAR_SECONDS = 300;
 constexpr float LIFT_SEARCH_DISTANCE = 75.0f;
+constexpr uint32 DARK_WATER_TARGET_KEEP_MS = 8000;
+constexpr uint32 DARK_WATER_SEARCH_RETRY_MS = 10000;
+constexpr uint32 DARK_WATER_BLOCKED_TARGETS = 4;
+constexpr float DARK_WATER_STEP_LENGTH = 50.0f;
+constexpr float DARK_WATER_STEP_REACHED = 5.0f;
+constexpr float DARK_WATER_TARGET_SHIFT = 20.0f;
+constexpr float DARK_WATER_TERRAIN_CLEARANCE = 2.0f;
+constexpr float DARK_WATER_SAMPLE_STEP = 2.0f;
 
 bool IsSet(WorldPosition const& p) { return p.GetMapId() != MAPID_INVALID; }
 
@@ -519,10 +527,9 @@ bool MovementAction::MoveToLOS(WorldObject* target, bool ranged)
 }
 
 // Stages 1-4 of the design in MovementActions.h.
-bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react,
-                            bool normal_only,
+bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react, bool normal_only,
                             bool exact_waypoint, MovementPriority priority, [[maybe_unused]] bool lessDelay,
-                            bool backwards, bool ignoreEnemyTargets, bool force)
+                            bool backwards, bool ignoreEnemyTargets)
 {
     UpdateMovementState();
     if (!IsMovingAllowed()) // 1. CAN THE BOT MOVE?
@@ -541,7 +548,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
     }
 
     // 3. Check if the movement action is permitted.
-    if (!force && !IsMoveAccepted(x, y, z, priority))
+    if (!IsMoveAccepted(x, y, z, priority))
         return false;
 
     bool generatePath = !bot->IsFlying() && !bot->isSwimming();
@@ -884,7 +891,7 @@ bool MovementAction::Follow(Unit* target, float distance, float angle)
         return false;
 
     // A dark-water escape owns movement; follow/melee formation must not clear it.
-    if (botAI->waterEscape.target != WorldPosition() && botAI->IsInDarkWater())
+    if (botAI->waterEscape.Target != WorldPosition() && botAI->IsInDarkWater())
         return false;
 
     // Check if the target is on the same map and instance, and if it is in a teleport.
@@ -2606,72 +2613,51 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
         return false;
 
     PlayerbotAI::WaterEscapeState& state = botAI->waterEscape;
-    bool const hasTarget = state.target != WorldPosition();
-    uint32 const sinceCheck = GetMSTimeDiffToNow(state.targetCheckMs);
+    bool const hasTarget = state.Target != WorldPosition();
+    uint32 const sinceCheck = GetMSTimeDiffToNow(state.TargetCheckMs);
     // A failed search retries after 10s (each attempt scans up to 144 surface samples); a
     // chosen target is kept for 8s so movement stays on one heading instead of being
     // rewritten on every scan.
-    if ((!hasTarget && (sinceCheck > 10000 || !state.searched)) || (hasTarget && sinceCheck > 8000))
+    if ((!hasTarget && (sinceCheck > DARK_WATER_SEARCH_RETRY_MS || !state.Searched)) ||
+        (hasTarget && sinceCheck > DARK_WATER_TARGET_KEEP_MS))
     {
-        WorldPosition const previous = state.target;
+        WorldPosition const previous = state.Target;
         WorldPosition const next = botAI->FindDarkWaterEscapeTarget();
         // Ignore small shifts of the sampled point to avoid oscillation between steps.
-        if (next != previous &&
-            (next == WorldPosition() || previous == WorldPosition() || next.GetExactDist(previous) > 20.0f))
+        if (next != previous && (next == WorldPosition() || previous == WorldPosition() ||
+                                 next.GetExactDist(previous) > DARK_WATER_TARGET_SHIFT))
         {
-            state.target = next;
-            state.step = WorldPosition();
+            state.Target = next;
+            state.Step = WorldPosition();
             if (next != WorldPosition())
             {
                 LOG_DEBUG("playerbots", "[AI] {} escaping dark water via ({:.0f},{:.0f},{:.0f})",
                           bot->GetName(), next.GetPositionX(), next.GetPositionY(), next.GetPositionZ());
             }
         }
-        state.targetCheckMs = getMSTime();
-        state.searched = true;
+        state.TargetCheckMs = getMSTime();
+        state.Searched = true;
     }
 
-    if (state.target == WorldPosition())
-    {
-        // Only relocate after a search that actually completed and found nothing. A rejected
-        // relocation keeps the result so the retry goes through the normal 10s cooldown.
-        if (!state.searched)
-            return false;
-
-        LOG_DEBUG("playerbots", "[AI] {} found no dark-water escape within 240 yd; random teleport",
-                  bot->GetName());
-        WorldPosition const before(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
-                                   bot->GetPositionZ());
-        sRandomPlayerbotMgr.RandomTeleportForLevel(bot, false);
-        if (bot->IsBeingTeleported() || bot->GetExactDist(before) > 1.0f)
-        {
-            state = PlayerbotAI::WaterEscapeState{};
-            return true;
-        }
-
-        // Refused (group, battleground queue, root, nearby player): do not treat this as a
-        // successful escape; retry after the normal cooldown.
-        state.targetCheckMs = getMSTime();
+    if (state.Target == WorldPosition())
         return false;
-    }
 
     // Keep the step destination stable until it is reached or the target changed.
     bool stepChanged = false;
-    if (state.step == WorldPosition() || bot->GetExactDist(state.step) < 5.0f)
+    if (state.Step == WorldPosition() || bot->GetExactDist(state.Step) < DARK_WATER_STEP_REACHED)
     {
         stepChanged = true;
-        float const stepLength = 50.0f;
-        float const dx = state.target.GetPositionX() - bot->GetPositionX();
-        float const dy = state.target.GetPositionY() - bot->GetPositionY();
+        float const dx = state.Target.GetPositionX() - bot->GetPositionX();
+        float const dy = state.Target.GetPositionY() - bot->GetPositionY();
         float const len = std::sqrt(dx * dx + dy * dy);
-        if (len <= stepLength)
+        if (len <= DARK_WATER_STEP_LENGTH)
         {
             // The final step is the target itself; keep the Z that made it safe.
-            state.step = state.target;
+            state.Step = state.Target;
         }
         else if (len > 0.01f)
         {
-            float const f = stepLength / len;
+            float const f = DARK_WATER_STEP_LENGTH / len;
             float const x = bot->GetPositionX() + dx * f;
             float const y = bot->GetPositionY() + dy * f;
 
@@ -2683,11 +2669,11 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
             if (groundZ != INVALID_HEIGHT || waterZ != INVALID_HEIGHT)
                 z = std::max(groundZ, waterZ);
 
-            state.step = WorldPosition(bot->GetMapId(), x, y, z);
+            state.Step = WorldPosition(bot->GetMapId(), x, y, z);
         }
     }
 
-    if (state.step == WorldPosition())
+    if (state.Step == WorldPosition())
         return false;
 
     // The current spline is already carrying the bot toward this step; do not restart it every
@@ -2695,67 +2681,116 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
     if (!stepChanged && bot->isMoving())
         return true;
 
-    // A direct swim/step must not clip a seawall, cliff or dock. The model LOS check alone can
-    // pass over a low wall, so a water target also gets a surface-height profile along the
-    // segment the bot will actually travel.
-    auto segmentBlocked = [&](WorldPosition const& to)
+    auto segmentBlocked = [&](G3D::Vector3 const& from, G3D::Vector3 const& to)
     {
-        if (!bot->IsWithinLOS(to.GetPositionX(), to.GetPositionY(), to.GetPositionZ()))
+        float const collisionHeight = bot->GetCollisionHeight();
+        if (!bot->GetMap()->isInLineOfSight(from.x, from.y, from.z + collisionHeight, to.x, to.y,
+                                            to.z + collisionHeight, bot->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
+                                            VMAP::ModelIgnoreFlags::Nothing))
             return true;
 
-        float const groundZ = bot->GetMap()->GetHeight(bot->GetPhaseMask(), to.GetPositionX(),
-                                                       to.GetPositionY(), MAX_HEIGHT);
-        float const waterZ = bot->GetMap()->GetWaterLevel(to.GetPositionX(), to.GetPositionY());
-        bool const waterTarget = waterZ != INVALID_HEIGHT &&
-                                 (groundZ == INVALID_HEIGHT || waterZ >= groundZ);
-        if (!waterTarget)
-            return false;
-
-        float const dx = to.GetPositionX() - bot->GetPositionX();
-        float const dy = to.GetPositionY() - bot->GetPositionY();
-        float const dz = to.GetPositionZ() - bot->GetPositionZ();
-        uint32 const samples = 5;
-        for (uint32 i = 1; i < samples; ++i)
+        float const dx = to.x - from.x;
+        float const dy = to.y - from.y;
+        float const dz = to.z - from.z;
+        float const distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        uint32 const samples = std::max<uint32>(2, static_cast<uint32>(std::ceil(distance / DARK_WATER_SAMPLE_STEP)));
+        for (uint32 i = 1; i <= samples; ++i)
         {
             float const f = float(i) / float(samples);
-            float const x = bot->GetPositionX() + dx * f;
-            float const y = bot->GetPositionY() + dy * f;
-            float const surfaceZ = bot->GetMap()->GetHeight(bot->GetPhaseMask(), x, y, MAX_HEIGHT);
-            if (surfaceZ == INVALID_HEIGHT)
+            float const x = from.x + dx * f;
+            float const y = from.y + dy * f;
+            float const groundZ = bot->GetMap()->GetHeight(bot->GetPhaseMask(), x, y, MAX_HEIGHT);
+            if (groundZ == INVALID_HEIGHT)
                 continue;
 
-            float const lineZ = bot->GetPositionZ() + dz * f;
-            if (surfaceZ > lineZ + 2.0f)
+            float const lineZ = from.z + dz * f;
+            if (groundZ > lineZ + DARK_WATER_TERRAIN_CLEARANCE)
                 return true;
         }
         return false;
     };
 
-    if (segmentBlocked(state.step))
+    // PointMovementGenerator asks MoveSplineInit for a navmesh path even when MovePoint gets
+    // generatePath=false. Check that path, or the straight fallback when no path exists, so the
+    // validation covers the movement the core actually submits.
+    Movement::PointsArray path;
+    PathGenerator pathGenerator(bot);
+    pathGenerator.CalculatePath(state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ(), false);
+    if (!(pathGenerator.GetPathType() & PATHFIND_NOPATH) && pathGenerator.GetPath().size() >= 2)
+        path = pathGenerator.GetPath();
+    else
     {
-        state.blockedTargets.emplace_back(state.target, getMSTime());
-        if (state.blockedTargets.size() > 4)
-            state.blockedTargets.erase(state.blockedTargets.begin());
+        path.emplace_back(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        path.emplace_back(state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ());
+    }
 
-        state.target = WorldPosition();
-        state.step = WorldPosition();
-        state.targetCheckMs = 0;
-        state.searched = false;
+    bool blocked = false;
+    for (size_t i = 1; i < path.size(); ++i)
+    {
+        if (segmentBlocked(path[i - 1], path[i]))
+        {
+            blocked = true;
+            break;
+        }
+    }
+
+    if (blocked)
+    {
+        state.BlockedTargets.emplace_back(state.Target, getMSTime());
+        if (state.BlockedTargets.size() > DARK_WATER_BLOCKED_TARGETS)
+            state.BlockedTargets.erase(state.BlockedTargets.begin());
+
+        state.Target = WorldPosition();
+        state.Step = WorldPosition();
+        state.TargetCheckMs = 0;
+        state.Searched = false;
         return false;
     }
 
-    // Swimming issues a direct move anyway; use combat priority so the escape is not
-    // overridden by the current combat movement. Force bypasses the duplicate-step check that
-    // would otherwise let follow/melee movement clear the escape on the next tick.
-    MovementPriority const priority = bot->IsInCombat() ? MovementPriority::MOVEMENT_COMBAT
-                                                        : MovementPriority::MOVEMENT_NORMAL;
-    return MoveTo(bot->GetMapId(), state.step.GetPositionX(), state.step.GetPositionY(), state.step.GetPositionZ(),
-                  false, false, false, true, priority, false, false, false, true);
+    // Survival movement uses the forced priority so lower-priority movement does not replace it.
+    // It still goes through the funnel's duplicate, priority and hold checks.
+    return MoveTo(bot->GetMapId(), state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ(),
+                  false, false, false, true, MovementPriority::MOVEMENT_FORCED);
 }
 
 bool MoveOutOfDarkWaterAction::isUseful()
 {
     return !botAI->IsInVehicle() && botAI->CanMove() && botAI->IsInDarkWater();
+}
+
+bool RelocateOutOfDarkWaterAction::Execute(Event /*event*/)
+{
+    if (!botAI->IsInDarkWater())
+        return false;
+
+    PlayerbotAI::WaterEscapeState& state = botAI->waterEscape;
+    if (state.Target != WorldPosition() || !state.Searched)
+        return false;
+
+    LOG_DEBUG("playerbots", "[AI] {} found no dark-water escape within 240 yd; random teleport", bot->GetName());
+    WorldPosition const before(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    sRandomPlayerbotMgr.RandomTeleportForLevel(bot, false);
+    if (bot->IsBeingTeleported() || bot->GetExactDist(before) > 1.0f)
+    {
+        state = PlayerbotAI::WaterEscapeState{};
+        return true;
+    }
+
+    // Refused (group, battleground queue, root, nearby player): retry after the shared cooldown.
+    state.RelocateCheckMs = getMSTime();
+    return false;
+}
+
+bool RelocateOutOfDarkWaterAction::isUseful()
+{
+    if (botAI->IsInVehicle() || !botAI->CanMove() || !botAI->IsInDarkWater())
+        return false;
+
+    PlayerbotAI::WaterEscapeState const& state = botAI->waterEscape;
+    if (state.Target != WorldPosition() || !state.Searched)
+        return false;
+
+    return state.RelocateCheckMs == 0 || GetMSTimeDiffToNow(state.RelocateCheckMs) > DARK_WATER_SEARCH_RETRY_MS;
 }
 
 bool MoveRandomAction::Execute(Event /*event*/)

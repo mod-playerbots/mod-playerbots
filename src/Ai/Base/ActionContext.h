@@ -86,6 +86,7 @@ public:
         creators["end go travel"] = &ActionContext::end_go_travel;
         creators["move out of collision"] = &ActionContext::move_out_of_collision;
         creators["move out of dark water"] = &ActionContext::move_out_of_dark_water;
+        creators["relocate out of dark water"] = &ActionContext::relocate_out_of_dark_water;
         creators["move random"] = &ActionContext::move_random;
         creators["attack"] = &ActionContext::melee;
         creators["melee"] = &ActionContext::melee;
@@ -300,6 +301,7 @@ private:
     static Action* end_go_travel(PlayerbotAI* botAI) { return new EndGoTravelAction(botAI); }
     static Action* move_out_of_collision(PlayerbotAI* botAI) { return new MoveOutOfCollisionAction(botAI); }
     static Action* move_out_of_dark_water(PlayerbotAI* botAI) { return new MoveOutOfDarkWaterAction(botAI); }
+    static Action* relocate_out_of_dark_water(PlayerbotAI* botAI) { return new RelocateOutOfDarkWaterAction(botAI); }
     static Action* move_random(PlayerbotAI* botAI) { return new MoveRandomAction(botAI); }
     static Action* check_values(PlayerbotAI* botAI) { return new CheckValuesAction(botAI); }
     static Action* greet(PlayerbotAI* botAI) { return new GreetAction(botAI); }

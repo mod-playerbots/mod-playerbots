@@ -835,7 +835,7 @@ public:
 class DarkWaterTrigger : public Trigger
 {
 public:
-    DarkWaterTrigger(PlayerbotAI* botAI) : Trigger(botAI, "dark water", 1) {}
+    DarkWaterTrigger(PlayerbotAI* botAI) : Trigger(botAI, "dark water", 1 * IN_MILLISECONDS) {}
 
     bool IsActive() override;
 };

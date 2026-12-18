@@ -148,7 +148,7 @@ protected:
     bool MoveTo(uint32 mapId, float x, float y, float z, bool idle = false, bool react = false,
                 bool normal_only = false, bool exact_waypoint = false,
                 MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
-                bool backwards = false, bool ignoreEnemyTargets = false, bool force = false);
+                bool backwards = false, bool ignoreEnemyTargets = false);
 
     bool MoveTo2(WorldPosition endPos,
                  bool idle = false, bool react = false,
@@ -451,6 +451,17 @@ public:
 
     bool Execute(Event event) override;
     bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
+};
+
+class RelocateOutOfDarkWaterAction : public MovementAction
+{
+public:
+    RelocateOutOfDarkWaterAction(PlayerbotAI* botAI) : MovementAction(botAI, "relocate out of dark water") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
 };
 
 class MoveRandomAction : public MovementAction
