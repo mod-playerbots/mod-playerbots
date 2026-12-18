@@ -9,6 +9,7 @@
 
 #include "Action.h"
 #include "ObjectGuid.h"
+#include <map>
 
 class PlayerbotAI;
 
@@ -20,9 +21,12 @@ public:
     bool Execute(Event event) override;
 
 private:
-    ObjectGuid _deferredPetition;
-    uint32 _deferredSince = 0;
-    uint8 _deferredAttempts = 0;
+    struct DeferredOffer
+    {
+        uint32 since = 0;
+        uint8 attempts = 0;
+    };
+    std::map<ObjectGuid, DeferredOffer> _deferredOffers;
 };
 
 #endif

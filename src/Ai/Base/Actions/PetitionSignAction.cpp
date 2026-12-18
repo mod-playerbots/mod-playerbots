@@ -5,6 +5,7 @@
  */
 
 #include "PetitionSignAction.h"
+
 #include "ArenaTeam.h"
 #include "Event.h"
 #include "GuildValues.h"
@@ -16,7 +17,7 @@ namespace
 constexpr uint32 PETITION_SNAPSHOT_RETRY_DELAY_MS = 150;
 constexpr uint32 PETITION_SNAPSHOT_RETRY_WINDOW_MS = 1000;
 constexpr uint8 PETITION_SNAPSHOT_MAX_RETRIES = 3;
-}
+}  // namespace
 
 bool PetitionSignAction::Execute(Event event)
 {
@@ -31,39 +32,54 @@ bool PetitionSignAction::Execute(Event event)
     uint8 type = 0;
     if (!PetitionSnapshot::Instance().GetPetitionType(petitionGuid, type))
     {
-        if (_deferredPetition != petitionGuid ||
-            GetMSTimeDiffToNow(_deferredSince) >= PETITION_SNAPSHOT_RETRY_WINDOW_MS)
+        bool const isRetry = event.GetSource() == "petition offer retry";
+        auto itr = _deferredOffers.find(petitionGuid);
+        if (isRetry)
         {
-            _deferredPetition = petitionGuid;
-            _deferredSince = getMSTime();
-            _deferredAttempts = 0;
+            if (itr == _deferredOffers.end())
+                return false;
+
+            if (GetMSTimeDiffToNow(itr->second.since) >= PETITION_SNAPSHOT_RETRY_WINDOW_MS)
+            {
+                _deferredOffers.erase(itr);
+                return false;
+            }
+        }
+        else
+        {
+            uint32 const now = getMSTime();
+            if (itr == _deferredOffers.end() ||
+                GetMSTimeDiffToNow(itr->second.since) >= PETITION_SNAPSHOT_RETRY_WINDOW_MS)
+            {
+                itr = _deferredOffers.insert_or_assign(petitionGuid, DeferredOffer{now, 0}).first;
+            }
         }
 
-        if (_deferredAttempts < PETITION_SNAPSHOT_MAX_RETRIES)
+        if (itr->second.attempts >= PETITION_SNAPSHOT_MAX_RETRIES)
         {
-            ++_deferredAttempts;
-            WorldPacket packet(event.getPacket());
-            ObjectGuid botGuid = bot->GetGUID();
-            botAI->AddTimedEvent(
-                [botGuid, packet]()
+            _deferredOffers.erase(itr);
+            return false;
+        }
+
+        ++itr->second.attempts;
+        WorldPacket packet(event.getPacket());
+        ObjectGuid botGuid = bot->GetGUID();
+        botAI->AddTimedEvent(
+            [botGuid, packet]()
+            {
+                if (Player* player = ObjectAccessor::FindPlayer(botGuid))
                 {
-                    if (Player* player = ObjectAccessor::FindPlayer(botGuid))
+                    if (PlayerbotAI* ai = GET_PLAYERBOT_AI(player))
                     {
-                        if (PlayerbotAI* ai = GET_PLAYERBOT_AI(player))
-                        {
-                            WorldPacket retryPacket = packet;
-                            ai->DoSpecificAction("petition sign", Event("petition offer", retryPacket), true);
-                        }
+                        WorldPacket retryPacket = packet;
+                        ai->DoSpecificAction("petition sign", Event("petition offer retry", retryPacket), true);
                     }
-                },
-                PETITION_SNAPSHOT_RETRY_DELAY_MS);
-            return true;
-        }
-
-        _deferredPetition = ObjectGuid();
-        return false;
+                }
+            },
+            PETITION_SNAPSHOT_RETRY_DELAY_MS);
+        return true;
     }
-    _deferredPetition = ObjectGuid();
+    _deferredOffers.erase(petitionGuid);
 
     bool accept = true;
 

@@ -5,6 +5,10 @@
  */
 
 #include "GuildCreateActions.h"
+
+#include <string>
+#include <unordered_set>
+
 #include "ArenaTeam.h"
 #include "BudgetValues.h"
 #include "Event.h"
@@ -16,8 +20,6 @@
 #include "RandomPlayerbotFactory.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
-#include <string>
-#include <unordered_set>
 
 namespace
 {
@@ -156,10 +158,10 @@ bool PetitionOfferNearbyAction::Execute(Event /*event*/)
     if (petitions.empty())
         return false;
 
-    // Skip accounts that already signed this charter. petition_sign rows store
-    // petition_id, so the live signature store is the source.
-    std::unordered_set<uint32> signedAccounts =
-        PetitionSnapshot::Instance().GetSignatureAccounts(petitions.front()->GetGUID());
+    // Bots share accounts, so check bot signers by character and real players by account.
+    ObjectGuid petitionGuid = petitions.front()->GetGUID();
+    std::unordered_set<uint32> signedAccounts = PetitionSnapshot::Instance().GetSignatureAccounts(petitionGuid);
+    std::unordered_set<ObjectGuid> signedCharacters = PetitionSnapshot::Instance().GetSignatureCharacters(petitionGuid);
 
     uint32 found = 0;
     GuidVector nearGuids = botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest friendly players")->Get();
@@ -176,23 +178,29 @@ bool PetitionOfferNearbyAction::Execute(Event /*event*/)
         if (player->GetGuildIdInvited())
             continue;
 
-        if (!player->GetSession() || signedAccounts.count(player->GetSession()->GetAccountId()))
+        if (!player->GetSession())
             continue;
 
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
 
         if (botAI)
         {
+            if (signedCharacters.count(player->GetGUID()))
+                continue;
+
             /*
             if (botAI->GetGrouperType() == SOLO && !botAI->HasGameClientMaster())   // Do not invite solo players.
                 continue;
 
             */
-            if (IsRealPlayer(botAI->GetMaster()))   // Do not invite bots that belong to an active player.
+            if (IsRealPlayer(botAI->GetMaster()))  // Do not invite bots that belong to an active player.
                 continue;
         }
         else
         {
+            if (signedAccounts.count(player->GetSession()->GetAccountId()))
+                continue;
+
             if (!sPlayerbotAIConfig.RandomBotGroupNearby)
                 return false;
         }

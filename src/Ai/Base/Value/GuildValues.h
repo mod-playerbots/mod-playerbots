@@ -7,12 +7,13 @@
 #ifndef PLAYERBOTS_GUILDVALUES_H
 #define PLAYERBOTS_GUILDVALUES_H
 
-#include "ObjectGuid.h"
-#include "Value.h"
 #include <atomic>
 #include <map>
 #include <mutex>
 #include <unordered_set>
+
+#include "ObjectGuid.h"
+#include "Value.h"
 
 class PlayerbotAI;
 
@@ -27,6 +28,7 @@ public:
     bool GetPetitionType(ObjectGuid petitionGuid, uint8& type) const;
     uint8 GetSignatureCount(ObjectGuid petitionGuid) const;
     std::unordered_set<uint32> GetSignatureAccounts(ObjectGuid petitionGuid) const;
+    std::unordered_set<ObjectGuid> GetSignatureCharacters(ObjectGuid petitionGuid) const;
 
 private:
     PetitionSnapshot() = default;
@@ -35,6 +37,7 @@ private:
     std::map<ObjectGuid, uint8> _petitionTypes;
     std::map<ObjectGuid, uint8> _signatureCounts;
     std::map<ObjectGuid, std::unordered_set<uint32>> _signatureAccounts;
+    std::map<ObjectGuid, std::unordered_set<ObjectGuid>> _signatureCharacters;
     mutable std::atomic<bool> _refreshRequested{false};
     bool _refreshed = false;
     uint32 _lastRefresh = 0;
