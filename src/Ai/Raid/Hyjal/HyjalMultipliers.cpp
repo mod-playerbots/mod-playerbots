@@ -217,7 +217,9 @@ float KazrogalLeashHealerReachMultiplier::GetValueInEncounter(Action* action)
         return 1.0f;
     }
 
-    return AI_VALUE(bool, "kaz'rogal healer reach allowed") ? 1.0f : 0.0f;
+    Unit* target = action->GetTarget();
+    return target && AI_VALUE(ObjectGuid, "kaz'rogal healer reach target") == target->GetGUID() ?
+        1.0f : 0.0f;
 }
 
 float KazrogalKeepAspectOfTheViperActiveMultiplier::GetValueInEncounter(Action* action)

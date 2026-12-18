@@ -252,7 +252,7 @@ float GetKazrogalRangedArcSpan(float radius);
 bool GetKazrogalRangedArcSlot(Player* bot, Unit* kazrogal, float& x, float& y);
 bool IsKazrogalManaUser(PlayerbotAI* botAI);
 bool HasMarkOfKazrogal(Player* bot);
-bool IsKazrogalHealerReachAllowed(PlayerbotAI* botAI);
+ObjectGuid GetKazrogalHealerReachTarget(PlayerbotAI* botAI);
 
 // Azgalor
 

@@ -388,7 +388,8 @@ bool KazrogalSpreadRangedInArcAction::Execute(Event /*event*/)
 // A healer reaching for a heal target stays where the reach leaves it.
 bool KazrogalSpreadRangedInArcAction::isUseful()
 {
-    return !PlayerbotAI::IsHeal(bot) || !AI_VALUE(bool, "kaz'rogal healer reach allowed");
+    return !PlayerbotAI::IsHeal(bot) ||
+        AI_VALUE(ObjectGuid, "kaz'rogal healer reach target").IsEmpty();
 }
 
 // Once a bot drops to MARK_DANGER_MANA, it stays away from the group until it's back above

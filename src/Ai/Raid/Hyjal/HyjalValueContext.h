@@ -34,16 +34,16 @@ private:
     float const _searchRadius;
 };
 
-class KazrogalHealerReachAllowedValue : public CalculatedValue<bool>
+class KazrogalHealerReachTargetValue : public CalculatedValue<ObjectGuid>
 {
 public:
-    KazrogalHealerReachAllowedValue(PlayerbotAI* botAI)
-        : CalculatedValue<bool>(
-              botAI, "kaz'rogal healer reach allowed",
+    KazrogalHealerReachTargetValue(PlayerbotAI* botAI)
+        : CalculatedValue<ObjectGuid>(
+              botAI, "kaz'rogal healer reach target",
               HyjalHelpers::KAZROGAL_HEALER_LEASH_CACHE_INTERVAL_MS) {}
 
 protected:
-    bool Calculate() override { return HyjalHelpers::IsKazrogalHealerReachAllowed(botAI); }
+    ObjectGuid Calculate() override { return HyjalHelpers::GetKazrogalHealerReachTarget(botAI); }
 };
 
 class RaidHyjalValueContext : public NamedObjectContext<UntypedValue>
@@ -54,8 +54,8 @@ public:
         creators["hyjal death and decay"] = &RaidHyjalValueContext::hyjal_death_and_decay;
         creators["hyjal rain of fire"] = &RaidHyjalValueContext::hyjal_rain_of_fire;
         creators["hyjal doomfire trail"] = &RaidHyjalValueContext::hyjal_doomfire_trail;
-        creators["kaz'rogal healer reach allowed"] =
-            &RaidHyjalValueContext::kazrogal_healer_reach_allowed;
+        creators["kaz'rogal healer reach target"] =
+            &RaidHyjalValueContext::kazrogal_healer_reach_target;
     }
 
 private:
@@ -80,9 +80,9 @@ private:
             HyjalHelpers::Id(HyjalHelpers::HyjalSpells::SPELL_DOOMFIRE_TRAIL),
             HyjalHelpers::DOOMFIRE_SEARCH_RADIUS);
     }
-    static UntypedValue* kazrogal_healer_reach_allowed(PlayerbotAI* botAI)
+    static UntypedValue* kazrogal_healer_reach_target(PlayerbotAI* botAI)
     {
-        return new KazrogalHealerReachAllowedValue(botAI);
+        return new KazrogalHealerReachTargetValue(botAI);
     }
 };
 
