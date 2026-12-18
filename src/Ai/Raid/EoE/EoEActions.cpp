@@ -37,8 +37,9 @@ bool MalygosPositionAction::Execute(Event /*event*/)
         {
             if (bot->GetDistance2d(MALYGOS_MAINTANK_POSITION.first, MALYGOS_MAINTANK_POSITION.second) > distance)
             {
-                return MoveTo(EOE_MAP_ID, MALYGOS_MAINTANK_POSITION.first, MALYGOS_MAINTANK_POSITION.second, bot->GetPositionZ(),
-                    false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+                return MoveTo(MAP_THE_EYE_OF_ETERNITY, MALYGOS_MAINTANK_POSITION.first,
+                              MALYGOS_MAINTANK_POSITION.second, bot->GetPositionZ(), false, false, false, false,
+                              MovementPriority::MOVEMENT_COMBAT);
             }
             return false;
         }
@@ -48,8 +49,8 @@ bool MalygosPositionAction::Execute(Event /*event*/)
         //     if (bot->GetDistance2d(MALYGOS_STACK_POSITION.first, MALYGOS_STACK_POSITION.second) > distance)
         //     {
         //         bot->Yell("SPARK SPAWNED, MOVING TO STACK", LANG_UNIVERSAL);
-        //         return MoveTo(EOE_MAP_ID, MALYGOS_STACK_POSITION.first, MALYGOS_STACK_POSITION.second, bot->GetPositionZ(),
-        //             false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+        //         return MoveTo(MAP_THE_EYE_OF_ETERNITY, MALYGOS_STACK_POSITION.first, MALYGOS_STACK_POSITION.second,
+        //             bot->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
         //     }
         //     return false;
         // }
@@ -61,8 +62,8 @@ bool MalygosPositionAction::Execute(Event /*event*/)
         {
             if (bot->GetDistance2d(MALYGOS_STACK_POSITION.first, MALYGOS_STACK_POSITION.second) > (distance * 3.0f))
             {
-                return MoveTo(EOE_MAP_ID, MALYGOS_STACK_POSITION.first, MALYGOS_STACK_POSITION.second, bot->GetPositionZ(),
-                    false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+                return MoveTo(MAP_THE_EYE_OF_ETERNITY, MALYGOS_STACK_POSITION.first, MALYGOS_STACK_POSITION.second,
+                              bot->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
             }
             return false;
         }

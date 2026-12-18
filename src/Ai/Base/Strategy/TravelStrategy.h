@@ -18,7 +18,6 @@ public:
 
     std::string const getName() override { return "travel"; }
 
-    std::vector<NextAction> getDefaultActions() override;
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;
 };
 
@@ -28,22 +27,6 @@ public:
     ExploreStrategy(PlayerbotAI* botAI) : Strategy(botAI){};
 
     std::string const getName() override { return "explore"; }
-};
-
-class MapStrategy : public Strategy
-{
-public:
-    MapStrategy(PlayerbotAI* botAI) : Strategy(botAI){};
-
-    std::string const getName() override { return "map"; }
-};
-
-class MapFullStrategy : public Strategy
-{
-public:
-    MapFullStrategy(PlayerbotAI* botAI) : Strategy(botAI){};
-
-    std::string const getName() override { return "map full"; }
 };
 
 #endif
