@@ -191,3 +191,57 @@ bool EmalonFallFromFloorAction::isUseful()
     EmalonFallFromFloorTrigger emalonFallFromFloorTrigger(botAI);
     return emalonFallFromFloorTrigger.IsActive();
 }
+
+bool VoAToravonFrozenOrbAction::Execute(Event /*event*/)
+{
+    if (bot->GetMapId() != 624)
+        return false;
+
+    Unit* boss = AI_VALUE2(Unit*, "find target", "toravon the ice watcher");
+    if (!boss || !boss->IsInCombat())
+        return false;
+
+    Unit* orb = nullptr;
+    for (uint32 entry : {NPC_FROZEN_ORB_10, NPC_FROZEN_ORB_25})
+    {
+        Unit* candidate = bot->FindNearestCreature(entry, 60.0f);
+        if (candidate && candidate->IsAlive() && candidate->IsHostileTo(bot))
+        {
+            orb = candidate;
+            break;
+        }
+    }
+    if (!orb)
+        return false;
+
+    if (Group* group = bot->GetGroup())
+    {
+        ObjectGuid currentSkull = group->GetTargetIcon(7);
+        if (currentSkull.IsEmpty() || currentSkull != orb->GetGUID())
+            group->SetTargetIcon(7, bot->GetGUID(), orb->GetGUID());
+    }
+
+    return Attack(orb);
+}
+
+bool VoAToravonFrozenOrbAction::isUseful()
+{
+    if (PlayerbotAI::IsTank(bot))
+        return false;
+
+    if (bot->GetMapId() != 624)
+        return false;
+
+    Unit* boss = AI_VALUE2(Unit*, "find target", "toravon the ice watcher");
+    if (!boss || !boss->IsAlive() || !boss->IsInCombat())
+        return false;
+
+    for (uint32 entry : {NPC_FROZEN_ORB_10, NPC_FROZEN_ORB_25})
+    {
+        Unit* orb = bot->FindNearestCreature(entry, 60.0f);
+        if (orb && orb->IsAlive() && orb->IsHostileTo(bot))
+            return true;
+    }
+
+    return false;
+}
