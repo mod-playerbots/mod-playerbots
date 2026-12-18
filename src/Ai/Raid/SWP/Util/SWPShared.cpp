@@ -54,7 +54,7 @@ constexpr std::string_view BossName(SwpBosses boss)
 
 Unit* GetSwpBoss(Player* bot, SwpBosses boss)
 {
-    if (!IsBossInProgress(bot, SWP_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_THE_SUNWELL, Id(boss)))
         return nullptr;
 
     return FindThreatTarget(bot, BossName(boss));
@@ -163,7 +163,7 @@ bool SwpResetInstance(uint32 instanceId)
 bool UpdateSwpClassRoles(PlayerbotAI* botAI)
 {
     SwpInstanceState& state = SwpState(botAI->GetBot()->GetInstanceId());
-    bool const classRolesChanged = UpdateClassRoleAssignments(botAI, SWP_MAP_ID, {
+    bool const classRolesChanged = UpdateClassRoleAssignments(botAI, MAP_THE_SUNWELL, {
         { ALYTHESS_PALADIN_TANK_ROLE, state.alythessPaladinTank },
     });
 

@@ -38,7 +38,7 @@ bool MgTFocusAction::Execute(Event)
     if (!target)
         return false;
 
-    if (IsMechanicTrackerBot(bot, MagistersTerrace::MAP_MAGISTERS_TERRACE))
+    if (IsMechanicTrackerBot(bot, MAP_MAGISTERS_TERRACE))
         MarkTargetWithSkull(bot, target);
 
     if (AI_VALUE(Unit*, "current target") == target)

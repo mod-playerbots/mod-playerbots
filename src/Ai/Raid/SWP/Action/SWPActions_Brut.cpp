@@ -76,7 +76,8 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
             return false;
 
         return MoveTo(
-            SWP_MAP_ID, moveX, moveY, moveZ, false, false, false, false, priority, true, backwards);
+            MAP_THE_SUNWELL, moveX, moveY, moveZ, false, false, false, false, priority, true,
+            backwards);
     }
 
     if (assistTank == bot)
@@ -106,8 +107,8 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
         }
 
         return MoveTo(
-            SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-            true, backwards);
+            MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            priority, true, backwards);
     }
 
     return false;
@@ -142,7 +143,7 @@ bool BrutallusPositionMeleeAtRearCenterAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -206,8 +207,9 @@ bool BrutallusPositionRangedInTwoGroupsAction::Execute(Event /*event*/)
             return false;
 
         return MoveTo(
-            SWP_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+            MAP_THE_SUNWELL, position.GetPositionX(), position.GetPositionY(),
+            position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+            true, false);
     }
 
     if (burnState == BrutallusRangedBurnState::ReturningToNormalPosition)
@@ -244,7 +246,7 @@ bool BrutallusPositionRangedInTwoGroupsAction::StepToPosition(Position const& po
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -309,8 +311,9 @@ bool BrutallusIsolateBurnAction::Execute(Event /*event*/)
             return false;
 
         return MoveTo(
-            SWP_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+            MAP_THE_SUNWELL, position.GetPositionX(), position.GetPositionY(),
+            position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+            true, false);
     }
 
     Position position;
@@ -349,6 +352,6 @@ bool BrutallusIsolateBurnAction::StepToPosition(Position const& position)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }

@@ -21,12 +21,12 @@ using namespace EncounterHelpers;
 
 bool BlackTempleNoEncounterInProgressTrigger::IsActive()
 {
-    return !IsEncounterInProgress(bot, BT_MAP_ID);
+    return !IsEncounterInProgress(bot, MAP_BLACK_TEMPLE);
 }
 
 bool BlackTempleClassRolesShouldBeAssignedTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, BT_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE);
 }
 
 // Misdirect immediately after the pull. Used for High Warlord Naj'entus, Supremus, Teron Gorefiend,
@@ -44,7 +44,7 @@ bool BlackTempleHunterShouldMisdirectTrigger::IsActiveInEncounter()
 
 bool SisterOfPleasureShouldBeFocusedTrigger::IsActive()
 {
-    if (IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return !GetSkulledSisterOfPain(bot) && FindLinkedSisterOfPleasure(botAI);
 
     if (PlayerbotAI::IsTank(bot))
@@ -93,7 +93,7 @@ bool HighWarlordNajentusRangedShouldSpreadTrigger::IsActiveInEncounter()
 
 bool HighWarlordNajentusImpaledPlayerNeedsRemoverTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return false;
 
     return FindNajentusUnassignedImpaledPlayer(bot);
@@ -106,7 +106,7 @@ bool HighWarlordNajentusImpalingSpineOnGroupMemberTrigger::IsActiveInEncounter()
 
 bool HighWarlordNajentusNeedsSpineThrowerTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return false;
 
     return !GetNajentusSpineThrower(bot);
@@ -198,7 +198,7 @@ bool ShadeOfAkamaShouldAttackChannelersAndSorcerersTrigger::IsActiveInEncounter(
     bool const isShadowPriest =
         bot->getClass() == CLASS_PRIEST && botAI->HasStrategy("shadow", BOT_STATE_COMBAT);
     // The mechanic tracker is included solely to mark, as its role is indeterminate.
-    if (!isMeleeDps && !isShadowPriest && !IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (!isMeleeDps && !isShadowPriest && !IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return false;
 
     return GetShadeOfAkamaKillTarget(botAI);
@@ -579,7 +579,7 @@ bool IllidariCouncilShouldAssignDpsPriorityTrigger::IsActiveInEncounter()
 
 bool IllidariCouncilShouldManageDpsTimerTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, BT_MAP_ID) && GetIllidariCouncilMembers(bot).gathios;
+    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE) && GetIllidariCouncilMembers(bot).gathios;
 }
 
 // Illidan Stormrage <The Betrayer>
@@ -655,7 +655,7 @@ bool IllidanStormrageParasiticShadowfiendOnGroupMemberTrigger::IsActiveInEncount
 // looking for a trap hunter while none is ready, and drops an entry once the infection is gone.
 bool IllidanStormrageShouldTrackInfectionsTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return false;
 
     Unit* illidan = GetEncounterBoss();
@@ -1006,14 +1006,14 @@ bool IllidanStormrageShouldAssignTargetPriorityTrigger::IsActiveInEncounter()
 
 bool IllidanStormrageShouldManageDpsTimersTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, BT_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE);
 }
 
 // Destroying hazards after phase 2 is not gated behind CheatMask. The strategy simply cannot work
 // without doing this.
 bool IllidanStormrageShouldClearHazardsBeforeLandingTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return false;
 
     Unit* illidan = GetEncounterBoss();
