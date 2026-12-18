@@ -2854,8 +2854,12 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
 
     bool const noMesh = !crossMap && !DisableMgr::IsPathfindingEnabled(bot->GetMap());
 
-    bool const usedGraph = !noMesh && needsLongPath &&
-                           !sTravelNodeMap.getNodes().empty() && !bot->InBattleground();
+    bool hasGraphNodes = false;
+    {
+        std::shared_lock<std::shared_timed_mutex> guard(sTravelNodeMap.m_nMapMtx, std::try_to_lock);
+        hasGraphNodes = guard.owns_lock() && !sTravelNodeMap.getNodes().empty();
+    }
+    bool const usedGraph = !noMesh && needsLongPath && hasGraphNodes && !bot->InBattleground();
     char const* resolveMethod = usedGraph ? "graph" : "probe";
 
     bool const ignoring = bot->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING);
@@ -3038,6 +3042,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                         static_cast<GameobjectTypes>(go->GetGoType())))
                     continue;
 
+                botAI->MarkQuestTravelWorldport();
                 WorldPacket packet(CMSG_GAMEOBJ_USE);
                 packet << guid;
                 bot->GetSession()->QueuePacket(new WorldPacket(packet));
@@ -3056,6 +3061,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                 if (!at || !sObjectMgr->GetAreaTriggerTeleport(cur.entry) || !bot->IsInAreaTriggerRadius(at))
                     return false;
 
+                botAI->MarkQuestTravelWorldport();
                 WorldPacket packet(CMSG_AREATRIGGER);
                 packet << cur.entry;
                 bot->GetSession()->HandleAreaTriggerOpcode(packet);
@@ -3065,6 +3071,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             if (hasNext)
             {
                 PathNodePoint const& dst = path[1];
+                botAI->MarkQuestTravelWorldport();
                 return bot->TeleportTo(dst.point.GetMapId(),
                                        dst.point.GetPositionX(),
                                        dst.point.GetPositionY(),

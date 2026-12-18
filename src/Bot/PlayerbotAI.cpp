@@ -905,6 +905,12 @@ void PlayerbotAI::TeleportTo(WorldLocation loc, bool resetAI)
     bot->SendMovementFlagUpdate();
 }
 
+void PlayerbotAI::MarkQuestTravelWorldport()
+{
+    if (rpgInfo.GetStatus() == RPG_DO_QUEST)
+        questTravelWorldportExpectedAt = getMSTime();
+}
+
 void PlayerbotAI::HandleTeleportAck()
 {
     if (!bot || !bot->GetSession())
@@ -938,10 +944,15 @@ void PlayerbotAI::HandleTeleportAck()
             EvaluateHealerDpsStrategy();
 
         // A quest travel step can cross maps through a portal or transport. Keep its destination
-        // across Reset(true) so the next movement tick resolves the route on the new map.
+        // across Reset(true) so the next movement tick resolves the route on the new map. Other
+        // worldports (such as a GM teleport) keep the normal reset.
+        bool const expectedQuestWorldport =
+            (questTravelWorldportExpectedAt && GetMSTimeDiffToNow(questTravelWorldportExpectedAt) < 10000) ||
+            bot->GetTransport() != nullptr;
+        questTravelWorldportExpectedAt = 0;
         bool preserveQuest = false;
         NewRpgInfo::DoQuest savedQuest;
-        if (!bot->HasUnitState(UNIT_STATE_IN_FLIGHT) && rpgInfo.GetStatus() == RPG_DO_QUEST)
+        if (expectedQuestWorldport && !bot->HasUnitState(UNIT_STATE_IN_FLIGHT) && rpgInfo.GetStatus() == RPG_DO_QUEST)
         {
             if (auto* questData = std::get_if<NewRpgInfo::DoQuest>(&rpgInfo.data))
             {

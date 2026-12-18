@@ -944,8 +944,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             if (!IsDestinationAllowed(bot, trigger->map, trigger->x, trigger->y, trigger->z))
                 continue;
 
-            bool const duplicate = std::any_of(poiInfo.begin(), poiInfo.end(),
-                                               [&](POIInfo const& existing)
+            bool const duplicate = std::any_of(poiInfo.begin(), poiInfo.end(), [&](POIInfo const& existing)
                                                { return existing.triggerId == trigger->entry; });
             if (duplicate)
                 continue;
@@ -1109,7 +1108,6 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
                     continue;
 
                 POIInfo candidate = info;
-                candidate.mapId = mapId;
                 candidate.pos = {float(qPoi.points[baked->pointIdx].x),
                                  float(qPoi.points[baked->pointIdx].y)};
                 candidate.hasBakedZ = true;

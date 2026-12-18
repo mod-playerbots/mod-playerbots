@@ -60,6 +60,7 @@ struct NewRpgInfo
         ObjectGuid::LowType objectiveSpawnId{0};
         bool objectiveIsGameObject{false};
         bool objectiveSpawnMissing{false};
+        bool objectiveRouteFailed{false};
         std::set<std::pair<bool, ObjectGuid::LowType>> failedObjectiveSpawns;
         WorldPosition pos{};
         uint32 lastReachPOI{0};
@@ -70,6 +71,7 @@ struct NewRpgInfo
         bool enderIsGameObject{false};
         bool enderMissing{false};
         bool enderUnreachable{false};
+        bool enderRouteFailed{false};
         // Creature and gameobject spawn ids are separate namespaces.
         std::set<std::pair<bool, ObjectGuid::LowType>> failedEnderSpawns;
         // Explore destinations need an explicit CMSG_AREATRIGGER on arrival; bots do not send it
