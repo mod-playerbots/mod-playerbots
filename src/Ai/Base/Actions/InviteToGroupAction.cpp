@@ -311,7 +311,28 @@ bool LfgAction::Execute(Event event)
         return false;
 
     Group* group = requester->GetGroup();
+    if (group && group->IsFull())
+    {
+        if (param.empty() || param == "5" || group->isRaidGroup())
+            return false;
 
+        return PlayerbotWorldThreadProcessor::instance().QueueOperation(
+            std::make_unique<GroupConvertToRaidOperation>(requester->GetGUID()));
+    }
+
+    if (bot->GetGroupInvite() || !CheckRole(botAI, requester, param))
+        return false;
+
+    if (bot->GetGroup() && (botAI->HasGameClientMaster() || !botAI->DoSpecificAction("leave", event, true)))
+        return false;
+
+    return Invite(requester, bot) && AcceptInvitationAction::QueueLfgAccept(botAI, requester, std::move(param));
+}
+
+bool LfgAction::CheckRole(PlayerbotAI* botAI, Player* requester, std::string param, std::string* reply)
+{
+    Player* bot = botAI->GetBot();
+    Group* group = requester->GetGroup();
     std::unordered_map<Classes, std::unordered_map<BotRoles, uint32>> allowedClassNr;
     std::unordered_map<BotRoles, uint32> allowedRoles;
 
@@ -375,15 +396,7 @@ bool LfgAction::Execute(Event event)
         }
 
         if (group->IsFull())
-        {
-            if (param.empty() || param == "5" || group->isRaidGroup())
-                return false;  // Group or raid is full so stop trying.
-            else
-            {
-                auto convertOp = std::make_unique<GroupConvertToRaidOperation>(requester->GetGUID());
-                PlayerbotWorldThreadProcessor::instance().QueueOperation(std::move(convertOp));
-            }
-        }
+            return false;
 
         Group::MemberSlotList const& groupSlot = group->GetMemberSlots();
         for (Group::member_citerator itr = groupSlot.begin(); itr != groupSlot.end(); itr++)
@@ -424,18 +437,8 @@ bool LfgAction::Execute(Event event)
     if (allowedClassNr[cls].find(role) != allowedClassNr[cls].end() && allowedClassNr[cls][role] == 0)
         return false;
 
-    if (bot->GetGroup())
-    {
-        if (botAI->HasGameClientMaster())
-            return false;
-
-        if (!botAI->DoSpecificAction("leave", event, true))
-            return false;
-    }
-
-    bool hadInvite = bot->GetGroupInvite() != nullptr;
-    if (!Invite(requester, bot) || hadInvite)
-        return false;
+    if (!reply)
+        return true;
 
     char const* roleName = role & BOT_ROLE_TANK ? "tank" : (role & BOT_ROLE_HEALER ? "healer" : "dps");
     std::ostringstream out;
@@ -445,5 +448,6 @@ bool LfgAction::Execute(Event event)
     else
         out << ".";
 
-    return AcceptInvitationAction::QueueLfgAccept(botAI, requester, out.str());
+    *reply = out.str();
+    return true;
 }

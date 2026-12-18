@@ -84,6 +84,7 @@ class LfgAction : public InviteToGroupAction
 public:
     LfgAction(PlayerbotAI* botAI, std::string name = "lfg") : InviteToGroupAction(botAI, name) {}
     bool Execute(Event event) override;
+    static bool CheckRole(PlayerbotAI* botAI, Player* requester, std::string param, std::string* reply = nullptr);
 };
 
 #endif
