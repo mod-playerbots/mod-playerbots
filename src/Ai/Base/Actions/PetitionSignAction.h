@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PETITIONSIGNACTION_H
 
 #include "Action.h"
+#include "ObjectGuid.h"
 
 class PlayerbotAI;
 
@@ -17,6 +18,11 @@ public:
     PetitionSignAction(PlayerbotAI* botAI) : Action(botAI, "petition sign") {}
 
     bool Execute(Event event) override;
+
+private:
+    ObjectGuid _deferredPetition;
+    uint32 _deferredSince = 0;
+    uint8 _deferredAttempts = 0;
 };
 
 #endif

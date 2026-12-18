@@ -9,6 +9,14 @@
 #include "Event.h"
 #include "GuildValues.h"
 #include "Playerbots.h"
+#include "Timer.h"
+
+namespace
+{
+constexpr uint32 PETITION_SNAPSHOT_RETRY_DELAY_MS = 150;
+constexpr uint32 PETITION_SNAPSHOT_RETRY_WINDOW_MS = 1000;
+constexpr uint8 PETITION_SNAPSHOT_MAX_RETRIES = 3;
+}
 
 bool PetitionSignAction::Execute(Event event)
 {
@@ -23,8 +31,39 @@ bool PetitionSignAction::Execute(Event event)
     uint8 type = 0;
     if (!PetitionSnapshot::Instance().GetPetitionType(petitionGuid, type))
     {
+        if (_deferredPetition != petitionGuid ||
+            GetMSTimeDiffToNow(_deferredSince) >= PETITION_SNAPSHOT_RETRY_WINDOW_MS)
+        {
+            _deferredPetition = petitionGuid;
+            _deferredSince = getMSTime();
+            _deferredAttempts = 0;
+        }
+
+        if (_deferredAttempts < PETITION_SNAPSHOT_MAX_RETRIES)
+        {
+            ++_deferredAttempts;
+            WorldPacket packet(event.getPacket());
+            ObjectGuid botGuid = bot->GetGUID();
+            botAI->AddTimedEvent(
+                [botGuid, packet]()
+                {
+                    if (Player* player = ObjectAccessor::FindPlayer(botGuid))
+                    {
+                        if (PlayerbotAI* ai = GET_PLAYERBOT_AI(player))
+                        {
+                            WorldPacket retryPacket = packet;
+                            ai->DoSpecificAction("petition sign", Event("petition offer", retryPacket), true);
+                        }
+                    }
+                },
+                PETITION_SNAPSHOT_RETRY_DELAY_MS);
+            return true;
+        }
+
+        _deferredPetition = ObjectGuid();
         return false;
     }
+    _deferredPetition = ObjectGuid();
 
     bool accept = true;
 

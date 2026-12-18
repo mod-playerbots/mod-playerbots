@@ -25,8 +25,15 @@ PetitionSnapshot& PetitionSnapshot::Instance()
 
 void PetitionSnapshot::Refresh()
 {
+    bool const requested = _refreshRequested.exchange(false, std::memory_order_relaxed);
     uint32 const now = getMSTime();
     if (_refreshed && now - _lastRefresh < PETITION_SNAPSHOT_REFRESH_MS)
+    {
+        if (requested)
+            _refreshRequested.store(true, std::memory_order_relaxed);
+        return;
+    }
+    if (_refreshed && !requested)
         return;
 
     _refreshed = true;
@@ -55,19 +62,30 @@ void PetitionSnapshot::Refresh()
     _signatureAccounts = std::move(signatureAccounts);
 }
 
+void PetitionSnapshot::RequestRefresh() const
+{
+    _refreshRequested.store(true, std::memory_order_relaxed);
+}
+
 bool PetitionSnapshot::GetPetitionType(ObjectGuid petitionGuid, uint8& type) const
 {
-    std::lock_guard<std::mutex> lock(_mutex);
-    auto const itr = _petitionTypes.find(petitionGuid);
-    if (itr == _petitionTypes.end())
-        return false;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        auto const itr = _petitionTypes.find(petitionGuid);
+        if (itr != _petitionTypes.end())
+        {
+            type = itr->second;
+            return true;
+        }
+    }
 
-    type = itr->second;
-    return true;
+    RequestRefresh();
+    return false;
 }
 
 uint8 PetitionSnapshot::GetSignatureCount(ObjectGuid petitionGuid) const
 {
+    RequestRefresh();
     std::lock_guard<std::mutex> lock(_mutex);
     auto const itr = _signatureCounts.find(petitionGuid);
     return itr == _signatureCounts.end() ? 0 : itr->second;
@@ -75,6 +93,7 @@ uint8 PetitionSnapshot::GetSignatureCount(ObjectGuid petitionGuid) const
 
 std::unordered_set<uint32> PetitionSnapshot::GetSignatureAccounts(ObjectGuid petitionGuid) const
 {
+    RequestRefresh();
     std::lock_guard<std::mutex> lock(_mutex);
     auto const itr = _signatureAccounts.find(petitionGuid);
     if (itr == _signatureAccounts.end())

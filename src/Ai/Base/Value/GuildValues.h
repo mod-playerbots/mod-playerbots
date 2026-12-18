@@ -9,6 +9,7 @@
 
 #include "ObjectGuid.h"
 #include "Value.h"
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <unordered_set>
@@ -22,6 +23,7 @@ public:
     static PetitionSnapshot& Instance();
 
     void Refresh();
+    void RequestRefresh() const;
     bool GetPetitionType(ObjectGuid petitionGuid, uint8& type) const;
     uint8 GetSignatureCount(ObjectGuid petitionGuid) const;
     std::unordered_set<uint32> GetSignatureAccounts(ObjectGuid petitionGuid) const;
@@ -33,6 +35,7 @@ private:
     std::map<ObjectGuid, uint8> _petitionTypes;
     std::map<ObjectGuid, uint8> _signatureCounts;
     std::map<ObjectGuid, std::unordered_set<uint32>> _signatureAccounts;
+    mutable std::atomic<bool> _refreshRequested{false};
     bool _refreshed = false;
     uint32 _lastRefresh = 0;
 };
@@ -40,9 +43,9 @@ private:
 class PetitionSignsValue : public CalculatedValue<uint8>
 {
 public:
-    static constexpr uint32 CHECK_INTERVAL_MS = 1000;
+    static constexpr uint32 CheckIntervalMs = 1000;
 
-    PetitionSignsValue(PlayerbotAI* botAI) : CalculatedValue<uint8>(botAI, "petition signs", CHECK_INTERVAL_MS) {}
+    PetitionSignsValue(PlayerbotAI* botAI) : CalculatedValue<uint8>(botAI, "petition signs", CheckIntervalMs) {}
 
     uint8 Calculate();
 };
