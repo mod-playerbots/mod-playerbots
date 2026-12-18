@@ -108,7 +108,8 @@ bool BuyPetitionAction::canBuyPetition(Player* bot)
 
 bool PetitionOfferAction::Execute(Event event)
 {
-    std::vector<Item*> petitions = AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
+    std::vector<Item*> petitions =
+        AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
 
     if (petitions.empty())
         return false;
@@ -150,7 +151,8 @@ bool PetitionOfferAction::isUseful() { return !bot->GetGuildId(); }
 
 bool PetitionOfferNearbyAction::Execute(Event /*event*/)
 {
-    std::vector<Item*> petitions = AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
+    std::vector<Item*> petitions =
+        AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
     if (petitions.empty())
         return false;
 
@@ -219,7 +221,8 @@ bool PetitionOfferNearbyAction::isUseful()
 bool PetitionTurnInAction::Execute(Event /*event*/)
 {
     GuidVector vendors = botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest npcs")->Get();
-    std::vector<Item*> petitions = AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
+    std::vector<Item*> petitions =
+        AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
 
     if (petitions.empty())
         return false;
