@@ -50,11 +50,11 @@
 
 namespace
 {
-// Destination cells are immutable, so remember the dark-water result per map/cell. This
-// keeps the same liquid query from being repeated for every bot sharing the destination
-// cache, which otherwise adds up to hundreds of collision-tree lookups per selection.
+// Destination cells do not change. Cache the dark-water result per map/cell so the
+// same liquid query does not repeat for each bot during selection.
 constexpr float ROUTE_SAMPLE_SPACING = 128.0f;
 constexpr uint32 ROUTE_SAMPLE_LIMIT = 20;
+constexpr uint32 PENDING_DESTINATION_WINDOW_MS = 2000;
 
 uint32 FloatBits(float value)
 {
@@ -66,9 +66,8 @@ uint32 FloatBits(float value)
 
 bool IsDarkWaterCell(Map* map, uint32 phaseMask, float x, float y, float z, float collisionHeight)
 {
-    // Cache key: map, phase and destination position. Collision height changes the liquid
-    // status but not the dark-water flag this filter tests, so including it would only split
-    // the cache into duplicate entries.
+    // Cache key: map, phase and destination position. Collision height changes only liquid
+    // status, not the dark-water flag tested here, so omit it from the key.
     static std::mutex cacheMutex;
     static std::map<std::tuple<uint32, uint32, uint32, uint32, uint32>, bool> darkWaterCells;
 
@@ -81,11 +80,8 @@ bool IsDarkWaterCell(Map* map, uint32 phaseMask, float x, float y, float z, floa
             return itr->second;
     }
 
-    // The player's fatigue flag comes from WorldObject::GetLiquidData(), which is filled by
-    // GetFullTerrainStatusForPosition. Use the same query: Map::GetLiquidData alone can
-    // report NO_WATER at a wreck or pier where the player still takes fatigue damage.
-    // GetFullTerrainStatusForPosition resolves the grid terrain before reading the liquid
-    // and collision data, so its answer is complete even on the first query after a load.
+    // Player fatigue uses liquid data from GetFullTerrainStatusForPosition. Map::GetLiquidData
+    // alone can report NO_WATER at wrecks or piers where the player still takes fatigue damage.
     PositionFullTerrainStatus status;
     map->GetFullTerrainStatusForPosition(phaseMask, x, y, z, collisionHeight, status);
     bool const dark = (status.liquidInfo.Flags & MAP_LIQUID_TYPE_DARK_WATER) != 0;
@@ -97,9 +93,8 @@ bool IsDarkWaterCell(Map* map, uint32 phaseMask, float x, float y, float z, floa
     return dark;
 }
 
-// The cross-zone fallback must not pick a destination that requires crossing dark water.
-// Sample the straight route conservatively; a destination behind a dark-water strait is
-// rejected and the caller retries with another candidate.
+// The cross-zone fallback must not cross dark water. Sample the straight route; reject a
+// destination behind a dark-water strait so the caller tries another candidate.
 bool RouteCrossesDarkWater(Map* map, uint32 phaseMask, float collisionHeight, WorldLocation const& from,
                            WorldLocation const& to)
 {
@@ -798,7 +793,7 @@ WorldPosition NewRpgBaseAction::SelectRandomGrindPos(Player* bot)
 {
     PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
     if (botAI && botAI->pendingGrindDestination.dest != WorldPosition() &&
-        GetMSTimeDiffToNow(botAI->pendingGrindDestination.ms) < 2000 &&
+        GetMSTimeDiffToNow(botAI->pendingGrindDestination.ms) < PENDING_DESTINATION_WINDOW_MS &&
         bot->GetExactDist(botAI->pendingGrindDestination.from) < 1.0f)
         return botAI->pendingGrindDestination.dest;
 
@@ -810,18 +805,16 @@ WorldPosition NewRpgBaseAction::SelectRandomGrindPos(Player* bot)
         hiRange /= 3;
         loRange /= 3;
     }
-    // Local candidates are preferred; same-map cross-zone candidates are the fallback, so a bot
-    // in a zone without grind positions (e.g. The Veiled Sea) heads for the nearest safe spot in
-    // a neighbouring zone instead of idling.
+    // Prefer local candidates; use same-map cross-zone candidates as the fallback. A bot in a
+    // zone with no grind positions still heads to the nearest safe spot in a neighbour zone.
     std::vector<WorldLocation> hiLocal, loLocal, hiCrossZone, loCrossZone;
 
     bool inCapital = false;
     if (AreaTableEntry const* zone = sAreaTableStore.LookupEntry(bot->GetZoneId()))
         inCapital = (zone->flags & AREA_FLAG_CAPITAL) != 0;
 
-    // Capital cities have no grind cells of their own; the adjacent zones around them do. That is
-    // why a bot standing in a capital treats every same-map candidate as local instead of
-    // filtering by the capital's own zone id.
+    // Capitals have no grind cells of their own; adjacent zones supply them. Treat same-map
+    // candidates as local instead of filtering by the capital's zone id.
     for (auto& loc : locs)
     {
         if (bot->GetMapId() != loc.GetMapId())
@@ -849,8 +842,8 @@ WorldPosition NewRpgBaseAction::SelectRandomGrindPos(Player* bot)
         lo.push_back(loc);
     }
 
-    // In a capital the local pool also holds cells from adjacent zones; those must still pass
-    // the dark-water route check even though the capital range exception allows them.
+    // A capital local pool holds cells from adjacent zones. They must still pass the
+    // dark-water route check.
     WorldPosition dest{};
     if (urand(1, 100) <= 50 && !hiLocal.empty())
         dest = inCapital ? PickRouteSafeDestination(bot, hiLocal) : hiLocal[urand(0, hiLocal.size() - 1)];
@@ -879,7 +872,7 @@ WorldPosition NewRpgBaseAction::SelectRandomCampPos(Player* bot)
 {
     PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
     if (botAI && botAI->pendingCampDestination.dest != WorldPosition() &&
-        GetMSTimeDiffToNow(botAI->pendingCampDestination.ms) < 2000 &&
+        GetMSTimeDiffToNow(botAI->pendingCampDestination.ms) < PENDING_DESTINATION_WINDOW_MS &&
         bot->GetExactDist(botAI->pendingCampDestination.from) < 1.0f)
         return botAI->pendingCampDestination.dest;
 
