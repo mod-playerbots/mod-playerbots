@@ -140,9 +140,11 @@ quest-62 rows (16 tests).
 
 ## Attribution
 
-`terrain/` is vendored from [acore-data](https://github.com/azerothcore/acore-data)
-commit `ffd2a2c` (GPL-2.0), the same project that originally hosted the baker:
-`core/terrain/coords.py`, `mmap_reader.py`, `detour_parser.py`, `detour/`, and
-the `collect_mesh` portion of `area_map.py`. Imports were made relative and the
+`terrain/` is vendored from [acore-data](https://github.com/avirar/acore-data)
+at master commit `0e36b7874fcb6c77408782651e0f7ea116c045c5` (GPL-2.0): the same
+project that originally hosted the baker and `core/terrain/coords.py`,
+`mmap_reader.py`, `detour_parser.py`, and `detour/`. `mesh.py` is the
+`collect_mesh` portion of `core/terrain/area_map.py` on `feat/area-map` commit
+`7a18e514c67690e9353f99f2cb21a2e95f595ed7`. Imports were made relative and the
 SVG renderer was omitted. The baker logic itself is unchanged apart from
 self-contained imports, deterministic ordering, and the manifest output.
