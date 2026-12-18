@@ -7,11 +7,8 @@
 #include "MagMultipliers.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
-#include "FollowActions.h"
-#include "HunterActions.h"
 #include "MagActions.h"
 #include "MagHelpers.h"
-#include "MageActions.h"
 #include "MovementActions.h"
 #include "Playerbots.h"
 #include "ReachTargetActions.h"
@@ -28,9 +25,7 @@ float MagtheridonUseManticronCubeMultiplier::GetValueInEncounter(Action* action)
     }
 
     if (!dynamic_cast<MovementAction*>(action) &&
-        !dynamic_cast<CastReachTargetSpellAction*>(action) &&
-        !dynamic_cast<CastBlinkBackAction*>(action) &&
-        !dynamic_cast<CastDisengageAction*>(action))
+        !dynamic_cast<CastReachTargetSpellAction*>(action) && !IsBlinkOrDisengage(bot, action))
     {
         return 1.0f;
     }
@@ -38,15 +33,11 @@ float MagtheridonUseManticronCubeMultiplier::GetValueInEncounter(Action* action)
     if (!IsCubeClicker(bot))
         return 1.0f;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon || !IsMagtheridonActive(magtheridon))
         return 1.0f;
 
-    std::optional<uint32> const& blastNovaTimer = MagState(bot->GetInstanceId()).blastNovaTimer;
-    if (!blastNovaTimer)
-        return 1.0f;
-
-    return getMSTimeDiff(*blastNovaTimer, getMSTime()) >= BLAST_NOVA_INTERIM_MS ? 0.0f : 1.0f;
+    return IsBlastNovaInterimOver(bot->GetInstanceId()) ? 0.0f : 1.0f;
 }
 
 float MagtheridonHoldDpsMultiplier::GetValueInEncounter(Action* action)
@@ -54,20 +45,21 @@ float MagtheridonHoldDpsMultiplier::GetValueInEncounter(Action* action)
     if (!IsDpsHoldCandidate(bot, action))
         return 1.0f;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!IsMagtheridonDpsHoldActive(bot, magtheridon))
         return 1.0f;
 
-    // It is technically possible to take so long that Magtheridon releases before all of the
-    // Channelers die, if you are doing something like fighting him with no weapons equipped.
+    // Magtheridon breaks free after 2 minutes even if some Channelers are still alive. You'd have
+    // to basically be trying to prolong the fight, but it's technically possible. If it happens,
+    // bots keep attacking the Channelers during the hold.
     if (IsAnyChannelerAlive(bot) && action->GetTarget() != magtheridon)
         return 1.0f;
 
     return GetDpsHoldValue(bot, action);
 }
 
-// Between the last Channeler's death and Magtheridon's release, bots keep their dead targets so
-// they stay in their combat engines.
+// Bots keep their dead targets between the last Channeler's death and Magtheridon's release so they
+// stay in their combat engines.
 float MagtheridonKeepInCombatBeforeReleaseMultiplier::GetValueInEncounter(Action* action)
 {
     bool const isDropTarget = dynamic_cast<DropTargetAction*>(action);
@@ -77,12 +69,11 @@ float MagtheridonKeepInCombatBeforeReleaseMultiplier::GetValueInEncounter(Action
     if (!isDropTarget)
     {
         Unit* target = action->GetTarget();
-        if (!target || target->IsAlive())
-            return 1.0f;
+        return target && !target->IsAlive() ? 0.0f : 1.0f;
     }
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
-    return IsMagtheridonReleasePending(bot, magtheridon) ? 0.0f : 1.0f;
+    Unit* magtheridon = GetMagtheridon(bot);
+    return magtheridon && IsMagtheridonReleasePending(bot, magtheridon) ? 0.0f : 1.0f;
 }
 
 float MagtheridonControlTankActionsMultiplier::GetValueInEncounter(Action* action)
@@ -93,29 +84,25 @@ float MagtheridonControlTankActionsMultiplier::GetValueInEncounter(Action* actio
     if (!PlayerbotAI::IsTank(bot))
         return 1.0f;
 
-    bool const isAvoidAoe = dynamic_cast<AvoidAoeAction*>(action);
-    bool const isReachTargetSpell = dynamic_cast<CastReachTargetSpellAction*>(action);
-
-    if (!isAvoidAoe && !isReachTargetSpell && !IsTauntAction(bot, action) &&
-        !dynamic_cast<TankAssistAction*>(action) &&
-        !dynamic_cast<CombatFormationMoveAction*>(action))
+    if (dynamic_cast<CombatFormationMoveAction*>(action) || IsTauntAction(bot, action) ||
+        dynamic_cast<TankAssistAction*>(action))
     {
-        return 1.0f;
+        return 0.0f;
     }
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    bool const isAvoidAoe = dynamic_cast<AvoidAoeAction*>(action);
+    if (!isAvoidAoe && !dynamic_cast<CastReachTargetSpellAction*>(action))
+        return 1.0f;
+
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon)
         return 1.0f;
 
-    if (isAvoidAoe && magtheridon->GetVictim() != bot)
-        return 1.0f;
+    if (isAvoidAoe)
+        return magtheridon->GetVictim() == bot ? 0.0f : 1.0f;
 
-    // The purpose is to block the main tank from charging the assist tanks' Channelers while moving
-    // to the waiting position.
-    if (isReachTargetSpell && PlayerbotAI::IsMainTank(bot))
-        return IsMagtheridonActive(magtheridon) ? 1.0f : 0.0f;
-
-    return 0.0f;
+    // Keep the main tank from charging other tanks' Channelers on the way to the waiting position.
+    return PlayerbotAI::IsMainTank(bot) && !IsMagtheridonActive(magtheridon) ? 0.0f : 1.0f;
 }
 
 float MagtheridonAvoidDebrisDangerMultiplier::GetValueInEncounter(Action* action)
@@ -136,11 +123,10 @@ float MagtheridonAvoidDebrisDangerMultiplier::GetValueInEncounter(Action* action
     if (!IsCeilingCollapsed(bot))
         return 1.0f;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon || !IsMagtheridonActive(magtheridon))
         return 1.0f;
 
-    constexpr float debrisSuppressionZone = 15.0f;
     return IsPositionInActiveDebris(
-        botAI, bot->GetPositionX(), bot->GetPositionY(), debrisSuppressionZone) ? 0.0f : 1.0f;
+        botAI, bot->GetPositionX(), bot->GetPositionY(), DEBRIS_SUPPRESSION_RADIUS) ? 0.0f : 1.0f;
 }

@@ -140,7 +140,7 @@ bool KalecgosSurfaceTankPositionDragonAction::Execute(Event event)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -161,7 +161,7 @@ bool KalecgosSurfaceTankPositionDragonAction::MoveInFrontOfKalecgos(Unit* kalecg
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -188,7 +188,7 @@ bool KalecgosEnterSpectralRiftAction::Execute(Event /*event*/)
     float const destY = rift->GetPositionY() + std::sin(angle) * targetDist;
 
     return MoveTo(
-        SWP_MAP_ID, destX, destY, rift->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, destX, destY, rift->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -224,7 +224,7 @@ bool KalecgosSpreadRangedAction::Execute(Event /*event*/)
                 moveY, backwards))
         {
             return MoveTo(
-                SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+                MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
                 MovementPriority::MOVEMENT_COMBAT, true, false);
         }
 
@@ -297,7 +297,7 @@ bool KalecgosSathrovarrTankStandWithKalecAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 

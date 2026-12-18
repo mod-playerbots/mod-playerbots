@@ -46,6 +46,7 @@ public:
 
     bool Execute(Event event) override;
     static bool IsLootAllowed(uint32 itemid, PlayerbotAI* botAI);
+    static void HandOffKeyClaim(Creature* creature);
 };
 
 class ReleaseLootAction : public InventoryAction
