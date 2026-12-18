@@ -106,8 +106,18 @@ bool NewRpgAttackQuestTargetAction::Execute(Event /*event*/)
     return result;
 }
 
+bool NewRpgDoQuestAction::isUseful()
+{
+    if (!bot->isMoving() || bot->IsInFlight())
+        return true;
+
+    return !lastExecuteMs || GetMSTimeDiffToNow(lastExecuteMs) >= scanInterval;
+}
+
 bool NewRpgDoQuestAction::Execute(Event /*event*/)
 {
+    lastExecuteMs = getMSTime();
+
     if (SearchQuestGiverAndAcceptOrReward())
         return true;
 
@@ -1056,7 +1066,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     {
         data.lastScan = getMSTime();
         if (ScanForObjectiveTarget(data, objectiveScanRange))
-            return true;
+            return EngageTarget(data);
     }
 
     if (DoCraftObjective(data))

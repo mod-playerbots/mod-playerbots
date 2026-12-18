@@ -42,6 +42,7 @@ class NewRpgDoQuestAction : public NewRpgBaseAction
 {
 public:
     NewRpgDoQuestAction(PlayerbotAI* botAI) : NewRpgBaseAction(botAI, "new rpg do quest") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 
 protected:
@@ -101,6 +102,7 @@ protected:
     const uint32 questStayTime = 30 * MINUTE * IN_MILLISECONDS;
     const uint32 scanInterval = 2 * IN_MILLISECONDS;
     const float objectiveScanRange = 150.0f;
+    uint32 lastExecuteMs = 0;
     const uint32 targetEngageTimeout = 45 * IN_MILLISECONDS;
     const float engageRange = NEW_RPG_ENGAGE_RANGE;
     // Less than the shortest range of a transform spell, and more than the usual aggro range.
