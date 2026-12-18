@@ -5,7 +5,13 @@
  */
 
 #include "CurrentTargetValue.h"
+#include "AiObjectContext.h"
 #include "Playerbots.h"
+
+CurrentTargetValue* CurrentTargetValue::GetCurrent(AiObjectContext* context)
+{
+    return static_cast<CurrentTargetValue*>(context->GetValue<Unit*>("current target"));
+}
 
 Unit* CurrentTargetValue::Get()
 {
@@ -13,10 +19,14 @@ Unit* CurrentTargetValue::Get()
         return nullptr;
 
     Unit* unit = ObjectAccessor::GetUnit(*bot, selection);
-    // if (unit && !bot->IsWithinLOSInMap(unit))
-    //     return nullptr;
+    if (lastSheep && (!unit || !unit->IsPolymorphed()))
+        lastSheep = false;
 
     return unit;
 }
 
-void CurrentTargetValue::Set(Unit* target) { selection = target ? target->GetGUID() : ObjectGuid::Empty; }
+void CurrentTargetValue::Set(Unit* target)
+{
+    selection = target ? target->GetGUID() : ObjectGuid::Empty;
+    lastSheep = false;
+}

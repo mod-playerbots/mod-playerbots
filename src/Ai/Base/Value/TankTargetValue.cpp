@@ -107,7 +107,7 @@ public:
     }
 };
 
-// Adapted from jrad7's proposal for #2625. Keep the sheep out of the shared attacker list.
+// Keep the sheep out of the shared attacker list.
 Unit* TankTargetValue::FindLastSheep(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();

@@ -8,6 +8,7 @@
 
 #include "Battleground.h"
 #include "ChooseRpgTargetAction.h"
+#include "CurrentTargetValue.h"
 #include "Event.h"
 #include "LootObjectStack.h"
 #include "NewRpgStrategy.h"
@@ -168,12 +169,22 @@ bool AttackAnythingAction::isUseful()
 
 bool AttackAnythingAction::isPossible() { return GetTarget() && AttackAction::isPossible(); }
 
-Unit* TankAssistAction::GetTarget()
+bool TankAssistAction::Execute(Event /*event*/)
 {
-    if (Unit* target = AttackAction::GetTarget())
-        return target;
+    if (Unit* target = GetTarget())
+        return Attack(target);
 
-    return TankTargetValue::FindLastSheep(botAI);
+    // A queued assist must not adopt a target another action has already picked.
+    CurrentTargetValue* current = CurrentTargetValue::GetCurrent(context);
+    if (current->Get() || !botAI->HasStrategy("tank assist", botAI->GetState()))
+        return false;
+
+    Unit* sheep = TankTargetValue::FindLastSheep(botAI);
+    if (!sheep || !Attack(sheep))
+        return false;
+
+    current->MarkLastSheep(sheep->GetGUID());
+    return true;
 }
 
 bool DpsAssistAction::isUseful()
