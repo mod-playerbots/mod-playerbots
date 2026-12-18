@@ -187,7 +187,14 @@ protected:
     bool Flee(Unit* target);
     void ClearIdleState();
     void UpdateMovementState();
-    bool MoveAway(Unit* target, float distance = sPlayerbotAIConfig.FleeDistance, bool backwards = false);
+    enum class RetreatTerrain
+    {
+        Default,
+        Grounded
+    };
+
+    bool MoveAway(Unit* target, float distance = sPlayerbotAIConfig.FleeDistance, bool backwards = false,
+                  RetreatTerrain terrain = RetreatTerrain::Default);
     bool MoveFromGroup(float distance);
     bool Move(float angle, float distance);
     bool GetRandomPointInCone(Position const& origin, float orientation, float halfArc, float minDistance,
