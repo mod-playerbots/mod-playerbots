@@ -392,17 +392,22 @@ public:
 class IccRotfaceMoveAwayFromExplosionAction : public MovementAction
 {
 public:
-    IccRotfaceMoveAwayFromExplosionAction(PlayerbotAI* botAI, std::string const name = "icc rotface move away from explosion")
+    IccRotfaceMoveAwayFromExplosionAction(PlayerbotAI* botAI,
+                                          std::string const name = "icc rotface move away from explosion")
         : MovementAction(botAI, name),
           _escapePosition(0.0f, 0.0f, 0.0f),
           _hasEscape(false),
-          _holdUntil(0) {}
+          _holdActive(false),
+          _holdStart(0)
+    {
+    }
     bool Execute(Event event) override;
 
 private:
     Position _escapePosition;
     bool _hasEscape;
-    uint32 _holdUntil;
+    bool _holdActive;
+    uint32 _holdStart;
 };
 
 class IccRotfaceAvoidVileGasAction : public MovementAction

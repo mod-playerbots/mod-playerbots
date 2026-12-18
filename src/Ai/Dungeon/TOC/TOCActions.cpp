@@ -544,9 +544,8 @@ bool ToCMountedAction::Approach(Unit* vehicleBase, Unit* target, uint32 now)
 
 bool ToCMountedAction::KeepMoving(Unit* vehicleBase, JoustMove mode, uint32 now)
 {
-    return moveMode == mode && _moveRefreshStart &&
-           now - *_moveRefreshStart < JOUST_MOVE_REFRESH_MS && vehicleBase->isMoving() &&
-           vehicleBase->GetExactDist2d(&moveDest) > JOUST_MOVE_REFRESH_DIST;
+    return moveMode == mode && _moveRefreshStart && now - *_moveRefreshStart < JOUST_MOVE_REFRESH_MS &&
+           vehicleBase->isMoving() && vehicleBase->GetExactDist2d(&moveDest) > JOUST_MOVE_REFRESH_DIST;
 }
 
 bool ToCMountedAction::MoveJoust(JoustMove mode, float x, float y, uint32 now)
@@ -585,8 +584,7 @@ bool ToCMountedAction::ChargeCycle(Unit* vehicleBase, Unit* target, std::vector<
     if (dist >= JOUST_CHARGE_MIN)
         return AimAndCast(vehicleBase, JoustSpellId(vehicleBase, JOUST_SPELL_CHARGE), target);
 
-    return (!_fleeBlockedStart || now - *_fleeBlockedStart > JOUST_FLEE_TIMEOUT_MS) &&
-           StartFlee(target, hostiles, now);
+    return (!_fleeBlockedStart || now - *_fleeBlockedStart > JOUST_FLEE_TIMEOUT_MS) && StartFlee(target, hostiles, now);
 }
 
 bool ToCMountedAction::Execute(Event /*event*/)

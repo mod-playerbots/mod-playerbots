@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_HELPERS_H
 #define PLAYERBOTS_HELPERS_H
 
-#include <cstdint>
 #include <string>
 #include <vector>
 

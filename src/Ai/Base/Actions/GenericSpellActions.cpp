@@ -558,14 +558,14 @@ bool UseTrinketAction::UseTrinket(Item* item)
             itemSpellCategory = item->GetTemplate()->Spells[i].SpellCategory;
             itemSpellCategoryCooldown = item->GetTemplate()->Spells[i].SpellCategoryCooldown;
             uint64 const itemCooldownKey = (static_cast<uint64>(item->GetEntry()) << 32) | spellId;
-            uint32 const now = getMSTime();
+            auto const now = std::chrono::steady_clock::now();
 
             if (itemSpellCooldown > 0)
             {
                 auto const itemCooldownItr = _trinketItemCooldownStarts.find(itemCooldownKey);
                 if (itemCooldownItr != _trinketItemCooldownStarts.end())
                 {
-                    if (now - itemCooldownItr->second < static_cast<uint32>(itemSpellCooldown))
+                    if (now - itemCooldownItr->second < std::chrono::milliseconds(itemSpellCooldown))
                         return false;
 
                     _trinketItemCooldownStarts.erase(itemCooldownItr);
@@ -577,7 +577,8 @@ bool UseTrinketAction::UseTrinket(Item* item)
                 auto const categoryCooldownItr = _trinketCategoryCooldownStarts.find(itemSpellCategory);
                 if (categoryCooldownItr != _trinketCategoryCooldownStarts.end())
                 {
-                    if (now - categoryCooldownItr->second.first < categoryCooldownItr->second.second)
+                    if (now - categoryCooldownItr->second.first <
+                        std::chrono::milliseconds(static_cast<int64_t>(categoryCooldownItr->second.second)))
                         return false;
 
                     _trinketCategoryCooldownStarts.erase(categoryCooldownItr);
@@ -654,7 +655,7 @@ bool UseTrinketAction::UseTrinket(Item* item)
     uint32 const itemId = item->GetEntry();
     bot->GetSession()->HandleUseItemOpcode(packet);
 
-    uint32 const now = getMSTime();
+    auto const now = std::chrono::steady_clock::now();
     uint32 const cooldownDelay = bot->GetSpellHistory()->GetRemainingCooldown(spellId);
     if (cooldownDelay > 0)
     {

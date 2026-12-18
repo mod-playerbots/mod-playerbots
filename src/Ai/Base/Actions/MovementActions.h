@@ -293,7 +293,7 @@ public:
 class AvoidAoeAction : public MovementAction
 {
 public:
-    AvoidAoeAction(PlayerbotAI* botAI, int moveInterval = 1000)
+    AvoidAoeAction(PlayerbotAI* botAI, uint32 moveInterval = 1000)
         : MovementAction(botAI, "avoid aoe"), moveInterval(moveInterval)
     {
     }
@@ -306,14 +306,15 @@ protected:
     bool AvoidGameObjectWithDamage();
     bool AvoidUnitWithDamageAura();
     time_t lastTellTimer = 0;
-    int lastMoveTimer = 0;
-    int moveInterval;
+    uint32 lastMoveTimer = 0;
+    uint32 moveInterval;
 };
 
 class CombatFormationMoveAction : public MovementAction
 {
 public:
-    CombatFormationMoveAction(PlayerbotAI* botAI, std::string name = "combat formation move", int moveInterval = 1000)
+    CombatFormationMoveAction(PlayerbotAI* botAI, std::string name = "combat formation move",
+                              uint32 moveInterval = 1000)
         : MovementAction(botAI, name), moveInterval(moveInterval)
     {
     }
@@ -326,8 +327,8 @@ protected:
     Player* NearestGroupMember(float dis = sPlayerbotAIConfig.SightDistance);
     float AverageGroupAngle(Unit* from, bool ranged = false, bool self = false);
     Position GetNearestPosition(std::vector<Position> const& positions);
-    int lastMoveTimer = 0;
-    int moveInterval;
+    uint32 lastMoveTimer = 0;
+    uint32 moveInterval;
 };
 
 class TankFaceAction : public CombatFormationMoveAction

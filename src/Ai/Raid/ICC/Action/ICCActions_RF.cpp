@@ -771,13 +771,15 @@ bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
     bool const castingNow = bigOoze && bigOoze->IsAlive() && bigOoze->HasUnitState(UNIT_STATE_CASTING) &&
                             bigOoze->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
 
+    constexpr uint32 ROTFACE_EXPLOSION_HOLD_MS = 2000;
     uint32 const now = getMSTime();
-    bool const stillHolding = _hasEscape && MsBefore(now, _holdUntil);
+    bool const stillHolding = _hasEscape && _holdActive && now - _holdStart < ROTFACE_EXPLOSION_HOLD_MS;
 
     if (!castingNow && !stillHolding)
     {
         _hasEscape = false;
-        _holdUntil = 0;
+        _holdActive = false;
+        _holdStart = 0;
         return false;
     }
 
@@ -886,7 +888,8 @@ bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
 
     if (castingNow)
     {
-        _holdUntil = now + 2000;
+        _holdStart = now;
+        _holdActive = true;
         if (bot->GetExactDist2d(_escapePosition) > 2.0f)
             return MoveTo(bot->GetMapId(), _escapePosition.GetPositionX(), _escapePosition.GetPositionY(),
                           _escapePosition.GetPositionZ(), false, false, false, false,

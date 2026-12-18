@@ -1565,7 +1565,7 @@ bool FleeWithPetAction::Execute(Event /*event*/)
 
 bool AvoidAoeAction::isUseful()
 {
-    if (getMSTime() - moveInterval < uint32(lastMoveTimer))
+    if (lastMoveTimer && getMSTime() - lastMoveTimer < moveInterval)
         return false;
 
     GuidVector traps = AI_VALUE(GuidVector, "nearest trap with damage");
@@ -2087,7 +2087,7 @@ bool MovementAction::CheckLastFlee(float curAngle, std::list<FleeInfo>& infoList
 
 bool CombatFormationMoveAction::isUseful()
 {
-    if (getMSTime() - moveInterval < uint32(lastMoveTimer))
+    if (lastMoveTimer && getMSTime() - lastMoveTimer < moveInterval)
         return false;
 
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)

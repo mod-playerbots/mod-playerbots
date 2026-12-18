@@ -141,8 +141,9 @@ PlayerbotAI::PlayerbotAI()
 
     for (uint8 i = 0; i < MAX_ACTIVITY_TYPE; i++)
     {
-        allowActiveCheckTimer[i] = 0;
-        allowActive[i] = false;
+        AllowActiveCached[i] = false;
+        AllowActiveCheckStarted[i] = false;
+        AllowActiveCheckTimer[i] = 0;
     }
 }
 
@@ -160,8 +161,9 @@ PlayerbotAI::PlayerbotAI(Player* bot)
 
     for (uint8 i = 0; i < MAX_ACTIVITY_TYPE; i++)
     {
-        allowActiveCheckTimer[i] = 0;
-        allowActive[i] = false;
+        AllowActiveCached[i] = false;
+        AllowActiveCheckStarted[i] = false;
+        AllowActiveCheckTimer[i] = 0;
     }
 
     accountId = bot->GetSession()->GetAccountId();
@@ -4920,21 +4922,28 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
 bool PlayerbotAI::AllowActivity(ActivityType activityType, bool checkNow)
 {
     const int activityIndex = static_cast<int>(activityType);
-
-    if (!allowActiveCheckTimer[activityIndex])
-        allowActiveCheckTimer[activityIndex] = getMSTime();
-
-    // 4500ms base + 0–499ms per-bot offset = 4500–4999ms, capping at just under 5 seconds
     constexpr uint32 ACTIVITY_CACHE_BASE_MS = 4500;
     constexpr uint32 ACTIVITY_CACHE_OFFSET_MS = 500;
+    uint32 const now = getMSTime();
+
+    if (!AllowActiveCheckStarted[activityIndex])
+    {
+        bool const allowed = AllowActive(activityType);
+        AllowActiveCached[activityIndex] = allowed;
+        AllowActiveCheckTimer[activityIndex] = now;
+        AllowActiveCheckStarted[activityIndex] = true;
+        return allowed;
+    }
+
+    // 4500ms base + 0–499ms per-bot offset = 4500–4999ms, capping at just under 5 seconds
     uint32 offset = bot->GetGUID().GetCounter() % ACTIVITY_CACHE_OFFSET_MS;
 
-    if (!checkNow && getMSTime() - allowActiveCheckTimer[activityIndex] < ACTIVITY_CACHE_BASE_MS + offset)
-        return allowActive[activityIndex];
+    if (!checkNow && now - AllowActiveCheckTimer[activityIndex] < ACTIVITY_CACHE_BASE_MS + offset)
+        return AllowActiveCached[activityIndex];
 
     const bool allowed = AllowActive(activityType);
-    allowActive[activityIndex] = allowed;
-    allowActiveCheckTimer[activityIndex] = getMSTime();
+    AllowActiveCached[activityIndex] = allowed;
+    AllowActiveCheckTimer[activityIndex] = now;
 
     return allowed;
 }
