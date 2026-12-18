@@ -7,6 +7,7 @@
 #include "ICCTriggers.h"
 #include "GenericTriggers.h"
 #include "GridNotifiers.h"
+#include "Helpers.h"
 #include "ICCActions.h"
 #include "ICCScripts.h"
 #include "NearestNpcsValue.h"
@@ -227,10 +228,10 @@ bool IccFestergutAvoidMalleableGooTrigger::IsActive()
         float dy = botY - impact.position.GetPositionY();
         if (dx * dx + dy * dy < gooDangerRadius * gooDangerRadius)
         {
-            uint32 waitUntil = impact.castTime + impactLifetimeMs;
-            auto& slot = st.festergutGooWaitUntil[botGuid];
-            if (waitUntil > slot)
-                slot = waitUntil;
+            uint32 const waitUntil = impact.castTime + impactLifetimeMs;
+            auto [slotIt, inserted] = st.festergutGooWaitUntil.emplace(botGuid, waitUntil);
+            if (!inserted && MsBefore(slotIt->second, waitUntil))
+                slotIt->second = waitUntil;
             return true;
         }
     }
@@ -238,7 +239,7 @@ bool IccFestergutAvoidMalleableGooTrigger::IsActive()
     auto it = st.festergutGooWaitUntil.find(botGuid);
     if (it != st.festergutGooWaitUntil.end())
     {
-        if (now < it->second)
+        if (MsBefore(now, it->second))
             return true;
         st.festergutGooWaitUntil.erase(it);
     }
@@ -316,7 +317,7 @@ bool IccRotfaceAvoidVileGasTrigger::IsActive()
 
     auto const& waitMap = st.rotfaceVileGasWaitUntil;
     auto it = waitMap.find(bot->GetGUID());
-    if (it != waitMap.end() && now < it->second)
+    if (it != waitMap.end() && MsBefore(now, it->second))
         return true;
 
     return false;

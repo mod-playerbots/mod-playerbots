@@ -12,6 +12,7 @@
 #include "DruidBearActions.h"
 #include "FollowActions.h"
 #include "GenericSpellActions.h"
+#include "Helpers.h"
 #include "HunterActions.h"
 #include "ICCActions.h"
 #include "ICCScripts.h"
@@ -225,7 +226,7 @@ float IccFestergutMultiplier::GetValue(Action* action)
     {
         auto const& waitMap = IcecrownHelpers::IccState(bot->GetMap()->GetInstanceId()).festergutGooWaitUntil;
         auto it = waitMap.find(bot->GetGUID());
-        if (it != waitMap.end() && getMSTime() < it->second)
+        if (it != waitMap.end() && MsBefore(getMSTime(), it->second))
         {
             if (dynamic_cast<IccFestergutAvoidMalleableGooAction*>(action))
                 return 1.0f;
@@ -250,7 +251,7 @@ float IccRotfaceMultiplier::GetValue(Action* action)
         IcecrownHelpers::IccInstanceState& st = IcecrownHelpers::IccState(bot->GetMap()->GetInstanceId());
         auto const& waitMap = st.rotfaceVileGasWaitUntil;
         auto it = waitMap.find(bot->GetGUID());
-        bool const inWait = it != waitMap.end() && now < it->second;
+        bool const inWait = it != waitMap.end() && MsBefore(now, it->second);
         bool const isVictim =
             st.rotfaceVileGas.victimGuid == bot->GetGUID() &&
             getMSTimeDiff(st.rotfaceVileGas.castTime, now) < 8000;
