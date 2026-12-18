@@ -7,7 +7,7 @@
 #include "PetitionSignAction.h"
 #include "ArenaTeam.h"
 #include "Event.h"
-#include "PetitionMgr.h"
+#include "GuildValues.h"
 #include "Playerbots.h"
 
 bool PetitionSignAction::Execute(Event event)
@@ -20,13 +20,11 @@ bool PetitionSignAction::Execute(Event event)
     bool isArena = false;
     p >> petitionGuid >> inviter;
 
-    Petition const* petition = sPetitionMgr->GetPetition(petitionGuid);
-    if (!petition)
+    uint8 type = 0;
+    if (!PetitionSnapshot::Instance().GetPetitionType(petitionGuid, type))
     {
         return false;
     }
-
-    uint32 type = petition->petitionType;
 
     bool accept = true;
 

@@ -7,14 +7,42 @@
 #ifndef PLAYERBOTS_GUILDVALUES_H
 #define PLAYERBOTS_GUILDVALUES_H
 
+#include "ObjectGuid.h"
 #include "Value.h"
+#include <map>
+#include <mutex>
+#include <unordered_set>
 
 class PlayerbotAI;
+
+// World-thread snapshot of PetitionMgr data, refreshed from Playerbots::OnUpdate.
+class PetitionSnapshot
+{
+public:
+    static PetitionSnapshot& Instance();
+
+    void Refresh();
+    bool GetPetitionType(ObjectGuid petitionGuid, uint8& type) const;
+    uint8 GetSignatureCount(ObjectGuid petitionGuid) const;
+    std::unordered_set<uint32> GetSignatureAccounts(ObjectGuid petitionGuid) const;
+
+private:
+    PetitionSnapshot() = default;
+
+    mutable std::mutex _mutex;
+    std::map<ObjectGuid, uint8> _petitionTypes;
+    std::map<ObjectGuid, uint8> _signatureCounts;
+    std::map<ObjectGuid, std::unordered_set<uint32>> _signatureAccounts;
+    bool _refreshed = false;
+    uint32 _lastRefresh = 0;
+};
 
 class PetitionSignsValue : public CalculatedValue<uint8>
 {
 public:
-    PetitionSignsValue(PlayerbotAI* botAI) : CalculatedValue<uint8>(botAI, "petition signs") {}
+    static constexpr uint32 CHECK_INTERVAL_MS = 1000;
+
+    PetitionSignsValue(PlayerbotAI* botAI) : CalculatedValue<uint8>(botAI, "petition signs", CHECK_INTERVAL_MS) {}
 
     uint8 Calculate();
 };

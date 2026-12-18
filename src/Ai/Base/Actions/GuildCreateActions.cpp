@@ -9,7 +9,7 @@
 #include "BudgetValues.h"
 #include "Event.h"
 #include "GuildMgr.h"
-#include "PetitionMgr.h"
+#include "GuildValues.h"
 #include "PlayerbotOperations.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
@@ -144,18 +144,16 @@ bool PetitionOfferAction::isUseful() { return !bot->GetGuildId(); }
 
 bool PetitionOfferNearbyAction::Execute(Event /*event*/)
 {
+    std::vector<Item*> petitions = AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(5863));
+    if (petitions.empty())
+        return false;
+
+    // Skip accounts that already signed this charter. petition_sign rows store
+    // petition_id, so the live signature store is the source.
+    std::unordered_set<uint32> signedAccounts =
+        PetitionSnapshot::Instance().GetSignatureAccounts(petitions.front()->GetGUID());
+
     uint32 found = 0;
-
-    // Collect accounts that already signed an active petition once, so the
-    // player loop below stays a single pass. The core refuses a second
-    // signature from the same account, and the petition_sign DB rows are not a
-    // reliable source (the core stores petition_id there, leaving petitionguid
-    // at 0), so read the live in-memory store instead.
-    std::unordered_set<uint32> signedAccounts;
-    for (auto const& petition : *sPetitionMgr->GetSignatureStore())
-        for (auto const& signature : petition.second.signatureMap)
-            signedAccounts.insert(signature.second);
-
     GuidVector nearGuids = botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest friendly players")->Get();
     for (auto& i : nearGuids)
     {
