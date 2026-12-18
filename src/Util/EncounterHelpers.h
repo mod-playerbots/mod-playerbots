@@ -148,8 +148,9 @@ GuidVector FindGameObjectGuidsAround(
 
 // Raid Target Icons (RTI)
 
-// These marking functions do not allow the player to change the icon during the encounter.
+// In a party, true means the change was queued. A raid group applies the change immediately.
 bool MarkTargetWithIcon(Player* bot, Unit* target, uint8 iconId);
+bool MarkRtiTarget(Player* bot, Unit* target, uint8 iconId);
 bool MarkTargetWithSkull(Player* bot, Unit* target);
 bool MarkTargetWithSquare(Player* bot, Unit* target);
 bool MarkTargetWithStar(Player* bot, Unit* target);
@@ -161,6 +162,7 @@ bool MarkTargetWithMoon(Player* bot, Unit* target);
 // For bots to set their RTI attack target to the specified icon.
 void SetRtiTarget(PlayerbotAI* botAI, std::string const& rtiName);
 // For clearing marks outside of combat and/or encounters so bots don't Leeroy on sight.
+// In a party, true means the clear was queued.
 bool ClearTargetIcon(Player* bot, uint8 iconId);
 // Clears the icon only if it is on one of the given entries (i.e., one marked by the strategy).
 // This leaves icons players have manually put on other mobs or players.

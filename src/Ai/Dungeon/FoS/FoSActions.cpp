@@ -5,6 +5,8 @@
  */
 
 #include "FoSActions.h"
+
+#include "EncounterHelpers.h"
 #include "FoSTriggers.h"
 #include "Playerbots.h"
 #include "ThreatHelpers.h"
@@ -36,18 +38,9 @@ bool AttackCorruptedSoulFragmentAction::Execute(Event /*event*/)
 
         if (unit->GetEntry() == NPC_CORRUPTED_SOUL_FRAGMENT)
         {
-            // Mark corrupted soul fragment with skull if in group and not already marked
-            if (Group* group = bot->GetGroup())
-            {
-                ObjectGuid currentSkullGuid = group->GetTargetIcon(7);
-                if (currentSkullGuid.IsEmpty() || currentSkullGuid != unit->GetGUID())
-                {
-                    group->SetTargetIcon(7, bot->GetGUID(), unit->GetGUID());  // 7 = skull
-                }
-            }
+            EncounterHelpers::MarkTargetWithSkull(bot, unit);
             break;
         }
-
     }
 
     return false;

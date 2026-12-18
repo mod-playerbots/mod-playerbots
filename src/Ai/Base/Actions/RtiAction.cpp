@@ -5,6 +5,8 @@
  */
 
 #include "RtiAction.h"
+
+#include "EncounterHelpers.h"
 #include "Event.h"
 #include "PlayerbotRepository.h"
 #include "Playerbots.h"
@@ -106,6 +108,5 @@ bool MarkRtiAction::Execute(Event /*event*/)
 
     std::string const rti = AI_VALUE(std::string, "rti");
     uint8 index = RtiTargetValue::GetRtiIndex(rti);
-    group->SetTargetIcon(index, bot->GetGUID(), target->GetGUID());
-    return true;
+    return EncounterHelpers::MarkRtiTarget(bot, target, index);
 }

@@ -5,6 +5,14 @@
  */
 
 #include "EncounterHelpers.h"
+
+#include <algorithm>
+#include <cmath>
+#include <list>
+#include <map>
+#include <string>
+#include <tuple>
+
 #include "AiFactory.h"
 #include "AttackAction.h"
 #include "AttackersValue.h"
@@ -21,6 +29,7 @@
 #include "GenericSpellActions.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
+#include "Group.h"
 #include "HunterActions.h"
 #include "InstanceScript.h"
 #include "MageActions.h"
@@ -30,6 +39,7 @@
 #include "PathGenerator.h"
 #include "Pet.h"
 #include "PlayerbotTextMgr.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "RogueActions.h"
 #include "RtiTargetValue.h"
@@ -38,14 +48,9 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "TargetValue.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
-#include <algorithm>
-#include <cmath>
-#include <list>
-#include <map>
-#include <string>
-#include <tuple>
 
 namespace EncounterHelpers
 {
@@ -412,7 +417,89 @@ GuidVector FindGameObjectGuidsAround(
 
 // Raid Target Icons (RTI)
 
-bool MarkTargetWithIcon(Player* bot, Unit* target, uint8 iconId)
+namespace
+{
+uint8 FindTargetIcon(Group const& group, ObjectGuid target)
+{
+    for (uint8 icon = 0; icon < TARGETICONCOUNT; ++icon)
+        if (group.GetTargetIcon(icon) == target)
+            return icon;
+
+    return TARGETICONCOUNT;
+}
+
+class PartyIconOperation : public PlayerbotOperation
+{
+public:
+    PartyIconOperation(Player const& bot, Group const& group, uint8 icon, ObjectGuid previousTarget, ObjectGuid target,
+                       uint8 previousIcon, bool automatic)
+        : _bot(bot.GetGUID()),
+          _group(group.GetGUID()),
+          _map(bot.GetMapId()),
+          _instance(bot.GetInstanceId()),
+          _previousTarget(previousTarget),
+          _target(target),
+          _icon(icon),
+          _previousIcon(previousIcon),
+          _automatic(automatic)
+    {
+    }
+
+    ObjectGuid GetBotGuid() const override { return _bot; }
+    std::string GetName() const override { return "PartyIcon"; }
+
+    bool Execute() override
+    {
+        Player* bot = ObjectAccessor::FindPlayer(_bot);
+        if (!bot || !bot->GetSession() || bot->IsBeingTeleported() || bot->GetMapId() != _map ||
+            bot->GetInstanceId() != _instance)
+            return false;
+
+        Group* group = bot->GetGroup();
+        if (!group || group->GetGUID() != _group || group->isRaidGroup() ||
+            group->GetTargetIcon(_icon) != _previousTarget)
+            return false;
+
+        PlayerbotAI* botAI = sPlayerbotsMgr.GetPlayerbotAI(bot);
+        if (!botAI)
+            return false;
+
+        if (_target)
+        {
+            Unit* target = botAI->GetUnit(_target);
+            if (!target || !target->IsAlive() || !bot->IsInMap(target) || !bot->InSamePhase(target))
+                return false;
+
+            // SetTargetIcon also removes the target's other icon.
+            if (FindTargetIcon(*group, _target) != _previousIcon)
+                return false;
+
+            if (_automatic &&
+                (!target->IsInCombat() || target->IsPolymorphed() ||
+                 RtiTargetValue::GetRtiIndex(botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Get()) !=
+                     _icon ||
+                 !AttackersValue::IsValidTarget(target, bot) ||
+                 GatherStrategyTargetExclusions(botAI, TargetValueExclusionType::DpsTarget).contains(_target)))
+                return false;
+        }
+
+        group->SetTargetIcon(_icon, _bot, _target);
+        return true;
+    }
+
+private:
+    ObjectGuid _bot;
+    ObjectGuid _group;
+    uint32 _map;
+    uint32 _instance;
+    ObjectGuid _previousTarget;
+    ObjectGuid _target;
+    uint8 _icon;
+    uint8 _previousIcon;
+    bool _automatic;
+};
+
+bool MarkIcon(Player* bot, Unit* target, uint8 iconId, bool automatic)
 {
     if (!target)
         return false;
@@ -421,15 +508,32 @@ bool MarkTargetWithIcon(Player* bot, Unit* target, uint8 iconId)
     if (!group)
         return false;
 
-    ObjectGuid currentGuid = group->GetTargetIcon(iconId);
-    if (currentGuid != target->GetGUID())
+    ObjectGuid previousTarget = group->GetTargetIcon(iconId);
+    ObjectGuid targetGuid = target->GetGUID();
+    if (previousTarget == targetGuid)
+        return false;
+
+    if (group->isRaidGroup())
     {
-        group->SetTargetIcon(iconId, bot->GetGUID(), target->GetGUID());
+        group->SetTargetIcon(iconId, bot->GetGUID(), targetGuid);
         return true;
     }
 
-    return false;
+    if (iconId >= TARGETICONCOUNT || !target->IsAlive() || !bot->IsInMap(target) || !bot->InSamePhase(target))
+        return false;
+
+    uint8 previousIcon = FindTargetIcon(*group, targetGuid);
+    if (automatic && previousIcon != TARGETICONCOUNT)
+        return false;
+
+    return PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<PartyIconOperation>(
+        *bot, *group, iconId, previousTarget, targetGuid, previousIcon, automatic));
 }
+}  // namespace
+
+bool MarkTargetWithIcon(Player* bot, Unit* target, uint8 iconId) { return MarkIcon(bot, target, iconId, false); }
+
+bool MarkRtiTarget(Player* bot, Unit* target, uint8 iconId) { return MarkIcon(bot, target, iconId, true); }
 
 bool MarkTargetWithSkull(Player* bot, Unit* target)
 {
@@ -487,13 +591,17 @@ bool ClearTargetIcon(Player* bot, uint8 iconId)
         return false;
 
     ObjectGuid currentGuid = group->GetTargetIcon(iconId);
-    if (currentGuid != ObjectGuid::Empty)
+    if (!currentGuid)
+        return false;
+
+    if (group->isRaidGroup())
     {
         group->SetTargetIcon(iconId, bot->GetGUID(), ObjectGuid::Empty);
         return true;
     }
 
-    return false;
+    return PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<PartyIconOperation>(
+        *bot, *group, iconId, currentGuid, ObjectGuid::Empty, TARGETICONCOUNT, false));
 }
 
 bool ClearStrategyTargetIcon(Player* bot, uint8 iconId, std::initializer_list<uint32> entries)
