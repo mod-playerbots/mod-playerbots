@@ -20,6 +20,7 @@
 #include "EncounterHelpers.h"
 #include "Event.h"
 #include "FleeManager.h"
+#include "G3D/Vector3.h"
 #include "GameObject.h"
 #include "GameObjectModel.h"
 #include "LastMovementValue.h"
@@ -50,7 +51,6 @@
 #include "Unit.h"
 #include "Vehicle.h"
 #include "WaypointMovementGenerator.h"
-#include "G3D/Vector3.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -1564,7 +1564,7 @@ bool FleeWithPetAction::Execute(Event /*event*/)
 
 bool AvoidAoeAction::isUseful()
 {
-    if (HasLastMove && getMSTime() - LastMoveTimer < MoveInterval)
+    if (HasLastMove && std::chrono::steady_clock::now() - LastMoveTime < std::chrono::milliseconds(MoveInterval))
         return false;
 
     GuidVector traps = AI_VALUE(GuidVector, "nearest trap with damage");
@@ -1653,7 +1653,7 @@ bool AvoidAoeAction::AvoidAuraWithDynamicObj()
         if (sPlayerbotAIConfig.TellWhenAvoidAoe && lastTellTimer < time(NULL) - 10)
         {
             lastTellTimer = time(NULL);
-            LastMoveTimer = getMSTime();
+            LastMoveTime = std::chrono::steady_clock::now();
             HasLastMove = true;
             std::ostringstream out;
             out << "I'm avoiding " << name.str() << " (" << spellInfo->Id << ")" << " Radius " << radius << " - [Aura]";
@@ -1722,7 +1722,7 @@ bool AvoidAoeAction::AvoidGameObjectWithDamage()
             if (sPlayerbotAIConfig.TellWhenAvoidAoe && lastTellTimer < time(NULL) - 10)
             {
                 lastTellTimer = time(NULL);
-                LastMoveTimer = getMSTime();
+                LastMoveTime = std::chrono::steady_clock::now();
                 HasLastMove = true;
                 std::ostringstream out;
                 out << "I'm avoiding " << name.str() << " (" << spellInfo->Id << ")" << " Radius " << radius
@@ -1790,7 +1790,7 @@ bool AvoidAoeAction::AvoidUnitWithDamageAura()
                             if (sPlayerbotAIConfig.TellWhenAvoidAoe && lastTellTimer < time(NULL) - 10)
                             {
                                 lastTellTimer = time(NULL);
-                                LastMoveTimer = getMSTime();
+                                LastMoveTime = std::chrono::steady_clock::now();
                                 HasLastMove = true;
                                 std::ostringstream out;
                                 out << "I'm avoiding " << name.str() << " (" << triggerSpellInfo->Id << ")"
@@ -2089,7 +2089,7 @@ bool MovementAction::CheckLastFlee(float curAngle, std::list<FleeInfo>& infoList
 
 bool CombatFormationMoveAction::isUseful()
 {
-    if (HasLastMove && getMSTime() - LastMoveTimer < MoveInterval)
+    if (HasLastMove && std::chrono::steady_clock::now() - LastMoveTime < std::chrono::milliseconds(MoveInterval))
         return false;
 
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
@@ -2109,7 +2109,7 @@ bool CombatFormationMoveAction::Execute(Event /*event*/)
     {
         if (FleePosition(playerToLeave->GetPosition(), dis))
         {
-            LastMoveTimer = getMSTime();
+            LastMoveTime = std::chrono::steady_clock::now();
             HasLastMove = true;
         }
     }

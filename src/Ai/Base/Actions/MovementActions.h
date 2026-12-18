@@ -19,6 +19,7 @@
 #include "LastMovementValue.h"
 #include "PathGenerator.h"
 #include "PlayerbotAIConfig.h"
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -307,7 +308,7 @@ protected:
     bool AvoidUnitWithDamageAura();
     time_t lastTellTimer = 0;
     bool HasLastMove = false;
-    uint32 LastMoveTimer = 0;
+    std::chrono::steady_clock::time_point LastMoveTime;
     uint32 MoveInterval;
 };
 
@@ -329,7 +330,7 @@ protected:
     float AverageGroupAngle(Unit* from, bool ranged = false, bool self = false);
     Position GetNearestPosition(std::vector<Position> const& positions);
     bool HasLastMove = false;
-    uint32 LastMoveTimer = 0;
+    std::chrono::steady_clock::time_point LastMoveTime;
     uint32 MoveInterval;
 };
 
