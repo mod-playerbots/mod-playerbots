@@ -71,6 +71,11 @@ void WorldPacketHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
 
     // loot roll
     triggers.push_back(new TriggerNode("very often", { NextAction("loot roll", relevance) }));
+
+    // Dark water (fatigue) is lethal in every strategy: leave it before anything else.
+    // Survival actions stay eligible in minimal-mode ticks through the action flag.
+    triggers.push_back(new TriggerNode("dark water", {NextAction("move out of dark water", ACTION_EMERGENCY + 9),
+                                                      NextAction("relocate out of dark water", ACTION_EMERGENCY + 8)}));
 }
 
 WorldPacketHandlerStrategy::WorldPacketHandlerStrategy(PlayerbotAI* botAI) : PassThroughStrategy(botAI)

@@ -149,6 +149,9 @@ protected:
                 bool normal_only = false, bool exact_waypoint = false,
                 MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
                 bool backwards = false, bool ignoreEnemyTargets = false);
+    // Submits already-validated path points through the funnel checks and preserves them in the spline.
+    bool MoveToValidatedPath(Movement::PointsArray const& path,
+                             MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
 
     bool MoveTo2(WorldPosition endPos,
                  bool idle = false, bool react = false,
@@ -442,6 +445,26 @@ public:
 
     bool Execute(Event event) override;
     bool isUseful() override;
+};
+
+class MoveOutOfDarkWaterAction : public MovementAction
+{
+public:
+    MoveOutOfDarkWaterAction(PlayerbotAI* botAI) : MovementAction(botAI, "move out of dark water") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
+};
+
+class RelocateOutOfDarkWaterAction : public MovementAction
+{
+public:
+    RelocateOutOfDarkWaterAction(PlayerbotAI* botAI) : MovementAction(botAI, "relocate out of dark water") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
 };
 
 class MoveRandomAction : public MovementAction
