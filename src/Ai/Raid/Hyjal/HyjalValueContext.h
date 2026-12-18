@@ -14,33 +14,13 @@
 #include <string>
 #include <vector>
 
-class HyjalInfernalsValue : public CalculatedValue<GuidVector>
-{
-public:
-    HyjalInfernalsValue(PlayerbotAI* botAI)
-        : CalculatedValue<GuidVector>(
-              botAI, "hyjal infernals", HyjalHelpers::INFERNAL_CACHE_INTERVAL) {}
-
-protected:
-    GuidVector Calculate() override { return HyjalHelpers::FindInfernalGuids(bot); }
-};
-
-// A latch so the gap between MARK_DANGER_MANA and MARK_REJOIN_MANA does not have bots running
-// back and forth to/from the group.
-class KazrogalBelowManaThresholdValue : public ManualSetValue<bool>
-{
-public:
-    KazrogalBelowManaThresholdValue(PlayerbotAI* botAI)
-        : ManualSetValue<bool>(botAI, false, "kaz'rogal below mana threshold") {}
-};
-
 class HyjalHazardPositionsValue : public CalculatedValue<std::vector<Position>>
 {
 public:
     HyjalHazardPositionsValue(
         PlayerbotAI* botAI, std::string const& name, uint32 spellId, float searchRadius)
         : CalculatedValue<std::vector<Position>>(
-              botAI, name, HyjalHelpers::HAZARD_CACHE_INTERVAL),
+              botAI, name, HyjalHelpers::HAZARD_CACHE_INTERVAL_MS),
           _spellId(spellId), _searchRadius(searchRadius) {}
 
 protected:
@@ -54,28 +34,31 @@ private:
     float const _searchRadius;
 };
 
+class KazrogalHealerReachAllowedValue : public CalculatedValue<bool>
+{
+public:
+    KazrogalHealerReachAllowedValue(PlayerbotAI* botAI)
+        : CalculatedValue<bool>(
+              botAI, "kaz'rogal healer reach allowed",
+              HyjalHelpers::KAZROGAL_HEALER_LEASH_CACHE_INTERVAL_MS) {}
+
+protected:
+    bool Calculate() override { return HyjalHelpers::IsKazrogalHealerReachAllowed(botAI); }
+};
+
 class RaidHyjalValueContext : public NamedObjectContext<UntypedValue>
 {
 public:
     RaidHyjalValueContext()
     {
-        creators["hyjal infernals"] = &RaidHyjalValueContext::hyjal_infernals;
         creators["hyjal death and decay"] = &RaidHyjalValueContext::hyjal_death_and_decay;
         creators["hyjal rain of fire"] = &RaidHyjalValueContext::hyjal_rain_of_fire;
         creators["hyjal doomfire trail"] = &RaidHyjalValueContext::hyjal_doomfire_trail;
-        creators["kaz'rogal below mana threshold"] =
-            &RaidHyjalValueContext::kazrogal_below_mana_threshold;
+        creators["kaz'rogal healer reach allowed"] =
+            &RaidHyjalValueContext::kazrogal_healer_reach_allowed;
     }
 
 private:
-    static UntypedValue* hyjal_infernals(PlayerbotAI* botAI)
-    {
-        return new HyjalInfernalsValue(botAI);
-    }
-    static UntypedValue* kazrogal_below_mana_threshold(PlayerbotAI* botAI)
-    {
-        return new KazrogalBelowManaThresholdValue(botAI);
-    }
     static UntypedValue* hyjal_death_and_decay(PlayerbotAI* botAI)
     {
         return new HyjalHazardPositionsValue(
@@ -96,6 +79,10 @@ private:
             botAI, "hyjal doomfire trail",
             HyjalHelpers::Id(HyjalHelpers::HyjalSpells::SPELL_DOOMFIRE_TRAIL),
             HyjalHelpers::DOOMFIRE_SEARCH_RADIUS);
+    }
+    static UntypedValue* kazrogal_healer_reach_allowed(PlayerbotAI* botAI)
+    {
+        return new KazrogalHealerReachAllowedValue(botAI);
     }
 };
 
