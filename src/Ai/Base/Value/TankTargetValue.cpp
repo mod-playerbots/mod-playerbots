@@ -122,7 +122,7 @@ Unit* TankTargetValue::FindLastSheep(PlayerbotAI* botAI)
     for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
     {
         Player* member = itr->GetSource();
-        if (!member || !member->IsInWorld() || !member->IsAlive() || member->GetMap() != bot->GetMap() ||
+        if (!member || member->FindMap() != bot->GetMap() || !member->IsInWorld() || !member->IsAlive() ||
             !member->IsInCombat())
             continue;
 
@@ -143,6 +143,10 @@ Unit* TankTargetValue::FindLastSheep(PlayerbotAI* botAI)
     if (!target || !target->IsPolymorphed() || target->IsControlledByPlayer() || target->HasFearAura() ||
         target->HasUnitState(UNIT_STATE_ISOLATED) || !bot->IsWithinDistInMap(target, sPlayerbotAIConfig.SightDistance) ||
         !bot->IsValidAttackTarget(target) || !AttackersValue::IsValidTarget(target, bot))
+        return nullptr;
+
+    // An attack switches to combat. Without combat Tank Assist, the tank would drop the sheep and pick it again.
+    if (botAI->GetState() != BOT_STATE_COMBAT && !botAI->HasStrategy("tank assist", BOT_STATE_COMBAT))
         return nullptr;
 
     // The party can assign any icon to crowd control.
