@@ -5,57 +5,148 @@
  */
 
 #include "AcceptInvitationAction.h"
+
 #include "Event.h"
+#include "Group.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "WorldPacket.h"
+#include "WorldSession.h"
 
-bool AcceptInvitationAction::Execute(Event /*event*/)
+namespace
 {
-    Group* grp = bot->GetGroupInvite();
-    if (!grp)
-        return false;
-    Player* inviter = ObjectAccessor::FindPlayer(grp->GetLeaderGUID());
-    if (!inviter)
-        return false;
-
-    if (!botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter))
+class AcceptInvitationOperation final : public PlayerbotOperation
+{
+public:
+    AcceptInvitationOperation(ObjectGuid botGuid, ObjectGuid leaderGuid, ObjectGuid groupGuid, Seconds sessionCreated,
+                              ObjectGuid replyTo, std::string reply)
+        : _botGuid(botGuid),
+          _leaderGuid(leaderGuid),
+          _groupGuid(groupGuid),
+          _sessionCreated(sessionCreated),
+          _replyTo(replyTo),
+          _reply(std::move(reply))
     {
-        WorldPacket data(SMSG_GROUP_DECLINE, 10);
-        data << bot->GetName();
-        inviter->SendDirectMessage(&data);
-        bot->UninviteFromGroup();
-        return false;
     }
 
-    if (bot->isAFK() && !IsSelfBot(bot))
-        bot->ToggleAFK();
+    ObjectGuid GetBotGuid() const override { return _botGuid; }
+    std::string GetName() const override { return "Accept group invitation"; }
 
-    WorldPacket p;
-    uint32 roles_mask = 0;
-    p << roles_mask;
-    bot->GetSession()->HandleGroupAcceptOpcode(p);
+    bool Execute() override
+    {
+        Player* bot = ObjectAccessor::FindPlayer(_botGuid);
+        WorldSession* session = bot ? bot->GetSession() : nullptr;
+        if (!session || session->GetPlayer() != bot || session->IsLoggingOut() ||
+            session->GetCreateTime() != _sessionCreated)
+            return false;
 
-    if (!bot->GetGroup() || !bot->GetGroup()->IsMember(inviter->GetGUID()))
+        Group* group = bot->GetGroupInvite();
+        if (!group || group->GetLeaderGUID() != _leaderGuid || (_groupGuid && group->GetGUID() != _groupGuid))
+            return false;
+
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        if (!botAI || botAI->GetBot() != bot)
+            return false;
+
+        Player* leader = ObjectAccessor::FindPlayer(_leaderGuid);
+        if (!leader || !leader->GetSession() || leader->GetSession()->IsLoggingOut())
+            return false;
+
+        // The first accept can create the group before another invite is delivered.
+        if (group->IsCreated() ? !group->IsMember(_leaderGuid) : leader->GetGroupInvite() != group)
+            return false;
+
+        WorldPacket packet;
+        if (!botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, leader))
+        {
+            session->HandleGroupDeclineOpcode(packet);
+            return false;
+        }
+
+        if (bot->isAFK() && !IsSelfBot(bot))
+            bot->ToggleAFK();
+
+        packet << uint32(0);  // Roles mask.
+        session->HandleGroupAcceptOpcode(packet);
+
+        Group* joinedGroup = bot->GetGroup();
+        if (!joinedGroup || joinedGroup != group || !joinedGroup->IsMember(_leaderGuid))
+            return false;
+
+        if (sRandomPlayerbotMgr.IsRandomBot(bot))
+            botAI->SetMaster(leader);
+
+        botAI->ResetStrategies();
+        botAI->ChangeStrategy("+follow,-lfg,-bg", BOT_STATE_NON_COMBAT);
+        botAI->Reset();
+
+        botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault("hello", "Hello", {}));
+
+        if (sPlayerbotAIConfig.SummonWhenGroup && bot->GetDistance(leader) > sPlayerbotAIConfig.SightDistance)
+            SummonAction(botAI).Teleport(leader, bot, true);
+
+        if (!_reply.empty())
+        {
+            Player* recipient = _replyTo ? ObjectAccessor::FindPlayer(_replyTo) : nullptr;
+            if ((!_replyTo || recipient) && botAI->GetMaster() == recipient)
+                botAI->TellMasterNoFacing(_reply);
+        }
+
+        return true;
+    }
+
+private:
+    ObjectGuid const _botGuid;
+    ObjectGuid const _leaderGuid;
+    ObjectGuid const _groupGuid;
+    Seconds const _sessionCreated;
+    ObjectGuid const _replyTo;
+    std::string const _reply;
+};
+
+bool QueueAccept(Player* bot, Group* group, PlayerbotAI* botAI, std::string reply = {})
+{
+    WorldSession* session = bot->GetSession();
+    if (!group || !session)
         return false;
 
-    if (sRandomPlayerbotMgr.IsRandomBot(bot))
-        botAI->SetMaster(inviter);
-    // else
-    // PlayerbotRepository::instance().Save(botAI);
+    ObjectGuid leaderGuid = group->GetLeaderGUID();
+    if (!leaderGuid || leaderGuid == bot->GetGUID())
+        return false;
 
-    botAI->ResetStrategies();
-    botAI->ChangeStrategy("+follow,-lfg,-bg", BOT_STATE_NON_COMBAT);
-    botAI->Reset();
-
-    botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault("hello", "Hello", {}));
-
-    if (sPlayerbotAIConfig.SummonWhenGroup && bot->GetDistance(inviter) > sPlayerbotAIConfig.SightDistance)
+    ObjectGuid replyTo;
+    if (!reply.empty())
     {
-        Teleport(inviter, bot, true);
+        if (sRandomPlayerbotMgr.IsRandomBot(bot))
+            replyTo = leaderGuid;
+        else if (Player* master = botAI->GetMaster())
+            replyTo = master->GetGUID();
     }
-    return true;
+
+    return PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<AcceptInvitationOperation>(
+        bot->GetGUID(), leaderGuid, group->GetGUID(), session->GetCreateTime(), replyTo, std::move(reply)));
+}
+}  // namespace
+
+bool AcceptInvitationAction::Execute(Event event)
+{
+    WorldPacket const& packet = event.getPacket();
+    if (packet.GetOpcode() == SMSG_GROUP_INVITE && (packet.empty() || !packet[0]))
+        return false;
+
+    return QueueAccept(bot, bot->GetGroupInvite(), botAI);
+}
+
+bool AcceptInvitationAction::QueueLfgAccept(PlayerbotAI* botAI, Player* requester, std::string reply)
+{
+    Group* invite = botAI->GetBot()->GetGroupInvite();
+    if (!invite || (invite != requester->GetGroup() && invite != requester->GetOriginalGroup() &&
+                    invite != requester->GetGroupInvite()))
+        return false;
+
+    return QueueAccept(botAI->GetBot(), invite, botAI, std::move(reply));
 }

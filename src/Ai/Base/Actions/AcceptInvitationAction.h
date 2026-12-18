@@ -18,6 +18,7 @@ public:
     AcceptInvitationAction(PlayerbotAI* botAI) : SummonAction(botAI, "accept invitation") {}
 
     bool Execute(Event event) override;
+    static bool QueueLfgAccept(PlayerbotAI* botAI, Player* requester, std::string reply);
 };
 
 #endif

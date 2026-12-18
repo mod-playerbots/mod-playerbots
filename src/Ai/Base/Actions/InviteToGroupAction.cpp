@@ -14,6 +14,8 @@
  */
 
 #include "InviteToGroupAction.h"
+
+#include "AcceptInvitationAction.h"
 #include "BroadcastHelper.h"
 #include "Event.h"
 #include "GuildMgr.h"
@@ -431,39 +433,17 @@ bool LfgAction::Execute(Event event)
             return false;
     }
 
-    bool invite = Invite(requester, bot);
+    bool hadInvite = bot->GetGroupInvite() != nullptr;
+    if (!Invite(requester, bot) || hadInvite)
+        return false;
 
-    if (invite)
-    {
-        Event acceptEvent("accept invitation", requester ? requester->GetGUID() : ObjectGuid::Empty);
-        if (!botAI->DoSpecificAction("accept invitation", acceptEvent, true))
-            return false;
+    char const* roleName = role & BOT_ROLE_TANK ? "tank" : (role & BOT_ROLE_HEALER ? "healer" : "dps");
+    std::ostringstream out;
+    out << "Joining as " << roleName;
+    if (allowedRoles[role] > 1)
+        out << ", " << allowedRoles[role] - 1 << " " << roleName << " spots left.";
+    else
+        out << ".";
 
-        std::map<std::string, std::string> placeholders;
-        placeholders["%role"] = (role & BOT_ROLE_TANK ? "tank" : (role & BOT_ROLE_HEALER ? "healer" : "dps"));
-        placeholders["%spotsleft"] = std::to_string(allowedRoles[role] - 1);
-
-        std::ostringstream out;
-        if (allowedRoles[role] > 1)
-        {
-            out << "Joining as " << placeholders["%role"] << ", " << placeholders["%spotsleft"] << " "
-                << placeholders["%role"] << " spots left.";
-            botAI->TellMasterNoFacing(out.str());
-
-            //botAI->DoSpecificAction("autogear");
-            //botAI->DoSpecificAction("maintenance");
-        }
-        else
-        {
-            out << "Joining as " << placeholders["%role"] << ".";
-            botAI->TellMasterNoFacing(out.str());
-
-            //botAI->DoSpecificAction("autogear");
-            //botAI->DoSpecificAction("maintenance");
-        }
-
-        return true;
-    }
-
-    return false;
+    return AcceptInvitationAction::QueueLfgAccept(botAI, requester, out.str());
 }
