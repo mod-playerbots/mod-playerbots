@@ -401,10 +401,10 @@ bool LfgAction::CheckRole(PlayerbotAI* botAI, Player* requester, std::string par
         Group::MemberSlotList const& groupSlot = group->GetMemberSlots();
         for (Group::member_citerator itr = groupSlot.begin(); itr != groupSlot.end(); itr++)
         {
-            // Only add group member targets that are alive and near the player
             Player* player = ObjectAccessor::FindPlayer(itr->guid);
-
-            if (!botAI->IsSafe(player))
+            // At delivery, an earlier join may still be waiting for its same-map summon acknowledgment.
+            if (!botAI->IsSafe(player) &&
+                (!reply || !player || !bot->IsInMap(player) || player->IsBeingTeleportedFar()))
                 return false;
 
             role = PlayerbotAI::IsTank(player, true) ? BOT_ROLE_TANK
