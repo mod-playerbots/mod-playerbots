@@ -1229,6 +1229,12 @@ Playerbots.LimitGearExpansion = 1
 # Set between 0 (0%) and 1 (100%)
 Playerbots.RandomGearLoweringChance = 0
 
+# The bot picks gear at random from the items whose score is at least this ratio of the best item's score.
+# This applies to randomized gear, autogear, init, and the gear upgrade at levelup.
+# Set the value between 0 and 1. Set the value to 1 to always use the item with the highest score.
+# Default: 0.5 (an item can score up to 50% less than the best item)
+Playerbots.RandomGearScoreRatio = 0.5
+
 # Unobtainable or unusable items (comma-separated list of item IDs)
 # Defaults: Chilton Wand (12468), Frenzyheart Insignia of Fury test/on-use row (44869),
 #           Oracle Talisman of Ablution test/on-use row (44870), Totem of the Earthen Ring (46978)
