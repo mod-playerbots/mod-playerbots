@@ -1261,7 +1261,7 @@ bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, Retr
     bool groundedFlee = false;
     if (terrain == RetreatTerrain::Grounded && bot->GetMap()->IsDungeon() && !bot->GetVehicle() && !bot->GetTransport())
     {
-        // Refresh stale swim and water-walk flags before deciding whether this is a ground move.
+        // Refresh stale swim and water-walk flags before the ground check.
         UpdateMovementState();
         groundedFlee = !bot->IsFlying() && !bot->isSwimming() && !bot->Unit::IsFalling() &&
                        !bot->HasUnitMovementFlag(MOVEMENTFLAG_HOVER | MOVEMENTFLAG_WATERWALKING) &&
@@ -1270,9 +1270,8 @@ bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, Retr
 
     auto tryDirection = [&](float angle)
     {
-        float const x = bot->GetPositionX();
-        float const y = bot->GetPositionY();
-        float const z = bot->GetPositionZ();
+        float x, y, z;
+        bot->GetPosition(x, y, z);
         float const requestedX = x + cos(angle) * distance;
         float const requestedY = y + sin(angle) * distance;
         float dx = requestedX;
@@ -1281,7 +1280,7 @@ bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, Retr
         bool const exact = bot->GetMap()->CheckCollisionAndGetValidCoords(bot, x, y, z, dx, dy, dz);
 
         // A failed check can send the original point over a ledge. Even a valid point can be on the floor below.
-        if (groundedFlee && (!exact || z - dz > std::hypot(dx - x, dy - y)))
+        if (groundedFlee && (!exact || z - dz > bot->GetExactDist2d(dx, dy)))
             return false;
 
         return MoveTo(target->GetMapId(), exact ? dx : requestedX, exact ? dy : requestedY, exact ? dz : z, false,
