@@ -63,6 +63,7 @@ struct NewRpgInfo
         std::set<std::pair<bool, ObjectGuid::LowType>> failedObjectiveSpawns;
         WorldPosition pos{};
         uint32 lastReachPOI{0};
+        uint32 routeFailSince{0};
         bool completionAnnounced{false};
         // Spawn-backed turn-in destination: the loaded object is re-checked on arrival.
         ObjectGuid::LowType enderSpawnId{0};

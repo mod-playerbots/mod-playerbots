@@ -52,6 +52,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <shared_mutex>
 
 bool NewRpgBaseAction::isUseful() { return !bot->isMoving() || bot->IsInFlight(); }
 
@@ -403,7 +404,12 @@ namespace
 {
 bool LongRangeTravelEnabled()
 {
-    return sPlayerbotAIConfig.EnableTravelNodes && !sTravelNodeMap.getNodes().empty();
+    if (!sPlayerbotAIConfig.EnableTravelNodes)
+        return false;
+
+    // The debug add and remove commands change the node vector under the graph mutex.
+    std::shared_lock<std::shared_timed_mutex> guard(sTravelNodeMap.m_nMapMtx, std::try_to_lock);
+    return guard.owns_lock() && !sTravelNodeMap.getNodes().empty();
 }
 
 bool IsDestinationAllowed(Player* bot, uint32 mapId, float x, float y, float z)
@@ -627,6 +633,9 @@ bool NewRpgBaseAction::GetQuestObjectivePositions(Player* bot, uint32 questId,
 
 bool NewRpgBaseAction::HasQuestDestination(uint32 questId)
 {
+    if (IsQuestTravelDeferred(questId))
+        return false;
+
     QuestStatus const status = bot->GetQuestStatus(questId);
     if (status != QUEST_STATUS_COMPLETE && status != QUEST_STATUS_INCOMPLETE)
         return false;
@@ -702,6 +711,27 @@ bool NewRpgBaseAction::CanTravelToDestination(WorldPosition const& dest)
 
     WorldPosition botPos(bot);
     return !sTravelNodeMap.GetFullPath(botPos, dest, bot).empty();
+}
+
+bool NewRpgBaseAction::IsQuestTravelDeferred(uint32 questId)
+{
+    auto itr = botAI->questTravelRetryAfter.find(questId);
+    if (itr == botAI->questTravelRetryAfter.end())
+        return false;
+
+    if (itr->second > time(nullptr))
+        return true;
+
+    botAI->questTravelRetryAfter.erase(itr);
+    return false;
+}
+
+void NewRpgBaseAction::DeferQuestTravel(uint32 questId)
+{
+    constexpr uint32 QUEST_TRAVEL_RETRY_SECONDS = 60;
+    botAI->questTravelRetryAfter[questId] = time(nullptr) + QUEST_TRAVEL_RETRY_SECONDS;
+    LOG_DEBUG("playerbots", "[New RPG] {} defer quest {} travel for {}s", bot->GetName(), questId,
+              QUEST_TRAVEL_RETRY_SECONDS);
 }
 
 void NewRpgBaseAction::WarmUpQuestObjectiveSpawnIndex()
@@ -914,6 +944,12 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             if (!IsDestinationAllowed(bot, trigger->map, trigger->x, trigger->y, trigger->z))
                 continue;
 
+            bool const duplicate = std::any_of(poiInfo.begin(), poiInfo.end(),
+                                               [&](POIInfo const& existing)
+                                               { return existing.triggerId == trigger->entry; });
+            if (duplicate)
+                continue;
+
             POIInfo info;
             info.objectiveIdx = QUEST_OBJECTIVE_EXPLORE;
             info.mapId = trigger->map;
@@ -976,7 +1012,12 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
 
         // Reject a distant POI before the terrain lookup when travel nodes are disabled:
         // GetHeight/GetWaterLevel can load terrain, collision and navmesh files on a cold grid.
-        if (!LongRangeTravelEnabled() && bot->GetDistance2d(x, y) >= 1500.0f)
+        float const distance2d = bot->GetDistance2d(x, y);
+        if (!LongRangeTravelEnabled() && distance2d >= 1500.0f)
+            return std::nullopt;
+
+        // Far terrain fallback must not load an unloaded grid on the map thread.
+        if (distance2d >= 1500.0f && !bot->GetMap()->IsGridLoaded(x, y))
             return std::nullopt;
 
         POIInfo info;
@@ -1135,7 +1176,6 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
     }
 
     bool const explorePending = isExplore && !q_status.Explored;
-    bool explorePoiResolved = false;
 
     // Get POIs to go
     for (QuestPOI const& qPoi : *poiVector)
@@ -1149,10 +1189,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
                 continue;
 
             if (std::optional<POIInfo> info = resolvePoi(qPoi))
-            {
                 poiInfo.push_back(*info);
-                explorePoiResolved = true;
-            }
             continue;
         }
 
@@ -1172,9 +1209,9 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             poiInfo.push_back(*info);
     }
 
-    // Trigger-only exploration quests have no ObjectiveIndex 16 POI, but the trigger position is
-    // still a valid destination.
-    if (explorePending && !explorePoiResolved)
+    // Keep trigger destinations even when a remote explore POI resolved. The POI may fail the
+    // route check later, and a local trigger can still be reachable.
+    if (explorePending)
         addTriggerDestinations();
 
     if (poiInfo.size() == 0)

@@ -26,6 +26,7 @@
 #include "Util.h"
 #include "WorldPacket.h"
 #include <stack>
+#include <unordered_map>
 #include <unordered_set>
 
 class Action;
@@ -643,6 +644,7 @@ public:
     void RecordQuestDropped(uint32 questId, QuestDropReason reason);
     void RecordQuestAbandoned(uint32 questId, QuestAbandonReason reason);
     std::unordered_set<uint32> lowPriorityQuest;
+    std::unordered_map<uint32, time_t> questTravelRetryAfter;
     time_t bgReleaseAttemptTime = 0;
     ForceRebuffState forceRebuff;
 
