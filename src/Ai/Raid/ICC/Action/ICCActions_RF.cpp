@@ -772,7 +772,7 @@ bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
                             bigOoze->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
 
     uint32 const now = getMSTime();
-    bool const stillHolding = _hasEscape && _holdUntil != 0 && MsBefore(now, _holdUntil);
+    bool const stillHolding = _hasEscape && MsBefore(now, _holdUntil);
 
     if (!castingNow && !stillHolding)
     {

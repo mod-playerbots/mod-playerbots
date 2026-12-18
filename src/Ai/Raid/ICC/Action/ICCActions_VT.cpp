@@ -1001,7 +1001,7 @@ bool IccValithriaDreamCloudAction::Execute(Event /*event*/)
 
     // Advance to a new cloud only when the current one is gone or the wait window has passed.
     // The wait window gives every portal bot time to teleport in and collect the same cloud.
-    if (!target || sync.moveOnStartMs == 0 || nowMs - sync.moveOnStartMs >= CLOUD_SYNC_WAIT_MS)
+    if (!target || !sync.MoveOnStarted || nowMs - sync.MoveOnStartMs >= CLOUD_SYNC_WAIT_MS)
     {
         Creature* closest = nullptr;
         float minDist = FLT_MAX;
@@ -1020,7 +1020,8 @@ bool IccValithriaDreamCloudAction::Execute(Event /*event*/)
             sync.targetCloudGuid = target->GetGUID();
         else
             sync.targetCloudGuid = ObjectGuid::Empty;
-        sync.moveOnStartMs = nowMs;
+        sync.MoveOnStartMs = nowMs;
+        sync.MoveOnStarted = true;
     }
 
     // All bots teleport to the shared target so none miss the cloud

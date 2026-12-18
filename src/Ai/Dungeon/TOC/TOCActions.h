@@ -11,6 +11,7 @@
 #include "MovementActions.h"
 #include "ObjectGuid.h"
 #include "Position.h"
+#include <optional>
 
 class ToCLanceAction : public AttackAction
 {
@@ -67,12 +68,12 @@ private:
     uint32 spellIds[4] = {};
     Position moveDest;
     JoustMove moveMode = JOUST_MOVE_NONE;
-    uint32 moveRefreshStart = 0;
+    std::optional<uint32> _moveRefreshStart;
     int8 kiteDir = 0;
-    uint32 fleeStart = 0;
-    uint32 fleeBlockedStart = 0;
-    uint32 idleStart = 0;
-    uint32 defendCheckStart = 0;
+    std::optional<uint32> _fleeStart;
+    std::optional<uint32> _fleeBlockedStart;
+    std::optional<uint32> _idleStart;
+    std::optional<uint32> _defendCheckStart;
 };
 
 class ToCMountAction : public MovementAction

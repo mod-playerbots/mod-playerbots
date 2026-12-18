@@ -1593,6 +1593,8 @@ bool AvoidAoeAction::Execute(Event /*event*/)
 namespace
 {
 constexpr float AREA_EXIT_MARGIN = 1.5f;
+constexpr uint32 FLEE_INFO_RETENTION_MS = 5000;
+constexpr size_t FLEE_INFO_MAX_SIZE = 10;
 // Measured from the centre's angle to the bot, so each spot is a longer walk than the one before.
 constexpr float AREA_EXIT_ANGLES[] = {0.0f,           float(M_PI) / 4,     -float(M_PI) / 4,     float(M_PI) / 2,
                                       -float(M_PI) / 2, float(M_PI) * 3 / 4, -float(M_PI) * 3 / 4, float(M_PI)};
@@ -1600,7 +1602,8 @@ constexpr float AREA_EXIT_ANGLES[] = {0.0f,           float(M_PI) / 4,     -floa
 void PruneFleeInfo(std::list<FleeInfo>& infoList)
 {
     uint32 const curTS = getMSTime();
-    while (!infoList.empty() && (infoList.size() > 10 || curTS - infoList.front().timestamp > 5000))
+    while (!infoList.empty() &&
+           (infoList.size() > FLEE_INFO_MAX_SIZE || curTS - infoList.front().timestamp > FLEE_INFO_RETENTION_MS))
         infoList.pop_front();
 }
 }  // namespace
@@ -2068,7 +2071,7 @@ bool MovementAction::CheckLastFlee(float curAngle, std::list<FleeInfo>& infoList
     for (FleeInfo& info : infoList)
     {
         // more than 5 sec
-        if (curTS - info.timestamp > 5000)
+        if (curTS - info.timestamp > FLEE_INFO_RETENTION_MS)
         {
             continue;
         }

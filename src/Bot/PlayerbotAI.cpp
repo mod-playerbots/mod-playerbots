@@ -4925,9 +4925,11 @@ bool PlayerbotAI::AllowActivity(ActivityType activityType, bool checkNow)
         allowActiveCheckTimer[activityIndex] = getMSTime();
 
     // 4500ms base + 0–499ms per-bot offset = 4500–4999ms, capping at just under 5 seconds
-    uint32 offset = bot->GetGUID().GetCounter() % 500;
+    constexpr uint32 ACTIVITY_CACHE_BASE_MS = 4500;
+    constexpr uint32 ACTIVITY_CACHE_OFFSET_MS = 500;
+    uint32 offset = bot->GetGUID().GetCounter() % ACTIVITY_CACHE_OFFSET_MS;
 
-    if (!checkNow && getMSTime() - allowActiveCheckTimer[activityIndex] < 4500 + offset)
+    if (!checkNow && getMSTime() - allowActiveCheckTimer[activityIndex] < ACTIVITY_CACHE_BASE_MS + offset)
         return allowActive[activityIndex];
 
     const bool allowed = AllowActive(activityType);

@@ -19,6 +19,7 @@ public:
 
 private:
     uint32 _turnStartMs = 0;
+    bool _turnActive = false;
     float _turnSide = 1.0f;
     float _turnEnd = 1.0f;
     bool _turnLateral = false;

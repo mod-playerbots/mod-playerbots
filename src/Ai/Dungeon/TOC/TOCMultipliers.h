@@ -8,6 +8,7 @@
 #define PLAYERBOTS_TOCMULTIPLIERS_H
 
 #include "Multiplier.h"
+#include <optional>
 
 class ToCJoustMultiplier : public Multiplier
 {
@@ -18,7 +19,7 @@ public:
 private:
     bool SpareMountNearby();
 
-    uint32 mountCheckStart = 0;
+    std::optional<uint32> _mountCheckStart;
     bool spareMount = false;
 };
 

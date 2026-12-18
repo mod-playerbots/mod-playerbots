@@ -255,8 +255,8 @@ static constexpr uint32 SOULSTONE_RESERVE_MS = 2500;
 // Helper to clean up expired reservations
 void CleanupSoulstoneReservations()
 {
-    uint32 now = getMSTime();
     std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+    uint32 const now = getMSTime();
     for (auto it = soulstoneReservations.begin(); it != soulstoneReservations.end();)
     {
         if (now - it->second >= SOULSTONE_RESERVE_MS)
@@ -279,10 +279,9 @@ bool UseSoulstoneMasterAction::Execute(Event /*event*/)
     if (!master || HasSoulstoneAura(master))
         return false;
 
-    uint32 now = getMSTime();
-
     {
         std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+        uint32 const now = getMSTime();
         if (soulstoneReservations.count(master->GetGUID()) &&
             now - soulstoneReservations[master->GetGUID()] < SOULSTONE_RESERVE_MS)
             return false;  // Already being soulstoned
@@ -312,7 +311,6 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
 
     Player* chosenTank = nullptr;
     Group* group = bot->GetGroup();
-    uint32 now = getMSTime();
 
     // First: Try to soulstone the main tank
     if (group)
@@ -324,6 +322,7 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
                 !HasSoulstoneAura(member))
             {
                 std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+                uint32 const now = getMSTime();
                 if (soulstoneReservations.count(member->GetGUID()) &&
                     now - soulstoneReservations[member->GetGUID()] < SOULSTONE_RESERVE_MS)
                     continue;  // Already being soulstoned
@@ -347,6 +346,7 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
                 if (member && member->IsAlive() && PlayerbotAI::IsTank(member) && !HasSoulstoneAura(member))
                 {
                     std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+                    uint32 const now = getMSTime();
                     if (soulstoneReservations.count(member->GetGUID()) &&
                         now - soulstoneReservations[member->GetGUID()] < SOULSTONE_RESERVE_MS)
                         continue;  // Already being soulstoned
@@ -381,7 +381,6 @@ bool UseSoulstoneHealerAction::Execute(Event /*event*/)
 
     Player* healer = nullptr;
     Group* group = bot->GetGroup();
-    uint32 now = getMSTime();
     if (group)
     {
         for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
@@ -391,6 +390,7 @@ bool UseSoulstoneHealerAction::Execute(Event /*event*/)
             {
                 {
                     std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+                    uint32 const now = getMSTime();
                     if (soulstoneReservations.count(member->GetGUID()) &&
                         now - soulstoneReservations[member->GetGUID()] < SOULSTONE_RESERVE_MS)
                         continue;  // Already being soulstoned

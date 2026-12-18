@@ -562,25 +562,25 @@ bool UseTrinketAction::UseTrinket(Item* item)
 
             if (itemSpellCooldown > 0)
             {
-                auto const itemCooldownItr = trinketItemCooldownStarts.find(itemCooldownKey);
-                if (itemCooldownItr != trinketItemCooldownStarts.end())
+                auto const itemCooldownItr = _trinketItemCooldownStarts.find(itemCooldownKey);
+                if (itemCooldownItr != _trinketItemCooldownStarts.end())
                 {
                     if (now - itemCooldownItr->second < static_cast<uint32>(itemSpellCooldown))
                         return false;
 
-                    trinketItemCooldownStarts.erase(itemCooldownItr);
+                    _trinketItemCooldownStarts.erase(itemCooldownItr);
                 }
             }
 
             if (itemSpellCategory && itemSpellCategoryCooldown > 0)
             {
-                auto const categoryCooldownItr = trinketCategoryCooldownStarts.find(itemSpellCategory);
-                if (categoryCooldownItr != trinketCategoryCooldownStarts.end())
+                auto const categoryCooldownItr = _trinketCategoryCooldownStarts.find(itemSpellCategory);
+                if (categoryCooldownItr != _trinketCategoryCooldownStarts.end())
                 {
                     if (now - categoryCooldownItr->second.first < categoryCooldownItr->second.second)
                         return false;
 
-                    trinketCategoryCooldownStarts.erase(categoryCooldownItr);
+                    _trinketCategoryCooldownStarts.erase(categoryCooldownItr);
                 }
             }
 
@@ -661,12 +661,12 @@ bool UseTrinketAction::UseTrinket(Item* item)
         if (itemSpellCooldown > 0)
         {
             uint64 const itemCooldownKey = (static_cast<uint64>(itemId) << 32) | spellId;
-            trinketItemCooldownStarts[itemCooldownKey] = now;
+            _trinketItemCooldownStarts[itemCooldownKey] = now;
         }
 
         if (itemSpellCategory && itemSpellCategoryCooldown > 0)
         {
-            trinketCategoryCooldownStarts[itemSpellCategory] = {now, static_cast<uint32>(itemSpellCategoryCooldown)};
+            _trinketCategoryCooldownStarts[itemSpellCategory] = {now, static_cast<uint32>(itemSpellCategoryCooldown)};
         }
     }
 

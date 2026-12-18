@@ -228,10 +228,10 @@ bool IccFestergutAvoidMalleableGooTrigger::IsActive()
         float dy = botY - impact.position.GetPositionY();
         if (dx * dx + dy * dy < gooDangerRadius * gooDangerRadius)
         {
-            uint32 waitUntil = impact.castTime + impactLifetimeMs;
-            auto& slot = st.festergutGooWaitUntil[botGuid];
-            if (!slot || MsBefore(slot, waitUntil))
-                slot = waitUntil;
+            uint32 const waitUntil = impact.castTime + impactLifetimeMs;
+            auto [slotIt, inserted] = st.festergutGooWaitUntil.emplace(botGuid, waitUntil);
+            if (!inserted && MsBefore(slotIt->second, waitUntil))
+                slotIt->second = waitUntil;
             return true;
         }
     }
