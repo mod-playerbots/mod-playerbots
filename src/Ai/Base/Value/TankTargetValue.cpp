@@ -7,10 +7,12 @@
 #include "TankTargetValue.h"
 #include "AiObjectContext.h"
 #include "AttackersValue.h"
+#include "CombatManager.h"
 #include "Group.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Strategy.h"
+#include "ThreatManager.h"
 
 class FindTargetForTankStrategy : public FindNonCcTargetStrategy
 {
@@ -104,6 +106,53 @@ public:
         return 0;
     }
 };
+
+// Adapted from jrad7's proposal for #2625. Keep the sheep out of the shared attacker list.
+Unit* TankTargetValue::FindLastSheep(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    Group* group = bot->GetGroup();
+    if (!group || group->isRaidGroup() || bot->InBattleground() || bot->duel || !PlayerbotAI::IsTank(bot) ||
+        !botAI->AllowActivity(ALL_ACTIVITY) ||
+        !botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->RefGet().empty())
+        return nullptr;
+
+    // Check live threat again at action time. A second mob can enter combat after the trigger fires.
+    ObjectGuid candidate;
+    for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
+    {
+        Player* member = itr->GetSource();
+        if (!member || !member->IsInWorld() || !member->IsAlive() || member->GetMap() != bot->GetMap() ||
+            !member->IsInCombat())
+            continue;
+
+        if (member->GetCombatManager().HasPvPCombat())
+            return nullptr;
+
+        auto const& threats = member->GetThreatMgr().GetThreatenedByMeList();
+        if (threats.empty())
+            continue;
+
+        if (threats.size() != 1 || (candidate && candidate != threats.begin()->first))
+            return nullptr;
+
+        candidate = threats.begin()->first;
+    }
+
+    Unit* target = botAI->GetUnit(candidate);
+    if (!target || !target->IsPolymorphed() || target->IsControlledByPlayer() || target->HasFearAura() ||
+        target->HasUnitState(UNIT_STATE_ISOLATED) || !bot->IsWithinDistInMap(target, sPlayerbotAIConfig.SightDistance) ||
+        !bot->IsValidAttackTarget(target) || !AttackersValue::IsValidTarget(target, bot))
+        return nullptr;
+
+    // The party can assign any icon to crowd control.
+    for (uint8 icon = 0; icon < TARGETICONCOUNT; ++icon)
+        if (group->GetTargetIcon(icon) == candidate)
+            return nullptr;
+
+    GuidSet const exclusions = GatherStrategyTargetExclusions(botAI, TargetValueExclusionType::TankTarget);
+    return exclusions.find(candidate) == exclusions.end() ? target : nullptr;
+}
 
 Unit* TankTargetValue::Calculate()
 {

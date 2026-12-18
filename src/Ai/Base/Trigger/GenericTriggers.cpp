@@ -486,7 +486,7 @@ bool HasNoAuraTrigger::IsActive() { return !botAI->HasAura(getName(), GetTarget(
 bool TankAssistTrigger::IsActive()
 {
     if (!AI_VALUE(uint8, "attacker count"))
-        return false;
+        return bot->GetGroup() && !AI_VALUE(Unit*, "current target") && AI_VALUE(bool, "last sheep");
 
     Unit* currentTarget = AI_VALUE(Unit*, "current target");
     if (!currentTarget)

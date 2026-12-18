@@ -17,6 +17,7 @@
 #include "PvpValues.h"
 #include "RtiTargetValue.h"
 #include "ServerFacade.h"
+#include "TankTargetValue.h"
 
 bool AttackEnemyPlayerAction::isUseful()
 {
@@ -166,6 +167,14 @@ bool AttackAnythingAction::isUseful()
 }
 
 bool AttackAnythingAction::isPossible() { return GetTarget() && AttackAction::isPossible(); }
+
+Unit* TankAssistAction::GetTarget()
+{
+    if (Unit* target = AttackAction::GetTarget())
+        return target;
+
+    return TankTargetValue::FindLastSheep(botAI);
+}
 
 bool DpsAssistAction::isUseful()
 {
