@@ -878,6 +878,13 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
             return true;
         }
 
+        // RideTransport returns false while a ship is moving; that is normal travel, not a failed route.
+        if (bot->GetTransport() || bot->IsBeingTeleported())
+        {
+            data.routeFailSince = 0;
+            return true;
+        }
+
         if (!data.routeFailSince)
             data.routeFailSince = getMSTime();
         else if (GetMSTimeDiffToNow(data.routeFailSince) >= ROUTE_FAIL_TIMEOUT_MS)
@@ -1285,6 +1292,13 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
     if (botPos.distance(data.pos) > 10.0f && !data.lastReachPOI)
     {
         if (MoveFarTo(data.pos))
+        {
+            data.routeFailSince = 0;
+            return true;
+        }
+
+        // RideTransport returns false while a ship is moving; that is normal travel, not a failed route.
+        if (bot->GetTransport() || bot->IsBeingTeleported())
         {
             data.routeFailSince = 0;
             return true;
