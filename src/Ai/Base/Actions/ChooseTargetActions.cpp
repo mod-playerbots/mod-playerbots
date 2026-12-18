@@ -169,15 +169,18 @@ bool AttackAnythingAction::isUseful()
 
 bool AttackAnythingAction::isPossible() { return GetTarget() && AttackAction::isPossible(); }
 
-bool TankAssistAction::Execute(Event /*event*/)
+bool TankAssistAction::Execute(Event event)
 {
-    if (Unit* target = GetTarget())
-        return Attack(target);
+    if (event.GetSource() != "last sheep")
+        return AttackAction::Execute(event);
 
-    // A queued assist must not adopt a target another action has already picked.
     CurrentTargetValue* current = CurrentTargetValue::GetCurrent(context);
     if (current->Get() || !botAI->HasStrategy("tank assist", botAI->GetState()))
         return false;
+
+    // A replacement must pass the ordinary assist trigger's range check.
+    if (Unit* target = GetTarget())
+        return AI_VALUE(uint8, "attacker count") && Attack(target);
 
     Unit* sheep = TankTargetValue::FindLastSheep(botAI);
     if (!sheep || !Attack(sheep))
