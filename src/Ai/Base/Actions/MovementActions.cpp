@@ -1258,11 +1258,15 @@ bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, Retr
 
     EmitDebugMove("MoveAway", "mmap", target->GetPositionX(), target->GetPositionY(), target->GetPositionZ());
     float init_angle = target->GetAngle(bot);
-    bool const groundedFlee = terrain == RetreatTerrain::Grounded && bot->GetMap()->IsDungeon() &&
-                              !bot->GetVehicle() && !bot->GetTransport() && !bot->IsFlying() && !bot->isSwimming() &&
-                              !bot->HasUnitMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR |
-                                                        MOVEMENTFLAG_HOVER | MOVEMENTFLAG_WATERWALKING) &&
-                              !(bot->GetLiquidData().Status & MAP_LIQUID_STATUS_IN_CONTACT);
+    bool groundedFlee = false;
+    if (terrain == RetreatTerrain::Grounded && bot->GetMap()->IsDungeon() && !bot->GetVehicle() && !bot->GetTransport())
+    {
+        // Refresh stale swim and water-walk flags before deciding whether this is a ground move.
+        UpdateMovementState();
+        groundedFlee = !bot->IsFlying() && !bot->isSwimming() && !bot->Unit::IsFalling() &&
+                       !bot->HasUnitMovementFlag(MOVEMENTFLAG_HOVER | MOVEMENTFLAG_WATERWALKING) &&
+                       !(bot->GetLiquidData().Status & MAP_LIQUID_STATUS_IN_CONTACT);
+    }
 
     auto tryDirection = [&](float angle)
     {
