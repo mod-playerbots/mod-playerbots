@@ -7,6 +7,7 @@
 #include "BWLTriggers.h"
 #include "BWLHelpers.h"
 #include "Playerbots.h"
+#include "PullStrategy.h"
 
 using namespace BlackwingLairHelpers;
 
@@ -138,12 +139,75 @@ bool BwlNefarianCorruptedTotemTrigger::IsActive()
 
 // Trash
 
-bool BwlDeathTalonWyrmguardTankTrigger::IsActive()
+bool BwlDeathTalonWyrmguardPackEngagedTrigger::IsActive()
 {
-    return PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "death talon wyrmguard");
+    return !GetWyrmguardAttackers(botAI).empty();
+}
+
+bool BwlDeathTalonWyrmguardMarkTrigger::IsActive()
+{
+    return IsNearWyrmguardPack(bot) || !GetWyrmguardAttackers(botAI).empty();
+}
+
+bool BwlDeathTalonWyrmguardHoldActiveTrigger::IsActive()
+{
+    return !PlayerbotAI::IsTank(bot) && IsWyrmguardHoldActive(botAI);
+}
+
+bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
+{
+    if (!PlayerbotAI::IsTank(bot))
+        return false;
+
+    WyrmguardOwners const owners = GetWyrmguardOwners(botAI);
+    Unit const* wyrmguard = GetAssignedWyrmguard(bot, owners);
+    if (!wyrmguard)
+        return false;
+
+    // An owner taunts its Wyrmguard as soon as it is in reach, whoever it attacks, and does not walk to it.
+    if (wyrmguard->GetVictim() != bot)
+        return bot->GetExactDist(wyrmguard) <= WYRMGUARD_TAKE_RANGE;
+
+    Unit const* target = AI_VALUE(Unit*, "current target");
+    return !target || (IsPackWyrmguard(target) && IsAssignedToOtherTank(bot, target, owners));
+}
+
+bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()
+{
+    if (!PlayerbotAI::IsTank(bot))
+        return false;
+
+    Unit const* wyrmguard = GetAssignedWyrmguard(botAI);
+    return wyrmguard && wyrmguard->GetVictim() == bot && FindWyrmguardToSpreadFrom(botAI, wyrmguard);
 }
 
 bool BwlDeathTalonWyrmguardRangedTrigger::IsActive()
 {
-    return PlayerbotAI::IsRanged(bot) && AI_VALUE2(Unit*, "find target", "death talon wyrmguard");
+    return PlayerbotAI::IsRanged(bot) && FindWyrmguardToMoveAwayFrom(botAI);
+}
+
+bool BwlDeathTalonWyrmguardPullBackTrigger::IsActive()
+{
+    return PlayerbotAI::IsTank(bot) && FindWyrmguardToPullBack(botAI);
+}
+
+bool BwlDeathTalonWyrmguardTakePositionTrigger::IsActive()
+{
+    return IsWyrmguardStationActive(botAI);
+}
+
+bool BwlDeathTalonWyrmguardPullStanceTrigger::IsActive()
+{
+    return IsWyrmguardPullStanceDue(botAI);
+}
+
+bool BwlDeathTalonWyrmguardPullEndTrigger::IsActive()
+{
+    if (!PlayerbotAI::IsTank(bot))
+        return false;
+
+    PullStrategy const* strategy = PullStrategy::Get(botAI);
+    Unit const* target = strategy ? strategy->GetTarget() : nullptr;
+    return IsPackWyrmguard(target) && (GetWyrmguardPuller(botAI) != bot || NeedsWyrmguardPullStance(botAI) ||
+                                       IsWyrmguardPullWaitOver(botAI));
 }

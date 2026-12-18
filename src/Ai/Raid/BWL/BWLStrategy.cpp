@@ -59,8 +59,24 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("bwl nefarian corrupted totem", {
         NextAction("bwl nefarian kill corrupted totem", ACTION_RAID + 1) }));
 
-    triggers.push_back(new TriggerNode("bwl death talon wyrmguard tank", {
-        NextAction("bwl death talon wyrmguard tank move away", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pack engaged", {
+        NextAction("bwl death talon wyrmguard start hold", ACTION_RAID + 2) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard mark", {
+        NextAction("bwl death talon wyrmguard mark", ACTION_RAID + 1) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard hold active", {
+        NextAction("bwl death talon wyrmguard hold select", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard take", {
+        NextAction("bwl death talon wyrmguard take", ACTION_RAID + 1) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull stance", {
+        NextAction("bwl death talon wyrmguard pull stance", ACTION_RAID + 5) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull end", {
+        NextAction("bwl death talon wyrmguard pull end", ACTION_RAID + 4) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull back", {
+        NextAction("bwl death talon wyrmguard pull back", ACTION_RAID + 3) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard take position", {
+        NextAction("bwl death talon wyrmguard take position", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard tank spread", {
+        NextAction("bwl death talon wyrmguard tank spread", ACTION_RAID) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard ranged", {
         NextAction("bwl death talon wyrmguard ranged move away", ACTION_RAID) }));
 }
@@ -73,6 +89,44 @@ void RaidBwlStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new EbonrocShadowMultiplier(botAI));
     multipliers.push_back(new NefarianCorruptedHealingMultiplier(botAI));
     multipliers.push_back(new NefarianCorruptedTotemMultiplier(botAI));
+    multipliers.push_back(new DeathTalonWyrmguardDpsHoldMultiplier(botAI));
+    multipliers.push_back(new DeathTalonWyrmguardPullMultiplier(botAI));
+    multipliers.push_back(new DeathTalonWyrmguardTankMultiplier(botAI));
+}
+
+void RaidBwlStrategy::AppendWyrmguardTankExclusions(GuidSet& exclusions)
+{
+    auto const owners = BlackwingLairHelpers::GetWyrmguardOwners(botAI);
+    if (owners.empty())
+        return;
+
+    // A tank without its own Wyrmguard attacks the DPS kill target.
+    Player* bot = botAI->GetBot();
+    bool hasOwn = false;
+    std::vector<Unit*> wyrmguards;
+    for (auto const& [wyrmguard, owner] : owners)
+    {
+        hasOwn |= owner == bot;
+        wyrmguards.push_back(wyrmguard);
+    }
+
+    Unit const* killTarget = hasOwn ? nullptr : BlackwingLairHelpers::GetWyrmguardKillTarget(wyrmguards);
+    for (auto const& [wyrmguard, owner] : owners)
+    {
+        if (wyrmguard != killTarget && owner && owner != bot)
+            exclusions.insert(wyrmguard->GetGUID());
+    }
+}
+
+void RaidBwlStrategy::AppendWyrmguardDpsExclusions(GuidSet& exclusions)
+{
+    std::vector<Unit*> const wyrmguards = BlackwingLairHelpers::GetWyrmguardAttackers(botAI);
+    Unit const* killTarget = BlackwingLairHelpers::GetWyrmguardKillTarget(wyrmguards);
+    for (Unit const* wyrmguard : wyrmguards)
+    {
+        if (wyrmguard != killTarget)
+            exclusions.insert(wyrmguard->GetGUID());
+    }
 }
 
 void RaidBwlStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
@@ -88,11 +142,17 @@ void RaidBwlStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExc
             if (Unit* nefarian = AI_VALUE2(Unit*, "find target", "nefarian"))
                 exclusions.insert(nefarian->GetGUID());
         }
+
+        if (type == TargetValueExclusionType::DpsTarget)
+            AppendWyrmguardDpsExclusions(exclusions);
+
         return;
     }
 
     if (type != TargetValueExclusionType::TankTarget)
         return;
+
+    AppendWyrmguardTankExclusions(exclusions);
 
     if (Unit* broodlord = AI_VALUE2(Unit*, "find target", "broodlord lashlayer"))
     {

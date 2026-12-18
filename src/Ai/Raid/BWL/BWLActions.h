@@ -10,6 +10,7 @@
 #include "Action.h"
 #include "AttackAction.h"
 #include "MovementActions.h"
+#include "PullActions.h"
 
 // General
 
@@ -98,12 +99,71 @@ public:
 
 // Trash
 
-class BwlDeathTalonWyrmguardTankMoveAwayAction : public MovementAction
+class BwlDeathTalonWyrmguardStartHoldAction : public Action
 {
 public:
-    BwlDeathTalonWyrmguardTankMoveAwayAction(PlayerbotAI* botAI) : MovementAction(botAI, "bwl death talon wyrmguard tank move away") {}
-    Unit* GetTarget() override;
-    bool isUseful() override;
+    BwlDeathTalonWyrmguardStartHoldAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard start hold") {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardMarkAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardMarkAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard mark") {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardHoldSelectAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardHoldSelectAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard hold select") {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardTakeAction : public AttackAction
+{
+public:
+    BwlDeathTalonWyrmguardTakeAction(PlayerbotAI* botAI) : AttackAction(botAI, "bwl death talon wyrmguard take") {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardTankSpreadAction : public MovementAction
+{
+public:
+    BwlDeathTalonWyrmguardTankSpreadAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bwl death talon wyrmguard tank spread") {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardPullBackAction : public MovementAction
+{
+public:
+    BwlDeathTalonWyrmguardPullBackAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bwl death talon wyrmguard pull back") {}
+    bool Execute(Event event) override;
+};
+
+// Ends a request that the puller will not tag, and tells the leader why.
+class BwlDeathTalonWyrmguardPullEndAction : public PullEndAction
+{
+public:
+    BwlDeathTalonWyrmguardPullEndAction(PlayerbotAI* botAI) : PullEndAction(botAI) {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardPullStanceAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardPullStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "bwl death talon wyrmguard pull stance") {}
+    bool Execute(Event event) override;
+};
+
+class BwlDeathTalonWyrmguardTakePositionAction : public MovementAction
+{
+public:
+    BwlDeathTalonWyrmguardTakePositionAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bwl death talon wyrmguard take position") {}
     bool Execute(Event event) override;
 };
 
@@ -113,6 +173,9 @@ public:
     BwlDeathTalonWyrmguardRangedMoveAwayAction(PlayerbotAI* botAI) : MovementAction(botAI, "bwl death talon wyrmguard ranged move away") {}
     Unit* GetTarget() override;
     bool Execute(Event event) override;
+
+private:
+    bool MoveAwayFromWyrmguard(Unit* wyrmguard, float distance);
 };
 
 #endif

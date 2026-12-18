@@ -56,4 +56,29 @@ public:
     float GetValue(Action* action) override;
 };
 
+// DPS on a Wyrmguard waits until tanks hold all of them 23 yd apart, for 20 s at most: a tank that cannot spread them
+// must not leave the raid idle.
+class DeathTalonWyrmguardDpsHoldMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardDpsHoldMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard dps hold") {}
+    float GetValue(Action* action) override;
+};
+
+// Only the puller tags an unengaged Wyrmguard, and it waits until Ebonroc is clear. The pull request of the pull
+// strategy stays while it waits, and the strategy's own return to the pull position does not run.
+class DeathTalonWyrmguardPullMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardPullMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard pull") {}
+    float GetValue(Action* action) override;
+};
+
+class DeathTalonWyrmguardTankMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardTankMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard tank") {}
+    float GetValue(Action* action) override;
+};
+
 #endif
