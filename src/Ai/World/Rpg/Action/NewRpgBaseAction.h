@@ -22,6 +22,7 @@ struct POIInfo
 {
     G3D::Vector2 pos;
     int32 objectiveIdx;
+    uint32 mapId{0};        // quest_poi.MapId
     uint32 poiId{0};        // quest_poi.Id, the key for the baked Z store
     uint32 triggerId{0};    // area trigger entry for an explore POI, 0 otherwise
     bool hasBakedZ{false};  // pos comes from the baked store and z is the baked floor
@@ -57,6 +58,7 @@ public:
 protected:
     /* MOVEMENT RELATED */
     bool MoveFarTo(WorldPosition dest);
+    bool CanTravelToDestination(WorldPosition const& dest);
     bool MoveWorldObjectTo(ObjectGuid guid, float distance = INTERACTION_DISTANCE);
     bool MoveRandomNear(float moveStep = 50.0f, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, WorldObject* center = nullptr);
 

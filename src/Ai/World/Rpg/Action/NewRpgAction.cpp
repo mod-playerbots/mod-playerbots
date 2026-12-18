@@ -71,7 +71,7 @@ bool IsSpawnActive(Player* bot, ObjectGuid::LowType spawnId, bool gameObject)
     if (gameObject)
     {
         GameObjectData const* data = sObjectMgr->GetGameObjectData(spawnId);
-        if (!data)
+        if (!data || data->mapid != map->GetId())
             return false;
         if (data->spawnGroupId && !map->IsSpawnGroupActive(data->spawnGroupId))
             return false;
@@ -81,7 +81,7 @@ bool IsSpawnActive(Player* bot, ObjectGuid::LowType spawnId, bool gameObject)
     else
     {
         CreatureData const* data = sObjectMgr->GetCreatureData(spawnId);
-        if (!data)
+        if (!data || data->mapid != map->GetId())
             return false;
         if (data->spawnGroupId && !map->IsSpawnGroupActive(data->spawnGroupId))
             return false;
@@ -581,6 +581,7 @@ bool NewRpgDoQuestAction::Execute(Event /*event*/)
 bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
 {
     uint32 questId = data.questId;
+    WorldPosition botPos(bot);
     if (data.pos != WorldPosition())
     {
         /// @TODO: extract to a new function
@@ -658,6 +659,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     {
         // Spawn-backed objectives first: exact 3D positions (cave floors, tower platforms).
         bool spawnResolved = false;
+        bool unreachableSpawn = false;
         std::vector<QuestObjectivePosition> objectivePositions;
         if (GetQuestObjectivePositions(bot, questId, objectivePositions, false))
         {
@@ -669,9 +671,13 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
                     data.failedObjectiveSpawns.count({candidate.gameObject, candidate.spawnId}))
                     continue;
 
-                float const distance = bot->GetDistance(candidate.pos.GetPositionX(),
-                                                        candidate.pos.GetPositionY(),
-                                                        candidate.pos.GetPositionZ());
+                if (!CanTravelToDestination(candidate.pos))
+                {
+                    unreachableSpawn = true;
+                    continue;
+                }
+
+                float const distance = botPos.distance(candidate.pos);
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;
@@ -682,9 +688,10 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
             if (best)
             {
                 LOG_DEBUG("playerbots",
-                          "[New RPG] {} quest {} destination source=spawn idx={} ({:.1f}, {:.1f}, {:.1f}) {:.0f} yd",
-                          bot->GetName(), questId, best->objectiveIdx, best->pos.GetPositionX(),
-                          best->pos.GetPositionY(), best->pos.GetPositionZ(), bestDistance);
+                          "[New RPG] {} quest {} destination source=spawn idx={} map{} ({:.1f}, {:.1f}, {:.1f}) "
+                          "{:.0f} yd",
+                          bot->GetName(), questId, best->objectiveIdx, best->pos.GetMapId(),
+                          best->pos.GetPositionX(), best->pos.GetPositionY(), best->pos.GetPositionZ(), bestDistance);
 
                 data.lastReachPOI = 0;
                 data.pos = best->pos;
@@ -706,27 +713,50 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
             std::vector<POIInfo> poiInfo;
             if (!GetQuestPOIPosAndObjectiveIdx(questId, poiInfo))
             {
+                if (unreachableSpawn)
+                {
+                    botAI->lowPriorityQuest.insert(questId);
+                    botAI->RecordQuestAbandoned(questId, QuestAbandonReason::NoProgress);
+                }
                 // can't find a poi pos to go, stop doing quest for now
                 botAI->rpgInfo.ChangeToIdle();
                 return true;
             }
-            uint32 rndIdx = urand(0, poiInfo.size() - 1);
-            POIInfo const& poi = poiInfo[rndIdx];
+
+            std::vector<POIInfo> reachablePois;
+            for (POIInfo const& candidate : poiInfo)
+            {
+                WorldPosition const dest(candidate.mapId, candidate.pos.x, candidate.pos.y, candidate.z);
+                if (CanTravelToDestination(dest))
+                    reachablePois.push_back(candidate);
+            }
+            if (reachablePois.empty())
+            {
+                botAI->lowPriorityQuest.insert(questId);
+                botAI->RecordQuestAbandoned(questId, QuestAbandonReason::NoProgress);
+                botAI->rpgInfo.ChangeToIdle();
+                return true;
+            }
+
+            uint32 const rndIdx = urand(0, reachablePois.size() - 1);
+            POIInfo const& poi = reachablePois[rndIdx];
             float dx = poi.pos.x, dy = poi.pos.y;
             float dz = poi.z;
 
             if (poi.hasBakedZ)
             {
-                LOG_DEBUG("playerbots", "[New RPG] {} quest {} destination source=baked ({:.1f}, {:.1f}, {:.1f})",
-                          bot->GetName(), questId, dx, dy, dz);
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} destination source=baked map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
             }
             else
             {
-                LOG_DEBUG("playerbots", "[New RPG] {} quest {} destination source=poi ({:.1f}, {:.1f}, {:.1f})",
-                          bot->GetName(), questId, dx, dy, dz);
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} destination source=poi map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
             }
 
-            WorldPosition pos(bot->GetMapId(), dx, dy, dz);
+            WorldPosition pos(poi.mapId, dx, dy, dz);
             data.lastReachPOI = 0;
             data.pos = pos;
             data.objectiveIdx = poi.objectiveIdx;
@@ -761,7 +791,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
 
         // The trigger position/volume can change under the same ID; a saved destination outside
         // the live volume must be resolved again instead of walking the old route.
-        if (!exploreTrigger || exploreTrigger->map != bot->GetMapId() ||
+        if (!exploreTrigger || exploreTrigger->map != data.pos.GetMapId() ||
             !NewRpgHelpers::IsPositionInAreaTrigger(exploreTrigger, data.pos.GetPositionX(),
                                                      data.pos.GetPositionY(), data.pos.GetPositionZ()))
         {
@@ -792,7 +822,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     float const arrivalDistance = exploreObjective ? 0.5f : 10.0f;
     bool const needApproach = exploreObjective
                                   ? (!exploreInside && !data.lastReachPOI)
-                                  : (bot->GetDistance(data.pos) > arrivalDistance && !data.lastReachPOI);
+                                  : (botPos.distance(data.pos) > arrivalDistance && !data.lastReachPOI);
     if (needApproach)
     {
         if (MoveFarTo(data.pos))
@@ -940,10 +970,13 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
 
 bool NewRpgDoQuestAction::SelectSpawnTurnInDestination(NewRpgInfo::DoQuest& data, uint32 questId)
 {
+    data.enderUnreachable = false;
+
     std::vector<QuestObjectivePosition> enderPositions;
     if (!GetQuestObjectivePositions(bot, questId, enderPositions, true))
         return false;
 
+    WorldPosition botPos(bot);
     QuestObjectivePosition const* best = nullptr;
     float bestDistance = std::numeric_limits<float>::max();
     for (QuestObjectivePosition const& candidate : enderPositions)
@@ -957,8 +990,13 @@ bool NewRpgDoQuestAction::SelectSpawnTurnInDestination(NewRpgInfo::DoQuest& data
             if (!NewRpgHelpers::IsQuestEnder(ender, questId) || !NewRpgHelpers::CanInteractWithQuestGiver(bot, ender))
                 continue;
 
-        float const distance =
-            bot->GetDistance(candidate.pos.GetPositionX(), candidate.pos.GetPositionY(), candidate.pos.GetPositionZ());
+        if (!CanTravelToDestination(candidate.pos))
+        {
+            data.enderUnreachable = true;
+            continue;
+        }
+
+        float const distance = botPos.distance(candidate.pos);
         if (distance < bestDistance)
         {
             bestDistance = distance;
@@ -969,9 +1007,9 @@ bool NewRpgDoQuestAction::SelectSpawnTurnInDestination(NewRpgInfo::DoQuest& data
     if (!best)
         return false;
 
-    LOG_DEBUG("playerbots", "[New RPG] {} quest {} turn-in source=spawn ({:.1f}, {:.1f}, {:.1f}) {:.0f} yd",
-              bot->GetName(), questId, best->pos.GetPositionX(), best->pos.GetPositionY(), best->pos.GetPositionZ(),
-              bestDistance);
+    LOG_DEBUG("playerbots", "[New RPG] {} quest {} turn-in source=spawn map{} ({:.1f}, {:.1f}, {:.1f}) {:.0f} yd",
+              bot->GetName(), questId, best->pos.GetMapId(), best->pos.GetPositionX(), best->pos.GetPositionY(),
+              best->pos.GetPositionZ(), bestDistance);
 
     data.lastReachPOI = 0;
     data.pos = best->pos;
@@ -979,6 +1017,7 @@ bool NewRpgDoQuestAction::SelectSpawnTurnInDestination(NewRpgInfo::DoQuest& data
     data.enderSpawnId = best->spawnId;
     data.enderIsGameObject = best->gameObject;
     data.enderMissing = false;
+    data.enderUnreachable = false;
     return true;
 }
 
@@ -991,6 +1030,8 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
         botAI->rpgInfo.ChangeToIdle();
         return true;
     }
+
+    WorldPosition botPos(bot);
 
     if (data.objectiveIdx != -1)
     {
@@ -1008,9 +1049,9 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
             std::vector<POIInfo> poiInfo;
             if (!GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
             {
-                // No usable spawn ender or reward POI remains. Only a missing ender is made
-                // permanent; a distance/zone rejection stays retryable.
-                if (data.enderMissing)
+                // No usable spawn ender or reward POI remains. Only a missing or unreachable
+                // ender is made permanent; a distance/zone rejection stays retryable.
+                if (data.enderMissing || data.enderUnreachable)
                 {
                     botAI->lowPriorityQuest.insert(questId);
                     botAI->RecordQuestAbandoned(questId, QuestAbandonReason::CannotTurnIn);
@@ -1018,27 +1059,45 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
                 botAI->rpgInfo.ChangeToIdle();
                 return false;
             }
-            assert(poiInfo.size() > 0);
+
+            std::vector<POIInfo> reachablePois;
+            for (POIInfo const& candidate : poiInfo)
+            {
+                WorldPosition const dest(candidate.mapId, candidate.pos.x, candidate.pos.y, candidate.z);
+                if (CanTravelToDestination(dest))
+                    reachablePois.push_back(candidate);
+            }
+            if (reachablePois.empty())
+            {
+                botAI->lowPriorityQuest.insert(questId);
+                botAI->RecordQuestAbandoned(questId, QuestAbandonReason::CannotTurnIn);
+                botAI->rpgInfo.ChangeToIdle();
+                return false;
+            }
+
             // now we get the place to get rewarded
-            POIInfo const& poi = poiInfo[0];
+            POIInfo const& poi = reachablePois.front();
             float dx = poi.pos.x, dy = poi.pos.y, dz = poi.z;
 
             if (poi.hasBakedZ)
             {
-                LOG_DEBUG("playerbots", "[New RPG] {} quest {} turn-in source=baked ({:.1f}, {:.1f}, {:.1f})",
-                          bot->GetName(), questId, dx, dy, dz);
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} turn-in source=baked map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
             }
             else
             {
-                LOG_DEBUG("playerbots", "[New RPG] {} quest {} turn-in source=poi ({:.1f}, {:.1f}, {:.1f})",
-                          bot->GetName(), questId, dx, dy, dz);
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} turn-in source=poi map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
             }
 
             data.lastReachPOI = 0;
-            data.pos = WorldPosition(bot->GetMapId(), dx, dy, dz);
+            data.pos = WorldPosition(poi.mapId, dx, dy, dz);
             data.objectiveIdx = -1;
             data.enderSpawnId = 0;
             data.enderMissing = false;
+            data.enderUnreachable = false;
         }
     }
 
@@ -1047,7 +1106,7 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 
     // A spawn that only loaded while approaching can still fail the interaction check. Drop it
     // and reselect the next nearest ender instead of waiting out the full turn-in timeout.
-    if (data.objectiveIdx == -1 && data.enderSpawnId && bot->GetDistance(data.pos) <= 10.0f)
+    if (data.objectiveIdx == -1 && data.enderSpawnId && botPos.distance(data.pos) <= 10.0f)
     {
         QuestObjectivePosition current{-1, data.pos, data.enderSpawnId, data.enderIsGameObject};
         WorldObject* ender = FindLoadedSpawn(bot, current);
@@ -1081,7 +1140,7 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
         }
     }
 
-    if (bot->GetDistance(data.pos) > 10.0f && !data.lastReachPOI)
+    if (botPos.distance(data.pos) > 10.0f && !data.lastReachPOI)
     {
         if (MoveFarTo(data.pos))
             return true;

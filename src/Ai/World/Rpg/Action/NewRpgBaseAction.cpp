@@ -9,6 +9,7 @@
 #include "ChatHelper.h"
 #include "Creature.h"
 #include "CreatureData.h"
+#include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameObject.h"
 #include "GameObjectData.h"
@@ -45,6 +46,7 @@
 #include "StatsWeightCalculator.h"
 #include "Timer.h"
 #include "TravelMgr.h"
+#include "TravelNode.h"
 #include "G3D/Vector2.h"
 #include <algorithm>
 #include <cmath>
@@ -399,6 +401,28 @@ uint32 NewRpgBaseAction::BestRewardIndex(Quest const* quest)
 
 namespace
 {
+bool LongRangeTravelEnabled()
+{
+    return sPlayerbotAIConfig.EnableTravelNodes && !sTravelNodeMap.getNodes().empty();
+}
+
+bool IsDestinationAllowed(Player* bot, uint32 mapId, float x, float y, float z)
+{
+    if (!sMapStore.LookupEntry(mapId) || !Acore::IsValidMapCoord(x, y, z))
+        return false;
+
+    if (LongRangeTravelEnabled())
+        return true;
+
+    if (mapId != bot->GetMapId())
+        return false;
+
+    if (bot->GetDistance2d(x, y) >= 1500.0f)
+        return false;
+
+    return bot->GetZoneId() == bot->GetMap()->GetZoneId(bot->GetPhaseMask(), x, y, z);
+}
+
 // Spawn positions for one creature/gameobject entry, built once from the core spawn stores.
 // Quest objectives and quest-ender relations are read live from ObjectMgr on every lookup, so
 // .reload quest_template / creature_questender / gameobject_questender take effect without
@@ -456,7 +480,8 @@ QuestSpawnMap const& GetQuestSpawnMap()
 
 bool IsSpawnVisibleTo(Player* bot, QuestSpawn const& spawn)
 {
-    if (spawn.pos.GetMapId() != bot->GetMapId())
+    bool const sameMap = spawn.pos.GetMapId() == bot->GetMapId();
+    if (!sameMap && !LongRangeTravelEnabled())
         return false;
 
     // A zero spawn mask never loads for any difficulty, so the bitwise test filters it out. A zero
@@ -464,7 +489,10 @@ bool IsSpawnVisibleTo(Player* bot, QuestSpawn const& spawn)
     if (!(spawn.phaseMask & bot->GetPhaseMask()))
         return false;
 
-    if (!(spawn.spawnMask & (1u << bot->GetMap()->GetSpawnMode())))
+    // World maps use spawn mode 0. A destination map is not loaded until the bot arrives, so its
+    // live spawn group and pool state is checked on arrival.
+    uint32 const spawnMode = sameMap ? bot->GetMap()->GetSpawnMode() : 0;
+    if (!(spawn.spawnMask & (1u << spawnMode)))
         return false;
 
     // `.reload spawn_group` and deletes can change the live record after the index is built.
@@ -487,6 +515,9 @@ bool IsSpawnVisibleTo(Player* bot, QuestSpawn const& spawn)
         spawnGroupId = data->spawnGroupId;
     }
 
+    if (!sameMap)
+        return true;
+
     if (spawnGroupId && !bot->GetMap()->IsSpawnGroupActive(spawnGroupId))
         return false;
 
@@ -507,12 +538,8 @@ bool IsSpawnVisibleTo(Player* bot, QuestSpawn const& spawn)
 
 bool IsSpawnDestinationAllowed(Player* bot, QuestSpawn const& spawn)
 {
-    // Match the POI path's reachability gates so a remote spawn cannot override a nearby POI.
-    if (bot->GetDistance2d(spawn.pos.GetPositionX(), spawn.pos.GetPositionY()) >= 1500.0f)
-        return false;
-
-    return bot->GetZoneId() == bot->GetMap()->GetZoneId(bot->GetPhaseMask(), spawn.pos.GetPositionX(),
-                                                        spawn.pos.GetPositionY(), spawn.pos.GetPositionZ());
+    return IsDestinationAllowed(bot, spawn.pos.GetMapId(), spawn.pos.GetPositionX(), spawn.pos.GetPositionY(),
+                                spawn.pos.GetPositionZ());
 }
 
 // Quest -> area triggers. ObjectMgr indexes trigger -> quest only, so keep the reverse mapping
@@ -550,7 +577,7 @@ bool NewRpgBaseAction::GetQuestObjectivePositions(Player* bot, uint32 questId,
 
     QuestSpawnMap const& spawns = GetQuestSpawnMap();
 
-    auto addEntry = [&](int32 entry, int32 objectiveIdx, bool gateDestination)
+    auto addEntry = [&](int32 entry, int32 objectiveIdx)
     {
         auto itr = spawns.find(entry);
         if (itr == spawns.end())
@@ -558,7 +585,7 @@ bool NewRpgBaseAction::GetQuestObjectivePositions(Player* bot, uint32 questId,
 
         for (QuestSpawn const& spawn : itr->second)
         {
-            if (!IsSpawnVisibleTo(bot, spawn) || (gateDestination && !IsSpawnDestinationAllowed(bot, spawn)))
+            if (!IsSpawnVisibleTo(bot, spawn) || !IsSpawnDestinationAllowed(bot, spawn))
                 continue;
 
             outPositions.push_back({objectiveIdx, spawn.pos, spawn.spawnId, spawn.gameObject});
@@ -567,16 +594,14 @@ bool NewRpgBaseAction::GetQuestObjectivePositions(Player* bot, uint32 questId,
 
     if (toComplete)
     {
-        // Quest-ender relations are read live, so relation reloads apply immediately. Turn-ins
-        // obey the same distance/zone gates as the POI reward path; a far spawn cannot turn a
-        // local quest action into cross-zone travel.
+        // Quest-ender relations are read live, so relation reloads apply immediately.
         for (auto const& relation : *sObjectMgr->GetCreatureQuestInvolvedRelationMap())
             if (relation.second == questId)
-                addEntry(int32(relation.first), -1, true);
+                addEntry(int32(relation.first), -1);
 
         for (auto const& relation : *sObjectMgr->GetGOQuestInvolvedRelationMap())
             if (relation.second == questId)
-                addEntry(-int32(relation.first), -1, true);
+                addEntry(-int32(relation.first), -1);
 
         return !outPositions.empty();
     }
@@ -594,7 +619,7 @@ bool NewRpgBaseAction::GetQuestObjectivePositions(Player* bot, uint32 questId,
         if (!entry || status.CreatureOrGOCount[slot] >= quest->RequiredNpcOrGoCount[slot])
             continue;
 
-        addEntry(entry, int32(slot), true);
+        addEntry(entry, int32(slot));
     }
 
     return !outPositions.empty();
@@ -637,7 +662,7 @@ bool NewRpgBaseAction::HasQuestDestination(uint32 questId)
 WorldObject* NewRpgBaseAction::FindLoadedSpawn(Player* bot, QuestObjectivePosition const& candidate)
 {
     Map* map = bot->GetMap();
-    if (!map)
+    if (!map || candidate.pos.GetMapId() != map->GetId())
         return nullptr;
 
     if (candidate.gameObject)
@@ -665,6 +690,18 @@ WorldObject* NewRpgBaseAction::FindLoadedSpawn(Player* bot, QuestObjectivePositi
             return itr->second;
 
     return nullptr;
+}
+
+bool NewRpgBaseAction::CanTravelToDestination(WorldPosition const& dest)
+{
+    if (dest.GetMapId() == bot->GetMapId())
+        return true;
+
+    if (!LongRangeTravelEnabled())
+        return false;
+
+    WorldPosition botPos(bot);
+    return !sTravelNodeMap.GetFullPath(botPos, dest, bot).empty();
 }
 
 void NewRpgBaseAction::WarmUpQuestObjectiveSpawnIndex()
@@ -867,24 +904,25 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         for (uint32 id : triggerIds)
         {
             AreaTrigger const* trigger = sObjectMgr->GetAreaTrigger(id);
-            if (!trigger || trigger->map != bot->GetMapId())
+            if (!trigger)
                 continue;
 
             // The startup reverse index can be stale after a reload; keep only live relations.
             if (sObjectMgr->GetQuestForAreaTrigger(id) != questId)
                 continue;
 
+            if (!IsDestinationAllowed(bot, trigger->map, trigger->x, trigger->y, trigger->z))
+                continue;
+
             POIInfo info;
             info.objectiveIdx = QUEST_OBJECTIVE_EXPLORE;
+            info.mapId = trigger->map;
             info.pos = {trigger->x, trigger->y};
             info.z = trigger->z;
             info.triggerId = trigger->entry;
             info.hasBakedZ = true;
 
-            if (bot->GetDistance2d(info.pos.x, info.pos.y) < 1500.0f &&
-                bot->GetZoneId() == bot->GetMap()->GetZoneId(bot->GetPhaseMask(), info.pos.x, info.pos.y,
-                                                              info.z))
-                poiInfo.push_back(info);
+            poiInfo.push_back(info);
         }
     };
 
@@ -898,14 +936,14 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return !poiInfo.empty();
     }
 
-    auto triggerForPoi = [&](float x, float y) -> AreaTrigger const*
+    auto triggerForPoi = [&](uint32 mapId, float x, float y) -> AreaTrigger const*
     {
         AreaTrigger const* best = nullptr;
         float bestDistance = std::numeric_limits<float>::max();
         for (uint32 id : triggerIds)
         {
             AreaTrigger const* trigger = sObjectMgr->GetAreaTrigger(id);
-            if (!trigger || trigger->map != bot->GetMapId())
+            if (!trigger || trigger->map != mapId)
                 continue;
 
             if (sObjectMgr->GetQuestForAreaTrigger(id) != questId)
@@ -929,23 +967,29 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
                                            });
     bool const isExplore = baseExplore || hasExplorePoi;
 
-    auto resolveTerrain = [&](float x, float y, int32 objectiveIdx, uint32 poiId) -> std::optional<POIInfo>
+    auto resolveTerrain = [&](float x, float y, int32 objectiveIdx, uint32 poiId,
+                              uint32 mapId) -> std::optional<POIInfo>
     {
-        // Reject a distant POI before the terrain lookup: GetHeight/GetWaterLevel can load
-        // terrain, collision and navmesh files synchronously on a cold grid.
-        if (bot->GetDistance2d(x, y) >= 1500.0f)
+        // Terrain queries use the current map object; other maps need baked Z or a spawn/trigger.
+        if (mapId != bot->GetMapId())
+            return std::nullopt;
+
+        // Reject a distant POI before the terrain lookup when travel nodes are disabled:
+        // GetHeight/GetWaterLevel can load terrain, collision and navmesh files on a cold grid.
+        if (!LongRangeTravelEnabled() && bot->GetDistance2d(x, y) >= 1500.0f)
             return std::nullopt;
 
         POIInfo info;
         info.objectiveIdx = objectiveIdx;
         info.poiId = poiId;
+        info.mapId = mapId;
         info.pos = {x, y};
         info.z = std::max(bot->GetMap()->GetHeight(x, y, MAX_HEIGHT), bot->GetMap()->GetWaterLevel(x, y));
 
         if (info.z == INVALID_HEIGHT || info.z == VMAP_INVALID_HEIGHT_VALUE)
             return std::nullopt;
 
-        if (bot->GetZoneId() != bot->GetMap()->GetZoneId(bot->GetPhaseMask(), info.pos.x, info.pos.y, info.z))
+        if (!IsDestinationAllowed(bot, info.mapId, info.pos.x, info.pos.y, info.z))
             return std::nullopt;
 
         return info;
@@ -967,11 +1011,13 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             dy += point.y * weights[i];
         }
 
+        uint32 const mapId = qPoi.MapId;
         POIInfo info;
         info.objectiveIdx = qPoi.ObjectiveIndex;
+        info.mapId = mapId;
         info.poiId = qPoi.Id;
 
-        AreaTrigger const* trigger = triggerForPoi(dx, dy);
+        AreaTrigger const* trigger = triggerForPoi(mapId, dx, dy);
         if (isExplore && qPoi.ObjectiveIndex == QUEST_OBJECTIVE_EXPLORE && trigger)
         {
             // The POI outline is usually wider than the area trigger. Use the walkable sample
@@ -982,12 +1028,11 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             auto findSample = [&](float margin)
             {
                 return QuestPoiZStore::Instance().FindNearestWalkablePoint(
-                    questId, qPoi.Id, bot->GetMapId(), trigger->x, trigger->y, wx, wy, wz,
+                    questId, qPoi.Id, mapId, trigger->x, trigger->y, wx, wy, wz,
                     [&](float x, float y, float z)
                     {
                         return NewRpgHelpers::IsPositionInAreaTrigger(trigger, x, y, z, margin) &&
-                               bot->GetDistance2d(x, y) < 1500.0f &&
-                               bot->GetZoneId() == bot->GetMap()->GetZoneId(bot->GetPhaseMask(), x, y, z);
+                               IsDestinationAllowed(bot, mapId, x, y, z);
                     });
             };
 
@@ -1011,11 +1056,10 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         }
         else
         {
-            // Try every ranked baked candidate: a rejected far point must not suppress a nearer
-            // alternate. If none passes, fall back to the terrain destination for this POI.
+            // Try every ranked baked candidate: a rejected point must not suppress another
+            // candidate. If none passes, fall back to the terrain destination on the bot's map.
             bool bakedResolved = false;
-            for (QuestPoiZCandidate const* baked : QuestPoiZStore::Instance().LookupAll(
-                     questId, qPoi.Id, bot->GetMapId()))
+            for (QuestPoiZCandidate const* baked : QuestPoiZStore::Instance().LookupAll(questId, qPoi.Id, mapId))
             {
                 if (!Acore::IsValidMapCoord(baked->z))
                     continue;
@@ -1024,14 +1068,13 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
                     continue;
 
                 POIInfo candidate = info;
+                candidate.mapId = mapId;
                 candidate.pos = {float(qPoi.points[baked->pointIdx].x),
                                  float(qPoi.points[baked->pointIdx].y)};
                 candidate.hasBakedZ = true;
                 candidate.z = baked->z;
 
-                if (bot->GetDistance2d(candidate.pos.x, candidate.pos.y) < 1500.0f &&
-                    bot->GetZoneId() == bot->GetMap()->GetZoneId(bot->GetPhaseMask(), candidate.pos.x,
-                                                                  candidate.pos.y, candidate.z))
+                if (IsDestinationAllowed(bot, candidate.mapId, candidate.pos.x, candidate.pos.y, candidate.z))
                 {
                     info = candidate;
                     bakedResolved = true;
@@ -1040,13 +1083,10 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             }
 
             if (!bakedResolved)
-                return resolveTerrain(dx, dy, qPoi.ObjectiveIndex, qPoi.Id);
+                return resolveTerrain(dx, dy, qPoi.ObjectiveIndex, qPoi.Id, mapId);
         }
 
-        if (bot->GetDistance2d(info.pos.x, info.pos.y) >= 1500.0f)
-            return std::nullopt;
-
-        if (bot->GetZoneId() != bot->GetMap()->GetZoneId(bot->GetPhaseMask(), info.pos.x, info.pos.y, info.z))
+        if (!IsDestinationAllowed(bot, info.mapId, info.pos.x, info.pos.y, info.z))
             return std::nullopt;
 
         return info;
@@ -1057,7 +1097,10 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         for (QuestPOI const& qPoi : *poiVector)
         {
             // not the poi pos to reward quest
-            if (qPoi.MapId != bot->GetMapId() || qPoi.ObjectiveIndex != -1)
+            if (qPoi.ObjectiveIndex != -1)
+                continue;
+
+            if (!LongRangeTravelEnabled() && qPoi.MapId != bot->GetMapId())
                 continue;
 
             if (std::optional<POIInfo> info = resolvePoi(qPoi))
@@ -1097,7 +1140,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
     // Get POIs to go
     for (QuestPOI const& qPoi : *poiVector)
     {
-        if (qPoi.MapId != bot->GetMapId())
+        if (!LongRangeTravelEnabled() && qPoi.MapId != bot->GetMapId())
             continue;
 
         if (qPoi.ObjectiveIndex == QUEST_OBJECTIVE_EXPLORE)
@@ -1130,7 +1173,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
     }
 
     // Trigger-only exploration quests have no ObjectiveIndex 16 POI, but the trigger position is
-    // still a valid destination. The helper keeps every trigger that passes the distance/zone gates.
+    // still a valid destination.
     if (explorePending && !explorePoiResolved)
         addTriggerDestinations();
 

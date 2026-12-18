@@ -68,6 +68,7 @@ struct NewRpgInfo
         ObjectGuid::LowType enderSpawnId{0};
         bool enderIsGameObject{false};
         bool enderMissing{false};
+        bool enderUnreachable{false};
         // Creature and gameobject spawn ids are separate namespaces.
         std::set<std::pair<bool, ObjectGuid::LowType>> failedEnderSpawns;
         // Explore destinations need an explicit CMSG_AREATRIGGER on arrival; bots do not send it
