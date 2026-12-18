@@ -213,14 +213,13 @@ bool NewRpgDoGatherAction::Execute(Event /*event*/)
     // (whose Z check fails for nodes well above/below the bot - ledges,
     // underwater kelp), and it approaches via LOS-sampled offset points,
     // which find nothing when the node sits behind an obstacle (los=false
-    // around a corner). A validated path (exact_waypoint false) climbs,
+    // around a corner). A validated path climbs,
     // descends and routes around geometry to the node. This only runs when
     // the pipeline's higher-relevance approach already failed to move this
     // tick; a node with no reachable path is retired by the timeout above.
     if (!lootObj.IsLootPossible(bot) || bot->GetDistance(go) > INTERACTION_DISTANCE - 2.0f)
     {
-        return MoveTo(bot->GetMapId(), data.nodePos.GetPositionX(), data.nodePos.GetPositionY(),
-                      data.nodePos.GetPositionZ(), false, false, false, false);
+        return MoveTo2(data.nodePos);
     }
 
     // The loot pipeline only dismounts, it never leaves shapeshift form. Drop

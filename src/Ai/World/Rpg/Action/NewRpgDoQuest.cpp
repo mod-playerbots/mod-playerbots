@@ -622,8 +622,7 @@ bool NewRpgDoQuestAction::EngageGameObject(NewRpgInfo::DoQuest& data, GameObject
     {
         if (bot->isMoving())
             return false;
-        return MoveTo(bot->GetMapId(), go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), false, false, false,
-                      false);
+        return MoveTo2(WorldPosition(go));
     }
 
     if (bot->IsMounted())
