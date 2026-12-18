@@ -8,7 +8,10 @@
 #include "AreaDefines.h"
 #include "BroadcastHelper.h"
 #include "ChatHelper.h"
+#include "CreatureData.h"
 #include "DBCStores.h"
+#include "G3D/Vector2.h"
+#include "GameObjectData.h"
 #include "GossipDef.h"
 #include "IVMapMgr.h"
 #include "MotionMaster.h"
@@ -21,20 +24,204 @@
 #include "ObjectDefines.h"
 #include "ObjectGuid.h"
 #include "ObjectMgr.h"
+#include "Opcodes.h"
 #include "PathGenerator.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "PoolMgr.h"
 #include "QuestDef.h"
 #include "Random.h"
 #include "SharedDefines.h"
 #include "Timer.h"
 #include "TravelMgr.h"
 #include "WaypointMovementGenerator.h"
-#include "G3D/Vector2.h"
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <optional>
+#include <utility>
+
+namespace
+{
+constexpr uint32 MAX_REMOTE_ROUTE_CHECKS = 5;
+constexpr uint32 ROUTE_FAIL_TIMEOUT_MS = 5000;
+constexpr float DESTINATION_ARRIVAL_DISTANCE = 10.0f;
+
+std::pair<int32, uint32> ObjectiveSignature(Quest const* quest, int32 objectiveIdx)
+{
+    if (!quest)
+        return {0, 0};
+
+    if (objectiveIdx >= 0 && objectiveIdx < QUEST_OBJECTIVES_COUNT)
+        return {quest->RequiredNpcOrGo[objectiveIdx], quest->RequiredNpcOrGoCount[objectiveIdx]};
+
+    if (objectiveIdx >= QUEST_OBJECTIVES_COUNT &&
+        objectiveIdx < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT)
+    {
+        int32 const itemIdx = objectiveIdx - QUEST_OBJECTIVES_COUNT;
+        return {int32(quest->RequiredItemId[itemIdx]), quest->RequiredItemCount[itemIdx]};
+    }
+
+    return {0, 0};
+}
+
+bool IsSpawnActive(Player* bot, ObjectGuid::LowType spawnId, bool gameObject)
+{
+    Map* map = bot->GetMap();
+    if (!map || !spawnId)
+        return false;
+
+    if (gameObject)
+    {
+        GameObjectData const* data = sObjectMgr->GetGameObjectData(spawnId);
+        if (!data || data->mapid != map->GetId())
+            return false;
+        if (data->spawnGroupId && !map->IsSpawnGroupActive(data->spawnGroupId))
+            return false;
+        if (data->poolId && !map->GetPoolData().IsSpawnedObject<GameObject>(uint32(spawnId)))
+            return false;
+    }
+    else
+    {
+        CreatureData const* data = sObjectMgr->GetCreatureData(spawnId);
+        if (!data || data->mapid != map->GetId())
+            return false;
+        if (data->spawnGroupId && !map->IsSpawnGroupActive(data->spawnGroupId))
+            return false;
+        if (data->poolId && !map->GetPoolData().IsSpawnedObject<Creature>(uint32(spawnId)))
+            return false;
+    }
+
+    return true;
+}
+
+void SetObjectiveSignature(NewRpgInfo::DoQuest& data, Quest const* quest)
+{
+    auto const signature = ObjectiveSignature(quest, data.objectiveIdx);
+    data.objectiveEntry = signature.first;
+    data.objectiveCount = signature.second;
+}
+
+bool ObjectiveChanged(NewRpgInfo::DoQuest const& data, Quest const* quest)
+{
+    auto const signature = ObjectiveSignature(quest, data.objectiveIdx);
+    return signature.first != data.objectiveEntry || signature.second != data.objectiveCount;
+}
+
+enum class QuestRouteScope : uint8
+{
+    ObjectiveSpawn,
+    ObjectivePoi,
+    EnderSpawn,
+    EnderPoi,
+};
+
+uint32& RouteCursor(PlayerbotAI* botAI, uint32 questId, QuestRouteScope scope)
+{
+    uint64 const key = (uint64(questId) << 2) | uint64(scope);
+    return botAI->questTravelRouteCursors[key];
+}
+
+struct QuestPositionChoice
+{
+    QuestObjectivePosition const* best = nullptr;
+    float distance = std::numeric_limits<float>::max();
+    bool unreachable = false;
+    bool hasRemoteCandidates = false;
+};
+
+template <typename SkipFn, typename TravelFn>
+QuestPositionChoice SelectQuestPosition(std::vector<QuestObjectivePosition> const& candidates, WorldPosition botPos,
+                                        SkipFn&& skip, TravelFn&& canTravel, bool remotePass,
+                                        uint32* routeBudget = nullptr, uint32* routeCursor = nullptr)
+{
+    QuestPositionChoice choice;
+    std::vector<QuestObjectivePosition const*> remoteCandidates;
+
+    for (QuestObjectivePosition const& candidate : candidates)
+    {
+        if (skip(candidate))
+            continue;
+
+        if (candidate.pos.GetMapId() != botPos.GetMapId())
+        {
+            if (remotePass)
+                remoteCandidates.push_back(&candidate);
+            else
+                choice.hasRemoteCandidates = true;
+            continue;
+        }
+
+        if (remotePass)
+            continue;
+
+        float const distance = botPos.distance(candidate.pos);
+        if (distance < choice.distance)
+        {
+            choice.distance = distance;
+            choice.best = &candidate;
+        }
+    }
+
+    if (!remotePass || remoteCandidates.empty())
+        return choice;
+
+    choice.hasRemoteCandidates = true;
+    if (!routeBudget || !routeCursor || !*routeBudget)
+        return choice;
+
+    uint32 const count = static_cast<uint32>(remoteCandidates.size());
+    uint32 const start = *routeCursor % count;
+    uint32 checked = 0;
+    while (checked < count && *routeBudget > 0)
+    {
+        QuestObjectivePosition const* candidate = remoteCandidates[(start + checked) % count];
+        ++checked;
+        --(*routeBudget);
+
+        if (!canTravel(candidate->pos))
+        {
+            choice.unreachable = true;
+            continue;
+        }
+
+        choice.best = candidate;
+        choice.distance = botPos.distance(candidate->pos);
+        break;
+    }
+    *routeCursor = (start + checked) % count;
+    return choice;
+}
+
+template <typename TravelFn>
+std::optional<POIInfo> SelectRemotePoi(std::vector<POIInfo> const& remotePois, uint32& routeBudget, uint32& routeCursor,
+                                       TravelFn&& canTravel)
+{
+    if (remotePois.empty() || routeBudget == 0)
+        return std::nullopt;
+
+    uint32 const count = static_cast<uint32>(remotePois.size());
+    uint32 const start = routeCursor % count;
+    uint32 checked = 0;
+    while (checked < count && routeBudget > 0)
+    {
+        POIInfo const& candidate = remotePois[(start + checked) % count];
+        ++checked;
+        --routeBudget;
+
+        WorldPosition const dest(candidate.mapId, candidate.pos.x, candidate.pos.y, candidate.z);
+        if (!canTravel(dest))
+            continue;
+
+        routeCursor = (start + checked) % count;
+        return candidate;
+    }
+    routeCursor = (start + checked) % count;
+    return std::nullopt;
+}
+} // namespace
 
 void TellRpgStatusAction::WhisperStatusChange(Player* owner, std::string const& statusName)
 {
@@ -188,8 +375,7 @@ bool TellRpgStatusAction::Execute(Event event)
                 uint32 qid = bot->GetQuestSlotQuestId(slot);
                 if (!qid)
                     continue;
-                std::vector<POIInfo> poi;
-                if (GetQuestPOIPosAndObjectiveIdx(qid, poi, true))
+                if (HasQuestDestination(qid))
                 {
                     questId = qid;
                     break;
@@ -213,7 +399,7 @@ bool TellRpgStatusAction::Execute(Event event)
             bot->Whisper(msg, LANG_UNIVERSAL, owner);
             return false;
         }
-        info.ChangeToDoQuest(questId, quest);
+        info.ChangeToDoQuest(questId);
         WhisperStatusChange(owner, "DO_QUEST " + std::to_string(questId));
         return true;
     }
@@ -238,7 +424,7 @@ bool StartRpgDoQuestAction::Execute(Event event)
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     if (quest)
     {
-        botAI->rpgInfo.ChangeToDoQuest(questId, quest);
+        botAI->rpgInfo.ChangeToDoQuest(questId);
         bot->Whisper("Start to do quest " + std::to_string(questId), LANG_UNIVERSAL, owner);
         return true;
     }
@@ -512,20 +698,57 @@ bool NewRpgDoQuestAction::Execute(Event /*event*/)
 bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
 {
     uint32 questId = data.questId;
+    WorldPosition botPos(bot);
     if (data.pos != WorldPosition())
     {
         /// @TODO: extract to a new function
         int32 currentObjective = data.objectiveIdx;
         // check if the objective has completed
         Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
+        {
+            // .reload quest_template can free the template while the bot is travelling.
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            botAI->rpgInfo.ChangeToIdle();
+            return false;
+        }
+
+        if (ObjectiveChanged(data, quest))
+        {
+            // .reload quest_template can replace the required entry/count behind the same slot.
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            data.objectiveEntry = 0;
+            data.objectiveCount = 0;
+            data.objectiveSpawnId = 0;
+            data.objectiveIsGameObject = false;
+            data.objectiveSpawnMissing = false;
+            data.failedObjectiveSpawns.clear();
+            data.exploreTriggerId = 0;
+            data.exploreTriggerSent = false;
+            data.exploreTriggerAttempts = 0;
+            data.exploreTriggerRetryAt = 0;
+            return true;
+        }
+
         QuestStatusData const& q_status = bot->getQuestStatusMap().at(questId);
         bool completed = true;
-        if (currentObjective < QUEST_OBJECTIVES_COUNT)
+        if (currentObjective == QUEST_OBJECTIVE_EXPLORE)
+        {
+            // Exploration completes through the area trigger, which sets Explored. Keep the
+            // destination until then; a mixed explore+kill/collect quest then moves on to the rest.
+            completed = q_status.Explored;
+        }
+        else if (currentObjective >= 0 && currentObjective < QUEST_OBJECTIVES_COUNT)
         {
             if (q_status.CreatureOrGOCount[currentObjective] < quest->RequiredNpcOrGoCount[currentObjective])
                 completed = false;
         }
-        else if (currentObjective < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT)
+        else if (currentObjective >= QUEST_OBJECTIVES_COUNT &&
+                 currentObjective < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT)
         {
             if (q_status.ItemCount[currentObjective - QUEST_OBJECTIVES_COUNT] <
                 quest->RequiredItemCount[currentObjective - QUEST_OBJECTIVES_COUNT])
@@ -537,45 +760,304 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
             data.lastReachPOI = 0;
             data.pos = WorldPosition();
             data.objectiveIdx = 0;
+            data.objectiveEntry = 0;
+            data.objectiveCount = 0;
+            data.objectiveSpawnId = 0;
+            data.objectiveIsGameObject = false;
+            data.objectiveSpawnMissing = false;
+            data.failedObjectiveSpawns.clear();
+            data.exploreTriggerId = 0;
+            data.exploreTriggerSent = false;
+            data.exploreTriggerAttempts = 0;
+            data.exploreTriggerRetryAt = 0;
         }
     }
     if (data.pos == WorldPosition())
     {
-        std::vector<POIInfo> poiInfo;
-        if (!GetQuestPOIPosAndObjectiveIdx(questId, poiInfo))
+        bool spawnResolved = false;
+        bool unreachableSpawn = false;
+        bool anyRemoteDestination = false;
+        std::vector<QuestObjectivePosition> objectivePositions;
+        bool const haveSpawnCandidates = GetQuestObjectivePositions(bot, questId, objectivePositions, false);
+
+        auto skipSpawn = [&](QuestObjectivePosition const& candidate)
+        { return candidate.spawnId && data.failedObjectiveSpawns.count({candidate.gameObject, candidate.spawnId}); };
+        auto canTravel = [&](WorldPosition const& pos) { return CanTravelToDestination(pos); };
+        auto applySpawn = [&](QuestObjectivePosition const* best, float bestDistance)
         {
+            LOG_DEBUG("playerbots",
+                      "[New RPG] {} quest {} destination source=spawn idx={} map{} ({:.1f}, {:.1f}, {:.1f}) "
+                      "{:.0f} yd",
+                      bot->GetName(), questId, best->objectiveIdx, best->pos.GetMapId(), best->pos.GetPositionX(),
+                      best->pos.GetPositionY(), best->pos.GetPositionZ(), bestDistance);
+
+            data.lastReachPOI = 0;
+            data.routeFailSince = 0;
+            data.objectiveRouteFailed = false;
+            data.pos = best->pos;
+            data.objectiveIdx = best->objectiveIdx;
+            SetObjectiveSignature(data, sObjectMgr->GetQuestTemplate(questId));
+            data.objectiveSpawnId = best->spawnId;
+            data.objectiveIsGameObject = best->gameObject;
+            data.objectiveSpawnMissing = false;
+            data.exploreTriggerId = 0;
+            data.exploreTriggerSent = false;
+            data.exploreTriggerAttempts = 0;
+            data.exploreTriggerRetryAt = 0;
+            spawnResolved = true;
+        };
+
+        uint32 routeBudget = MAX_REMOTE_ROUTE_CHECKS;
+        uint32& spawnCursor = RouteCursor(botAI, questId, QuestRouteScope::ObjectiveSpawn);
+        uint32& poiCursor = RouteCursor(botAI, questId, QuestRouteScope::ObjectivePoi);
+        QuestPositionChoice localSpawn;
+        if (haveSpawnCandidates)
+        {
+            localSpawn = SelectQuestPosition(objectivePositions, botPos, skipSpawn, canTravel, false);
+            if (localSpawn.best)
+                applySpawn(localSpawn.best, localSpawn.distance);
+        }
+
+        bool foundPoi = false;
+        POIInfo poi;
+        if (!spawnResolved)
+        {
+            std::vector<POIInfo> localPois;
+            std::vector<POIInfo> remotePois;
+            std::vector<POIInfo> poiInfo;
+            if (GetQuestPOIPosAndObjectiveIdx(questId, poiInfo))
+            {
+                for (POIInfo const& candidate : poiInfo)
+                {
+                    if (candidate.mapId == bot->GetMapId())
+                        localPois.push_back(candidate);
+                    else
+                        remotePois.push_back(candidate);
+                }
+            }
+
+            if (!localPois.empty())
+            {
+                poi = localPois[urand(0, localPois.size() - 1)];
+                foundPoi = true;
+            }
+            else
+            {
+                anyRemoteDestination = (haveSpawnCandidates && localSpawn.hasRemoteCandidates) || !remotePois.empty();
+                uint32 const poiReserve = !remotePois.empty() ? 2u : 0u;
+                if (haveSpawnCandidates && localSpawn.hasRemoteCandidates)
+                {
+                    uint32 spawnBudget = routeBudget > poiReserve ? routeBudget - poiReserve : 0;
+                    QuestPositionChoice const remoteSpawn = SelectQuestPosition(
+                        objectivePositions, botPos, skipSpawn, canTravel, true, &spawnBudget, &spawnCursor);
+                    if (remoteSpawn.unreachable)
+                        unreachableSpawn = true;
+                    routeBudget = spawnBudget + poiReserve;
+                    if (remoteSpawn.best)
+                        applySpawn(remoteSpawn.best, remoteSpawn.distance);
+                }
+                if (!spawnResolved && !remotePois.empty())
+                {
+                    if (std::optional<POIInfo> remotePoi =
+                            SelectRemotePoi(remotePois, routeBudget, poiCursor, canTravel))
+                    {
+                        poi = *remotePoi;
+                        foundPoi = true;
+                    }
+                }
+            }
+        }
+
+        if (!spawnResolved && !foundPoi)
+        {
+            if (unreachableSpawn || data.objectiveRouteFailed || anyRemoteDestination)
+                DeferQuestTravel(questId);
             // can't find a poi pos to go, stop doing quest for now
             botAI->rpgInfo.ChangeToIdle();
             return true;
         }
-        uint32 rndIdx = urand(0, poiInfo.size() - 1);
-        G3D::Vector2 nearestPoi = poiInfo[rndIdx].pos;
-        int32 objectiveIdx = poiInfo[rndIdx].objectiveIdx;
 
-        float dx = nearestPoi.x, dy = nearestPoi.y;
+        if (!spawnResolved)
+        {
+            float dx = poi.pos.x, dy = poi.pos.y;
+            float dz = poi.z;
 
-        // z = MAX_HEIGHT as we do not know accurate z
-        float dz = std::max(bot->GetMap()->GetHeight(dx, dy, MAX_HEIGHT), bot->GetMap()->GetWaterLevel(dx, dy));
+            if (poi.hasBakedZ)
+            {
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} destination source=baked map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
+            }
+            else
+            {
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} destination source=poi map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
+            }
 
-        // double check for GetQuestPOIPosAndObjectiveIdx
-        if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
-            return false;
-
-        WorldPosition pos(bot->GetMapId(), dx, dy, dz);
-        data.lastReachPOI = 0;
-        data.pos = pos;
-        data.objectiveIdx = objectiveIdx;
+            WorldPosition pos(poi.mapId, dx, dy, dz);
+            data.lastReachPOI = 0;
+            data.routeFailSince = 0;
+            data.objectiveRouteFailed = false;
+            data.pos = pos;
+            data.objectiveIdx = poi.objectiveIdx;
+            SetObjectiveSignature(data, sObjectMgr->GetQuestTemplate(questId));
+            data.objectiveSpawnId = 0;
+            data.objectiveIsGameObject = false;
+            data.objectiveSpawnMissing = false;
+            data.exploreTriggerId = poi.triggerId;
+            data.exploreTriggerSent = false;
+            data.exploreTriggerAttempts = 0;
+            data.exploreTriggerRetryAt = 0;
+        }
     }
 
-    if (bot->GetDistance(data.pos) > 10.0f && !data.lastReachPOI)
+    bool const exploreObjective = data.objectiveIdx == QUEST_OBJECTIVE_EXPLORE && data.exploreTriggerId != 0;
+    AreaTrigger const* exploreTrigger = nullptr;
+    bool exploreInside = false;
+    if (exploreObjective)
+    {
+        // .reload areatrigger_involvedrelation can move or remove the relation; never send a
+        // stale trigger.
+        if (sObjectMgr->GetQuestForAreaTrigger(data.exploreTriggerId) != questId)
+        {
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            data.exploreTriggerId = 0;
+            data.exploreTriggerSent = false;
+            data.lastReachPOI = 0;
+            return true;
+        }
+
+        exploreTrigger = sObjectMgr->GetAreaTrigger(data.exploreTriggerId);
+
+        // The trigger position/volume can change under the same ID; a saved destination outside
+        // the live volume must be resolved again instead of walking the old route.
+        if (!exploreTrigger || exploreTrigger->map != data.pos.GetMapId() ||
+            !NewRpgHelpers::IsPositionInAreaTrigger(exploreTrigger, data.pos.GetPositionX(),
+                                                     data.pos.GetPositionY(), data.pos.GetPositionZ()))
+        {
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            data.exploreTriggerId = 0;
+            data.exploreTriggerSent = false;
+            data.exploreTriggerAttempts = 0;
+            data.exploreTriggerRetryAt = 0;
+            data.lastReachPOI = 0;
+            return true;
+        }
+
+        exploreInside = bot->IsInAreaTriggerRadius(exploreTrigger);
+    }
+
+    // A trigger can be ignored by another script/player. Retry a bounded number of times instead
+    // of starting the five-minute wait after the first attempt.
+    if (exploreObjective && data.exploreTriggerSent && data.exploreTriggerAttempts < 3 &&
+        GetMSTimeDiffToNow(data.exploreTriggerRetryAt) >= 10000)
+    {
+        data.exploreTriggerSent = false;
+        data.lastReachPOI = 0;
+    }
+
+    // Area triggers are small; decide by the trigger volume, not a 10-yard distance. If the bot
+    // is outside, keep approaching instead of starting the five-minute idle timer.
+    bool const needApproach = exploreObjective
+                                  ? (!exploreInside && !data.lastReachPOI)
+                                  : (botPos.distance(data.pos) > DESTINATION_ARRIVAL_DISTANCE && !data.lastReachPOI);
+    if (needApproach)
     {
         if (MoveFarTo(data.pos))
+        {
+            data.routeFailSince = 0;
             return true;
-        // Long-range sampler couldn't land a candidate — nudge the
+        }
+
+        // RideTransport returns false while a ship is moving; that is normal travel, not a failed route.
+        if (bot->GetTransport() || bot->IsBeingTeleported())
+        {
+            data.routeFailSince = 0;
+            return true;
+        }
+
+        if (!data.routeFailSince)
+            data.routeFailSince = getMSTime();
+        else if (GetMSTimeDiffToNow(data.routeFailSince) >= ROUTE_FAIL_TIMEOUT_MS)
+        {
+            if (data.objectiveSpawnId)
+            {
+                data.failedObjectiveSpawns.insert({data.objectiveIsGameObject, data.objectiveSpawnId});
+                data.objectiveRouteFailed = true;
+                data.objectiveSpawnMissing = true;
+                data.lastReachPOI = 0;
+                data.pos = WorldPosition();
+                data.objectiveIdx = 0;
+                data.objectiveEntry = 0;
+                data.objectiveCount = 0;
+                data.objectiveSpawnId = 0;
+                data.objectiveIsGameObject = false;
+                data.exploreTriggerId = 0;
+                data.exploreTriggerSent = false;
+                data.exploreTriggerAttempts = 0;
+                data.exploreTriggerRetryAt = 0;
+                data.routeFailSince = 0;
+                return true;
+            }
+
+            DeferQuestTravel(questId);
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            data.objectiveEntry = 0;
+            data.objectiveCount = 0;
+            data.objectiveSpawnId = 0;
+            data.objectiveIsGameObject = false;
+            data.exploreTriggerId = 0;
+            data.exploreTriggerSent = false;
+            data.exploreTriggerAttempts = 0;
+            data.exploreTriggerRetryAt = 0;
+            data.routeFailSince = 0;
+            botAI->rpgInfo.ChangeToIdle();
+            return true;
+        }
+
+        if (exploreObjective)
+            return MoveRandomNear(1.0f);
+        // Long-range sampler couldn't land a candidate: nudge the
         // bot a short distance so the next tick retries from a
         // different position instead of sitting idle.
         return MoveRandomNear(10.0f);
     }
+    data.routeFailSince = 0;
+
+    // Bots do not send CMSG_AREATRIGGER from movement, and the core only sets Explored in the
+    // opcode handler. Send it once now that the destination (inside the trigger volume) is reached.
+    if (exploreTrigger && exploreInside && !data.exploreTriggerSent)
+    {
+        WorldPacket packet(CMSG_AREATRIGGER);
+        packet << data.exploreTriggerId;
+        packet.rpos(0);
+        bot->GetSession()->HandleAreaTriggerOpcode(packet);
+        data.exploreTriggerSent = true;
+        ++data.exploreTriggerAttempts;
+        data.exploreTriggerRetryAt = getMSTime();
+        return true;
+    }
+
+    if (!data.lastReachPOI && data.objectiveSpawnId && botPos.distance(data.pos) <= DESTINATION_ARRIVAL_DISTANCE &&
+        !IsSpawnActive(bot, data.objectiveSpawnId, data.objectiveIsGameObject))
+    {
+        data.failedObjectiveSpawns.insert({data.objectiveIsGameObject, data.objectiveSpawnId});
+        data.objectiveSpawnMissing = true;
+        data.lastReachPOI = 0;
+        data.pos = WorldPosition();
+        data.objectiveIdx = 0;
+        data.objectiveEntry = 0;
+        data.objectiveCount = 0;
+        data.objectiveSpawnId = 0;
+        data.objectiveIsGameObject = false;
+        return true;
+    }
+
     // Now we are near the quest objective
     // kill mobs and looting quest should be done automatically by grind strategy
 
@@ -587,17 +1069,84 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     // stayed at this POI for more than 5 minutes
     if (GetMSTimeDiffToNow(data.lastReachPOI) >= poiStayTime)
     {
+        if (data.objectiveSpawnMissing)
+        {
+            // The previous target was unavailable, not a failed objective attempt; retry once
+            // before treating the POI visit as no-progress.
+            data.objectiveSpawnMissing = false;
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            data.objectiveEntry = 0;
+            data.objectiveCount = 0;
+            data.objectiveSpawnId = 0;
+            data.objectiveIsGameObject = false;
+            return true;
+        }
+
+        // A pool/event roll can move the objective spawn while the bot is travelling; re-resolve
+        // instead of recording NoProgress at a spawn that can no longer appear.
+        if (data.objectiveSpawnId && !IsSpawnActive(bot, data.objectiveSpawnId, data.objectiveIsGameObject))
+        {
+            data.failedObjectiveSpawns.insert({data.objectiveIsGameObject, data.objectiveSpawnId});
+            data.objectiveSpawnMissing = true;
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            data.objectiveEntry = 0;
+            data.objectiveCount = 0;
+            data.objectiveSpawnId = 0;
+            data.objectiveIsGameObject = false;
+            return true;
+        }
+
+        if (data.objectiveSpawnId)
+        {
+            QuestObjectivePosition current{data.objectiveIdx, data.pos, data.objectiveSpawnId,
+                                           data.objectiveIsGameObject};
+            WorldObject* ender = FindLoadedSpawn(bot, current);
+            if (!ender || (data.objectiveIsGameObject && !ender->ToGameObject()->isSpawned()))
+            {
+                // Event/script despawn: exclude this spawn and re-resolve instead of NoProgress.
+                data.failedObjectiveSpawns.insert({data.objectiveIsGameObject, data.objectiveSpawnId});
+                data.objectiveSpawnMissing = true;
+                data.lastReachPOI = 0;
+                data.pos = WorldPosition();
+                data.objectiveIdx = 0;
+                data.objectiveEntry = 0;
+                data.objectiveCount = 0;
+                data.objectiveSpawnId = 0;
+                data.objectiveIsGameObject = false;
+                return true;
+            }
+        }
+
         bool hasProgression = false;
         int32 currentObjective = data.objectiveIdx;
         // check if the objective has progression
         Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
+        {
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            botAI->rpgInfo.ChangeToIdle();
+            return false;
+        }
+
         QuestStatusData const& q_status = bot->getQuestStatusMap().at(questId);
-        if (currentObjective < QUEST_OBJECTIVES_COUNT)
+        if (currentObjective == QUEST_OBJECTIVE_EXPLORE)
+        {
+            // The area trigger changes the quest status; there is no kill/item count to inspect.
+            hasProgression = true;
+        }
+        else if (currentObjective >= 0 && currentObjective < QUEST_OBJECTIVES_COUNT)
         {
             if (q_status.CreatureOrGOCount[currentObjective] != 0 && quest->RequiredNpcOrGoCount[currentObjective])
                 hasProgression = true;
         }
-        else if (currentObjective < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT)
+        else if (currentObjective >= QUEST_OBJECTIVES_COUNT &&
+                 currentObjective < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT)
         {
             if (q_status.ItemCount[currentObjective - QUEST_OBJECTIVES_COUNT] != 0 &&
                 quest->RequiredItemCount[currentObjective - QUEST_OBJECTIVES_COUNT])
@@ -628,48 +1177,270 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     return MoveRandomNear(8.0f);
 }
 
+bool NewRpgDoQuestAction::SelectSpawnTurnInDestination(NewRpgInfo::DoQuest& data, uint32 questId,
+                                                       std::vector<QuestObjectivePosition> const& enderPositions,
+                                                       bool remotePass, uint32& routeBudget, uint32& routeCursor,
+                                                       bool& hasRemoteCandidates)
+{
+    WorldPosition botPos(bot);
+    QuestPositionChoice const choice = SelectQuestPosition(
+        enderPositions, botPos,
+        [&](QuestObjectivePosition const& candidate)
+        {
+            if (candidate.spawnId && data.failedEnderSpawns.count({candidate.gameObject, candidate.spawnId}))
+                return true;
+
+            // Reject only an ender that is already loaded and fails the interaction check. An
+            // unloaded spawn stays eligible; it is re-checked again when the bot reaches it.
+            if (WorldObject* ender = FindLoadedSpawn(bot, candidate))
+                if (!NewRpgHelpers::IsQuestEnder(ender, questId) ||
+                    !NewRpgHelpers::CanInteractWithQuestGiver(bot, ender))
+                    return true;
+
+            return false;
+        },
+        [&](WorldPosition const& pos) { return CanTravelToDestination(pos); }, remotePass, &routeBudget, &routeCursor);
+    hasRemoteCandidates = choice.hasRemoteCandidates;
+    if (choice.unreachable)
+        data.enderUnreachable = true;
+
+    QuestObjectivePosition const* best = choice.best;
+    if (!best)
+        return false;
+
+    LOG_DEBUG("playerbots", "[New RPG] {} quest {} turn-in source=spawn map{} ({:.1f}, {:.1f}, {:.1f}) {:.0f} yd",
+              bot->GetName(), questId, best->pos.GetMapId(), best->pos.GetPositionX(), best->pos.GetPositionY(),
+              best->pos.GetPositionZ(), choice.distance);
+
+    data.lastReachPOI = 0;
+    data.routeFailSince = 0;
+    data.enderRouteFailed = false;
+    data.pos = best->pos;
+    data.objectiveIdx = -1;
+    data.enderSpawnId = best->spawnId;
+    data.enderIsGameObject = best->gameObject;
+    data.enderMissing = false;
+    data.enderUnreachable = false;
+    return true;
+}
+
 bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 {
     uint32 questId = data.questId;
-    Quest const* quest = data.quest;
+    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+    if (!quest)
+    {
+        botAI->rpgInfo.ChangeToIdle();
+        return true;
+    }
+
+    WorldPosition botPos(bot);
 
     if (data.objectiveIdx != -1)
     {
         // if quest is completed, back to poi with -1 idx to reward
-        BroadcastHelper::BroadcastQuestUpdateComplete(botAI, bot, quest);
-        botAI->RecordQuestCompleted(questId);
-        std::vector<POIInfo> poiInfo;
-        if (!GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
+        if (!data.completionAnnounced)
         {
-            // can't find a poi pos to reward, stop doing quest for now
+            BroadcastHelper::BroadcastQuestUpdateComplete(botAI, bot, quest);
+            botAI->RecordQuestCompleted(questId);
+            data.completionAnnounced = true;
+        }
+
+        uint32 routeBudget = MAX_REMOTE_ROUTE_CHECKS;
+        uint32& enderCursor = RouteCursor(botAI, questId, QuestRouteScope::EnderSpawn);
+        uint32& poiCursor = RouteCursor(botAI, questId, QuestRouteScope::EnderPoi);
+        std::vector<QuestObjectivePosition> enderPositions;
+        bool const haveEnderCandidates = GetQuestObjectivePositions(bot, questId, enderPositions, true);
+        bool hasRemoteEnder = false;
+        data.enderUnreachable = false;
+        bool enderResolved = false;
+        if (haveEnderCandidates)
+        {
+            enderResolved = SelectSpawnTurnInDestination(data, questId, enderPositions, false, routeBudget, enderCursor,
+                                                         hasRemoteEnder);
+        }
+
+        bool foundPoi = false;
+        POIInfo poi;
+        bool anyRemoteDestination = hasRemoteEnder;
+        if (!enderResolved)
+        {
+            std::vector<POIInfo> localPois;
+            std::vector<POIInfo> remotePois;
+            std::vector<POIInfo> poiInfo;
+            if (GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
+            {
+                for (POIInfo const& candidate : poiInfo)
+                {
+                    if (candidate.mapId == bot->GetMapId())
+                        localPois.push_back(candidate);
+                    else
+                        remotePois.push_back(candidate);
+                }
+            }
+
+            if (!localPois.empty())
+            {
+                poi = localPois.front();
+                foundPoi = true;
+            }
+            else
+            {
+                anyRemoteDestination = anyRemoteDestination || !remotePois.empty();
+                uint32 const poiReserve = !remotePois.empty() ? 2u : 0u;
+                if (haveEnderCandidates && hasRemoteEnder)
+                {
+                    uint32 spawnBudget = routeBudget > poiReserve ? routeBudget - poiReserve : 0;
+                    bool ignoredRemote = false;
+                    enderResolved = SelectSpawnTurnInDestination(data, questId, enderPositions, true, spawnBudget,
+                                                                 enderCursor, ignoredRemote);
+                    routeBudget = spawnBudget + poiReserve;
+                }
+                if (!enderResolved && !remotePois.empty())
+                {
+                    if (std::optional<POIInfo> remotePoi =
+                            SelectRemotePoi(remotePois, routeBudget, poiCursor,
+                                            [&](WorldPosition const& pos) { return CanTravelToDestination(pos); }))
+                    {
+                        poi = *remotePoi;
+                        foundPoi = true;
+                    }
+                }
+            }
+        }
+
+        if (!enderResolved && !foundPoi)
+        {
+            // No usable spawn ender or reward POI remains. A retryable route/selection failure
+            // defers the quest; only a genuinely missing ender is made permanent.
+            if (data.enderUnreachable || data.enderRouteFailed || anyRemoteDestination)
+                DeferQuestTravel(questId);
+            else if (data.enderMissing)
+            {
+                botAI->lowPriorityQuest.insert(questId);
+                botAI->RecordQuestAbandoned(questId, QuestAbandonReason::CannotTurnIn);
+            }
             botAI->rpgInfo.ChangeToIdle();
             return false;
         }
-        assert(poiInfo.size() > 0);
-        // now we get the place to get rewarded
-        float dx = poiInfo[0].pos.x, dy = poiInfo[0].pos.y;
-        // z = MAX_HEIGHT as we do not know accurate z
-        float dz = std::max(bot->GetMap()->GetHeight(dx, dy, MAX_HEIGHT), bot->GetMap()->GetWaterLevel(dx, dy));
 
-        // double check for GetQuestPOIPosAndObjectiveIdx
-        if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
-            return false;
+        if (!enderResolved)
+        {
+            // now we get the place to get rewarded
+            float dx = poi.pos.x, dy = poi.pos.y, dz = poi.z;
 
-        WorldPosition pos(bot->GetMapId(), dx, dy, dz);
-        data.lastReachPOI = 0;
-        data.pos = pos;
-        data.objectiveIdx = -1;
+            if (poi.hasBakedZ)
+            {
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} turn-in source=baked map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
+            }
+            else
+            {
+                LOG_DEBUG("playerbots",
+                          "[New RPG] {} quest {} turn-in source=poi map{} ({:.1f}, {:.1f}, {:.1f})",
+                          bot->GetName(), questId, poi.mapId, dx, dy, dz);
+            }
+
+            data.lastReachPOI = 0;
+            data.routeFailSince = 0;
+            data.enderRouteFailed = false;
+            data.pos = WorldPosition(poi.mapId, dx, dy, dz);
+            data.objectiveIdx = -1;
+            data.enderSpawnId = 0;
+            data.enderMissing = false;
+            data.enderUnreachable = false;
+        }
     }
 
     if (data.pos == WorldPosition())
         return false;
 
-    if (bot->GetDistance(data.pos) > 10.0f && !data.lastReachPOI)
+    // A spawn that only loaded while approaching can still fail the interaction check. Drop it
+    // and reselect the next nearest ender instead of waiting out the full turn-in timeout.
+    if (data.objectiveIdx == -1 && data.enderSpawnId && botPos.distance(data.pos) <= DESTINATION_ARRIVAL_DISTANCE)
+    {
+        QuestObjectivePosition current{-1, data.pos, data.enderSpawnId, data.enderIsGameObject};
+        WorldObject* ender = FindLoadedSpawn(bot, current);
+        if (!ender)
+        {
+            // The spawn is absent (script/event state), not merely outside the grid. Exclude this
+            // ender and let the next tick try another one; only give up when none remains.
+            LOG_DEBUG("playerbots", "[New RPG] {} quest {} turn-in ender spawn {} is not loaded",
+                      bot->GetName(), questId, data.enderSpawnId);
+            data.failedEnderSpawns.insert({data.enderIsGameObject, data.enderSpawnId});
+            data.enderMissing = true;
+            data.enderSpawnId = 0;
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            return true;
+        }
+
+        if (!NewRpgHelpers::IsQuestEnder(ender, questId) ||
+            !NewRpgHelpers::CanInteractWithQuestGiver(bot, ender))
+        {
+            LOG_DEBUG("playerbots", "[New RPG] {} quest {} turn-in ender spawn {} is not a valid ender",
+                      bot->GetName(), questId, data.enderSpawnId);
+            data.failedEnderSpawns.insert({data.enderIsGameObject, data.enderSpawnId});
+            data.enderMissing = false;
+            data.enderSpawnId = 0;
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;  // reselect a turn-in destination on the next tick
+            return true;
+        }
+    }
+
+    if (botPos.distance(data.pos) > DESTINATION_ARRIVAL_DISTANCE && !data.lastReachPOI)
     {
         if (MoveFarTo(data.pos))
+        {
+            data.routeFailSince = 0;
             return true;
+        }
+
+        // RideTransport returns false while a ship is moving; that is normal travel, not a failed route.
+        if (bot->GetTransport() || bot->IsBeingTeleported())
+        {
+            data.routeFailSince = 0;
+            return true;
+        }
+
+        if (!data.routeFailSince)
+            data.routeFailSince = getMSTime();
+        else if (GetMSTimeDiffToNow(data.routeFailSince) >= ROUTE_FAIL_TIMEOUT_MS)
+        {
+            if (data.enderSpawnId)
+            {
+                data.failedEnderSpawns.insert({data.enderIsGameObject, data.enderSpawnId});
+                data.enderRouteFailed = true;
+                data.lastReachPOI = 0;
+                data.pos = WorldPosition();
+                data.objectiveIdx = 0;
+                data.enderSpawnId = 0;
+                data.enderIsGameObject = false;
+                data.enderMissing = false;
+                data.enderUnreachable = false;
+                data.routeFailSince = 0;
+                return true;
+            }
+
+            DeferQuestTravel(questId);
+            data.lastReachPOI = 0;
+            data.pos = WorldPosition();
+            data.objectiveIdx = 0;
+            data.enderSpawnId = 0;
+            data.enderIsGameObject = false;
+            data.enderMissing = false;
+            data.enderUnreachable = false;
+            data.routeFailSince = 0;
+            botAI->rpgInfo.ChangeToIdle();
+            return true;
+        }
         return MoveRandomNear(10.0f);
     }
+    data.routeFailSince = 0;
 
     // Now we are near the qoi of reward
     // the quest should be rewarded by SearchQuestGiverAndAcceptOrReward
