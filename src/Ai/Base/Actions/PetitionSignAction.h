@@ -7,9 +7,10 @@
 #ifndef PLAYERBOTS_PETITIONSIGNACTION_H
 #define PLAYERBOTS_PETITIONSIGNACTION_H
 
+#include <map>
+
 #include "Action.h"
 #include "ObjectGuid.h"
-#include <map>
 
 class PlayerbotAI;
 
