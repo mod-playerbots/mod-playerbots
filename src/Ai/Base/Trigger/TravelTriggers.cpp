@@ -5,14 +5,32 @@
  */
 
 #include "TravelTriggers.h"
+#include "GoTravelValue.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "Transport.h"
 
-bool NoTravelTargetTrigger::IsActive() { return !context->GetValue<TravelTarget*>("travel target")->Get()->isActive(); }
-
-bool FarFromTravelTargetTrigger::IsActive()
+namespace
 {
-    return context->GetValue<TravelTarget*>("travel target")->Get()->isTraveling();
+bool HasArrivedAshore(GoTravelInfo const& info, Player* bot)
+{
+    if (Transport* transport = bot->GetTransport(); transport && transport->IsMotionTransport())
+        return false;
+
+    return info.HasArrived(bot);
+}
+}  // namespace
+
+bool GoTravelActiveTrigger::IsActive()
+{
+    GoTravelInfo const& info = AI_VALUE(GoTravelInfo&, "go travel");
+    return info.active && !HasArrivedAshore(info, bot);
+}
+
+bool GoTravelFinishedTrigger::IsActive()
+{
+    GoTravelInfo const& info = AI_VALUE(GoTravelInfo&, "go travel");
+    return !info.active || HasArrivedAshore(info, bot);
 }
 
 bool NearDarkPortalTrigger::IsActive() { return bot->GetAreaId() == 72; }

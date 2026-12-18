@@ -242,9 +242,7 @@ bool PetitionTurnInAction::Execute(Event /*event*/)
         st = urand(0, 180);
         EmblemInfo emblem(st, cl, br, bc, bg);
         auto op = std::make_unique<GuildTurnInOperation>(bot->GetGUID(), petition->GetGUID(), emblem);
-        PlayerbotWorldThreadProcessor::instance().QueueOperation(std::move(op));
-
-        return true;
+        return PlayerbotWorldThreadProcessor::instance().QueueOperation(std::move(op));
     }
 
     TravelTarget* oldTarget = context->GetValue<TravelTarget*>("travel target")->Get();

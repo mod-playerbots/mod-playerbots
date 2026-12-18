@@ -9,7 +9,6 @@
 
 #include "ObjectGuid.h"
 #include "Position.h"
-#include "SWPShared.h"
 #include <array>
 #include <cmath>
 #include <optional>
