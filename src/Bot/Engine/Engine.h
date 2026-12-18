@@ -52,9 +52,7 @@ public:
     virtual void After(Action* action, bool executed, Event event) = 0;
     virtual bool OverrideResult(Action* action, bool executed, Event event) = 0;
 
-    // The engine did not call Execute for this candidate. A prerequisite can cause a later retry.
-    // Use the resolved action name as in Before/After, or the requested name for UnknownAction.
-    // A listener veto still produces the usual After callback with the final engine result.
+    // A veto skips Execute but still calls After. A prerequisite can cause a retry.
     virtual void OnActionSkipped(std::string const& /*name*/, ActionSkipReason /*reason*/) {}
 };
 
