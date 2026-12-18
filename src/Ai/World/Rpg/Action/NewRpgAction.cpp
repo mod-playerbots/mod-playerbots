@@ -107,6 +107,64 @@ bool ObjectiveChanged(NewRpgInfo::DoQuest const& data, Quest const* quest)
     auto const signature = ObjectiveSignature(quest, data.objectiveIdx);
     return signature.first != data.objectiveEntry || signature.second != data.objectiveCount;
 }
+
+struct QuestPositionChoice
+{
+    QuestObjectivePosition const* best = nullptr;
+    float distance = std::numeric_limits<float>::max();
+    bool unreachable = false;
+};
+
+template <typename SkipFn, typename TravelFn>
+QuestPositionChoice SelectQuestPosition(std::vector<QuestObjectivePosition> const& candidates,
+                                        WorldPosition botPos,
+                                        SkipFn&& skip,
+                                        TravelFn&& canTravel)
+{
+    QuestPositionChoice choice;
+    std::vector<QuestObjectivePosition const*> remoteCandidates;
+
+    for (QuestObjectivePosition const& candidate : candidates)
+    {
+        if (skip(candidate))
+            continue;
+
+        if (candidate.pos.GetMapId() != botPos.GetMapId())
+        {
+            remoteCandidates.push_back(&candidate);
+            continue;
+        }
+
+        float const distance = botPos.distance(candidate.pos);
+        if (distance < choice.distance)
+        {
+            choice.distance = distance;
+            choice.best = &candidate;
+        }
+    }
+
+    if (!choice.best)
+    {
+        uint32 checked = 0;
+        for (QuestObjectivePosition const* candidate : remoteCandidates)
+        {
+            if (checked++ >= MAX_REMOTE_ROUTE_CHECKS)
+                break;
+
+            if (!canTravel(candidate->pos))
+            {
+                choice.unreachable = true;
+                continue;
+            }
+
+            choice.best = candidate;
+            choice.distance = botPos.distance(candidate->pos);
+            break;
+        }
+    }
+
+    return choice;
+}
 } // namespace
 
 void TellRpgStatusAction::WhisperStatusChange(Player* owner, std::string const& statusName)
@@ -666,48 +724,18 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         std::vector<QuestObjectivePosition> objectivePositions;
         if (GetQuestObjectivePositions(bot, questId, objectivePositions, false))
         {
-            QuestObjectivePosition const* best = nullptr;
-            float bestDistance = std::numeric_limits<float>::max();
-            std::vector<QuestObjectivePosition const*> remoteCandidates;
-            for (QuestObjectivePosition const& candidate : objectivePositions)
-            {
-                if (candidate.spawnId &&
-                    data.failedObjectiveSpawns.count({candidate.gameObject, candidate.spawnId}))
-                    continue;
-
-                if (candidate.pos.GetMapId() != botPos.GetMapId())
+            QuestPositionChoice const choice = SelectQuestPosition(
+                objectivePositions, botPos,
+                [&](QuestObjectivePosition const& candidate)
                 {
-                    remoteCandidates.push_back(&candidate);
-                    continue;
-                }
-
-                float const distance = botPos.distance(candidate.pos);
-                if (distance < bestDistance)
-                {
-                    bestDistance = distance;
-                    best = &candidate;
-                }
-            }
-
-            if (!best)
-            {
-                uint32 checked = 0;
-                for (QuestObjectivePosition const* candidate : remoteCandidates)
-                {
-                    if (checked++ >= MAX_REMOTE_ROUTE_CHECKS)
-                        break;
-
-                    if (!CanTravelToDestination(candidate->pos))
-                    {
-                        unreachableSpawn = true;
-                        continue;
-                    }
-
-                    best = candidate;
-                    bestDistance = botPos.distance(candidate->pos);
-                    break;
-                }
-            }
+                    return candidate.spawnId &&
+                           data.failedObjectiveSpawns.count({candidate.gameObject, candidate.spawnId});
+                },
+                [&](WorldPosition const& pos) { return CanTravelToDestination(pos); });
+            if (choice.unreachable)
+                unreachableSpawn = true;
+            QuestObjectivePosition const* best = choice.best;
+            float bestDistance = choice.distance;
 
             if (best)
             {
@@ -1076,53 +1104,27 @@ bool NewRpgDoQuestAction::SelectSpawnTurnInDestination(NewRpgInfo::DoQuest& data
         return false;
 
     WorldPosition botPos(bot);
-    QuestObjectivePosition const* best = nullptr;
-    float bestDistance = std::numeric_limits<float>::max();
-    std::vector<QuestObjectivePosition const*> remoteCandidates;
-    for (QuestObjectivePosition const& candidate : enderPositions)
-    {
-        if (candidate.spawnId && data.failedEnderSpawns.count({candidate.gameObject, candidate.spawnId}))
-            continue;
-
-        // Reject only an ender that is already loaded and fails the interaction check. An
-        // unloaded spawn stays eligible; it is re-checked again when the bot reaches it.
-        if (WorldObject* ender = FindLoadedSpawn(bot, candidate))
-            if (!NewRpgHelpers::IsQuestEnder(ender, questId) || !NewRpgHelpers::CanInteractWithQuestGiver(bot, ender))
-                continue;
-
-        if (candidate.pos.GetMapId() != botPos.GetMapId())
+    QuestPositionChoice const choice = SelectQuestPosition(
+        enderPositions, botPos,
+        [&](QuestObjectivePosition const& candidate)
         {
-            remoteCandidates.push_back(&candidate);
-            continue;
-        }
+            if (candidate.spawnId && data.failedEnderSpawns.count({candidate.gameObject, candidate.spawnId}))
+                return true;
 
-        float const distance = botPos.distance(candidate.pos);
-        if (distance < bestDistance)
-        {
-            bestDistance = distance;
-            best = &candidate;
-        }
-    }
+            // Reject only an ender that is already loaded and fails the interaction check. An
+            // unloaded spawn stays eligible; it is re-checked again when the bot reaches it.
+            if (WorldObject* ender = FindLoadedSpawn(bot, candidate))
+                if (!NewRpgHelpers::IsQuestEnder(ender, questId) ||
+                    !NewRpgHelpers::CanInteractWithQuestGiver(bot, ender))
+                    return true;
 
-    if (!best)
-    {
-        uint32 checked = 0;
-        for (QuestObjectivePosition const* candidate : remoteCandidates)
-        {
-            if (checked++ >= MAX_REMOTE_ROUTE_CHECKS)
-                break;
-
-            if (!CanTravelToDestination(candidate->pos))
-            {
-                data.enderUnreachable = true;
-                continue;
-            }
-
-            best = candidate;
-            bestDistance = botPos.distance(candidate->pos);
-            break;
-        }
-    }
+            return false;
+        },
+        [&](WorldPosition const& pos) { return CanTravelToDestination(pos); });
+    if (choice.unreachable)
+        data.enderUnreachable = true;
+    QuestObjectivePosition const* best = choice.best;
+    float bestDistance = choice.distance;
 
     if (!best)
         return false;
