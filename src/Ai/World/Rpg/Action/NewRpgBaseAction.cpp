@@ -52,6 +52,9 @@ namespace
     constexpr uint32 MaxFlightMasterCandidates = 5;
     constexpr uint32 ScoredRouteChoices = 3;
     constexpr uint32 RouteWeights[ScoredRouteChoices] = {3, 2, 1};
+    // quest_poi uses ObjectiveIndex 16 for exploration/event objectives; the core sets Explored
+    // through AreaExploredOrEventHappens.
+    constexpr int32 ExplorePoiObjectiveIndex = 16;
 
     struct QuestPoint
     {
@@ -111,7 +114,7 @@ namespace
                     return quest->RequiredItemId[itemIdx] == 0 ||
                            q_status.ItemCount[itemIdx] >= quest->RequiredItemCount[itemIdx];
                 }
-                if (objectiveIdx == 16)
+                if (objectiveIdx == ExplorePoiObjectiveIndex)
                     return q_status.Explored;
                 return false;
             };
@@ -1004,8 +1007,8 @@ bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, Wor
         std::vector<QuestPoint> const questPoints = CollectQuestPoints(bot, botAI);
         if (!questPoints.empty())
         {
-            // Origins are same-map and distance-filtered, not zone-filtered: the closest
-            // flight master across a zone border is a valid origin.
+            // Origins are same-map flight masters within 1,500 yd, or anywhere in the bot's
+            // current zone (the closest flight master across a zone border is also valid).
             std::vector<ReachableFlightMaster> origins;
             for (TravelMgr::FlightMasterInfo const* candidate :
                  sTravelMgr.GetFlightMastersWithin(bot, FlightMasterSearchDistance,

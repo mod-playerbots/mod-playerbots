@@ -2489,8 +2489,9 @@ namespace
         if (data->phaseMask && !(data->phaseMask & bot->GetPhaseMask()))
             return false;
 
-        // Event-only spawns live in the upper half of GameEventCreatureGuids. The spawn is
-        // available when any event that owns it is active.
+        // Positive event-only spawns live in the upper half of GameEventCreatureGuids. The spawn
+        // is available when any event that owns it is active. Negative remove-during-event tags
+        // are not stored in that range; stock flight-master spawns have none.
         auto const& eventCreatures = sGameEventMgr->GameEventCreatureGuids;
         size_t const normalCount = sGameEventMgr->GetEventMap().size();
         bool eventOnly = false;
