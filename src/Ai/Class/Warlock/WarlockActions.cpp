@@ -266,6 +266,21 @@ void CleanupSoulstoneReservations()
     }
 }
 
+bool ReserveSoulstoneTarget(Player* bot, Player* target)
+{
+    std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+    uint32 const now = getMSTime();
+    auto const itr = soulstoneReservations.find(target->GetGUID());
+    if (itr != soulstoneReservations.end() && now - itr->second < SOULSTONE_RESERVE_MS)
+        return false;
+
+    if (ServerFacade::instance().GetDistance2d(bot, target) >= 30.0f || !bot->IsWithinLOSInMap(target))
+        return false;
+
+    soulstoneReservations[target->GetGUID()] = now;
+    return true;
+}
+
 // Use the soulstone item on the bot's master with nc strategy "ss master"
 bool UseSoulstoneMasterAction::Execute(Event /*event*/)
 {
@@ -319,21 +334,10 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
         {
             Player* member = gref->GetSource();
             if (member && member->IsAlive() && PlayerbotAI::IsTank(member) && PlayerbotAI::IsMainTank(member) &&
-                !HasSoulstoneAura(member))
+                !HasSoulstoneAura(member) && ReserveSoulstoneTarget(bot, member))
             {
-                std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
-                uint32 const now = getMSTime();
-                if (soulstoneReservations.count(member->GetGUID()) &&
-                    now - soulstoneReservations[member->GetGUID()] < SOULSTONE_RESERVE_MS)
-                    continue;  // Already being soulstoned
-
-                float distance = ServerFacade::instance().GetDistance2d(bot, member);
-                if (distance < 30.0f && bot->IsWithinLOSInMap(member))
-                {
-                    chosenTank = member;
-                    soulstoneReservations[chosenTank->GetGUID()] = now;  // Reserve for 2.5 seconds
-                    break;
-                }
+                chosenTank = member;
+                break;
             }
         }
 
@@ -343,21 +347,11 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
             for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
             {
                 Player* member = gref->GetSource();
-                if (member && member->IsAlive() && PlayerbotAI::IsTank(member) && !HasSoulstoneAura(member))
+                if (member && member->IsAlive() && PlayerbotAI::IsTank(member) && !HasSoulstoneAura(member) &&
+                    ReserveSoulstoneTarget(bot, member))
                 {
-                    std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
-                    uint32 const now = getMSTime();
-                    if (soulstoneReservations.count(member->GetGUID()) &&
-                        now - soulstoneReservations[member->GetGUID()] < SOULSTONE_RESERVE_MS)
-                        continue;  // Already being soulstoned
-
-                    float distance = ServerFacade::instance().GetDistance2d(bot, member);
-                    if (distance < 30.0f && bot->IsWithinLOSInMap(member))
-                    {
-                        chosenTank = member;
-                        soulstoneReservations[chosenTank->GetGUID()] = now;  // Reserve for 2.5 seconds
-                        break;
-                    }
+                    chosenTank = member;
+                    break;
                 }
             }
         }
@@ -386,23 +380,11 @@ bool UseSoulstoneHealerAction::Execute(Event /*event*/)
         for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
         {
             Player* member = gref->GetSource();
-            if (member && member->IsAlive() && PlayerbotAI::IsHeal(member) && !HasSoulstoneAura(member))
+            if (member && member->IsAlive() && PlayerbotAI::IsHeal(member) && !HasSoulstoneAura(member) &&
+                ReserveSoulstoneTarget(bot, member))
             {
-                {
-                    std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
-                    uint32 const now = getMSTime();
-                    if (soulstoneReservations.count(member->GetGUID()) &&
-                        now - soulstoneReservations[member->GetGUID()] < SOULSTONE_RESERVE_MS)
-                        continue;  // Already being soulstoned
-
-                    float distance = ServerFacade::instance().GetDistance2d(bot, member);
-                    if (distance < 30.0f && bot->IsWithinLOSInMap(member))
-                    {
-                        healer = member;
-                        soulstoneReservations[healer->GetGUID()] = now;  // Reserve for 2.5 seconds
-                        break;
-                    }
-                }
+                healer = member;
+                break;
             }
         }
     }
