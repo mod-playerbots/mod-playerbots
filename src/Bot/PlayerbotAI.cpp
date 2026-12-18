@@ -77,6 +77,10 @@ constexpr uint32 SPELL_DK_FROST_PRESENCE = 48263;
 constexpr uint32 SPELL_GRAVITY_LAPSE_TK = 39432;
 constexpr uint32 SPELL_GRAVITY_LAPSE_MGT = 44226;
 constexpr uint32 VEHICLE_FLAG_FIXED_POSITION = 0x00200000;
+constexpr uint32 DARK_WATER_CACHE_MS = 1000;
+constexpr uint32 DARK_WATER_BLOCKED_TARGET_MS = 10000;
+constexpr float DARK_WATER_TARGET_MAX_DISTANCE = 260.0f;
+constexpr float DARK_WATER_BLOCKED_TARGET_DISTANCE = 20.0f;
 }
 
 std::vector<std::string> PlayerbotAI::dispel_whitelist = {
@@ -916,7 +920,7 @@ void PlayerbotAI::HandleTeleportAck()
     // A relocation invalidates the cached dark-water target/step; keep it only across engine
     // switches, not across teleports. Reset before the self-bot early-out as well: the client
     // handles the ACK there, but the map can still change under the AI.
-    waterEscape = WaterEscapeState{};
+    WaterEscape = WaterEscapeState{};
 
     // Skip acknowledgment for SelfBots. The player's client handles that.
     if (IsSelfBot(bot))
@@ -1721,7 +1725,7 @@ void PlayerbotAI::DoNextAction(bool min)
             bot->ToggleAFK();
 
         // Dark-water recovery needs a normal cadence even in passive/minimal mode.
-        SetNextCheckDelay(waterEscape.InDarkWater ? 1000 : sPlayerbotAIConfig.PassiveDelay);
+        SetNextCheckDelay(WaterEscape.InDarkWater ? DARK_WATER_CACHE_MS : sPlayerbotAIConfig.PassiveDelay);
         return;
     }
     else if (bot->isAFK() && !IsSelfBot(bot))
@@ -6331,41 +6335,43 @@ bool PlayerbotAI::IsInDarkWater()
 
     // Drop a target left on another map, or after a relocation that moved the bot away from it.
     // Self-bot teleports are acknowledged by the client and do not visit HandleTeleportAck().
-    if (waterEscape.Target != WorldPosition() &&
-        (waterEscape.Target.GetMapId() != bot->GetMapId() || bot->GetExactDist(waterEscape.Target) > 260.0f ||
-         (waterEscape.Step != WorldPosition() && bot->GetExactDist(waterEscape.Step) > 260.0f)))
-        waterEscape = WaterEscapeState{};
+    if (WaterEscape.Target != WorldPosition() &&
+        (WaterEscape.Target.GetMapId() != bot->GetMapId() ||
+         bot->GetExactDist(WaterEscape.Target) > DARK_WATER_TARGET_MAX_DISTANCE ||
+         (WaterEscape.Step != WorldPosition() && bot->GetExactDist(WaterEscape.Step) > DARK_WATER_TARGET_MAX_DISTANCE)))
+        WaterEscape = WaterEscapeState{};
 
-    if (waterEscape.WaterCheckMs && GetMSTimeDiffToNow(waterEscape.WaterCheckMs) < 1000)
-        return waterEscape.InDarkWater;
+    if (WaterEscape.WaterCheckMs && GetMSTimeDiffToNow(WaterEscape.WaterCheckMs) < DARK_WATER_CACHE_MS)
+        return WaterEscape.InDarkWater;
 
     // Use the liquid data that Player::ProcessTerrainStatusUpdate() uses for the fatigue bar.
     // WorldObject keeps it current with the position data, so this costs no terrain query while
     // the bot is on dry land. The fatigue bar only drains in authored dark water, not in deep
     // water, so the flag alone is the right test.
-    bool const wasInDarkWater = waterEscape.InDarkWater;
+    bool const wasInDarkWater = WaterEscape.InDarkWater;
     LiquidData const& liquid = bot->GetLiquidData();
-    waterEscape.InDarkWater = (liquid.Flags & MAP_LIQUID_TYPE_DARK_WATER) != 0;
-    waterEscape.WaterCheckMs = getMSTime();
-    if (waterEscape.InDarkWater && !wasInDarkWater)
-        waterEscape.EnteredDarkWater = true;
-    if (!waterEscape.InDarkWater)
+    WaterEscape.InDarkWater = (liquid.Flags & MAP_LIQUID_TYPE_DARK_WATER) != 0;
+    WaterEscape.WaterCheckMs = getMSTime();
+    if (WaterEscape.InDarkWater && !wasInDarkWater)
+        WaterEscape.EnteredDarkWater = true;
+    if (!WaterEscape.InDarkWater)
     {
-        waterEscape.Target = WorldPosition();
-        waterEscape.Step = WorldPosition();
-        waterEscape.BlockedTargets.clear();
-        waterEscape.TargetCheckMs = 0;
-        waterEscape.RelocateCheckMs = 0;
-        waterEscape.Searched = false;
-        waterEscape.EnteredDarkWater = false;
+        WaterEscape.Target = WorldPosition();
+        WaterEscape.Step = WorldPosition();
+        WaterEscape.BlockedTargets.clear();
+        WaterEscape.TargetCheckMs = 0;
+        WaterEscape.RelocateCheckMs = 0;
+        WaterEscape.StepSplineId = 0;
+        WaterEscape.Searched = false;
+        WaterEscape.EnteredDarkWater = false;
     }
-    return waterEscape.InDarkWater;
+    return WaterEscape.InDarkWater;
 }
 
 bool PlayerbotAI::ConsumeDarkWaterEntry()
 {
-    bool const entered = waterEscape.EnteredDarkWater;
-    waterEscape.EnteredDarkWater = false;
+    bool const entered = WaterEscape.EnteredDarkWater;
+    WaterEscape.EnteredDarkWater = false;
     return entered;
 }
 
@@ -6406,11 +6412,11 @@ WorldPosition PlayerbotAI::FindDarkWaterEscapeTarget()
 
     // Keep several recent rejections: two blocked exits can be far enough apart that keeping
     // only the last one would let the next search pick the other again.
-    waterEscape.BlockedTargets.erase(
-        std::remove_if(waterEscape.BlockedTargets.begin(), waterEscape.BlockedTargets.end(),
+    WaterEscape.BlockedTargets.erase(
+        std::remove_if(WaterEscape.BlockedTargets.begin(), WaterEscape.BlockedTargets.end(),
                        [](std::pair<WorldPosition, uint32> const& blocked)
-                       { return GetMSTimeDiffToNow(blocked.second) >= 10000; }),
-        waterEscape.BlockedTargets.end());
+                       { return GetMSTimeDiffToNow(blocked.second) >= DARK_WATER_BLOCKED_TARGET_MS; }),
+        WaterEscape.BlockedTargets.end());
 
     // Resolve the surface the bot would occupy at a sample. Querying at the terrain floor
     // misses the surface liquid layer and can accept a point that is still dark water.
@@ -6487,9 +6493,9 @@ WorldPosition PlayerbotAI::FindDarkWaterEscapeTarget()
 
             WorldPosition const candidate(bot->GetMapId(), x, y, z);
             bool blocked = false;
-            for (auto const& rejected : waterEscape.BlockedTargets)
+            for (auto const& rejected : WaterEscape.BlockedTargets)
             {
-                if (candidate.GetExactDist(rejected.first) < 20.0f)
+                if (candidate.GetExactDist(rejected.first) < DARK_WATER_BLOCKED_TARGET_DISTANCE)
                 {
                     blocked = true;
                     break;

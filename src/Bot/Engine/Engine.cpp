@@ -177,7 +177,10 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
             ActionNode* const peekedNode = basket->getAction();
             Action* const peekedAction = peekedNode ? peekedNode->getAction() : nullptr;
             if (!peekedAction || !peekedAction->IsSurvivalAction())
+            {
+                delete queue.Pop();
                 continue;
+            }
         }
 
         Event event = basket->getEvent();

@@ -149,6 +149,9 @@ protected:
                 bool normal_only = false, bool exact_waypoint = false,
                 MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
                 bool backwards = false, bool ignoreEnemyTargets = false);
+    // Submits already-validated path points through the funnel checks and preserves them in the spline.
+    bool MoveToValidatedPath(Movement::PointsArray const& path,
+                             MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
 
     bool MoveTo2(WorldPosition endPos,
                  bool idle = false, bool react = false,

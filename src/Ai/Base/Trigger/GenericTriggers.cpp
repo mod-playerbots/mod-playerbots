@@ -664,7 +664,8 @@ bool IsMountedTrigger::IsActive() { return AI_VALUE2(bool, "mounted", "self targ
 
 bool CorpseNearTrigger::IsActive()
 {
-    return bot->GetCorpse() && bot->GetCorpse()->IsWithinDistInMap(bot, CORPSE_RECLAIM_RADIUS, true);
+    Corpse* corpse = bot->GetCorpse();
+    return corpse && corpse->IsInMap(bot) && corpse->IsWithinDist(bot, CORPSE_RECLAIM_RADIUS, true);
 }
 
 bool IsFallingTrigger::IsActive() { return bot->HasUnitMovementFlag(MOVEMENTFLAG_FALLING); }
