@@ -19,10 +19,10 @@ public:
         creators["karazhan no encounter in progress"] =
             &RaidKarazhanTriggerContext::karazhan_no_encounter_in_progress;
 
-        creators["karazhan enemies cast fear"] =
-            &RaidKarazhanTriggerContext::karazhan_enemies_cast_fear;
+        creators["karazhan shaman should protect against fear"] =
+            &RaidKarazhanTriggerContext::karazhan_shaman_should_protect_against_fear;
 
-        // Trash
+        // Trash (Mana Warps)
         creators["mana warp incoming warp breach"] =
             &RaidKarazhanTriggerContext::mana_warp_incoming_warp_breach;
 
@@ -48,7 +48,7 @@ public:
         creators["attumen the huntsman should manage dps timer"] =
             &RaidKarazhanTriggerContext::attumen_the_huntsman_should_manage_dps_timer;
 
-        // Moroes
+        // Moroes <Tower Steward>
         creators["moroes should prioritize guests"] =
             &RaidKarazhanTriggerContext::moroes_should_prioritize_guests;
 
@@ -186,12 +186,12 @@ private:
     {
         return new KarazhanNoEncounterInProgressTrigger(botAI);
     }
-    static Trigger* karazhan_enemies_cast_fear(PlayerbotAI* botAI)
+    static Trigger* karazhan_shaman_should_protect_against_fear(PlayerbotAI* botAI)
     {
-        return new KarazhanEnemiesCastFearTrigger(botAI);
+        return new KarazhanShamanShouldProtectAgainstFearTrigger(botAI);
     }
 
-    // Trash
+    // Trash (Mana Warps)
     static Trigger* mana_warp_incoming_warp_breach(PlayerbotAI* botAI)
     {
         return new ManaWarpIncomingWarpBreachTrigger(botAI);
@@ -227,7 +227,7 @@ private:
         return new AttumenTheHuntsmanShouldManageDpsTimerTrigger(botAI);
     }
 
-    // Moroes
+    // Moroes <Tower Steward>
     static Trigger* moroes_should_prioritize_guests(PlayerbotAI* botAI)
     {
         return new MoroesShouldPrioritizeGuestsTrigger(botAI);

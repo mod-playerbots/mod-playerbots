@@ -44,7 +44,7 @@ bool FelmystTanksPositionBossOnGroundAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, backwards);
 }
 
@@ -71,7 +71,7 @@ bool FelmystRangedStackInThreeGroupsAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -97,7 +97,7 @@ bool FelmystMeleeStackBehindBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -139,8 +139,8 @@ bool FelmystRunAwayFromEncapsulatedPlayerAction::Execute(Event /*event*/)
         }
 
         return MoveTo(
-            SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-            true, false);
+            MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            priority, true, false);
     };
 
     FelmystGroundStack first = FelmystGroundStack::Back;
@@ -188,7 +188,7 @@ bool FelmystMoveIntoMassDispelReachAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -224,7 +224,7 @@ bool FelmystMoveToAirGroupPositionAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -246,7 +246,7 @@ bool FelmystAvoidDemonicVaporAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -298,7 +298,7 @@ bool FelmystKiteDemonicVaporAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -389,7 +389,7 @@ bool FelmystMoveToSafeFogLaneAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 

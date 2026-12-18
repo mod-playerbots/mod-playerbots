@@ -22,7 +22,7 @@ public:
 
     float GetValue(Action* action) final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, TkHelpers::TK_MAP_ID) ?
+        return EncounterHelpers::IsEncounterInProgress(bot, MAP_TEMPEST_KEEP) ?
             GetValueInEncounter(action) : 1.0f;
     }
 

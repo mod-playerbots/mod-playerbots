@@ -13,6 +13,23 @@
 #include "Value.h"
 #include <vector>
 
+class ShadeOfAranBlizzardPatchesValue : public CalculatedValue<std::vector<Position>>
+{
+public:
+    ShadeOfAranBlizzardPatchesValue(PlayerbotAI* botAI)
+        : CalculatedValue<std::vector<Position>>(
+              botAI, "shade of aran blizzard patches",
+              KaraHelpers::ARAN_BLIZZARD_CACHE_INTERVAL_MS) {}
+
+protected:
+    std::vector<Position> Calculate() override
+    {
+        return EncounterHelpers::GetDynamicObjectPositions(
+            bot, KaraHelpers::ARAN_ROOM_SEARCH_RADIUS,
+            KaraHelpers::Id(KaraHelpers::KaraSpells::SPELL_ARAN_BLIZZARD));
+    }
+};
+
 class ShadeOfAranFlameWreathRingsValue : public CalculatedValue<std::vector<Position>>
 {
 public:
@@ -51,6 +68,9 @@ class RaidKarazhanValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidKarazhanValueContext()
     {
+        creators["shade of aran blizzard patches"] =
+            &RaidKarazhanValueContext::shade_of_aran_blizzard_patches;
+
         creators["shade of aran flame wreath rings"] =
             &RaidKarazhanValueContext::shade_of_aran_flame_wreath_rings;
 
@@ -58,6 +78,10 @@ public:
     }
 
 private:
+    static UntypedValue* shade_of_aran_blizzard_patches(PlayerbotAI* botAI)
+    {
+        return new ShadeOfAranBlizzardPatchesValue(botAI);
+    }
     static UntypedValue* shade_of_aran_flame_wreath_rings(PlayerbotAI* botAI)
     {
         return new ShadeOfAranFlameWreathRingsValue(botAI);

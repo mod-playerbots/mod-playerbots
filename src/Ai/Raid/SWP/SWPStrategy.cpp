@@ -593,11 +593,11 @@ void RaidSwpStrategy::AppendTargetExclusions(
     GuidSet& exclusions, TargetValueExclusionType /*type*/)
 {
     Player* bot = botAI->GetBot();
-    if (bot->GetMapId() != SWP_MAP_ID)
+    if (bot->GetMapId() != MAP_THE_SUNWELL)
         return;
 
     AiObjectContext* context = botAI->GetAiObjectContext();
-    std::optional<uint32> const bossId = GetBossInProgress(bot, SWP_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_THE_SUNWELL);
     if (!bossId)
     {
         AppendVolatileFiendMeleeDpsExclusions(botAI, context, exclusions);
