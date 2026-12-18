@@ -7,10 +7,9 @@
 #ifndef PLAYERBOTS_HELPERS_H
 #define PLAYERBOTS_HELPERS_H
 
+#include "Define.h"
 #include <string>
 #include <vector>
-
-#include "Define.h"
 
 /**
  * Wrap-safe "a is before b" comparison of getMSTime() timestamps.

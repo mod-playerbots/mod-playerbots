@@ -17,6 +17,7 @@
 #include "Timer.h"
 #include "Vehicle.h"
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <map>
 
@@ -771,15 +772,15 @@ bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
     bool const castingNow = bigOoze && bigOoze->IsAlive() && bigOoze->HasUnitState(UNIT_STATE_CASTING) &&
                             bigOoze->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
 
-    constexpr uint32 ROTFACE_EXPLOSION_HOLD_MS = 2000;
-    uint32 const now = getMSTime();
-    bool const stillHolding = _hasEscape && _holdActive && now - _holdStart < ROTFACE_EXPLOSION_HOLD_MS;
+    constexpr std::chrono::milliseconds ROTFACE_EXPLOSION_HOLD(2000);
+    auto const now = std::chrono::steady_clock::now();
+    bool const stillHolding = _hasEscape && _holdActive && now - _holdStart < ROTFACE_EXPLOSION_HOLD;
 
     if (!castingNow && !stillHolding)
     {
         _hasEscape = false;
         _holdActive = false;
-        _holdStart = 0;
+        _holdStart = std::chrono::steady_clock::time_point();
         return false;
     }
 

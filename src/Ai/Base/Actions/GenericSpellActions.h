@@ -7,13 +7,12 @@
 #ifndef PLAYERBOTS_GENERICSPELLACTIONS_H
 #define PLAYERBOTS_GENERICSPELLACTIONS_H
 
-#include <chrono>
-
 #include "Action.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "UseItemAction.h"
 #include "Value.h"
+#include <chrono>
 
 class PlayerbotAI;
 class Unit;

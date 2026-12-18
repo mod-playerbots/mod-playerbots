@@ -26,6 +26,7 @@
 #include "SharedDefines.h"
 #include "Trigger.h"
 #include "Vehicle.h"
+#include <chrono>
 #include <set>
 
 inline const Position ICC_LM_TANK_POSITION = Position(-391.0f, 2259.0f, 42.0f);
@@ -398,7 +399,7 @@ public:
           _escapePosition(0.0f, 0.0f, 0.0f),
           _hasEscape(false),
           _holdActive(false),
-          _holdStart(0)
+          _holdStart()
     {
     }
     bool Execute(Event event) override;
@@ -407,7 +408,7 @@ private:
     Position _escapePosition;
     bool _hasEscape;
     bool _holdActive;
-    uint32 _holdStart;
+    std::chrono::steady_clock::time_point _holdStart;
 };
 
 class IccRotfaceAvoidVileGasAction : public MovementAction
