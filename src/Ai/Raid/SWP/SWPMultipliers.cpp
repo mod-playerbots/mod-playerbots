@@ -83,7 +83,7 @@ float SunwellDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, SWP_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_THE_SUNWELL);
     if (!bossId)
         return 1.0f;
 
@@ -154,7 +154,7 @@ float SunwellSaveCloakOfShadowsMultiplier::GetValueInEncounter(Action* action)
     if (bot->getClass() != CLASS_ROGUE || !dynamic_cast<CastCloakOfShadowsAction*>(action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, SWP_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_THE_SUNWELL);
     if (!bossId)
         return 1.0f;
 
@@ -174,7 +174,7 @@ float SunwellSaveCloakOfShadowsMultiplier::GetValueInEncounter(Action* action)
 
 float VolatileFiendRestrictApproachMultiplier::GetValue(Action* action)
 {
-    if (bot->GetMapId() != SWP_MAP_ID || IsEncounterInProgress(bot, SWP_MAP_ID))
+    if (bot->GetMapId() != MAP_THE_SUNWELL || IsEncounterInProgress(bot, MAP_THE_SUNWELL))
         return 1.0f;
 
     if (!dynamic_cast<CastReachTargetSpellAction*>(action) &&

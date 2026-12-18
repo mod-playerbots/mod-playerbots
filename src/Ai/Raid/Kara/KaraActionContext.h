@@ -22,7 +22,7 @@ public:
         creators["karazhan set tremor totem"] =
             &RaidKarazhanActionContext::karazhan_set_tremor_totem;
 
-        // Trash
+        // Trash (Mana Warps)
         creators["mana warp cast stun spell"] =
             &RaidKarazhanActionContext::mana_warp_cast_stun_spell;
 
@@ -51,7 +51,7 @@ public:
         creators["attumen the huntsman manage dps timer"] =
             &RaidKarazhanActionContext::attumen_the_huntsman_manage_dps_timer;
 
-        // Moroes
+        // Moroes <Tower Steward>
         creators["moroes mark target"] = &RaidKarazhanActionContext::moroes_mark_target;
 
         // Maiden of Virtue
@@ -200,7 +200,7 @@ private:
         return new KarazhanSetTremorTotemAction(botAI);
     }
 
-    // Trash
+    // Trash (Mana Warps)
     static Action* mana_warp_cast_stun_spell(PlayerbotAI* botAI)
     {
         return new ManaWarpCastStunSpellAction(botAI);
@@ -240,7 +240,7 @@ private:
         return new AttumenTheHuntsmanManageDpsTimerAction(botAI);
     }
 
-    // Moroes
+    // Moroes <Tower Steward>
     static Action* moroes_mark_target(PlayerbotAI* botAI)
     {
         return new MoroesMarkTargetAction(botAI);

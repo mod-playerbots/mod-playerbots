@@ -24,7 +24,7 @@ bool KiljaedenAnnounceDragonOrbUserAction::Execute(Event /*event*/)
 
 bool KiljaedenAnnounceDragonOrbUserAction::isUseful()
 {
-    return IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 bool KiljaedenControlHandsOfTheDeceiverAction::Execute(Event /*event*/)
@@ -150,7 +150,7 @@ bool KiljaedenMarkHandOfTheDeceiverAction::Execute(Event /*event*/)
 
 bool KiljaedenMarkHandOfTheDeceiverAction::isUseful()
 {
-    return IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 // Hammer of Justice!
@@ -173,7 +173,7 @@ bool KiljaedenMoveHolyPaladinIntoStunRangeAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -294,7 +294,7 @@ bool KiljaedenPositionAndMoveTanksAction::StepToPosition(
         return false;
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -318,7 +318,7 @@ bool KiljaedenPositionMeleeAndAvoidArmageddonsAction::Execute(Event /*event*/)
         bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -425,7 +425,7 @@ bool KiljaedenPositionRangedAndAvoidArmageddonsAction::Execute(Event /*event*/)
         bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -485,7 +485,7 @@ bool KiljaedenStackForShieldOfTheBlueAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     bool const isMoving = MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 
     // MoveTo refuses a new step until the last one's wait runs out: the step's length over the
@@ -540,7 +540,7 @@ bool KiljaedenUseDragonOrbAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 

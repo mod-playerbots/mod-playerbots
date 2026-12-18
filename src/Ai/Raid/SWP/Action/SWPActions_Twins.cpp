@@ -22,7 +22,7 @@ bool EredarTwinsAnnounceClassRolesAction::Execute(Event /*event*/)
 
 bool EredarTwinsAnnounceClassRolesAction::isUseful()
 {
-    return IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 bool EredarTwinsJumpFromBalconyAction::Execute(Event /*event*/)
@@ -40,7 +40,7 @@ bool EredarTwinsJumpFromBalconyAction::Execute(Event /*event*/)
         }
 
         return MoveTo(
-            SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, false);
     }
 
@@ -49,7 +49,7 @@ bool EredarTwinsJumpFromBalconyAction::Execute(Event /*event*/)
         EREDAR_TWINS_SACROLASH_LANDING_POSITION : EREDAR_TWINS_ALYTHESS_LANDING_POSITION;
 
     return JumpTo(
-        SWP_MAP_ID, landingPosition.GetPositionX(), landingPosition.GetPositionY(),
+        MAP_THE_SUNWELL, landingPosition.GetPositionX(), landingPosition.GetPositionY(),
         landingPosition.GetPositionZ(), MovementPriority::MOVEMENT_FORCED);
 }
 
@@ -114,7 +114,7 @@ bool EredarTwinsPositionSacrolashTanksAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -156,7 +156,7 @@ bool EredarTwinsAlythessTankMoveOutOfBlazeAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -168,8 +168,9 @@ bool EredarTwinsRangedStackAtBalconyEdgeAction::Execute(Event /*event*/)
     if (bot->GetPositionZ() <= EREDAR_TWINS_BALCONY_Z)
     {
         return MoveTo(
-            SWP_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+            MAP_THE_SUNWELL, position.GetPositionX(), position.GetPositionY(),
+            position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+            true, false);
     }
 
     float moveX;
@@ -182,7 +183,7 @@ bool EredarTwinsRangedStackAtBalconyEdgeAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -210,7 +211,7 @@ bool EredarTwinsStackBehindAlythessAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -232,7 +233,7 @@ bool EredarTwinsStepAsideFromStackAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -295,7 +296,7 @@ bool EredarTwinsConflagrationTargetMoveFromGroupAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
