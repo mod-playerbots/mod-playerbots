@@ -35,6 +35,7 @@
 #include "ModelIgnoreFlags.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
+#include "MoveSplineInit.h"
 #include "MoveSplineInitArgs.h"
 #include "MovementGenerator.h"
 #include "ObjectDefines.h"
@@ -75,6 +76,44 @@ constexpr float RIDE_SPOT_CENTRE_CLEAR = 2.0f;
 constexpr float LIFT_STOP_HEIGHT = 8.0f;
 constexpr time_t FLIGHT_REFUSED_BAR_SECONDS = 300;
 constexpr float LIFT_SEARCH_DISTANCE = 75.0f;
+
+bool HasGroundedFleePath(PathGenerator const& path, G3D::Vector3 const& origin, float maxLength, Player const& bot)
+{
+    auto const& points = path.GetPath();
+    if (points.size() < 2)
+        return false;
+
+    constexpr float sampleSpacing = 1.0f;
+    constexpr float maxGroundOffset = 1.5f;
+    Map const* map = bot.GetMap();
+    uint32 const phaseMask = bot.GetPhaseMask();
+    float length = 0.0f;
+
+    // MoveSplineInit replaces the first point with the live spline position.
+    G3D::Vector3 const* start = &origin;
+    for (std::size_t i = 1; i < points.size(); ++i)
+    {
+        G3D::Vector3 const& end = points[i];
+        float const distance = std::hypot(end.x - start->x, end.y - start->y, end.z - start->z);
+        length += distance;
+        if (length > maxLength)
+            return false;
+
+        unsigned const samples = static_cast<unsigned>(std::ceil(distance / sampleSpacing));
+        for (unsigned sample = 1; sample <= samples; ++sample)
+        {
+            float const fraction = static_cast<float>(sample) / samples;
+            float const x = std::lerp(start->x, end.x, fraction);
+            float const y = std::lerp(start->y, end.y, fraction);
+            float const z = std::lerp(start->z, end.z, fraction);
+            float const ground = map->GetHeight(phaseMask, x, y, z + maxGroundOffset, true, 2.0f * maxGroundOffset);
+            if (!(std::abs(ground - z) <= maxGroundOffset))
+                return false;
+        }
+        start = &end;
+    }
+    return true;
+}
 
 bool IsSet(WorldPosition const& p) { return p.GetMapId() != MAPID_INVALID; }
 
@@ -1251,57 +1290,79 @@ void MovementAction::ClearIdleState()
 
 // Moves away from the target. It starts at the angle directly away from the target, and then
 // tries angles in PI/8 steps on the two sides until it finds a valid move.
-bool MovementAction::MoveAway(Unit* target, float distance, bool backwards)
+bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, RetreatTerrain terrain)
 {
     if (!target)
         return false;
 
     EmitDebugMove("MoveAway", "mmap", target->GetPositionX(), target->GetPositionY(), target->GetPositionZ());
-    float init_angle = target->GetAngle(bot);
+    Map* map = bot->GetMap();
+    constexpr auto priority = MovementPriority::MOVEMENT_COMBAT;
 
-    for (float delta = 0; delta <= M_PI / 2; delta += M_PI / 8)
+    bool grounded = false;
+    if (terrain == RetreatTerrain::Grounded && map->IsDungeon())
     {
-        float angle = init_angle + delta;
-        float dx = bot->GetPositionX() + cos(angle) * distance;
-        float dy = bot->GetPositionY() + sin(angle) * distance;
-        float dz = bot->GetPositionZ();
-        bool exact = true;
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), dx, dy, dz))
-        {
-            // disable prediction if position is invalid
-            dx = bot->GetPositionX() + cos(angle) * distance;
-            dy = bot->GetPositionY() + sin(angle) * distance;
-            dz = bot->GetPositionZ();
-            exact = false;
-        }
-        if (MoveTo(target->GetMapId(), dx, dy, dz, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false,
-                   backwards))
-        {
-            return true;
-        }
-        if (delta == 0)
-            continue;
+        UpdateMovementState();
+        grounded = !bot->IsFlying() && !bot->isSwimming() && !bot->GetVehicle() && !bot->GetTransport();
+        if (grounded &&
+            (!IsMovingAllowed(target) || !CanOverrideMovement(priority) || bot->HasUnitFlag(UNIT_FLAG_DISABLE_MOVE) ||
+             bot->HasUnitState(UNIT_STATE_NOT_MOVE) || bot->IsMovementPreventedByCasting() ||
+             bot->HasUnitMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR)))
+            return false;
+    }
 
-        exact = true;
-        angle = init_angle - delta;
-        dx = bot->GetPositionX() + cos(angle) * distance;
-        dy = bot->GetPositionY() + sin(angle) * distance;
-        dz = bot->GetPositionZ();
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), dx, dy, dz))
-        {
-            // disable prediction if position is invalid
-            dx = bot->GetPositionX() + cos(angle) * distance;
-            dy = bot->GetPositionY() + sin(angle) * distance;
-            dz = bot->GetPositionZ();
-            exact = false;
-        }
-        if (MoveTo(target->GetMapId(), dx, dy, dz, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false,
-                   backwards))
-        {
+    auto tryDirection = [&](float angle)
+    {
+        G3D::Vector3 origin(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        if (grounded && !bot->movespline->Finalized() && !bot->movespline->onTransport)
+            origin = bot->movespline->ComputePosition();
+
+        float const requestedX = origin.x + std::cos(angle) * distance;
+        float const requestedY = origin.y + std::sin(angle) * distance;
+        float x = requestedX;
+        float y = requestedY;
+        float z = origin.z;
+        bool const exact = map->CheckCollisionAndGetValidCoords(bot, origin.x, origin.y, origin.z, x, y, z);
+        if (!grounded)
+            return MoveTo(target->GetMapId(), exact ? x : requestedX, exact ? y : requestedY, exact ? z : origin.z,
+                          false, false, true, exact, priority, false, backwards);
+
+        if (!exact || bot->GetExactDist(x, y, z) <= 0.01f || IsDuplicateMove(x, y, z))
+            return false;
+
+        PathGenerator path(bot);
+        if (!path.CalculatePath(origin.x, origin.y, origin.z, x, y, z, false) || path.GetPathType() != PATHFIND_NORMAL)
+            return false;
+
+        G3D::Vector3 const& end = path.GetActualEndPosition();
+        constexpr float maxEndOffset = 1.0f;
+        if (std::hypot(end.x - x, end.y - y, end.z - z) > maxEndOffset ||
+            !HasGroundedFleePath(path, origin, 2.0f * distance, *bot))
+            return false;
+
+        // Point movement can recalculate the path or use a straight line.
+        bot->GetMotionMaster()->Clear(false);
+        if (!bot->IsStandState())
+            bot->SetStandState(UNIT_STAND_STATE_STAND);
+
+        Movement::MoveSplineInit move(bot);
+        move.MovebyPath(path.GetPath());
+        if (backwards)
+            move.SetOrientationInversed();
+        if (move.Launch() <= 0)
+            return false;
+
+        AI_VALUE(LastMovement&, "last movement").Set(map->GetId(), end.x, end.y, end.z, bot->GetOrientation(), priority);
+        return true;
+    };
+
+    float const initialAngle = target->GetAngle(bot);
+    constexpr float angleStep = static_cast<float>(M_PI / 8.0);
+    for (unsigned step = 0; step <= 4; ++step)
+    {
+        float const delta = step * angleStep;
+        if (tryDirection(initialAngle + delta) || (step != 0 && tryDirection(initialAngle - delta)))
             return true;
-        }
     }
     return false;
 }
@@ -1540,7 +1601,7 @@ void MovementAction::DoMovePoint(Unit* unit, float x, float y, float z, bool gen
 
 bool FleeAction::Execute(Event /*event*/)
 {
-    return MoveAway(AI_VALUE(Unit*, "current target"), sPlayerbotAIConfig.FleeDistance, true);
+    return MoveAway(AI_VALUE(Unit*, "current target"), sPlayerbotAIConfig.FleeDistance, true, RetreatTerrain::Grounded);
 }
 
 bool FleeAction::isUseful()
