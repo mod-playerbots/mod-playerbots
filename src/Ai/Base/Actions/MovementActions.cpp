@@ -62,6 +62,7 @@
 
 namespace
 {
+constexpr float MIN_MOVE_DISTANCE = 0.01f;
 // The maximum distance from the pier of a dock to the mooring origin of its boat (Northspear: approximately 30y).
 constexpr float TRANSPORT_BOARD_DISTANCE = 35.0f;
 
@@ -564,7 +565,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
     if (exact_waypoint || disableMoveSplinePath || !generatePath || backwards || isVehiclePassenger)
     {
         float distance = mover->GetExactDist(x, y, z);
-        if (distance > 0.01f)
+        if (distance > MIN_MOVE_DISTANCE)
         {
             if (!mover->IsStandState())
                 mover->SetStandState(UNIT_STAND_STATE_STAND);
@@ -591,17 +592,9 @@ bool MovementAction::MoveToValidatedPath(Movement::PointsArray const& path, Move
         return false;
 
     G3D::Vector3 const& destination = path.back();
-    if (bot->GetExactDist(destination.x, destination.y, destination.z) <= 0.01f ||
+    if (bot->GetExactDist(destination.x, destination.y, destination.z) <= MIN_MOVE_DISTANCE ||
         !IsMoveAccepted(destination.x, destination.y, destination.z, priority))
         return false;
-
-    Movement::PointsArray submitted = path;
-    submitted.front() = G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
-    if (submitted.size() == 2)
-    {
-        G3D::Vector3 const middle = (submitted.front() + submitted.back()) * 0.5f;
-        submitted.insert(submitted.begin() + 1, middle);
-    }
 
     bot->ClearEmoteState();
     if (!bot->IsStandState())
@@ -611,8 +604,31 @@ bool MovementAction::MoveToValidatedPath(Movement::PointsArray const& path, Move
     if (!mm)
         return false;
 
+    bool const disableMoveSplinePath = sPlayerbotAIConfig.DisableMoveSplinePath >= 2 ||
+                                       (sPlayerbotAIConfig.DisableMoveSplinePath == 1 && bot->InBattleground());
+
     mm->Clear();
-    mm->MoveSplinePath(&submitted, FORCED_MOVEMENT_NONE);
+    if (disableMoveSplinePath)
+    {
+        // PointMovementGenerator with generatePath=true rebuilds the validated PathGenerator
+        // route and keeps a multi-point result as a precomputed path.
+        mm->MovePoint(0, destination.x, destination.y, destination.z, FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
+                      /*generatePath*/ true, /*forceDestination*/ false);
+    }
+    else
+    {
+        Movement::PointsArray submitted = path;
+        submitted.front() = G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        if (submitted.size() == 2)
+        {
+            G3D::Vector3 const middle = (submitted.front() + submitted.back()) * 0.5f;
+            submitted.insert(submitted.begin() + 1, middle);
+        }
+
+        // EscortMovementGenerator preserves a path with more than two points on a speed change.
+        mm->MoveSplinePath(&submitted, FORCED_MOVEMENT_NONE);
+    }
+
     AI_VALUE(LastMovement&, "last movement")
         .Set(bot->GetMapId(), destination.x, destination.y, destination.z, bot->GetOrientation(), priority);
     return true;
@@ -781,7 +797,7 @@ bool MovementAction::IsDuplicateMove(float x, float y, float z)
 
     // A duplicate is a request for the same destination in the MaxWaitForMove period.
     if (lastMove.msTime + sPlayerbotAIConfig.MaxWaitForMove < getMSTime() ||
-        lastMove.lastMoveShort.GetExactDist(x, y, z) > 0.01f)
+        lastMove.lastMoveShort.GetExactDist(x, y, z) > MIN_MOVE_DISTANCE)
         return false;
 
     return true;
@@ -2694,7 +2710,7 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
             // The final step is the target itself; keep the Z that made it safe.
             state.Step = state.Target;
         }
-        else if (len > 0.01f)
+        else if (len > MIN_MOVE_DISTANCE)
         {
             float const f = DARK_WATER_STEP_LENGTH / len;
             float const x = bot->GetPositionX() + dx * f;
@@ -2784,7 +2800,8 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
         bool const sameStep =
             WorldPosition(bot->GetMapId(), destination.x, destination.y, destination.z).GetExactDist(state.Step) <=
             DARK_WATER_STEP_REACHED;
-        if (sameStep && bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == ESCORT_MOTION_TYPE)
+        MovementGeneratorType const generatorType = bot->GetMotionMaster()->GetCurrentMovementGeneratorType();
+        if (sameStep && (generatorType == ESCORT_MOTION_TYPE || generatorType == POINT_MOTION_TYPE))
         {
             Movement::PointsArray activePath;
             auto const& spline = bot->movespline->_Spline();
@@ -2804,7 +2821,6 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
     }
 
     MovementPriority const priority = MovementPriority::MOVEMENT_FORCED;
-    UpdateMovementState();
     if (!IsMovingAllowed() ||
         !IsMoveAccepted(state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ(), priority))
     {
@@ -2813,14 +2829,18 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
     }
 
     // Validate the exact path submitted to the spline, including a truncated route that makes
-    // no progress toward the step and the straight fallback when no path exists.
+    // no progress toward the step and the straight fallback when no path exists. Replace the
+    // normalized start point with the bot's actual position before validation.
     Movement::PointsArray path;
     PathGenerator pathGenerator(bot);
     pathGenerator.CalculatePath(state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ(), false);
     PathType const pathType = pathGenerator.GetPathType();
     bool const hasGeneratedPath = !(pathType & PATHFIND_NOPATH) && pathGenerator.GetPath().size() >= 2;
     if (hasGeneratedPath)
+    {
         path = pathGenerator.GetPath();
+        path.front() = G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    }
     else
     {
         path.emplace_back(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
@@ -2844,7 +2864,13 @@ bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
     }
 
     bool const moved = MoveToValidatedPath(path, priority);
-    state.StepSplineId = (moved && bot->movespline) ? bot->movespline->GetId() : 0;
+    if (moved)
+    {
+        state.Step = WorldPosition(bot->GetMapId(), path.back().x, path.back().y, path.back().z);
+        state.StepSplineId = bot->movespline ? bot->movespline->GetId() : 0;
+    }
+    else
+        state.StepSplineId = 0;
     return moved;
 }
 
