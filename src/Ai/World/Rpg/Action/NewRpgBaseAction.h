@@ -49,6 +49,7 @@ class NewRpgBaseAction : public MovementAction
 public:
     NewRpgBaseAction(PlayerbotAI* botAI, std::string name) : MovementAction(botAI, name) {}
 
+    bool isUseful() override;
     // Builds the spawn index once on the world thread at startup, so the first questing bot does
     // not pay a full spawn scan on a map thread.
     static void WarmUpQuestObjectiveSpawnIndex();
@@ -58,7 +59,6 @@ protected:
     bool MoveFarTo(WorldPosition dest);
     bool MoveWorldObjectTo(ObjectGuid guid, float distance = INTERACTION_DISTANCE);
     bool MoveRandomNear(float moveStep = 50.0f, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, WorldObject* center = nullptr);
-    bool ForceToWait(uint32 duration, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
 
     /* QUEST RELATED CHECK */
     bool InteractWithNpcOrGameObjectForQuest(ObjectGuid guid);
@@ -67,6 +67,7 @@ protected:
 
     /* QUEST RELATED ACTION */
     bool SearchQuestGiverAndAcceptOrReward();
+    static constexpr uint32 questGiverStayTime = 5 * 1000;
     bool AcceptQuest(Quest const* quest, ObjectGuid guid);
     bool TurnInQuest(Quest const* quest, ObjectGuid guid);
     bool OrganizeQuestLog();

@@ -11,7 +11,6 @@
 #include "ObjectGuid.h"
 #include "SWPEncounter_Kalec.h"
 #include "SWPEncounter_Twins.h"
-#include "SWPShared.h"
 #include "Value.h"
 
 class KalecgosSpectralRiftValue : public CalculatedValue<ObjectGuid>
