@@ -148,6 +148,7 @@ enum class QuestDropReason : uint8
     NotWorth,
     NotCapable,
     Failed,
+    // Kept for existing stats layout; the legacy zone/class drop path was removed in 1c870403.
     OtherZone,
     ClassOrHoliday,
     LogFull,

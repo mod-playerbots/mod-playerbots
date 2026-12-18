@@ -42,6 +42,13 @@
 #include <algorithm>
 #include <limits>
 
+namespace
+{
+constexpr float CrossMapPoiRank = 1.0e9f;
+constexpr uint64 PressureLogHashOffset = 14695981039346656037ull;
+constexpr uint64 PressureLogHashPrime = 1099511628211ull;
+}
+
 bool NewRpgBaseAction::isUseful() { return !bot->isMoving() || bot->IsInFlight(); }
 
 bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
@@ -398,7 +405,7 @@ bool NewRpgBaseAction::OrganizeQuestLog()
     if (freeSlotNum >= 2)
         return false;
 
-    auto dropSlot = [&](uint16 slot, Quest const* quest, QuestDropReason reason)
+    auto dropSlot = [&](uint16 slot, Quest const* quest, QuestDropReason reason) -> bool
     {
         LOG_DEBUG("playerbots", "[New RPG] {} drop quest {}", bot->GetName(), quest->GetQuestId());
         WorldPacket packet(CMSG_QUESTLOG_REMOVE_QUEST);
@@ -406,12 +413,16 @@ bool NewRpgBaseAction::OrganizeQuestLog()
         WorldPackets::Quest::QuestLogRemoveQuest removeQuest(std::move(packet));
         removeQuest.Read();
         bot->GetSession()->HandleQuestLogRemoveQuest(removeQuest);
+        if (bot->GetQuestSlotQuestId(slot) != 0)
+            return false;
+
         if (botAI->GetMaster())
             botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "new_rpg_quest_dropped",
                 "Quest dropped %quest",
                 {{"%quest", ChatHelper::FormatQuest(quest)}}));
         botAI->RecordQuestDropped(quest->GetQuestId(), reason);
+        return true;
     };
 
     // remove quests that not worth doing or not capable of doing
@@ -431,8 +442,8 @@ bool NewRpgBaseAction::OrganizeQuestLog()
             QuestDropReason const reason = !worthDoing    ? QuestDropReason::NotWorth
                                            : !capableDoing ? QuestDropReason::NotCapable
                                                            : QuestDropReason::Failed;
-            dropSlot(i, quest, reason);
-            dropped++;
+            if (dropSlot(i, quest, reason))
+                dropped++;
         }
     }
 
@@ -444,15 +455,16 @@ bool NewRpgBaseAction::OrganizeQuestLog()
     {
         // The pressure pass only changes when the quest log does: the same scan would pick the
         // same quest again. Re-run only after the log changed (accept, reward, drop).
-        uint64 logKey = 1469598103934665603ull;
+        uint64 logKey = PressureLogHashOffset;
         for (uint16 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
         {
             logKey ^= bot->GetQuestSlotQuestId(i);
-            logKey *= 1099511628211ull;
+            logKey *= PressureLogHashPrime;
         }
 
         if (botAI->rpgInfo.pressureLogKey == logKey)
             return true;
+
         botAI->rpgInfo.pressureLogKey = logKey;
     }
     while (freeSlotNum < 2)
@@ -513,7 +525,7 @@ bool NewRpgBaseAction::OrganizeQuestLog()
             }
 
             if (!hasSameMapPoi)
-                dist = hasOtherMapPoi ? 1.0e9f : std::numeric_limits<float>::max();
+                dist = hasOtherMapPoi ? CrossMapPoiRank : std::numeric_limits<float>::max();
 
             if (dist > worstDist)
             {
@@ -526,7 +538,9 @@ bool NewRpgBaseAction::OrganizeQuestLog()
             break;
 
         Quest const* worstQuest = sObjectMgr->GetQuestTemplate(bot->GetQuestSlotQuestId(worstSlot));
-        dropSlot(worstSlot, worstQuest, QuestDropReason::LogFull);
+        if (!dropSlot(worstSlot, worstQuest, QuestDropReason::LogFull))
+            break;
+
         // Remember it so the accept menu does not instantly take it again.
         botAI->lowPriorityQuest.insert(worstQuest->GetQuestId());
         freeSlotNum++;
