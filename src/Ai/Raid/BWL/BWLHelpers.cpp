@@ -9,9 +9,7 @@
 #include "EncounterHelpers.h"
 #include "Group.h"
 #include "GroupReference.h"
-#include "LastSpellCastValue.h"
 #include "Playerbots.h"
-#include "PullStrategy.h"
 #include "RtiTargetValue.h"
 #include <algorithm>
 #include <array>
@@ -32,8 +30,6 @@ namespace BlackwingLairHelpers
     // Ebonroc walks his route within this distance of its foot, and the list is read again after this long.
     static constexpr float EBONROC_SEARCH_RADIUS = 200.0f;
     static constexpr uint32 EBONROC_CACHE_INTERVAL_MS = 5 * IN_MILLISECONDS;
-    // The puller walks back for this long after its tag, until a Wyrmguard has it as victim.
-    static constexpr time_t WYRMGUARD_TAG_WINDOW_S = 6;
     static constexpr float DRAKE_SEARCH_RANGE = 55.0f;
     // A step that ends inside this distance can pull the drake.
     static constexpr float DRAKE_SAFE_DISTANCE = 35.0f;
@@ -57,12 +53,24 @@ namespace BlackwingLairHelpers
             // The pull back direction at the start of the pack fight: the stations stay put when the leader moves.
             float pullAngle = 0.0f;
             bool pullAngleLocked = false;
+            // One engagement of the pack: set when the pack goes from unengaged to engaged, cleared when it is
+            // unengaged again.
+            bool packEngaged = false;
+            uint32 engagedMs = 0;
+            ObjectGuid firstVictim;
             EncounterHelpers::InstanceObjectList pack;
             EncounterHelpers::InstanceObjectList ebonroc;
         };
 
         std::mutex wyrmguardHoldMutex;
         std::unordered_map<uint32, WyrmguardInstanceState> wyrmguardHolds;
+
+        // The caller holds wyrmguardHoldMutex.
+        WyrmguardInstanceState* FindWyrmguardState(Player const* bot)
+        {
+            auto const it = wyrmguardHolds.find(bot->GetInstanceId());
+            return it != wyrmguardHolds.end() ? &it->second : nullptr;
+        }
 
         bool FindWyrmguardSlot(Unit const* wyrmguard, uint8& slot)
         {
@@ -232,6 +240,103 @@ namespace BlackwingLairHelpers
             auto const it = wyrmguardHolds.find(bot->GetInstanceId());
             return it != wyrmguardHolds.end() && it->second.startedMs &&
                    getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
+        }
+
+        // Krixix stands 6.3 yd from the pack, and an attack on him calls it.
+        bool IsWyrmguardPackKrixix(Unit const* unit)
+        {
+            return unit &&
+                   unit->GetEntry() == static_cast<uint32>(BlackwingLairNPCs::NPC_MASTER_ELEMENTAL_SHAPER_KRIXIX) &&
+                   unit->GetExactDist2d(WYRMGUARD_HOMES[1]) < WYRMGUARD_PACK_SEARCH_RADIUS;
+        }
+
+        // The Wyrmguard of a slot from the list of the instance, if it is alive.
+        Unit* FindPackWyrmguardOfSlot(Player* bot, uint8 slot)
+        {
+            for (ObjectGuid const& guid : GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
+                                                           WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids))
+            {
+                Creature* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
+                uint8 wyrmguardSlot = 0;
+                if (wyrmguard && wyrmguard->IsAlive() && FindWyrmguardSlot(wyrmguard, wyrmguardSlot) &&
+                    wyrmguardSlot == slot)
+                    return wyrmguard;
+            }
+            return nullptr;
+        }
+
+        // True while a pack Wyrmguard is alive and in combat. Each change of the answer is written to the state of the
+        // instance, with the time and the first victim of the engagement.
+        bool IsWyrmguardPackEngaged(Player* bot)
+        {
+            bool engaged = false;
+            ObjectGuid victim;
+            for (ObjectGuid const& guid : GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
+                                                           WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids))
+            {
+                Creature const* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
+                if (!wyrmguard || !wyrmguard->IsAlive() || !wyrmguard->IsInCombat() || !IsPackWyrmguard(wyrmguard))
+                    continue;
+
+                engaged = true;
+                Unit const* wyrmguardVictim = wyrmguard->GetVictim();
+                if (!victim && wyrmguardVictim)
+                    victim = wyrmguardVictim->GetGUID();
+            }
+
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            WyrmguardInstanceState* state = FindWyrmguardState(bot);
+            if (!state)
+                return engaged;
+
+            if (engaged && !state->packEngaged)
+            {
+                state->packEngaged = true;
+                state->engagedMs = getMSTime();
+                state->firstVictim = victim;
+            }
+            else if (engaged && !state->firstVictim)
+                state->firstVictim = victim;
+            else if (!engaged && state->packEngaged)
+            {
+                state->packEngaged = false;
+                state->engagedMs = 0;
+                state->firstVictim = ObjectGuid::Empty;
+            }
+            return engaged;
+        }
+
+        struct WyrmguardEngagement
+        {
+            bool engaged = false;
+            uint32 engagedMs = 0;
+            ObjectGuid firstVictim;
+        };
+
+        WyrmguardEngagement GetWyrmguardEngagement(Player* bot)
+        {
+            WyrmguardEngagement engagement;
+            engagement.engaged = IsWyrmguardPackEngaged(bot);
+            if (!engagement.engaged)
+                return engagement;
+
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            if (WyrmguardInstanceState const* state = FindWyrmguardState(bot))
+            {
+                engagement.engagedMs = state->engagedMs;
+                engagement.firstVictim = state->firstVictim;
+            }
+            return engagement;
+        }
+
+        // The pack Wyrmguard of the bot's slot, alive: from the owners while it is in combat, else by its home.
+        Unit* FindOwnWyrmguard(PlayerbotAI* botAI)
+        {
+            if (Unit* own = GetAssignedWyrmguard(botAI))
+                return own;
+
+            int const slot = GetWyrmguardTankSlot(botAI);
+            return slot >= 0 ? FindPackWyrmguardOfSlot(botAI->GetBot(), slot) : nullptr;
         }
 
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
@@ -754,35 +859,50 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    // The off-tank waits at its station out of combat while the leader is near the live pack, until its own Wyrmguard
-    // is gone, loose or on the off-tank. The station trigger and the multiplier for follow, assist and reach read it.
+    // The off-tank waits at its station out of combat while the leader is near the live pack. The station holds until
+    // its own Wyrmguard is dead, on the off-tank, or on someone other than the first victim and the main tank, and
+    // ends after the take bound if that Wyrmguard stays out of taunt reach. The station trigger and the multiplier of
+    // the tank read it.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
+        if (!PlayerbotAI::IsTank(bot) || bot->IsInCombat())
+            return false;
+
         Player* leader = GetWyrmguardLeader(botAI);
-        if (!PlayerbotAI::IsTank(bot) || !leader ||
+        if (!leader ||
             leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
             GetWyrmguardTankSlot(botAI) < 1 || !IsWyrmguardPackAlive(bot))
             return false;
 
-        Player* puller = GetWyrmguardPuller(botAI);
-        if (puller == bot || bot->IsInCombat())
+        Player* mainTank = GetWyrmguardMainTank(botAI);
+        if (mainTank == bot)
             return false;
 
-        if (GetWyrmguardAttackers(botAI).empty())
+        WyrmguardEngagement const engagement = GetWyrmguardEngagement(bot);
+        if (!engagement.engaged)
             return !leader->IsInCombat();
 
-        // The owners come up to 500 ms after the first attacker, so no owners yet is no reason to leave.
-        WyrmguardOwners const owners = GetWyrmguardOwners(botAI);
-        if (owners.empty())
+        Unit const* own = FindOwnWyrmguard(botAI);
+        if (!own)
+            return false;
+
+        if (!own->IsInCombat())
             return true;
 
-        Unit const* own = GetAssignedWyrmguard(bot, owners);
-        return own && puller && own->GetVictim() == puller;
+        Unit const* victim = own->GetVictim();
+        if (victim == bot)
+            return false;
+
+        if (getMSTimeDiff(engagement.engagedMs, getMSTime()) >= WYRMGUARD_STATION_TAKE_BOUND_MS &&
+            bot->GetExactDist(own) > WYRMGUARD_TAKE_RANGE)
+            return false;
+
+        return !victim || !engagement.firstVictim || victim->GetGUID() == engagement.firstVictim || victim == mainTank;
     }
 
-    // The first bot tank that is alive is the puller: the main tank, unless that one is a human or dead.
-    Player* GetWyrmguardPuller(PlayerbotAI* botAI)
+    // The first bot tank that is alive in tank order: the main tank, unless that one is a human or dead.
+    Player* GetWyrmguardMainTank(PlayerbotAI* botAI)
     {
         for (Player* tank : GetWyrmguardTanks(botAI))
         {
@@ -792,78 +912,37 @@ namespace BlackwingLairHelpers
         return nullptr;
     }
 
-    // True while a bot may not pull the pack yet: only the puller pulls, and only when Ebonroc is clear and a warrior
-    // is in Defensive Stance. With no bot tank nothing is held, so a human or another module can pull.
-    bool IsWyrmguardPullHeld(PlayerbotAI* botAI, Unit const* target)
+    // No bot opens on the pack while Ebonroc can walk into it; Krixix calls the pack.
+    bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target)
     {
-        if (!IsPackWyrmguard(target) || target->IsInCombat())
-            return false;
-
-        Player* puller = GetWyrmguardPuller(botAI);
-        if (!puller)
-            return false;
-
-        if (puller != botAI->GetBot())
-            return true;
-
-        return NeedsWyrmguardPullStance(botAI) || !IsEbonrocClearForPull(puller);
+        return target && (IsPackWyrmguard(target) || IsWyrmguardPackKrixix(target)) && target->IsAlive() &&
+               !target->IsInCombat() && !IsEbonrocClearForPull(botAI->GetBot());
     }
 
-    bool NeedsWyrmguardPullStance(PlayerbotAI* botAI)
+    // The bots obey their master only, so the master is the player of the command.
+    Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName)
     {
-        Player* bot = botAI->GetBot();
-        return bot->getClass() == CLASS_WARRIOR && botAI->HasSpell("defensive stance") &&
-               !botAI->HasAura("defensive stance", bot);
-    }
+        Player* master = botAI->GetMaster();
+        if (actionName == "attack my target")
+            return master && master->GetTarget() ? botAI->GetUnit(master->GetTarget()) : nullptr;
 
-    // A warrior puller takes Defensive Stance while the leader is near the live pack, before any request exists.
-    bool IsWyrmguardPullStanceDue(PlayerbotAI* botAI)
-    {
-        Player* bot = botAI->GetBot();
-        Player* leader = GetWyrmguardLeader(botAI);
-        return NeedsWyrmguardPullStance(botAI) && !bot->IsInCombat() && leader &&
-               leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < WYRMGUARD_STATION_LEADER_RANGE &&
-               GetWyrmguardPuller(botAI) == bot && IsWyrmguardPackAlive(bot);
-    }
+        if (actionName == "pull my target")
+            return master ? master->GetSelectedUnit() : nullptr;
 
-    // The request has waited for Ebonroc this long, and the puller has not tagged.
-    bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS)
-    {
-        PullStrategy const* strategy = PullStrategy::Get(botAI);
-        return strategy && strategy->HasPullStarted() &&
-               time(nullptr) - strategy->GetPullStartTime() >= WYRMGUARD_PULL_WAIT_LIMIT_S + extraS;
-    }
-
-    // The cast of the puller on the Wyrmguard of its request: the tag is out.
-    bool IsWyrmguardPullTagged(PlayerbotAI* botAI)
-    {
-        PullStrategy const* strategy = PullStrategy::Get(botAI);
-        Unit const* target = strategy ? strategy->GetTarget() : nullptr;
-        if (!IsPackWyrmguard(target) || !strategy->HasPullStarted())
-            return false;
-
-        LastSpellCast const& last = botAI->GetAiObjectContext()->GetValue<LastSpellCast&>("last spell cast")->Get();
-        return last.target == target->GetGUID() && last.timer >= strategy->GetPullStartTime();
-    }
-
-    // The pack Wyrmguard that the puller cast on a moment ago and that is still near the foot.
-    static Unit* FindTaggedWyrmguard(PlayerbotAI* botAI)
-    {
-        Player* bot = botAI->GetBot();
-        LastSpellCast const& last = botAI->GetAiObjectContext()->GetValue<LastSpellCast&>("last spell cast")->Get();
-        if (!last.timer || time(nullptr) - last.timer >= WYRMGUARD_TAG_WINDOW_S || GetWyrmguardPuller(botAI) != bot)
+        if (actionName != "pull rti target")
             return nullptr;
 
-        Unit* wyrmguard = botAI->GetUnit(last.target);
-        if (!IsPackWyrmguard(wyrmguard) || !wyrmguard->IsAlive())
-            return nullptr;
+        AiObjectContext* context = botAI->GetAiObjectContext();
+        if (Unit* rtiTarget = context->GetValue<Unit*>("rti target")->Get())
+            return rtiTarget;
 
-        float const footDistance = wyrmguard->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y);
-        return footDistance < WYRMGUARD_PULL_BACK_DISTANCE ? wyrmguard : nullptr;
+        Group* group = botAI->GetBot()->GetGroup();
+        int32 const index = RtiTargetValue::GetRtiIndex(context->GetValue<std::string>("rti")->Get());
+        ObjectGuid const guid = group && index >= 0 ? group->GetTargetIcon(index) : ObjectGuid::Empty;
+        return guid.IsEmpty() ? nullptr : botAI->GetUnit(guid);
     }
 
-    // The Wyrmguard that the puller walks away from: a held one nearer to the foot than WYRMGUARD_PULL_BACK_DISTANCE,
-    // else the one it cast on a moment ago, so that it walks while the tag is on its way.
+    // The nearest Wyrmguard that is on the bot and within WYRMGUARD_PULL_BACK_DISTANCE of the foot.
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -877,7 +956,7 @@ namespace BlackwingLairHelpers
             if (!nearest || bot->GetExactDist(wyrmguard) < bot->GetExactDist(nearest))
                 nearest = wyrmguard;
         }
-        return nearest ? nearest : FindTaggedWyrmguard(botAI);
+        return nearest;
     }
 
     std::vector<Unit*> GetUnengagedDrakes(Player* bot)

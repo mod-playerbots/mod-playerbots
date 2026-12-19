@@ -9,7 +9,6 @@
 #include "EncounterHelpers.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
-#include "PullStrategy.h"
 #include "RtiTargetValue.h"
 
 using namespace BlackwingLairHelpers;
@@ -424,8 +423,8 @@ bool BwlDeathTalonWyrmguardRangedMoveAwayAction::Execute(Event /*event*/)
     return target && MoveAwayFromWyrmguard(target, WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target));
 }
 
-// From the tag on, the puller runs towards the raid. It runs forward while the pack is far behind and backs up when
-// the pack is close, until the Wyrmguards it holds are far enough from the foot of Ebonroc's ramp.
+// A tank with a Wyrmguard on it near the foot runs towards the raid. It runs forward while the pack is far behind and
+// backs up when the pack is close, until the Wyrmguards it holds are far enough from the foot of Ebonroc's ramp.
 bool BwlDeathTalonWyrmguardPullBackAction::Execute(Event /*event*/)
 {
     Unit* wyrmguard = FindWyrmguardToPullBack(botAI);
@@ -456,30 +455,7 @@ bool BwlDeathTalonWyrmguardPullBackAction::Execute(Event /*event*/)
     return false;
 }
 
-bool BwlDeathTalonWyrmguardPullEndAction::Execute(Event event)
-{
-    PullStrategy const* strategy = PullStrategy::Get(botAI);
-    Unit const* target = strategy ? strategy->GetTarget() : nullptr;
-    if (IsPackWyrmguard(target) && GetWyrmguardPuller(botAI) == bot)
-    {
-        PlayerbotTextMgr& texts = PlayerbotTextMgr::instance();
-        if (NeedsWyrmguardPullStance(botAI))
-            botAI->TellError(texts.GetBotTextOrDefault("bwl_wyrmguard_pull_stance_error",
-                                                       "Pull cancelled: I need Defensive Stance first.", {}));
-        else if (!target->IsInCombat())
-            botAI->TellError(texts.GetBotTextOrDefault("bwl_wyrmguard_pull_wait_error",
-                                                       "Pull cancelled: a drake is too close to the pack.", {}));
-    }
-
-    return PullEndAction::Execute(event);
-}
-
-bool BwlDeathTalonWyrmguardPullStanceAction::Execute(Event event)
-{
-    return botAI->DoSpecificAction("defensive stance", event, true);
-}
-
-// The two other owners wait on each side of the point where the puller ends the pull back, so that the Wyrmguards
+// The two other owners wait on each side of the point where the pull back ends, so that the Wyrmguards
 // arrive within taunt reach of them and far from the healers and the DPS.
 bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)
 {

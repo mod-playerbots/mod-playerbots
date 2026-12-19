@@ -10,7 +10,6 @@
 #include "Action.h"
 #include "AttackAction.h"
 #include "MovementActions.h"
-#include "PullActions.h"
 
 // General
 
@@ -143,34 +142,23 @@ public:
     bool Execute(Event event) override;
 };
 
-// Ends a request that the puller will not tag, and tells the leader why.
-class BwlDeathTalonWyrmguardPullEndAction : public PullEndAction
-{
-public:
-    BwlDeathTalonWyrmguardPullEndAction(PlayerbotAI* botAI) : PullEndAction(botAI) {}
-    bool Execute(Event event) override;
-};
-
-class BwlDeathTalonWyrmguardPullStanceAction : public Action
-{
-public:
-    BwlDeathTalonWyrmguardPullStanceAction(PlayerbotAI* botAI)
-        : Action(botAI, "bwl death talon wyrmguard pull stance") {}
-    bool Execute(Event event) override;
-};
-
 class BwlDeathTalonWyrmguardTakePositionAction : public MovementAction
 {
 public:
     BwlDeathTalonWyrmguardTakePositionAction(PlayerbotAI* botAI)
-        : MovementAction(botAI, "bwl death talon wyrmguard take position") {}
+        : MovementAction(botAI, "bwl death talon wyrmguard take position")
+    {
+    }
     bool Execute(Event event) override;
 };
 
 class BwlDeathTalonWyrmguardRangedMoveAwayAction : public MovementAction
 {
 public:
-    BwlDeathTalonWyrmguardRangedMoveAwayAction(PlayerbotAI* botAI) : MovementAction(botAI, "bwl death talon wyrmguard ranged move away") {}
+    BwlDeathTalonWyrmguardRangedMoveAwayAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bwl death talon wyrmguard ranged move away")
+    {
+    }
     Unit* GetTarget() override;
     bool Execute(Event event) override;
 

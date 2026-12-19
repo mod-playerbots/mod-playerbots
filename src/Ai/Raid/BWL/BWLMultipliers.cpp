@@ -13,8 +13,6 @@
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
 #include "Playerbots.h"
-#include "PullActions.h"
-#include "PullStrategy.h"
 #include "ReachTargetActions.h"
 
 using namespace BlackwingLairHelpers;
@@ -183,44 +181,23 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
         PlayerbotAI::IsTank(bot) && FindWyrmguardToPullBack(botAI))
         return 0.0f;
 
-    // Follow, tank assist and reach pull an off-tank away from its station, to the leader or to the pack.
-    bool const leavesStation = dynamic_cast<FollowAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
-                               dynamic_cast<ReachTargetAction*>(action);
-    return leavesStation && IsWyrmguardStationActive(botAI) ? 0.0f : 1.0f;
+    // Follow, tank assist, reach and the movement of other modules pull an off-tank away from its station.
+    if (!dynamic_cast<MovementAction*>(action) || dynamic_cast<BwlDeathTalonWyrmguardTakePositionAction*>(action) ||
+        dynamic_cast<BwlDeathTalonWyrmguardTakeAction*>(action))
+        return 1.0f;
+
+    return IsWyrmguardStationActive(botAI) ? 0.0f : 1.0f;
 }
 
-float DeathTalonWyrmguardPullMultiplier::GetValue(Action* action)
+float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 {
+    // A commanded action reads its target from the master or the RTI, not from GetTarget().
+    std::string const name = action->getName();
     Unit* target = nullptr;
-    bool const isPullEnd = dynamic_cast<PullEndAction*>(action) != nullptr;
-    if (isPullEnd || dynamic_cast<PullStartAction*>(action) || dynamic_cast<ReturnToPullPositionAction*>(action))
-    {
-        PullStrategy* strategy = PullStrategy::Get(botAI);
-        target = strategy ? strategy->GetTarget() : nullptr;
-    }
+    if (name == "attack my target" || name == "pull my target" || name == "pull rti target")
+        target = GetWyrmguardCommandTarget(botAI, name);
     else if (dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action))
         target = action->GetTarget();
 
-    if (!IsPackWyrmguard(target))
-        return 1.0f;
-
-    // The pack is pulled back by BwlDeathTalonWyrmguardPullBackAction, not by the pull strategy.
-    if (dynamic_cast<ReturnToPullPositionAction*>(action))
-        return 0.0f;
-
-    // The puller's request stays until the tag is cast. Our end action may close it when the wait for Ebonroc is over;
-    // the module's own end waits one more pull time.
-    if (isPullEnd)
-    {
-        if (target->IsInCombat() || GetWyrmguardPuller(botAI) != bot || IsWyrmguardPullTagged(botAI))
-            return 1.0f;
-
-        bool const ours = dynamic_cast<BwlDeathTalonWyrmguardPullEndAction*>(action) != nullptr;
-        if (ours && NeedsWyrmguardPullStance(botAI))
-            return 1.0f;
-
-        return IsWyrmguardPullWaitOver(botAI, ours ? 0 : PullStrategy::GetMaxPullTime()) ? 1.0f : 0.0f;
-    }
-
-    return IsWyrmguardPullHeld(botAI, target) ? 0.0f : 1.0f;
+    return IsWyrmguardTagHeld(botAI, target) ? 0.0f : 1.0f;
 }

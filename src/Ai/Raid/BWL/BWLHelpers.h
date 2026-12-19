@@ -82,7 +82,8 @@ namespace BlackwingLairHelpers
         NPC_CHROMAGGUS = 14020,
 
         // Trash
-        NPC_DEATH_TALON_WYRMGUARD = 12460
+        NPC_DEATH_TALON_WYRMGUARD = 12460,
+        NPC_MASTER_ELEMENTAL_SHAPER_KRIXIX = 14401
     };
 
     constexpr uint32 BWL_MAP_ID = 469;
@@ -97,23 +98,23 @@ namespace BlackwingLairHelpers
     constexpr float EBONROC_RAMP_FOOT_X = -7414.41f;
     constexpr float EBONROC_RAMP_FOOT_Y = -963.30f;
     constexpr float EBONROC_RAMP_FOOT_Z = 466.54f;
-    // The puller tags a Wyrmguard only while Ebonroc walks up his route at least this far from the foot.
+    // No bot opens on the pack unless Ebonroc walks up his route at least this far from the foot.
     constexpr float EBONROC_PULL_CLEARANCE = 20.0f;
     // A held Wyrmguard is pulled back until it is this far from the foot: aggro 23 yd, reach 7.83 yd and a margin.
     constexpr float WYRMGUARD_PULL_BACK_DISTANCE = 45.0f;
     // An owner taunts its Wyrmguard as soon as it is this close (the taunt reaches 30 yd).
     constexpr float WYRMGUARD_TAKE_RANGE = 28.0f;
-    // The puller waits at most this long for Ebonroc to walk up his route (a cycle of his is about 50 s), then the
-    // request ends with an error to the leader.
-    constexpr time_t WYRMGUARD_PULL_WAIT_LIMIT_S = 60;
-    // The puller walks to this far past WYRMGUARD_PULL_BACK_DISTANCE from the foot, so that the pack ends beyond it.
+    // The tank walks to this far past WYRMGUARD_PULL_BACK_DISTANCE from the foot, so that the pack ends beyond it.
     constexpr float WYRMGUARD_PULL_BACK_REACH = 10.0f;
     // The off-tanks go to their stations while the leader is this close to the foot of Ebonroc's ramp.
     constexpr float WYRMGUARD_STATION_LEADER_RANGE = 110.0f;
-    // A station is this far to the side of the point where the puller ends the pull back, so that the Wyrmguards
-    // arrive within taunt reach of both off-tanks.
+    // A station is this far to the side of the point where the pull back ends, so that the Wyrmguards arrive within
+    // taunt reach of both off-tanks.
     constexpr float WYRMGUARD_STATION_SIDE = 10.0f;
     constexpr float WYRMGUARD_STATION_RADIUS = 3.0f;
+    // Implementation value, the take bound: a Wyrmguard that stays out of taunt reach this long after the tag is
+    // fetched.
+    constexpr uint32 WYRMGUARD_STATION_TAKE_BOUND_MS = 8 * IN_MILLISECONDS;
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
     bool AreRazorgoreEggsAlive(PlayerbotAI* botAI);
@@ -135,28 +136,25 @@ namespace BlackwingLairHelpers
     // The group scan: only the value "bwl wyrmguard tanks" calls this, with its last result. The bot tanks are in the
     // module's tank order (main tank, then the assist tanks); the first three own the slots.
     std::vector<ObjectGuid> CalculateWyrmguardTanks(PlayerbotAI* botAI, std::vector<ObjectGuid> const& previous);
-    Player* GetWyrmguardPuller(PlayerbotAI* botAI);
+    // The first bot tank that is alive in tank order: the main tank, unless that one is a human or dead.
+    Player* GetWyrmguardMainTank(PlayerbotAI* botAI);
     // The angle from the foot of Ebonroc's ramp to the leader at the start of the pack fight (to the leader now before
     // it), or to the bot if it has none.
     float GetWyrmguardPullBackAngle(PlayerbotAI* botAI);
-    // The station of an off-tank: beside the point where the puller ends the pull back. False for slot 0 and for a bot
-    // that is not an owner.
+    // The station of an off-tank: beside the point where the pull back ends. False for slot 0 and for a bot that is
+    // not an owner.
     bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station);
     // The direction out to the side of an off-tank, at right angles to the line from the foot to the leader. sign is +1
     // for slot 1 and -1 for slot 2.
     bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign = nullptr);
-    // True while an off-tank must stay at its station: out of combat before the pull, and while its own Wyrmguard
-    // attacks the puller.
+    // True while an off-tank must stay at its station: out of combat before the pull, and while its own Wyrmguard is
+    // not on a tank yet or on the first victim of the pack, for the take bound at most.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
-    // The request of the puller has waited WYRMGUARD_PULL_WAIT_LIMIT_S and extraS more for Ebonroc.
-    bool IsWyrmguardPullWaitOver(PlayerbotAI* botAI, time_t extraS = 0);
-    // A warrior puller that is not in Defensive Stance yet, and the same while the leader is near the live pack.
-    bool NeedsWyrmguardPullStance(PlayerbotAI* botAI);
-    bool IsWyrmguardPullStanceDue(PlayerbotAI* botAI);
-    bool IsWyrmguardPullHeld(PlayerbotAI* botAI, Unit const* target);
+    // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: no bot opens on it.
+    bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target);
+    // The target that the commanded action "attack my target", "pull my target" or "pull rti target" will use, or null.
+    Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName);
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI);
-    // The puller has cast on the Wyrmguard of its pull request: the tag is out.
-    bool IsWyrmguardPullTagged(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(Player* bot, WyrmguardOwners const& owners);
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);

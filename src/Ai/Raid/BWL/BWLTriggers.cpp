@@ -7,7 +7,6 @@
 #include "BWLTriggers.h"
 #include "BWLHelpers.h"
 #include "Playerbots.h"
-#include "PullStrategy.h"
 
 using namespace BlackwingLairHelpers;
 
@@ -194,20 +193,4 @@ bool BwlDeathTalonWyrmguardPullBackTrigger::IsActive()
 bool BwlDeathTalonWyrmguardTakePositionTrigger::IsActive()
 {
     return IsWyrmguardStationActive(botAI);
-}
-
-bool BwlDeathTalonWyrmguardPullStanceTrigger::IsActive()
-{
-    return IsWyrmguardPullStanceDue(botAI);
-}
-
-bool BwlDeathTalonWyrmguardPullEndTrigger::IsActive()
-{
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
-
-    PullStrategy const* strategy = PullStrategy::Get(botAI);
-    Unit const* target = strategy ? strategy->GetTarget() : nullptr;
-    return IsPackWyrmguard(target) && (GetWyrmguardPuller(botAI) != bot || NeedsWyrmguardPullStance(botAI) ||
-                                       IsWyrmguardPullWaitOver(botAI));
 }

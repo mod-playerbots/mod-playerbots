@@ -65,12 +65,15 @@ public:
     float GetValue(Action* action) override;
 };
 
-// Only the puller tags an unengaged Wyrmguard, and it waits until Ebonroc is clear. The pull request of the pull
-// strategy stays while it waits, and the strategy's own return to the pull position does not run.
-class DeathTalonWyrmguardPullMultiplier : public Multiplier
+// No bot opens on the pack or on Krixix while Ebonroc can reach it: no attack, no cast and no commanded attack or pull.
+// The engine drops an action that this zeroes, so a held command does not run later.
+class DeathTalonWyrmguardEbonrocHoldMultiplier : public Multiplier
 {
 public:
-    DeathTalonWyrmguardPullMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard pull") {}
+    DeathTalonWyrmguardEbonrocHoldMultiplier(PlayerbotAI* botAI)
+        : Multiplier(botAI, "death talon wyrmguard ebonroc hold")
+    {
+    }
     float GetValue(Action* action) override;
 };
 

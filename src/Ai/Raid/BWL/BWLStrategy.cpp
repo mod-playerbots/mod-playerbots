@@ -67,10 +67,6 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction("bwl death talon wyrmguard hold select", ACTION_RAID) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard take", {
         NextAction("bwl death talon wyrmguard take", ACTION_RAID + 1) }));
-    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull stance", {
-        NextAction("bwl death talon wyrmguard pull stance", ACTION_RAID + 5) }));
-    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull end", {
-        NextAction("bwl death talon wyrmguard pull end", ACTION_RAID + 4) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull back", {
         NextAction("bwl death talon wyrmguard pull back", ACTION_RAID + 3) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard take position", {
@@ -90,7 +86,7 @@ void RaidBwlStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new NefarianCorruptedHealingMultiplier(botAI));
     multipliers.push_back(new NefarianCorruptedTotemMultiplier(botAI));
     multipliers.push_back(new DeathTalonWyrmguardDpsHoldMultiplier(botAI));
-    multipliers.push_back(new DeathTalonWyrmguardPullMultiplier(botAI));
+    multipliers.push_back(new DeathTalonWyrmguardEbonrocHoldMultiplier(botAI));
     multipliers.push_back(new DeathTalonWyrmguardTankMultiplier(botAI));
 }
 
