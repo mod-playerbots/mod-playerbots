@@ -1125,8 +1125,12 @@ namespace BlackwingLairHelpers
     bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point)
     {
         Player* bot = botAI->GetBot();
+        // First, so that a release ends when the leader is out of range, where the line is 0.
+        if (IsWyrmguardReleased(botAI))
+            return false;
+
         float const line = GetWyrmguardWaitLine(botAI);
-        if (line <= 0.0f || IsWyrmguardReleased(botAI))
+        if (line <= 0.0f)
             return false;
 
         Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
@@ -1170,7 +1174,7 @@ namespace BlackwingLairHelpers
     {
         Player* bot = botAI->GetBot();
         return PlayerbotAI::IsTank(bot) && !bot->IsInCombat() && IsWyrmguardPackEngaged(bot) &&
-               GetWyrmguardWaitLine(botAI) > 0.0f && !IsWyrmguardReleased(botAI);
+               !IsWyrmguardReleased(botAI) && GetWyrmguardWaitLine(botAI) > 0.0f;
     }
 
     // The nearest Wyrmguard that is on the bot and within WYRMGUARD_PULL_BACK_DISTANCE of the foot.
