@@ -7,13 +7,16 @@
 #include "BWLMultipliers.h"
 #include "BWLActions.h"
 #include "BWLHelpers.h"
+#include "ChatShortcutActions.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
 #include "FollowActions.h"
 #include "GenericSpellActions.h"
+#include "GoAction.h"
 #include "HunterActions.h"
 #include "Playerbots.h"
 #include "ReachTargetActions.h"
+#include "UseMeetingStoneAction.h"
 
 using namespace BlackwingLairHelpers;
 using namespace EncounterHelpers;
@@ -189,8 +192,10 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
         return 0.0f;
 
     // Follow, tank assist, reach and the movement of other modules pull an off-tank away from its station.
+    // The movements that answer a direct command and the actions of this module are not stopped.
     if (!dynamic_cast<MovementAction*>(action) || dynamic_cast<BwlDeathTalonWyrmguardTakePositionAction*>(action) ||
-        dynamic_cast<BwlDeathTalonWyrmguardTakeAction*>(action))
+        dynamic_cast<BwlDeathTalonWyrmguardTakeAction*>(action) || dynamic_cast<SummonAction*>(action) ||
+        dynamic_cast<GoAction*>(action) || dynamic_cast<FollowChatShortcutAction*>(action))
         return 1.0f;
 
     return IsWyrmguardStationActive(botAI) ? 0.0f : 1.0f;

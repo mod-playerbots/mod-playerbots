@@ -509,9 +509,17 @@ bool BwlDeathTalonWyrmguardWaitFollowAction::Execute(Event /*event*/)
         return true;
     }
 
-    return IsMovingAllowed() && MoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(),
-                                       point.GetPositionZ(), false, false, false, false,
-                                       MovementPriority::MOVEMENT_NORMAL, true);
+    return IsMovingAllowed() &&
+           MoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false, false,
+                  false, false, MovementPriority::MOVEMENT_NORMAL, true);
+}
+
+bool BwlDeathTalonWyrmguardReleaseAction::isUseful() { return bot->GetMapId() == BWL_MAP_ID; }
+
+bool BwlDeathTalonWyrmguardReleaseAction::Execute(Event /*event*/)
+{
+    NoteWyrmguardRelease(botAI);
+    return false;
 }
 
 bool BwlDeathTalonWyrmguardCommandHeldAction::isUseful()

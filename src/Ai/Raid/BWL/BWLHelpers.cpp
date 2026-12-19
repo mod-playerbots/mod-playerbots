@@ -17,6 +17,7 @@
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 
 namespace BlackwingLairHelpers
@@ -65,6 +66,8 @@ namespace BlackwingLairHelpers
             WyrmguardEbonrocCall observed = WyrmguardEbonrocCall::None;
             uint32 observedSinceMs = 0;
             uint32 lastNearMs = 0;
+            // The bots that a direct command released from their station or wait point, until the pack fight ends.
+            std::set<ObjectGuid> released;
             // When a bot told a player that a command is held, by player and commanded action.
             std::map<std::pair<ObjectGuid, std::string>, uint32> refusals;
             EncounterHelpers::InstanceObjectList pack;
@@ -311,6 +314,7 @@ namespace BlackwingLairHelpers
                 state->packEngaged = false;
                 state->engagedMs = 0;
                 state->firstVictim = ObjectGuid::Empty;
+                state->released.clear();
             }
             return engaged;
         }
@@ -357,6 +361,30 @@ namespace BlackwingLairHelpers
                 state->lastCall = WyrmguardEbonrocCall::None;
                 state->observed = WyrmguardEbonrocCall::None;
             }
+        }
+
+        // A direct command released the bot. The release ends with the pack fight (cleared where the pack goes from
+        // engaged to unengaged), when the pack is dead and when the leader is out of the station range.
+        bool IsWyrmguardReleased(PlayerbotAI* botAI)
+        {
+            Player* bot = botAI->GetBot();
+            {
+                std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+                WyrmguardInstanceState const* state = FindWyrmguardState(bot);
+                if (!state || state->released.find(bot->GetGUID()) == state->released.end())
+                    return false;
+            }
+
+            Player* leader = GetWyrmguardLeader(botAI);
+            if (leader &&
+                leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < WYRMGUARD_STATION_LEADER_RANGE &&
+                IsWyrmguardPackAlive(bot))
+                return true;
+
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            if (WyrmguardInstanceState* state = FindWyrmguardState(bot))
+                state->released.clear();
+            return false;
         }
 
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
@@ -910,7 +938,7 @@ namespace BlackwingLairHelpers
     bool IsWyrmguardStationActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
-        if (!PlayerbotAI::IsTank(bot) || bot->IsInCombat())
+        if (!PlayerbotAI::IsTank(bot) || bot->IsInCombat() || IsWyrmguardReleased(botAI))
             return false;
 
         Player* leader = GetWyrmguardLeader(botAI);
@@ -1089,7 +1117,7 @@ namespace BlackwingLairHelpers
         return waits ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : 0.0f;
     }
 
-    // Where the bot waits, or false for none: it has a wait line, and before the pack is engaged
+    // Where the bot waits, or false for none: it has a wait line, it is not released, and before the pack is engaged
     // the leader is nearer the foot than the line (the main tank keeps its point through the tag, the leader walks
     // back past it). The main tank waits at the end of the pull back. Another bot waits on the line at its own
     // bearing from the foot, within WYRMGUARD_RAID_WAIT_SECTOR of the leader's side. A bot nearer than its line waits
@@ -1098,7 +1126,7 @@ namespace BlackwingLairHelpers
     {
         Player* bot = botAI->GetBot();
         float const line = GetWyrmguardWaitLine(botAI);
-        if (line <= 0.0f)
+        if (line <= 0.0f || IsWyrmguardReleased(botAI))
             return false;
 
         Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
@@ -1124,11 +1152,25 @@ namespace BlackwingLairHelpers
         return true;
     }
 
+    void NoteWyrmguardRelease(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        Player* leader = GetWyrmguardLeader(botAI);
+        if (bot->GetMapId() != BWL_MAP_ID || !leader ||
+            leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
+            !IsWyrmguardPackAlive(bot))
+            return;
+
+        std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+        if (WyrmguardInstanceState* state = FindWyrmguardState(bot))
+            state->released.insert(bot->GetGUID());
+    }
+
     bool IsWyrmguardMainTankWaiting(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
         return PlayerbotAI::IsTank(bot) && !bot->IsInCombat() && IsWyrmguardPackEngaged(bot) &&
-               GetWyrmguardWaitLine(botAI) > 0.0f;
+               GetWyrmguardWaitLine(botAI) > 0.0f && !IsWyrmguardReleased(botAI);
     }
 
     // The nearest Wyrmguard that is on the bot and within WYRMGUARD_PULL_BACK_DISTANCE of the foot.
