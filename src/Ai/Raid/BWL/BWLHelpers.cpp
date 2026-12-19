@@ -1066,16 +1066,17 @@ namespace BlackwingLairHelpers
             return 0.0f;
 
         Player* leader = GetWyrmguardLeader(botAI);
-        if (!leader || leader == bot || GET_PLAYERBOT_AI(leader) || leader->IsInCombat() ||
+        if (!leader || leader == bot || GET_PLAYERBOT_AI(leader) ||
             leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
             !IsWyrmguardPackAlive(bot) || IsWyrmguardStationActive(botAI))
             return 0.0f;
 
+        // The tag of the leader puts him in combat: only the main tank keeps its line through it.
         WyrmguardEngagement const engagement = GetWyrmguardEngagement(bot);
         if (GetWyrmguardMainTank(botAI) != bot)
-            return engagement.engaged ? 0.0f : WYRMGUARD_RAID_WAIT_DISTANCE;
+            return leader->IsInCombat() || engagement.engaged ? 0.0f : WYRMGUARD_RAID_WAIT_DISTANCE;
 
-        if (bot->IsInCombat())
+        if (bot->IsInCombat() || (leader->IsInCombat() && !engagement.engaged))
             return 0.0f;
 
         Unit const* own = FindOwnWyrmguard(botAI);
