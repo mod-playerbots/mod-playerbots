@@ -600,8 +600,9 @@ public:
 
     bool Execute() override
     {
+        // The bot can join a guild while this operation waits in the queue.
         Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
-        if (!bot || !bot->GetSession())
+        if (!bot || !bot->GetSession() || bot->GetGuildId())
             return false;
 
         WorldPacket data(CMSG_TURN_IN_PETITION, 8);
@@ -611,8 +612,7 @@ public:
         if (!bot->GetGuildId())
             return false;
 
-        // Ensure that bot has at least 10g for HandleSetEmblem can be managed core side
-        // (EMBLEM_PRICE = 10 * GOLD in core)
+        // Give the bot a minimum of 10g as starter money. HandleSetEmblem without a session does not take money.
         static constexpr uint32 REQUIRED = 10 * GOLD;
         uint32 have = bot->GetMoney();               // actual money earned by bot in copper
         if (have < REQUIRED)
@@ -630,6 +630,12 @@ public:
         guild->HandleSetRankInfo(2, {}, GR_RIGHT_GCHATLISTEN | GR_RIGHT_GCHATSPEAK | GR_RIGHT_INVITE);
         return true;
     }
+
+    ObjectGuid GetBotGuid() const override { return m_botGuid; }
+
+    std::string GetName() const override { return "GuildTurnIn"; }
+
+    bool IsValid() const override { return ObjectAccessor::FindPlayer(m_botGuid) != nullptr; }
 
 private:
     ObjectGuid m_botGuid;

@@ -113,6 +113,10 @@ ItemUsage ItemUsageValue::Calculate()
     if (equip != ITEM_USAGE_NONE)
         return equip;
 
+    ItemUsage token = QueryItemUsageForToken(proto);
+    if (token != ITEM_USAGE_NONE)
+        return token;
+
     // Get item instance to check if it's soulbound
     Item* item = bot->GetItemByEntry(proto->ItemId);
     bool isSoulbound = item && item->IsSoulBound();
@@ -232,6 +236,25 @@ ItemUsage ItemUsageValue::Calculate()
     }
 
     return ITEM_USAGE_NONE;
+}
+
+ItemUsage ItemUsageValue::QueryItemUsageForToken(ItemTemplate const* proto)
+{
+    ItemUsage best = ITEM_USAGE_NONE;
+    for (uint32 rewardId : sRandomItemMgr.GetTokenRewardsFor(proto->ItemId, bot))
+    {
+        ItemTemplate const* rewardProto = sObjectMgr->GetItemTemplate(rewardId);
+        if (!rewardProto)
+            continue;
+
+        ItemUsage usage = QueryItemUsageForEquip(rewardProto);
+        if (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE)
+            return usage;
+        if (usage == ITEM_USAGE_BAD_EQUIP)
+            best = usage;
+    }
+
+    return best;
 }
 
 ItemUsage ItemUsageValue::QueryItemUsageForEquip(ItemTemplate const* itemProto, int32 randomPropertyId)

@@ -30,7 +30,7 @@ bool GruulsLairResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
-    if (IsMechanicTrackerBot(bot, GRUUL_MAP_ID))
+    if (IsMechanicTrackerBot(bot, MAP_GRUULS_LAIR))
     {
         reset |= ClearStrategyTargetIcon(bot, RtiTargetValue::skullIndex, {
             Id(GruulNpcs::NPC_BLINDEYE_THE_SEER),
@@ -89,7 +89,7 @@ bool HighKingMaulgarMeleeTanksPositionBossesAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        GRUUL_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_GRUULS_LAIR, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -140,8 +140,9 @@ bool HighKingMaulgarMageTankAttackKroshAction::MoveToDesiredDistance(Unit* krosh
         bot->GetExactDist2d(position) > GRUUL_ARRIVAL_DISTANCE)
     {
         return MoveTo(
-            GRUUL_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+            MAP_GRUULS_LAIR, position.GetPositionX(), position.GetPositionY(),
+            position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+            true, false);
     }
 
     float const currentDistance = bot->GetExactDist2d(krosh);
@@ -358,7 +359,7 @@ bool HighKingMaulgarAnnounceClassRolesAction::Execute(Event /*event*/)
 
 bool HighKingMaulgarAnnounceClassRolesAction::isUseful()
 {
-    return IsMechanicTrackerBot(bot, GRUUL_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_GRUULS_LAIR);
 }
 
 // Gruul the Dragonkiller
@@ -399,7 +400,7 @@ bool GruulTheDragonkillerTanksPositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        GRUUL_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_GRUULS_LAIR, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -455,7 +456,7 @@ bool GruulTheDragonkillerSpreadRangedAction::Execute(Event /*event*/)
         }
 
         return MoveTo(
-            GRUUL_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            MAP_GRUULS_LAIR, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_COMBAT, true, backwards);
     }
 
@@ -527,7 +528,7 @@ bool GruulTheDragonkillerShatterSpreadAction::Execute(Event /*event*/)
         }
 
         return MoveTo(
-            GRUUL_MAP_ID, destination.GetPositionX(), destination.GetPositionY(),
+            MAP_GRUULS_LAIR, destination.GetPositionX(), destination.GetPositionY(),
             bot->GetPositionZ(), false, false, false, false, priority, true, false);
     }
 

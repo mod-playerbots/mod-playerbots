@@ -31,7 +31,7 @@ std::unordered_map<uint32, MagInstanceState> magStates;
 
 Unit* GetMagtheridon(Player* bot)
 {
-    if (!IsBossInProgress(bot, MAG_MAP_ID, Id(MagBosses::DATA_MAGTHERIDON)))
+    if (!IsBossInProgress(bot, MAP_MAGTHERIDONS_LAIR, Id(MagBosses::DATA_MAGTHERIDON)))
         return nullptr;
 
     return FindThreatTarget(bot, "magtheridon");

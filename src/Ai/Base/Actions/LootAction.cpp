@@ -89,6 +89,12 @@ bool LootAction::Execute(Event /*event*/)
     if (lootObject.IsEmpty() || !AI_VALUE(LootObjectStack*, "available loot")->CanAttemptLoot(lootObject.guid))
         return false;
 
+    if (!lootObject.IsLootPossible(bot))
+    {
+        AI_VALUE(LootObjectStack*, "available loot")->DeferLoot(lootObject.guid);
+        return false;
+    }
+
     LootObject prevLoot = AI_VALUE(LootObject, "loot target");
     if (!prevLoot.IsEmpty() && prevLoot.guid != lootObject.guid)
     {

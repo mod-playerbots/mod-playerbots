@@ -397,7 +397,7 @@ bool IsKaelthasAdvisorDpsHoldActive(PlayerbotAI* botAI, Unit* kaelthas)
 bool UpdateTkClassRoles(PlayerbotAI* botAI)
 {
     TkInstanceState& state = TkState(botAI->GetBot()->GetInstanceId());
-    return UpdateClassRoleAssignments(botAI, TK_MAP_ID, {
+    return UpdateClassRoleAssignments(botAI, MAP_TEMPEST_KEEP, {
         { CAPERNIAN_TANK_ROLE, state.capernianTank },
         { SANGUINAR_DEBUFF_HUNTER_ROLE, state.sanguinarDebuffHunter },
     });

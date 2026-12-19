@@ -22,7 +22,7 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, TkHelpers::TK_MAP_ID) &&
+        return EncounterHelpers::IsEncounterInProgress(bot, MAP_TEMPEST_KEEP) &&
             IsActiveInEncounter();
     }
 
