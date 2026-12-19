@@ -50,7 +50,6 @@ public:
         creators["bwl death talon wyrmguard take position"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_take_position;
         creators["bwl death talon wyrmguard ebonroc call"] =
             &RaidBwlActionContext::bwl_death_talon_wyrmguard_ebonroc_call;
-        creators["bwl death talon wyrmguard raid wait"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_raid_wait;
         creators["bwl death talon wyrmguard command held attack"] =
             &RaidBwlActionContext::bwl_death_talon_wyrmguard_command_held_attack;
         creators["bwl death talon wyrmguard command held pull"] =
@@ -89,10 +88,6 @@ private:
     static Action* bwl_death_talon_wyrmguard_ebonroc_call(PlayerbotAI* botAI)
     {
         return new BwlDeathTalonWyrmguardEbonrocCallAction(botAI);
-    }
-    static Action* bwl_death_talon_wyrmguard_raid_wait(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardRaidWaitAction(botAI);
     }
     static Action* bwl_death_talon_wyrmguard_command_held_attack(PlayerbotAI* botAI)
     {

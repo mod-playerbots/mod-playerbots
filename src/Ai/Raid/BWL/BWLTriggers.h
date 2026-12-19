@@ -177,14 +177,6 @@ public:
     bool IsActive() override;
 };
 
-// A bot that follows the leader towards the pack stops at its wait line.
-class BwlDeathTalonWyrmguardRaidWaitTrigger : public Trigger
-{
-public:
-    BwlDeathTalonWyrmguardRaidWaitTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl death talon wyrmguard raid wait") {}
-    bool IsActive() override;
-};
-
 class BwlDeathTalonWyrmguardTakePositionTrigger : public Trigger
 {
 public:

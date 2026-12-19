@@ -118,7 +118,8 @@ namespace BlackwingLairHelpers
     // Implementation value: the pull back line (55 yd), plus War Stomp reach (15 yd) and melee reach (7.83 yd) of a
     // Wyrmguard that stands on it, plus 2 yd. The raid waits behind that line.
     constexpr float WYRMGUARD_RAID_WAIT_DISTANCE = 80.0f;
-    // Implementation value, about one follow step: a bot this far past its wait line is still stopped at it.
+    // Implementation value: a follow move that is under way runs on after the multiplier zeroes the next one, so the
+    // follow is zeroed this far before the line. Start value 3 yd, set from the measured overshoot.
     constexpr float WYRMGUARD_RAID_WAIT_MARGIN = 3.0f;
     // Implementation value: the leader is at the pack within this distance of its middle (the longest tag of a hunter,
     // 41 yd, plus the spread of the pack).
@@ -190,7 +191,8 @@ namespace BlackwingLairHelpers
     bool NoteWyrmguardRefusal(PlayerbotAI* botAI, Player const* requester, std::string const& actionName);
     // The distance from the foot that the bot does not follow the leader nearer than, or 0 for none.
     float GetWyrmguardWaitLine(PlayerbotAI* botAI);
-    // The bot has a wait line, the leader is nearer the foot than the line, and the bot is at the line or nearer.
+    // The bot has a wait line, the leader is nearer the foot than the line, and the bot is within the line plus the
+    // margin: the multiplier zeroes its follow.
     bool IsWyrmguardWaitHolding(PlayerbotAI* botAI);
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);

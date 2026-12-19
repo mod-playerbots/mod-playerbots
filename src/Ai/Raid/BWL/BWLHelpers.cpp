@@ -1088,7 +1088,8 @@ namespace BlackwingLairHelpers
         return waits ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : 0.0f;
     }
 
-    // The bot has a wait line, the leader is nearer the foot than that line, and the bot is at the line or nearer.
+    // The bot has a wait line, the leader is nearer the foot than that line, and the bot is at the line plus
+    // WYRMGUARD_RAID_WAIT_MARGIN or nearer: its follow is not issued.
     bool IsWyrmguardWaitHolding(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();

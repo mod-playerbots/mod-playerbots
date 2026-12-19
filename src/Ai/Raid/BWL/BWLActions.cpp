@@ -7,7 +7,6 @@
 #include "BWLActions.h"
 #include "BWLHelpers.h"
 #include "EncounterHelpers.h"
-#include "MotionMaster.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
@@ -483,13 +482,6 @@ bool BwlDeathTalonWyrmguardEbonrocCallAction::Execute(Event /*event*/)
         return false;
 
     NoteWyrmguardEbonrocCall(botAI, call);
-    return true;
-}
-
-bool BwlDeathTalonWyrmguardRaidWaitAction::Execute(Event /*event*/)
-{
-    bot->GetMotionMaster()->Clear();
-    bot->StopMoving();
     return true;
 }
 

@@ -177,17 +177,6 @@ public:
     bool Execute(Event event) override;
 };
 
-// Stops a bot that follows the leader past its wait line.
-class BwlDeathTalonWyrmguardRaidWaitAction : public MovementAction
-{
-public:
-    BwlDeathTalonWyrmguardRaidWaitAction(PlayerbotAI* botAI)
-        : MovementAction(botAI, "bwl death talon wyrmguard raid wait")
-    {
-    }
-    bool Execute(Event event) override;
-};
-
 // Whispers the player of an attack or pull command that is held while Ebonroc can reach the pack.
 class BwlDeathTalonWyrmguardCommandHeldAction : public Action
 {
