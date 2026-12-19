@@ -180,7 +180,8 @@ namespace BlackwingLairHelpers
     bool AreWyrmguardStationsTaken(PlayerbotAI* botAI);
     // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: no bot opens on it.
     bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target);
-    // The target that the commanded action "attack my target", "pull my target" or "pull rti target" will use, or null.
+    // The target that the commanded action "attack my target", "tank attack chat shortcut",
+    // "pull my target" or "pull rti target" will use, or null.
     Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName);
     // The call that the main tank owes the leader now, or None. Only this and NoteWyrmguardEbonrocCall write the
     // bookkeeping of the calls.

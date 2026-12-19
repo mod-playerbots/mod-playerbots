@@ -967,7 +967,7 @@ namespace BlackwingLairHelpers
     Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName)
     {
         Player* master = botAI->GetMaster();
-        if (actionName == "attack my target")
+        if (actionName == "attack my target" || actionName == "tank attack chat shortcut")
             return master && master->GetTarget() ? botAI->GetUnit(master->GetTarget()) : nullptr;
 
         if (actionName == "pull my target")

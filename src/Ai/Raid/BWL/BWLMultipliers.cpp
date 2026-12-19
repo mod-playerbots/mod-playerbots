@@ -194,7 +194,8 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
     // A commanded action reads its target from the master or the RTI, not from GetTarget().
     std::string const name = action->getName();
     Unit* target = nullptr;
-    if (name == "attack my target" || name == "pull my target" || name == "pull rti target")
+    if (name == "attack my target" || name == "tank attack chat shortcut" || name == "pull my target" ||
+        name == "pull rti target")
         target = GetWyrmguardCommandTarget(botAI, name);
     else if (dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action))
         target = action->GetTarget();

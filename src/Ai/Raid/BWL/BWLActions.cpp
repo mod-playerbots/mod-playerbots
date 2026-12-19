@@ -487,8 +487,11 @@ bool BwlDeathTalonWyrmguardEbonrocCallAction::Execute(Event /*event*/)
 
 bool BwlDeathTalonWyrmguardCommandHeldAction::isUseful()
 {
-    return bot->GetMapId() == BWL_MAP_ID &&
-           IsWyrmguardTagHeld(botAI, GetWyrmguardCommandTarget(botAI, commandedAction));
+    // The base action of a pull or tank attack command acts on tanks only.
+    if (bot->GetMapId() != BWL_MAP_ID || (commandedAction != "attack my target" && !PlayerbotAI::IsTank(bot)))
+        return false;
+
+    return IsWyrmguardTagHeld(botAI, GetWyrmguardCommandTarget(botAI, commandedAction));
 }
 
 bool BwlDeathTalonWyrmguardCommandHeldAction::Execute(Event event)
