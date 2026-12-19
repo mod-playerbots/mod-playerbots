@@ -166,4 +166,26 @@ private:
     bool MoveAwayFromWyrmguard(Unit* wyrmguard, float distance);
 };
 
+// The main tank tells the leader what the pull waits for.
+class BwlDeathTalonWyrmguardEbonrocCallAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardEbonrocCallAction(PlayerbotAI* botAI)
+        : Action(botAI, "bwl death talon wyrmguard ebonroc call")
+    {
+    }
+    bool Execute(Event event) override;
+};
+
+// Stops a bot that follows the leader past its wait line.
+class BwlDeathTalonWyrmguardRaidWaitAction : public MovementAction
+{
+public:
+    BwlDeathTalonWyrmguardRaidWaitAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bwl death talon wyrmguard raid wait")
+    {
+    }
+    bool Execute(Event event) override;
+};
+
 #endif

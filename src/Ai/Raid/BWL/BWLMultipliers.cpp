@@ -201,3 +201,8 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 
     return IsWyrmguardTagHeld(botAI, target) ? 0.0f : 1.0f;
 }
+
+float DeathTalonWyrmguardRaidWaitMultiplier::GetValue(Action* action)
+{
+    return dynamic_cast<FollowAction*>(action) && IsWyrmguardWaitHolding(botAI) ? 0.0f : 1.0f;
+}

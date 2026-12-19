@@ -58,6 +58,12 @@ namespace BlackwingLairHelpers
             bool packEngaged = false;
             uint32 engagedMs = 0;
             ObjectGuid firstVictim;
+            // What the main tank said to the leader, and what it saw since.
+            WyrmguardEbonrocCall lastCall = WyrmguardEbonrocCall::None;
+            uint32 lastCallMs = 0;
+            WyrmguardEbonrocCall observed = WyrmguardEbonrocCall::None;
+            uint32 observedSinceMs = 0;
+            uint32 lastNearMs = 0;
             EncounterHelpers::InstanceObjectList pack;
             EncounterHelpers::InstanceObjectList ebonroc;
         };
@@ -337,6 +343,17 @@ namespace BlackwingLairHelpers
 
             int const slot = GetWyrmguardTankSlot(botAI);
             return slot >= 0 ? FindPackWyrmguardOfSlot(botAI->GetBot(), slot) : nullptr;
+        }
+
+        // The pack is dead or engaged: the next approach of the leader starts with no call said.
+        void ResetWyrmguardCalls(Player* bot)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            if (WyrmguardInstanceState* state = FindWyrmguardState(bot))
+            {
+                state->lastCall = WyrmguardEbonrocCall::None;
+                state->observed = WyrmguardEbonrocCall::None;
+            }
         }
 
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
@@ -831,9 +848,9 @@ namespace BlackwingLairHelpers
         return GetLeaderPullBackAngle(botAI);
     }
 
-    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign)
+    // The direction out to the side of the tank of a slot. Slot 0 has none.
+    static bool GetWyrmguardSideAngleOfSlot(PlayerbotAI* botAI, int slot, float& angle, float* sign)
     {
-        int const slot = GetWyrmguardTankSlot(botAI);
         if (slot < 1 || !GetWyrmguardLeader(botAI))
             return false;
 
@@ -845,17 +862,41 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station)
+    bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign)
+    {
+        return GetWyrmguardSideAngleOfSlot(botAI, GetWyrmguardTankSlot(botAI), angle, sign);
+    }
+
+    static bool GetWyrmguardStationOfSlot(PlayerbotAI* botAI, int slot, float z, Position& station)
     {
         float side;
-        if (!GetWyrmguardSideAngle(botAI, side))
+        if (!GetWyrmguardSideAngleOfSlot(botAI, slot, side, nullptr))
             return false;
 
         float const angle = GetWyrmguardPullBackAngle(botAI);
         float const distance = WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH;
         station.Relocate(EBONROC_RAMP_FOOT_X + distance * std::cos(angle) + WYRMGUARD_STATION_SIDE * std::cos(side),
-                         EBONROC_RAMP_FOOT_Y + distance * std::sin(angle) + WYRMGUARD_STATION_SIDE * std::sin(side),
-                         botAI->GetBot()->GetPositionZ());
+                         EBONROC_RAMP_FOOT_Y + distance * std::sin(angle) + WYRMGUARD_STATION_SIDE * std::sin(side), z);
+        return true;
+    }
+
+    bool GetWyrmguardStation(PlayerbotAI* botAI, Position& station)
+    {
+        return GetWyrmguardStationOfSlot(botAI, GetWyrmguardTankSlot(botAI), botAI->GetBot()->GetPositionZ(), station);
+    }
+
+    // Slot 1 and 2 of the tanks that are in the map stand at their stations.
+    bool AreWyrmguardStationsTaken(PlayerbotAI* botAI)
+    {
+        std::vector<Player*> const tanks = GetWyrmguardTanks(botAI);
+        for (uint8 slot = 1; slot < WYRMGUARD_PACK_SIZE && slot < tanks.size(); ++slot)
+        {
+            Player const* tank = tanks[slot];
+            Position station;
+            if (tank && tank->IsAlive() && GetWyrmguardStationOfSlot(botAI, slot, tank->GetPositionZ(), station) &&
+                tank->GetExactDist2d(station) >= WYRMGUARD_STATION_RADIUS)
+                return false;
+        }
         return true;
     }
 
@@ -940,6 +981,110 @@ namespace BlackwingLairHelpers
         int32 const index = RtiTargetValue::GetRtiIndex(context->GetValue<std::string>("rti")->Get());
         ObjectGuid const guid = group && index >= 0 ? group->GetTargetIcon(index) : ObjectGuid::Empty;
         return guid.IsEmpty() ? nullptr : botAI->GetUnit(guid);
+    }
+
+    WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        if (bot->GetMapId() != BWL_MAP_ID || bot->IsInCombat())
+            return WyrmguardEbonrocCall::None;
+
+        Player* leader = GetWyrmguardLeader(botAI);
+        if (!leader || GET_PLAYERBOT_AI(leader) || leader->IsInCombat() ||
+            leader->GetExactDist2d(WYRMGUARD_HOMES[1]) >= WYRMGUARD_CALL_LEADER_RANGE ||
+            GetWyrmguardMainTank(botAI) != bot || !FindEbonroc(bot))
+            return WyrmguardEbonrocCall::None;
+
+        if (!IsWyrmguardPackAlive(bot) || IsWyrmguardPackEngaged(bot))
+        {
+            ResetWyrmguardCalls(bot);
+            return WyrmguardEbonrocCall::None;
+        }
+
+        // Read before the lock: these helpers take it themselves.
+        WyrmguardEbonrocCall state = WyrmguardEbonrocCall::Wait;
+        if (IsEbonrocClearForPull(bot))
+            state = AreWyrmguardStationsTaken(botAI) ? WyrmguardEbonrocCall::Clear : WyrmguardEbonrocCall::Position;
+
+        uint32 const now = getMSTime();
+        std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+        WyrmguardInstanceState* instance = FindWyrmguardState(bot);
+        if (!instance)
+            return WyrmguardEbonrocCall::None;
+
+        if (!instance->lastNearMs || getMSTimeDiff(instance->lastNearMs, now) > WYRMGUARD_CALL_REENTRY_MS)
+        {
+            instance->lastCall = WyrmguardEbonrocCall::None;
+            instance->observed = WyrmguardEbonrocCall::None;
+        }
+        instance->lastNearMs = now;
+
+        if (state != instance->observed)
+        {
+            instance->observed = state;
+            instance->observedSinceMs = now;
+        }
+
+        bool const settled = getMSTimeDiff(instance->observedSinceMs, now) >= WYRMGUARD_CALL_SETTLE_MS;
+        bool const spaced = !instance->lastCallMs || getMSTimeDiff(instance->lastCallMs, now) >= WYRMGUARD_CALL_GAP_MS;
+        return state != instance->lastCall && settled && spaced ? state : WyrmguardEbonrocCall::None;
+    }
+
+    void NoteWyrmguardEbonrocCall(PlayerbotAI* botAI, WyrmguardEbonrocCall call)
+    {
+        std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+        if (WyrmguardInstanceState* instance = FindWyrmguardState(botAI->GetBot()))
+        {
+            instance->lastCall = call;
+            instance->lastCallMs = getMSTime();
+        }
+    }
+
+    // The main tank waits at the end of the pull back, the others behind it, until a Wyrmguard is on the main tank or
+    // the take bound passes.
+    float GetWyrmguardWaitLine(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        if (bot->GetMapId() != BWL_MAP_ID)
+            return 0.0f;
+
+        Player* leader = GetWyrmguardLeader(botAI);
+        if (!leader || leader == bot || GET_PLAYERBOT_AI(leader) || leader->IsInCombat() ||
+            leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
+            !IsWyrmguardPackAlive(bot) || IsWyrmguardStationActive(botAI))
+            return 0.0f;
+
+        WyrmguardEngagement const engagement = GetWyrmguardEngagement(bot);
+        if (GetWyrmguardMainTank(botAI) != bot)
+            return engagement.engaged ? 0.0f : WYRMGUARD_RAID_WAIT_DISTANCE;
+
+        if (bot->IsInCombat())
+            return 0.0f;
+
+        Unit const* own = FindOwnWyrmguard(botAI);
+        if (own && own->IsInCombat() && own->GetVictim() == bot)
+            return 0.0f;
+
+        bool const waits = !engagement.engaged ||
+                           getMSTimeDiff(engagement.engagedMs, getMSTime()) < WYRMGUARD_STATION_TAKE_BOUND_MS ||
+                           (own && bot->GetExactDist(own) <= WYRMGUARD_TAKE_RANGE);
+        return waits ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : 0.0f;
+    }
+
+    // The bot has a wait line, the leader is nearer the foot than that line, and the bot is at the line or nearer.
+    bool IsWyrmguardWaitHolding(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        float const footDistance = bot->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y);
+        if (footDistance > WYRMGUARD_RAID_WAIT_DISTANCE + WYRMGUARD_RAID_WAIT_MARGIN)
+            return false;
+
+        float const line = GetWyrmguardWaitLine(botAI);
+        if (line <= 0.0f || footDistance > line + WYRMGUARD_RAID_WAIT_MARGIN)
+            return false;
+
+        Player* leader = GetWyrmguardLeader(botAI);
+        return leader && leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < line;
     }
 
     // The nearest Wyrmguard that is on the bot and within WYRMGUARD_PULL_BACK_DISTANCE of the foot.

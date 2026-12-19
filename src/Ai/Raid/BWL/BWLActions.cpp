@@ -7,6 +7,7 @@
 #include "BWLActions.h"
 #include "BWLHelpers.h"
 #include "EncounterHelpers.h"
+#include "MotionMaster.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
@@ -453,6 +454,43 @@ bool BwlDeathTalonWyrmguardPullBackAction::Execute(Event /*event*/)
             return true;
     }
     return false;
+}
+
+bool BwlDeathTalonWyrmguardEbonrocCallAction::Execute(Event /*event*/)
+{
+    WyrmguardEbonrocCall const call = GetDueWyrmguardEbonrocCall(botAI);
+    std::string text;
+    switch (call)
+    {
+        case WyrmguardEbonrocCall::Wait:
+            text = PlayerbotTextMgr::instance().GetBotTextOrDefault("bwl_wyrmguard_ebonroc_wait",
+                                                                    "Wait, Ebonroc is close to the pack.", {});
+            break;
+        case WyrmguardEbonrocCall::Position:
+            text = PlayerbotTextMgr::instance().GetBotTextOrDefault("bwl_wyrmguard_tanks_position",
+                                                                    "Wait, the tanks are getting into position.", {});
+            break;
+        case WyrmguardEbonrocCall::Clear:
+            text = PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                "bwl_wyrmguard_ebonroc_clear", "Clear, Ebonroc is walking away. Pull them back to the tanks.", {});
+            break;
+        default:
+            return false;
+    }
+
+    Group* group = bot->GetGroup();
+    if (!group || !(group->isRaidGroup() ? botAI->SayToRaid(text) : botAI->SayToParty(text)))
+        return false;
+
+    NoteWyrmguardEbonrocCall(botAI, call);
+    return true;
+}
+
+bool BwlDeathTalonWyrmguardRaidWaitAction::Execute(Event /*event*/)
+{
+    bot->GetMotionMaster()->Clear();
+    bot->StopMoving();
+    return true;
 }
 
 // The two other owners wait on each side of the point where the pull back ends, so that the Wyrmguards

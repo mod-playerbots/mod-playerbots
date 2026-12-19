@@ -166,6 +166,25 @@ public:
     bool IsActive() override;
 };
 
+// The main tank tells the leader what the pull waits for.
+class BwlDeathTalonWyrmguardEbonrocCallTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardEbonrocCallTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard ebonroc call", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+// A bot that follows the leader towards the pack stops at its wait line.
+class BwlDeathTalonWyrmguardRaidWaitTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardRaidWaitTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl death talon wyrmguard raid wait") {}
+    bool IsActive() override;
+};
+
 class BwlDeathTalonWyrmguardTakePositionTrigger : public Trigger
 {
 public:

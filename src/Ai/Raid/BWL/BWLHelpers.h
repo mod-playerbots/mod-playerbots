@@ -115,6 +115,31 @@ namespace BlackwingLairHelpers
     // Implementation value, the take bound: a Wyrmguard that stays out of taunt reach this long after the tag is
     // fetched.
     constexpr uint32 WYRMGUARD_STATION_TAKE_BOUND_MS = 8 * IN_MILLISECONDS;
+    // Implementation value: the pull back line (55 yd), plus War Stomp reach (15 yd) and melee reach (7.83 yd) of a
+    // Wyrmguard that stands on it, plus 2 yd. The raid waits behind that line.
+    constexpr float WYRMGUARD_RAID_WAIT_DISTANCE = 80.0f;
+    // Implementation value, about one follow step: a bot this far past its wait line is still stopped at it.
+    constexpr float WYRMGUARD_RAID_WAIT_MARGIN = 3.0f;
+    // Implementation value: the leader is at the pack within this distance of its middle (the longest tag of a hunter,
+    // 41 yd, plus the spread of the pack).
+    constexpr float WYRMGUARD_CALL_LEADER_RANGE = 50.0f;
+    // Implementation values: a state must hold this long before the main tank calls it, calls are at least this far
+    // apart, and a leader that was away this long starts again.
+    constexpr uint32 WYRMGUARD_CALL_SETTLE_MS = 1 * IN_MILLISECONDS;
+    constexpr uint32 WYRMGUARD_CALL_GAP_MS = 5 * IN_MILLISECONDS;
+    constexpr uint32 WYRMGUARD_CALL_REENTRY_MS = 5 * IN_MILLISECONDS;
+
+    // What the main tank tells the leader before the pull.
+    enum class WyrmguardEbonrocCall : uint8
+    {
+        None,
+        // Ebonroc can reach the pack.
+        Wait,
+        // Ebonroc is clear but an off-tank is not at its station.
+        Position,
+        // Ebonroc is clear and both stations are taken.
+        Clear
+    };
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot);
     bool AreRazorgoreEggsAlive(PlayerbotAI* botAI);
@@ -150,10 +175,20 @@ namespace BlackwingLairHelpers
     // True while an off-tank must stay at its station: out of combat before the pull, and while its own Wyrmguard is
     // not on a tank yet or on the first victim of the pack, for the take bound at most.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
+    // Both off-tanks that are in the map stand at their stations.
+    bool AreWyrmguardStationsTaken(PlayerbotAI* botAI);
     // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: no bot opens on it.
     bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target);
     // The target that the commanded action "attack my target", "pull my target" or "pull rti target" will use, or null.
     Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName);
+    // The call that the main tank owes the leader now, or None. Only this and NoteWyrmguardEbonrocCall write the
+    // bookkeeping of the calls.
+    WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI);
+    void NoteWyrmguardEbonrocCall(PlayerbotAI* botAI, WyrmguardEbonrocCall call);
+    // The distance from the foot that the bot does not follow the leader nearer than, or 0 for none.
+    float GetWyrmguardWaitLine(PlayerbotAI* botAI);
+    // The bot has a wait line, the leader is nearer the foot than the line, and the bot is at the line or nearer.
+    bool IsWyrmguardWaitHolding(PlayerbotAI* botAI);
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(Player* bot, WyrmguardOwners const& owners);

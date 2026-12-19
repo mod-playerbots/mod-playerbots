@@ -84,4 +84,12 @@ public:
     float GetValue(Action* action) override;
 };
 
+// The raid does not follow the leader past its wait line while the leader walks up to the pack.
+class DeathTalonWyrmguardRaidWaitMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardRaidWaitMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard raid wait") {}
+    float GetValue(Action* action) override;
+};
+
 #endif

@@ -71,6 +71,10 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction("bwl death talon wyrmguard pull back", ACTION_RAID + 3) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard take position", {
         NextAction("bwl death talon wyrmguard take position", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard ebonroc call",
+                                       {NextAction("bwl death talon wyrmguard ebonroc call", ACTION_RAID)}));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard raid wait",
+                                       {NextAction("bwl death talon wyrmguard raid wait", ACTION_RAID)}));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard tank spread", {
         NextAction("bwl death talon wyrmguard tank spread", ACTION_RAID) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard ranged", {
@@ -88,6 +92,7 @@ void RaidBwlStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new DeathTalonWyrmguardDpsHoldMultiplier(botAI));
     multipliers.push_back(new DeathTalonWyrmguardEbonrocHoldMultiplier(botAI));
     multipliers.push_back(new DeathTalonWyrmguardTankMultiplier(botAI));
+    multipliers.push_back(new DeathTalonWyrmguardRaidWaitMultiplier(botAI));
 }
 
 void RaidBwlStrategy::AppendWyrmguardTankExclusions(GuidSet& exclusions)

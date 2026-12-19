@@ -194,3 +194,13 @@ bool BwlDeathTalonWyrmguardTakePositionTrigger::IsActive()
 {
     return IsWyrmguardStationActive(botAI);
 }
+
+bool BwlDeathTalonWyrmguardEbonrocCallTrigger::IsActive()
+{
+    return GetDueWyrmguardEbonrocCall(botAI) != WyrmguardEbonrocCall::None;
+}
+
+bool BwlDeathTalonWyrmguardRaidWaitTrigger::IsActive()
+{
+    return bot->isMoving() && !bot->IsInCombat() && IsWyrmguardWaitHolding(botAI);
+}
