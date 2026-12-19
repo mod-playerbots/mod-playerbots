@@ -1089,8 +1089,9 @@ namespace BlackwingLairHelpers
         return waits ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : 0.0f;
     }
 
-    // The bot has a wait line, the leader is nearer the foot than that line, and the bot is at the line plus
-    // WYRMGUARD_RAID_WAIT_MARGIN or nearer: its follow is not issued.
+    // The bot has a wait line and is at the line plus WYRMGUARD_RAID_WAIT_MARGIN or nearer, and the leader is nearer
+    // the foot than that line: its follow is not issued. After the tag the main tank holds its line whatever the
+    // leader does, because the leader walks back past it.
     bool IsWyrmguardWaitHolding(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -1103,7 +1104,15 @@ namespace BlackwingLairHelpers
             return false;
 
         Player* leader = GetWyrmguardLeader(botAI);
-        return leader && leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < line;
+        return IsWyrmguardPackEngaged(bot) ||
+               (leader && leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < line);
+    }
+
+    bool IsWyrmguardMainTankWaiting(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        return PlayerbotAI::IsTank(bot) && !bot->IsInCombat() && IsWyrmguardPackEngaged(bot) &&
+               GetWyrmguardWaitLine(botAI) > 0.0f;
     }
 
     // The nearest Wyrmguard that is on the bot and within WYRMGUARD_PULL_BACK_DISTANCE of the foot.

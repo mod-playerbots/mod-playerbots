@@ -43,14 +43,11 @@ public:
 
         creators["bwl death talon wyrmguard start hold"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_start_hold;
         creators["bwl death talon wyrmguard mark"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_mark;
-        creators["bwl death talon wyrmguard hold select"] =
-            &RaidBwlActionContext::bwl_death_talon_wyrmguard_hold_select;
+        creators["bwl death talon wyrmguard hold select"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_hold_select;
         creators["bwl death talon wyrmguard take"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_take;
-        creators["bwl death talon wyrmguard tank spread"] =
-            &RaidBwlActionContext::bwl_death_talon_wyrmguard_tank_spread;
+        creators["bwl death talon wyrmguard tank spread"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_tank_spread;
         creators["bwl death talon wyrmguard pull back"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_pull_back;
-        creators["bwl death talon wyrmguard take position"] =
-            &RaidBwlActionContext::bwl_death_talon_wyrmguard_take_position;
+        creators["bwl death talon wyrmguard take position"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_take_position;
         creators["bwl death talon wyrmguard ebonroc call"] =
             &RaidBwlActionContext::bwl_death_talon_wyrmguard_ebonroc_call;
         creators["bwl death talon wyrmguard command held attack"] =
@@ -83,34 +80,13 @@ private:
     static Action* bwl_use_hourglass_sand(PlayerbotAI* botAI) { return new BwlUseHourglassSandAction(botAI); }
     static Action* bwl_nefarian_rear_flank(PlayerbotAI* botAI) { return new BossRearFlankAction(botAI, "nefarian"); }
     static Action* bwl_nefarian_kill_corrupted_totem(PlayerbotAI* botAI) { return new BwlNefarianKillCorruptedTotemAction(botAI); }
-    static Action* bwl_death_talon_wyrmguard_start_hold(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardStartHoldAction(botAI);
-    }
-    static Action* bwl_death_talon_wyrmguard_mark(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardMarkAction(botAI);
-    }
-    static Action* bwl_death_talon_wyrmguard_hold_select(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardHoldSelectAction(botAI);
-    }
-    static Action* bwl_death_talon_wyrmguard_take(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardTakeAction(botAI);
-    }
-    static Action* bwl_death_talon_wyrmguard_tank_spread(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardTankSpreadAction(botAI);
-    }
-    static Action* bwl_death_talon_wyrmguard_pull_back(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardPullBackAction(botAI);
-    }
-    static Action* bwl_death_talon_wyrmguard_take_position(PlayerbotAI* botAI)
-    {
-        return new BwlDeathTalonWyrmguardTakePositionAction(botAI);
-    }
+    static Action* bwl_death_talon_wyrmguard_start_hold(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardStartHoldAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_mark(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardMarkAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_hold_select(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardHoldSelectAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_take(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTakeAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_tank_spread(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTankSpreadAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_pull_back(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardPullBackAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_take_position(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTakePositionAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_ebonroc_call(PlayerbotAI* botAI)
     {
         return new BwlDeathTalonWyrmguardEbonrocCallAction(botAI);

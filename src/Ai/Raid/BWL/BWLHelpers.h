@@ -195,6 +195,8 @@ namespace BlackwingLairHelpers
     // The bot has a wait line, the leader is nearer the foot than the line, and the bot is within the line plus the
     // margin: the multiplier zeroes its follow.
     bool IsWyrmguardWaitHolding(PlayerbotAI* botAI);
+    // The main tank is out of combat after the tag and its wait line still holds: no follow, assist or reach.
+    bool IsWyrmguardMainTankWaiting(PlayerbotAI* botAI);
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(PlayerbotAI* botAI);
     Unit* GetAssignedWyrmguard(Player* bot, WyrmguardOwners const& owners);
