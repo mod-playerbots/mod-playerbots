@@ -188,4 +188,20 @@ public:
     bool Execute(Event event) override;
 };
 
+// Whispers the player of an attack or pull command that is held while Ebonroc can reach the pack.
+class BwlDeathTalonWyrmguardCommandHeldAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardCommandHeldAction(PlayerbotAI* botAI, std::string const& name,
+                                            std::string const& commandedAction)
+        : Action(botAI, name), commandedAction(commandedAction)
+    {
+    }
+    bool Execute(Event event) override;
+    bool isUseful() override;
+
+private:
+    std::string const commandedAction;
+};
+
 #endif

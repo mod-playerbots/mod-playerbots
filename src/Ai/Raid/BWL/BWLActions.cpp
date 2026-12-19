@@ -493,6 +493,28 @@ bool BwlDeathTalonWyrmguardRaidWaitAction::Execute(Event /*event*/)
     return true;
 }
 
+bool BwlDeathTalonWyrmguardCommandHeldAction::isUseful()
+{
+    return bot->GetMapId() == BWL_MAP_ID &&
+           IsWyrmguardTagHeld(botAI, GetWyrmguardCommandTarget(botAI, commandedAction));
+}
+
+bool BwlDeathTalonWyrmguardCommandHeldAction::Execute(Event event)
+{
+    Player* requester = event.getOwner() ? event.getOwner() : GetMaster();
+    if (!requester)
+        return false;
+
+    // One answer per player and command: the other bots take the same command in the same moment.
+    if (!NoteWyrmguardRefusal(botAI, requester, commandedAction))
+        return true;
+
+    return botAI->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                              "bwl_wyrmguard_command_held",
+                              "Not yet, Ebonroc is close to the pack. Wait until he walks back up his ramp.", {}),
+                          requester->GetName());
+}
+
 // The two other owners wait on each side of the point where the pull back ends, so that the Wyrmguards
 // arrive within taunt reach of them and far from the healers and the DPS.
 bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)

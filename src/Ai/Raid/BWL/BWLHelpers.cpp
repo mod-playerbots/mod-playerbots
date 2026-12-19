@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <unordered_map>
 
@@ -64,6 +65,8 @@ namespace BlackwingLairHelpers
             WyrmguardEbonrocCall observed = WyrmguardEbonrocCall::None;
             uint32 observedSinceMs = 0;
             uint32 lastNearMs = 0;
+            // When a bot told a player that a command is held, by player and commanded action.
+            std::map<std::pair<ObjectGuid, std::string>, uint32> refusals;
             EncounterHelpers::InstanceObjectList pack;
             EncounterHelpers::InstanceObjectList ebonroc;
         };
@@ -1038,6 +1041,20 @@ namespace BlackwingLairHelpers
             instance->lastCall = call;
             instance->lastCallMs = getMSTime();
         }
+    }
+
+    bool NoteWyrmguardRefusal(PlayerbotAI* botAI, Player const* requester, std::string const& actionName)
+    {
+        uint32 const now = getMSTime();
+        std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+        WyrmguardInstanceState* instance = FindWyrmguardState(botAI->GetBot());
+        if (!instance)
+            return true;
+
+        for (auto it = instance->refusals.begin(); it != instance->refusals.end();)
+            it = getMSTimeDiff(it->second, now) >= WYRMGUARD_CALL_GAP_MS ? instance->refusals.erase(it) : std::next(it);
+
+        return instance->refusals.emplace(std::make_pair(requester->GetGUID(), actionName), now).second;
     }
 
     // The main tank waits at the end of the pull back, the others behind it, until a Wyrmguard is on the main tank or

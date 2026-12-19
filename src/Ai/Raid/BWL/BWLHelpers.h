@@ -124,7 +124,7 @@ namespace BlackwingLairHelpers
     // 41 yd, plus the spread of the pack).
     constexpr float WYRMGUARD_CALL_LEADER_RANGE = 50.0f;
     // Implementation values: a state must hold this long before the main tank calls it, calls are at least this far
-    // apart, and a leader that was away this long starts again.
+    // apart (also the gap between two refusals of one command), and a leader that was away this long starts again.
     constexpr uint32 WYRMGUARD_CALL_SETTLE_MS = 1 * IN_MILLISECONDS;
     constexpr uint32 WYRMGUARD_CALL_GAP_MS = 5 * IN_MILLISECONDS;
     constexpr uint32 WYRMGUARD_CALL_REENTRY_MS = 5 * IN_MILLISECONDS;
@@ -185,6 +185,9 @@ namespace BlackwingLairHelpers
     // bookkeeping of the calls.
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI);
     void NoteWyrmguardEbonrocCall(PlayerbotAI* botAI, WyrmguardEbonrocCall call);
+    // True when this refusal is the first of the requester for the commanded action within WYRMGUARD_CALL_GAP_MS, so
+    // that one command gets one answer from the raid.
+    bool NoteWyrmguardRefusal(PlayerbotAI* botAI, Player const* requester, std::string const& actionName);
     // The distance from the foot that the bot does not follow the leader nearer than, or 0 for none.
     float GetWyrmguardWaitLine(PlayerbotAI* botAI);
     // The bot has a wait line, the leader is nearer the foot than the line, and the bot is at the line or nearer.

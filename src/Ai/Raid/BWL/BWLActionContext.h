@@ -51,6 +51,12 @@ public:
         creators["bwl death talon wyrmguard ebonroc call"] =
             &RaidBwlActionContext::bwl_death_talon_wyrmguard_ebonroc_call;
         creators["bwl death talon wyrmguard raid wait"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_raid_wait;
+        creators["bwl death talon wyrmguard command held attack"] =
+            &RaidBwlActionContext::bwl_death_talon_wyrmguard_command_held_attack;
+        creators["bwl death talon wyrmguard command held pull"] =
+            &RaidBwlActionContext::bwl_death_talon_wyrmguard_command_held_pull;
+        creators["bwl death talon wyrmguard command held pull rti"] =
+            &RaidBwlActionContext::bwl_death_talon_wyrmguard_command_held_pull_rti;
         creators["bwl death talon wyrmguard ranged move away"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_ranged_move_away;
     }
 
@@ -87,6 +93,21 @@ private:
     static Action* bwl_death_talon_wyrmguard_raid_wait(PlayerbotAI* botAI)
     {
         return new BwlDeathTalonWyrmguardRaidWaitAction(botAI);
+    }
+    static Action* bwl_death_talon_wyrmguard_command_held_attack(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardCommandHeldAction(botAI, "bwl death talon wyrmguard command held attack",
+                                                           "attack my target");
+    }
+    static Action* bwl_death_talon_wyrmguard_command_held_pull(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardCommandHeldAction(botAI, "bwl death talon wyrmguard command held pull",
+                                                           "pull my target");
+    }
+    static Action* bwl_death_talon_wyrmguard_command_held_pull_rti(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardCommandHeldAction(botAI, "bwl death talon wyrmguard command held pull rti",
+                                                           "pull rti target");
     }
     static Action* bwl_death_talon_wyrmguard_ranged_move_away(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardRangedMoveAwayAction(botAI); }
 };

@@ -75,6 +75,17 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
                                        {NextAction("bwl death talon wyrmguard ebonroc call", ACTION_RAID)}));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard raid wait",
                                        {NextAction("bwl death talon wyrmguard raid wait", ACTION_RAID)}));
+    // Above the chat commands, so that the answer comes before the held command is dropped.
+    triggers.push_back(new TriggerNode(
+        "attack", {NextAction("bwl death talon wyrmguard command held attack", ACTION_PASSTHROUGH + 1)}));
+    triggers.push_back(new TriggerNode(
+        "tank attack", {NextAction("bwl death talon wyrmguard command held attack", ACTION_PASSTHROUGH + 1)}));
+    triggers.push_back(
+        new TriggerNode("pull", {NextAction("bwl death talon wyrmguard command held pull", ACTION_PASSTHROUGH + 1)}));
+    triggers.push_back(new TriggerNode(
+        "pull back", {NextAction("bwl death talon wyrmguard command held pull", ACTION_PASSTHROUGH + 1)}));
+    triggers.push_back(new TriggerNode(
+        "pull rti", {NextAction("bwl death talon wyrmguard command held pull rti", ACTION_PASSTHROUGH + 1)}));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard tank spread", {
         NextAction("bwl death talon wyrmguard tank spread", ACTION_RAID) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard ranged", {
