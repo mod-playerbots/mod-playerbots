@@ -9,6 +9,7 @@
 
 #include "Action.h"
 #include "AttackAction.h"
+#include "FollowActions.h"
 #include "MovementActions.h"
 
 // General
@@ -175,6 +176,19 @@ public:
     {
     }
     bool Execute(Event event) override;
+};
+
+// A waiting bot walks to its wait point instead of following the leader. It is a follow action on purpose: a module
+// that stops every follow action of its members stops this one too.
+class BwlDeathTalonWyrmguardWaitFollowAction : public FollowAction
+{
+public:
+    BwlDeathTalonWyrmguardWaitFollowAction(PlayerbotAI* botAI)
+        : FollowAction(botAI, "bwl death talon wyrmguard wait follow")
+    {
+    }
+    bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 // Whispers the player of an attack or pull command that is held while Ebonroc can reach the pack.

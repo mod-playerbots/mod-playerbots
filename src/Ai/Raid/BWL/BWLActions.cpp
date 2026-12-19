@@ -7,6 +7,7 @@
 #include "BWLActions.h"
 #include "BWLHelpers.h"
 #include "EncounterHelpers.h"
+#include "MotionMaster.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
@@ -483,6 +484,34 @@ bool BwlDeathTalonWyrmguardEbonrocCallAction::Execute(Event /*event*/)
 
     NoteWyrmguardEbonrocCall(botAI, call);
     return true;
+}
+
+bool BwlDeathTalonWyrmguardWaitFollowAction::isUseful()
+{
+    Position point;
+    return GetWyrmguardWaitPoint(botAI, point);
+}
+
+bool BwlDeathTalonWyrmguardWaitFollowAction::Execute(Event /*event*/)
+{
+    Position point;
+    if (!GetWyrmguardWaitPoint(botAI, point))
+        return false;
+
+    // A follow movement that runs on would carry the bot past the point.
+    if (bot->GetExactDist2d(point) < WYRMGUARD_STATION_RADIUS)
+    {
+        if (!bot->isMoving())
+            return false;
+
+        bot->GetMotionMaster()->Clear();
+        bot->StopMoving();
+        return true;
+    }
+
+    return IsMovingAllowed() && MoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(),
+                                       point.GetPositionZ(), false, false, false, false,
+                                       MovementPriority::MOVEMENT_NORMAL, true);
 }
 
 bool BwlDeathTalonWyrmguardCommandHeldAction::isUseful()

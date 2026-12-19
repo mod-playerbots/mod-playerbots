@@ -177,6 +177,17 @@ public:
     bool IsActive() override;
 };
 
+// A waiting bot is not at its wait point, or still moves.
+class BwlDeathTalonWyrmguardWaitFollowTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardWaitFollowTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard wait follow", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
 class BwlDeathTalonWyrmguardTakePositionTrigger : public Trigger
 {
 public:

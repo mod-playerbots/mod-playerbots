@@ -185,7 +185,7 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
     // the pack before its Wyrmguard comes.
     if ((dynamic_cast<FollowAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
          dynamic_cast<ReachTargetAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) &&
-        IsWyrmguardMainTankWaiting(botAI))
+        !dynamic_cast<BwlDeathTalonWyrmguardWaitFollowAction*>(action) && IsWyrmguardMainTankWaiting(botAI))
         return 0.0f;
 
     // Follow, tank assist, reach and the movement of other modules pull an off-tank away from its station.
@@ -212,5 +212,9 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardRaidWaitMultiplier::GetValue(Action* action)
 {
-    return dynamic_cast<FollowAction*>(action) && IsWyrmguardWaitHolding(botAI) ? 0.0f : 1.0f;
+    if (!dynamic_cast<FollowAction*>(action) || dynamic_cast<BwlDeathTalonWyrmguardWaitFollowAction*>(action))
+        return 1.0f;
+
+    Position point;
+    return GetWyrmguardWaitPoint(botAI, point) ? 0.0f : 1.0f;
 }

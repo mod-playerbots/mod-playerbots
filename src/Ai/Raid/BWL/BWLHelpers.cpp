@@ -1089,23 +1089,39 @@ namespace BlackwingLairHelpers
         return waits ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : 0.0f;
     }
 
-    // The bot has a wait line and is at the line plus WYRMGUARD_RAID_WAIT_MARGIN or nearer, and the leader is nearer
-    // the foot than that line: its follow is not issued. After the tag the main tank holds its line whatever the
-    // leader does, because the leader walks back past it.
-    bool IsWyrmguardWaitHolding(PlayerbotAI* botAI)
+    // Where the bot waits, or false for none: it has a wait line, and before the pack is engaged
+    // the leader is nearer the foot than the line (the main tank keeps its point through the tag, the leader walks
+    // back past it). The main tank waits at the end of the pull back. Another bot waits on the line at its own
+    // bearing from the foot, within WYRMGUARD_RAID_WAIT_SECTOR of the leader's side. A bot nearer than its line waits
+    // where it stands.
+    bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point)
     {
         Player* bot = botAI->GetBot();
-        float const footDistance = bot->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y);
-        if (footDistance > WYRMGUARD_RAID_WAIT_DISTANCE + WYRMGUARD_RAID_WAIT_MARGIN)
-            return false;
-
         float const line = GetWyrmguardWaitLine(botAI);
-        if (line <= 0.0f || footDistance > line + WYRMGUARD_RAID_WAIT_MARGIN)
+        if (line <= 0.0f)
             return false;
 
+        Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
         Player* leader = GetWyrmguardLeader(botAI);
-        return IsWyrmguardPackEngaged(bot) ||
-               (leader && leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < line);
+        if (!leader || (!IsWyrmguardPackEngaged(bot) && leader->GetExactDist2d(&foot) >= line))
+            return false;
+
+        if (bot->GetExactDist2d(&foot) < line)
+        {
+            point.Relocate(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+            return true;
+        }
+
+        float const towardsLeader = GetWyrmguardPullBackAngle(botAI);
+        float angle = towardsLeader;
+        if (GetWyrmguardMainTank(botAI) != bot)
+        {
+            float const offset = std::remainder(foot.GetAngle(bot) - towardsLeader, 2.0f * static_cast<float>(M_PI));
+            angle += std::clamp(offset, -WYRMGUARD_RAID_WAIT_SECTOR, WYRMGUARD_RAID_WAIT_SECTOR);
+        }
+        point.Relocate(foot.GetPositionX() + line * std::cos(angle), foot.GetPositionY() + line * std::sin(angle),
+                       bot->GetPositionZ());
+        return true;
     }
 
     bool IsWyrmguardMainTankWaiting(PlayerbotAI* botAI)

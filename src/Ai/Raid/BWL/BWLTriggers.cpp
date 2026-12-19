@@ -199,3 +199,10 @@ bool BwlDeathTalonWyrmguardEbonrocCallTrigger::IsActive()
 {
     return GetDueWyrmguardEbonrocCall(botAI) != WyrmguardEbonrocCall::None;
 }
+
+bool BwlDeathTalonWyrmguardWaitFollowTrigger::IsActive()
+{
+    Position point;
+    return !bot->IsInCombat() && GetWyrmguardWaitPoint(botAI, point) &&
+           (bot->isMoving() || bot->GetExactDist2d(point) >= WYRMGUARD_STATION_RADIUS);
+}
