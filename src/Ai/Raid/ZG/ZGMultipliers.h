@@ -9,7 +9,6 @@
 
 #include "EncounterHelpers.h"
 #include "Multiplier.h"
-#include "ZGHelpers.h"
 
 class ZulGurubEncounterMultiplier : public Multiplier
 {
@@ -18,8 +17,7 @@ public:
 
     float GetValue(Action* action) final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, ZulGurubHelpers::ZG_MAP_ID) ? GetValueInEncounter(action)
-                                                                                        : 1.0f;
+        return EncounterHelpers::IsEncounterInProgress(bot, MAP_ZUL_GURUB) ? GetValueInEncounter(action) : 1.0f;
     }
 
 protected:

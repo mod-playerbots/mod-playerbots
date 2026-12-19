@@ -22,6 +22,7 @@
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
 #include "SpellAuras.h"
+#include "SpellHistory.h"
 #include "Util.h"
 #include "WorldPacket.h"
 #include <stack>
@@ -418,6 +419,7 @@ public:
     void HandleMasterIncomingPacket(WorldPacket const& packet);
     void HandleMasterOutgoingPacket(WorldPacket const& packet);
     void HandleTeleportAck();
+    void TeleportTo(WorldLocation loc, bool resetAI = false);
     void ChangeEngine(BotState type);
     void ChangeEngineOnCombat();
     void ChangeEngineOnNonCombat();
@@ -515,6 +517,8 @@ public:
     Item* FindConsumable(uint32 itemId) const;
     Item* FindStoneFor(Item* weapon) const;
     Item* FindOilFor(Item* weapon) const;
+    Item* FindDeadlyPoison() const { return FindHighestRankPoison(true); }
+    Item* FindInstantPoison() const { return FindHighestRankPoison(false); }
     void ImbueItem(Item* item, uint32 targetFlag, ObjectGuid targetGUID);
     void ImbueItem(Item* item, uint8 targetInventorySlot);
     void ImbueItem(Item* item, Unit* target);
@@ -651,6 +655,8 @@ private:
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
     void UpdateAIGroupMaster();
     Item* FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const;
+    void ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const;
+    Item* FindHighestRankPoison(bool deadly) const;
     void HandleCommands();
     void HandleCommand(uint32 type, std::string const& text, Player& fromPlayer, const uint32 lang = LANG_UNIVERSAL);
     inline bool IsValidUnit(Unit const* unit) const

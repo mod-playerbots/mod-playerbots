@@ -99,7 +99,7 @@ bool BlackTempleResetEncounterStatesAction::Execute(Event /*event*/)
     if (petAction && static_cast<IllidanStormrageSetPetStanceAction*>(petAction)->ResetPetStance())
         reset = true;
 
-    if (!IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return reset;
 
     reset |= BtResetInstance(bot->GetInstanceId());
@@ -161,7 +161,7 @@ bool BlackTemplePositionBossAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -186,7 +186,7 @@ bool BlackTempleCastSpellReflectionAction::Execute(Event /*event*/)
 // health, so killing Pleasure kills both without anyone hitting Pain through Shell of Pain.
 bool SisterOfPleasureFocusDpsAction::Execute(Event /*event*/)
 {
-    if (IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
     {
         Unit* pleasure = FindLinkedSisterOfPleasure(botAI);
         return pleasure && MarkTargetWithSkull(bot, pleasure);
@@ -356,7 +356,7 @@ bool HighWarlordNajentusRemoveImpalingSpineAction::Execute(Event /*event*/)
     if (!atSpine)
     {
         return MoveTo(
-            BT_MAP_ID, spineGo->GetPositionX(), spineGo->GetPositionY(), bot->GetPositionZ(),
+            MAP_BLACK_TEMPLE, spineGo->GetPositionX(), spineGo->GetPositionY(), bot->GetPositionZ(),
             false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
     }
 
@@ -395,7 +395,7 @@ bool HighWarlordNajentusThrowImpalingSpineAction::Execute(Event /*event*/)
 
         bot->CastStop();
         return MoveTo(
-            BT_MAP_ID, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
+            MAP_BLACK_TEMPLE, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, false);
     }
 
@@ -568,7 +568,8 @@ bool SupremusKiteBossAction::Execute(Event /*event*/)
         }
 
         if (!MoveTo(
-                BT_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false))
+                MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true,
+                false))
         {
             return false;
         }
@@ -662,8 +663,8 @@ bool SupremusMoveAwayFromFireAction::Execute(Event /*event*/)
 
     bot->CastStop();
     return MoveTo(
-        BT_MAP_ID, destination.GetPositionX(), destination.GetPositionY(), bot->GetPositionZ(),
-        false, false, false, false, priority, true, false);
+        MAP_BLACK_TEMPLE, destination.GetPositionX(), destination.GetPositionY(),
+        bot->GetPositionZ(), false, false, false, false, priority, true, false);
 }
 
 bool SupremusMoveAwayFromFireAction::FindSafestNearbyPosition(
@@ -793,7 +794,8 @@ bool SupremusReachAroundFireAction::Execute(Event /*event*/)
         }
 
         return MoveTo(
-            BT_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
+            MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true,
+            false);
     };
 
     constexpr uint8 turnsToSquare = 8;
@@ -838,7 +840,7 @@ bool ShadeOfAkamaAttackChannelersAndSorcerersAction::Execute(Event /*event*/)
     if (!target)
         return false;
 
-    if (IsMechanicTrackerBot(bot, BT_MAP_ID) && MarkTargetWithSkull(bot, target))
+    if (IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE) && MarkTargetWithSkull(bot, target))
         return true;
 
     if (!PlayerbotAI::IsDps(bot) || (bot->getClass() != CLASS_PRIEST && !PlayerbotAI::IsMelee(bot)))
@@ -857,8 +859,8 @@ bool ShadeOfAkamaAttackChannelersAndSorcerersAction::Execute(Event /*event*/)
             return false;
 
         return MoveTo(
-            BT_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
-            true, false);
+            MAP_BLACK_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+            priority, true, false);
     }
 
     return AI_VALUE(Unit*, "current target") != target && Attack(target);
@@ -881,7 +883,7 @@ bool TeronGorefiendPositionRangedOnBalconyAction::Execute(Event /*event*/)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != BT_MAP_ID || !GET_PLAYERBOT_AI(member) ||
+        if (!member || member->GetMapId() != MAP_BLACK_TEMPLE || !GET_PLAYERBOT_AI(member) ||
             !PlayerbotAI::IsRanged(member))
         {
             continue;
@@ -913,8 +915,8 @@ bool TeronGorefiendPositionRangedOnBalconyAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, targetX, targetY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+        MAP_BLACK_TEMPLE, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
+        priority, true, false);
 }
 
 bool TeronGorefiendAvoidShadowOfDeathAction::Execute(Event /*event*/)
@@ -936,7 +938,7 @@ bool TeronGorefiendMoveToCornerToDieAction::Execute(Event /*event*/)
 
     bot->CastStop();
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1104,8 +1106,8 @@ bool GurtoggBloodboilRotateRangedGroupsAction::Execute(Event /*event*/)
 
     bot->CastStop();
     return MoveTo(
-        BT_MAP_ID, point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false, false,
-        false, false, priority, true, false);
+        MAP_BLACK_TEMPLE, point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false,
+        false, false, false, priority, true, false);
 }
 
 bool GurtoggBloodboilMeleeMoveBehindAction::Execute(Event /*event*/)
@@ -1120,7 +1122,7 @@ bool GurtoggBloodboilMeleeMoveBehindAction::Execute(Event /*event*/)
 
     Position const position = GetGurtoggFelRageMeleePosition(bot, *gurtogg, *felRageTarget);
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1148,7 +1150,7 @@ bool GurtoggBloodboilRangedMoveOutOfFrontalConeAction::Execute(Event /*event*/)
 
     bot->CastStop();
     return MoveTo(
-        BT_MAP_ID, bot->GetPositionX() - step * std::sin(axisAngle),
+        MAP_BLACK_TEMPLE, bot->GetPositionX() - step * std::sin(axisAngle),
         bot->GetPositionY() + step * std::cos(axisAngle), bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
@@ -1207,7 +1209,7 @@ bool ReliquaryOfSoulsAdjustDistanceFromSufferingAction::MoveToDistanceFromSuffer
     float const y = suffering->GetPositionY() + distance * std::sin(angle);
 
     return MoveTo(
-        BT_MAP_ID, x, y, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, x, y, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1310,7 +1312,7 @@ bool MotherShahrazTanksPositionBossUnderPillarAction::Execute(Event /*event*/)
             return false;
 
         return MoveTo(
-            BT_MAP_ID, victim->GetPositionX(), victim->GetPositionY(), bot->GetPositionZ(),
+            MAP_BLACK_TEMPLE, victim->GetPositionX(), victim->GetPositionY(), bot->GetPositionZ(),
             false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
     }
 
@@ -1334,7 +1336,7 @@ bool MotherShahrazTanksPositionBossUnderPillarAction::Execute(Event /*event*/)
         tankPosition : transitionPosition;
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, true);
 }
 
@@ -1345,7 +1347,7 @@ bool MotherShahrazMeleeDpsWaitAtSafePositionAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1359,7 +1361,7 @@ bool MotherShahrazPositionRangedUnderStatueAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1403,7 +1405,8 @@ bool MotherShahrazBreakFatalAttractionAction::Execute(Event /*event*/)
                 bot, x, y, SHAHRAZ_FATAL_ATTRACTION_STEP_DISTANCE, stepX, stepY, stepZ))
         {
             return MoveTo(
-                BT_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
+                MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true,
+                false);
         }
     }
 
@@ -1442,7 +1445,7 @@ bool IllidariCouncilMisdirectToTanksAction::Execute(Event /*event*/)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == BT_MAP_ID && member->IsAlive() &&
+        if (member && member->GetMapId() == MAP_BLACK_TEMPLE && member->IsAlive() &&
             member->getClass() == CLASS_HUNTER && GET_PLAYERBOT_AI(member))
         {
             hunters.push_back(member);
@@ -1520,7 +1523,7 @@ bool IllidariCouncilMainTankPositionGathiosAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -1548,7 +1551,7 @@ bool IllidariCouncilInterruptCircleOfHealingAction::Execute(Event /*event*/)
             uint32 const counterspell = Id(BtSpells::SPELL_COUNTERSPELL);
             bool const inRange = bot->IsWithinCombatRange(malande, COUNTERSPELL_RANGE);
             if (inRange && bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
-                !bot->HasSpellCooldown(counterspell))
+                !bot->GetSpellHistory()->HasCooldown(counterspell))
             {
                 bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
                 return true;
@@ -1593,7 +1596,7 @@ bool IllidariCouncilInterruptCircleOfHealingAction::CastWarriorInterrupt(Unit* m
         return false;
 
     constexpr uint32 pummelRageCost = 100; // 10 rage
-    if (!bot->HasSpell(pummel) || bot->HasSpellCooldown(pummel) ||
+    if (!bot->HasSpell(pummel) || bot->GetSpellHistory()->HasCooldown(pummel) ||
         bot->GetPower(POWER_RAGE) < pummelRageCost)
     {
         return false;
@@ -1634,7 +1637,7 @@ bool IllidariCouncilFirstAssistTankFocusMalandeAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, destination.GetPositionX(), destination.GetPositionY(),
+        MAP_BLACK_TEMPLE, destination.GetPositionX(), destination.GetPositionY(),
         destination.GetPositionZ(), false, false, false, false, priority, true, false);
 }
 
@@ -1664,7 +1667,7 @@ bool IllidariCouncilSecondAssistTankPositionVerasAction::Execute(Event /*event*/
     }
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -1699,7 +1702,7 @@ bool IllidariCouncilMageTankPositionZerevorAction::Execute(Event /*event*/)
                     bot, zerevor, SPELLSTEAL_RANGE, PATH_STEP_DISTANCE, stepX, stepY))
             {
                 return MoveTo(
-                    BT_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+                    MAP_BLACK_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
                     priority, true, false);
             }
         }
@@ -1729,7 +1732,7 @@ bool IllidariCouncilMageTankPositionZerevorAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -1748,7 +1751,7 @@ bool IllidariCouncilPositionMageTankHealerAction::Execute(Event /*event*/)
     if (FindMageTankHealerPosition(bot, mageTank, zerevor, destination))
     {
         return MoveTo(
-            BT_MAP_ID, destination.GetPositionX(), destination.GetPositionY(),
+            MAP_BLACK_TEMPLE, destination.GetPositionX(), destination.GetPositionY(),
             destination.GetPositionZ(), false, false, false, false, priority, true, false);
     }
 
@@ -1761,8 +1764,8 @@ bool IllidariCouncilPositionMageTankHealerAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        false);
+        MAP_BLACK_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+        true, false);
 }
 
 bool IllidariCouncilPositionToInterruptMalandeAction::Execute(Event /*event*/)
@@ -1783,8 +1786,8 @@ bool IllidariCouncilPositionToInterruptMalandeAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        backwards);
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        true, backwards);
 }
 
 bool IllidariCouncilNonTanksAvoidZerevorAction::Execute(Event /*event*/)
@@ -1808,8 +1811,8 @@ bool IllidariCouncilNonTanksAvoidZerevorAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        backwards);
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        true, backwards);
 }
 
 bool IllidariCouncilCommandPetTargetAction::Execute(Event /*event*/)
@@ -1916,7 +1919,7 @@ bool IllidariCouncilManageDpsTimerAction::Execute(Event /*event*/)
 
 bool IllidariCouncilAnnounceClassRolesAction::Execute(Event /*event*/)
 {
-    return IsMechanicTrackerBot(bot, BT_MAP_ID) &&
+    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE) &&
         UpdateIllidariCouncilClassRoleAnnouncement(botAI);
 }
 
@@ -1928,9 +1931,9 @@ bool IllidanStormragePositionOnGrateDuringSpeechAction::Execute(Event /*event*/)
     if (!PlayerbotAI::IsTank(bot) || !PlayerbotAI::IsMainTank(bot))
     {
         return MoveInside(
-            BT_MAP_ID, ILLIDAN_GRATE_CENTER.GetPositionX(), ILLIDAN_GRATE_CENTER.GetPositionY(),
-            ILLIDAN_GRATE_CENTER.GetPositionZ(), ILLIDAN_POSITION_TOLERANCE,
-            MovementPriority::MOVEMENT_COMBAT);
+            MAP_BLACK_TEMPLE, ILLIDAN_GRATE_CENTER.GetPositionX(),
+            ILLIDAN_GRATE_CENTER.GetPositionY(), ILLIDAN_GRATE_CENTER.GetPositionZ(),
+            ILLIDAN_POSITION_TOLERANCE, MovementPriority::MOVEMENT_COMBAT);
     }
 
     Position const& position = ILLIDAN_PULL_TANK_POSITION;
@@ -1943,7 +1946,7 @@ bool IllidanStormragePositionOnGrateDuringSpeechAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -1982,7 +1985,7 @@ bool IllidanStormrageMisdirectToTanksAction::TryMisdirectToFlameTanks(Group* gro
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == BT_MAP_ID && member->IsAlive() &&
+        if (member && member->GetMapId() == MAP_BLACK_TEMPLE && member->IsAlive() &&
             member->getClass() == CLASS_HUNTER && GET_PLAYERBOT_AI(member))
         {
             hunters.push_back(member->GetGUID());
@@ -2104,8 +2107,9 @@ bool IllidanStormrageMainTankRepositionBossAction::Execute(Event /*event*/)
     if (!isStepped)
     {
         return MoveTo(
-            BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+            MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(),
+            position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_FORCED,
+            true, false);
     }
 
     float moveX;
@@ -2118,7 +2122,7 @@ bool IllidanStormrageMainTankRepositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
@@ -2298,7 +2302,7 @@ bool IllidanStormrageIsolateBotWithInfectionAction::Execute(Event /*event*/)
             bot, position, ILLIDAN_POSITION_TOLERANCE, nullptr, moveX, moveY, backwards))
     {
         return MoveTo(
-            BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, backwards);
     }
 
@@ -2484,8 +2488,9 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::Execute(Event /*event*/)
         }
 
         return MoveTo(
-            BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+            MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(),
+            position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+            true, false);
     }
 
     if (AI_VALUE(Unit*, "current target") != flame)
@@ -2564,8 +2569,8 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidEyeBlast(
     }
 
     return MoveTo(
-        BT_MAP_ID, safePosition.GetPositionX(), safePosition.GetPositionY(), safeZ, false, false,
-        false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+        MAP_BLACK_TEMPLE, safePosition.GetPositionX(), safePosition.GetPositionY(), safeZ, false,
+        false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidBlaze(
@@ -2610,7 +2615,7 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidBlaze(
         return false;
 
     return MoveTo(
-        BT_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -2674,7 +2679,7 @@ bool IllidanStormragePositionAboveGrateAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, priority, true, false);
 }
 
@@ -2709,7 +2714,7 @@ bool IllidanStormragePositionForLandingAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -2783,7 +2788,7 @@ bool IllidanStormrageSpreadRangedAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, priority, true, false);
 }
 
@@ -2843,7 +2848,7 @@ bool IllidanStormrageReachShadowDemonAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, x, y, bot->GetPositionZ(), false, false, false, false,
+        MAP_BLACK_TEMPLE, x, y, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -2870,7 +2875,7 @@ bool IllidanStormrageMeleeStayAwayFromDemonFormAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, priority, true, false);
 }
 
@@ -2896,8 +2901,9 @@ bool IllidanStormrageWarlockTankHandleDemonFormAction::Execute(Event /*event*/)
     if (bot->GetExactDist2d(position) > ILLIDAN_POSITION_TOLERANCE)
     {
         return MoveTo(
-            BT_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+            MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(),
+            position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_FORCED,
+            true, false);
     }
 
     if (GetIllidanDpsHold(bot, illidan) != IllidanDpsHold::None)
@@ -3150,7 +3156,7 @@ bool IllidanStormrageClearHazardsAction::Execute(Event /*event*/)
 
 bool IllidanStormrageAnnounceClassRolesAction::Execute(Event /*event*/)
 {
-    if (!IsMechanicTrackerBot(bot, BT_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return false;
 
     if (bot->GetPositionZ() < ILLIDAN_STAIRWELL_Z)

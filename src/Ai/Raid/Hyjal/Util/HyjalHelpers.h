@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_HYJALHELPERS_H
 #define PLAYERBOTS_HYJALHELPERS_H
 
+#include "AreaDefines.h"
 #include "Common.h"
 #include "ObjectGuid.h"
 #include "Position.h"
@@ -88,7 +89,7 @@ struct BlockedArc
 
 // Shared
 
-inline constexpr uint32 HYJAL_MAP_ID = 534;
+inline constexpr uint32 HYJAL_MAP_ID = MAP_THE_BATTLE_FOR_MOUNT_HYJAL;
 // The interval matches the default Playerbots.ReactDelay.
 inline constexpr uint32 HAZARD_CACHE_INTERVAL = 100;
 // The additional distance beyond a hazard's edge in which movement is still suppressed by a

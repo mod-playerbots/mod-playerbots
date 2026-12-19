@@ -98,20 +98,20 @@ bool GluthPositionAction::Execute(Event /*event*/)
         {
             if (raid25)
             {
-                if (MoveTo(NAXX_MAP_ID, helper.mainTankPos25.first, helper.mainTankPos25.second, bot->GetPositionZ(), false, false, false,
+                if (MoveTo(MAP_NAXXRAMAS, helper.mainTankPos25.first, helper.mainTankPos25.second, bot->GetPositionZ(), false, false, false,
                            false, MovementPriority::MOVEMENT_COMBAT))
                     return true;
 
-                return MoveInside(NAXX_MAP_ID, helper.mainTankPos25.first, helper.mainTankPos25.second, bot->GetPositionZ(), 2.0f,
+                return MoveInside(MAP_NAXXRAMAS, helper.mainTankPos25.first, helper.mainTankPos25.second, bot->GetPositionZ(), 2.0f,
                                   MovementPriority::MOVEMENT_COMBAT);
             }
             else
             {
-                if (MoveTo(NAXX_MAP_ID, helper.mainTankPos10.first, helper.mainTankPos10.second, bot->GetPositionZ(), false, false, false,
+                if (MoveTo(MAP_NAXXRAMAS, helper.mainTankPos10.first, helper.mainTankPos10.second, bot->GetPositionZ(), false, false, false,
                            false, MovementPriority::MOVEMENT_COMBAT))
                     return true;
 
-                return MoveInside(NAXX_MAP_ID, helper.mainTankPos10.first, helper.mainTankPos10.second, bot->GetPositionZ(), 2.0f,
+                return MoveInside(MAP_NAXXRAMAS, helper.mainTankPos10.first, helper.mainTankPos10.second, bot->GetPositionZ(), 2.0f,
                                   MovementPriority::MOVEMENT_COMBAT);
             }
         }
@@ -143,18 +143,18 @@ bool GluthPositionAction::Execute(Event /*event*/)
         if (raid25)
         {
             if (botAI->GetClassIndex(bot, CLASS_HUNTER) == 0)
-                return MoveInside(NAXX_MAP_ID, helper.leftSlowDownPos.first, helper.leftSlowDownPos.second, bot->GetPositionZ(), 0.0f,
+                return MoveInside(MAP_NAXXRAMAS, helper.leftSlowDownPos.first, helper.leftSlowDownPos.second, bot->GetPositionZ(), 0.0f,
                                   MovementPriority::MOVEMENT_COMBAT);
 
             if (botAI->GetClassIndex(bot, CLASS_HUNTER) == 1)
-                return MoveInside(NAXX_MAP_ID, helper.rightSlowDownPos.first, helper.rightSlowDownPos.second, bot->GetPositionZ(), 0.0f,
+                return MoveInside(MAP_NAXXRAMAS, helper.rightSlowDownPos.first, helper.rightSlowDownPos.second, bot->GetPositionZ(), 0.0f,
                                   MovementPriority::MOVEMENT_COMBAT);
         }
-        return MoveInside(NAXX_MAP_ID, helper.rangedPos.first, helper.rangedPos.second, bot->GetPositionZ(), 3.0f,
+        return MoveInside(MAP_NAXXRAMAS, helper.rangedPos.first, helper.rangedPos.second, bot->GetPositionZ(), 3.0f,
                           MovementPriority::MOVEMENT_COMBAT);
     }
     else if (PlayerbotAI::IsHeal(bot))
-        return MoveInside(NAXX_MAP_ID, helper.healPos.first, helper.healPos.second, bot->GetPositionZ(), 0.0f,
+        return MoveInside(MAP_NAXXRAMAS, helper.healPos.first, helper.healPos.second, bot->GetPositionZ(), 0.0f,
                           MovementPriority::MOVEMENT_COMBAT);
     return false;
 }

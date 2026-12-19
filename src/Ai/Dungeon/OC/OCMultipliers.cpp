@@ -26,7 +26,7 @@ float MountingDrakeMultiplier::GetValue(Action* action)
     if (!master)
         return 1.0f;
 
-    if (bot->GetMapId() != OCULUS_MAP_ID || !master->GetVehicleBase() || bot->GetVehicleBase()) { return 1.0f; }
+    if (bot->GetMapId() != MAP_THE_OCULUS || !master->GetVehicleBase() || bot->GetVehicleBase()) { return 1.0f; }
 
     if (!dynamic_cast<MountDrakeAction*>(action))
         return 0.0f;
@@ -36,7 +36,7 @@ float MountingDrakeMultiplier::GetValue(Action* action)
 
 float OccFlyingMultiplier::GetValue(Action* action)
 {
-    if (bot->GetMapId() != OCULUS_MAP_ID || !bot->GetVehicleBase()) { return 1.0f; }
+    if (bot->GetMapId() != MAP_THE_OCULUS || !bot->GetVehicleBase()) { return 1.0f; }
 
     // Suppresses FollowAction as well as some attack-based movements
     if (dynamic_cast<MovementAction*>(action) && !dynamic_cast<OccFlyDrakeAction*>(action))
