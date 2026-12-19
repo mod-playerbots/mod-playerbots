@@ -6,13 +6,13 @@
 
 #include "LootObjectStack.h"
 
-#include <set>
-
 #include "LootMgr.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "Unit.h"
+
+#include <set>
 
 #define MAX_LOOT_OBJECT_COUNT 200
 
@@ -141,9 +141,8 @@ void LootObject::Refresh(Player* bot, ObjectGuid lootGUID)
         if (lootEntry == 0)
             return;
 
-        // If the gameobject carries only quest items the bot has a quest for but does not need,
-        // skip it. Enumerate the template instead of rolling it once: a single unlucky roll must
-        // not make the gameobject look like it holds only quest items.
+        // Collect every item the template can produce instead of rolling it once. One unlucky
+        // roll must not make the gameobject look like it holds only quest items.
         if (!neededQuestItem && hasAnyQuestItems)
         {
             if (LootTemplate const* lootTemplate = LootTemplates_Gameobject.GetLootFor(lootEntry))
