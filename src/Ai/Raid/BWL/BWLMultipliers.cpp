@@ -177,7 +177,7 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 {
-    // A non-combat buff or rage action must not shift a holding tank out of its tank form or stance.
+    // A non-combat buff or rage action must not shift a tank that holds out of its tank form or stance.
     if ((bot->getClass() == CLASS_DRUID || bot->getClass() == CLASS_WARRIOR) &&
         (dynamic_cast<CastCasterFormAction*>(action) || dynamic_cast<CastCatFormAction*>(action) ||
          dynamic_cast<CastBattleStanceAction*>(action) || dynamic_cast<CastBerserkerStanceAction*>(action)) &&

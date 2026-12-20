@@ -177,7 +177,7 @@ public:
     bool IsActive() override;
 };
 
-// A waiting bot is not at its wait point, or still moves.
+// A bot that waits is not at its wait point, or still moves.
 class BwlDeathTalonWyrmguardWaitFollowTrigger : public Trigger
 {
 public:

@@ -119,7 +119,7 @@ namespace BlackwingLairHelpers
     // The pack reads as unengaged until the tag lands (0.6 s) and the formation joins, so holds stay this long.
     constexpr uint32 WYRMGUARD_TAG_FLIGHT_GRACE_MS = 2 * IN_MILLISECONDS;
     // The main tank waits by the puller: its point is at least this far from the foot (Ebonroc's aggro 23 yd, plus 2)
-    // and this far from every pack home and Krixix (the aggro of a walking bot tank 24.7 yd, plus 2).
+    // and this far from every pack home and Krixix (the aggro of a bot tank on the move 24.7 yd, plus 2).
     constexpr float EBONROC_WAIT_CLEARANCE = 25.0f;
     constexpr float WYRMGUARD_WAIT_CLEARANCE = 26.7f;
     // The pull back line (55 yd), plus War Stomp and melee reach of a Wyrmguard on it (23 yd), plus 2 yd.
@@ -180,7 +180,7 @@ namespace BlackwingLairHelpers
     // True while an off-tank must stay at its station: out of combat before the pull, and while its own Wyrmguard is
     // not on a tank yet or on the first victim of the pack, for the take bound at most.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
-    // Both off-tanks that are in the map stand at their stations; one that is dead, in combat or released does not count.
+    // Both off-tanks in the map stand at their stations. One that is dead, in combat or released does not count.
     bool AreWyrmguardStationsTaken(PlayerbotAI* botAI);
     // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: no bot opens on it.
     bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target);
@@ -202,7 +202,7 @@ namespace BlackwingLairHelpers
     bool NoteWyrmguardRefusal(PlayerbotAI* botAI, Player const* requester, std::string const& actionName);
     // The distance from the foot that the bot does not follow the leader nearer than, or 0 for none.
     float GetWyrmguardWaitLine(PlayerbotAI* botAI);
-    // Where the bot waits for the pull, or false: see the definition. The bot walks there instead of following.
+    // Where the bot waits for the pull, or false: see the definition. The bot walks there and does not follow.
     bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point);
     // A direct command (follow, stay, go, summon) releases the bot from its station and wait point until the fight
     // ends.

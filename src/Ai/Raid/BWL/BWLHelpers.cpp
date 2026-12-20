@@ -816,9 +816,8 @@ namespace BlackwingLairHelpers
         return engaged;
     }
 
-    // Reads the engagement of the instance list: the attackers value and the 1 s hold trigger lag it, and a swing
-    // started in that gap ran on.
-    // One moment apart in the spread gives the off-tanks too little threat, so the pack must stay held and apart.
+    // Reads the instance list, because the attackers value and the 1 s hold trigger lag the engagement. One moment
+    // apart in the spread gives the off-tanks too little threat, so the pack must stay held and apart.
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
