@@ -206,7 +206,8 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 {
     std::string const name = action->getName();
-    if (name == "follow chat shortcut" || name == "stay chat shortcut" || name == "go" || name == "summon")
+    if (name == "follow chat shortcut" || name == "stay chat shortcut" || name == "summon" ||
+        dynamic_cast<GoAction*>(action))
     {
         NoteWyrmguardRelease(botAI);
         return 1.0f;
