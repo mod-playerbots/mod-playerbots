@@ -209,7 +209,11 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
     if (name == "follow chat shortcut" || name == "stay chat shortcut" || name == "summon" ||
         dynamic_cast<GoAction*>(action))
     {
-        NoteWyrmguardRelease(botAI);
+        // A command releases a hold that exists; an earlier command releases nothing.
+        Position point;
+        if (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point))
+            NoteWyrmguardRelease(botAI);
+
         return 1.0f;
     }
 
