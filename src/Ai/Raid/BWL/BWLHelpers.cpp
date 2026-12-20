@@ -724,11 +724,11 @@ namespace BlackwingLairHelpers
             hold.pullAngleLocked = true;
             for (auto it = wyrmguardHolds.begin(); it != wyrmguardHolds.end();)
             {
-                // An entry that holds state of a pull to come (a release, a call, the leader in combat) stays.
+                // A raid that waits for its pull keeps its entry: its leader is near (lastNearMs) or a bot is released.
                 WyrmguardInstanceState const& other = it->second;
-                bool const stale = !other.skull && other.released.empty() && !other.lastCallMs &&
-                                   !other.leaderCombatMs &&
-                                   getMSTimeDiff(other.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
+                bool const stale = !other.skull && other.released.empty() &&
+                                   getMSTimeDiff(other.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS &&
+                                   getMSTimeDiff(other.lastNearMs, now) >= WYRMGUARD_PACK_GAP_MS;
                 it = stale && &it->second != &hold ? wyrmguardHolds.erase(it) : std::next(it);
             }
         }
@@ -1019,7 +1019,7 @@ namespace BlackwingLairHelpers
                !target->IsInCombat() && !IsEbonrocClearForPull(botAI->GetBot());
     }
 
-    // The bots obey their master only, so the master is the player of the command.
+    // The attack commands read the master's target.
     Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName)
     {
         Player* master = botAI->GetMaster();
@@ -1052,19 +1052,23 @@ namespace BlackwingLairHelpers
             return true;
         }
 
-        Group* group = botAI->GetBot()->GetGroup();
+        // The selection is read on the map of the bot: a player of another map is skipped.
+        Player* bot = botAI->GetBot();
+        auto const selectsHeld = [botAI, bot](Player* player)
+        { return bot->IsInMap(player) && IsWyrmguardTagHeld(botAI, botAI->GetUnit(player->GetTarget())); };
+
+        Group* group = bot->GetGroup();
         if (group)
         {
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             {
                 Player* member = ref->GetSource();
-                if (member && !GET_PLAYERBOT_AI(member) && IsWyrmguardTagHeld(botAI, member->GetSelectedUnit()))
+                if (member && !GET_PLAYERBOT_AI(member) && selectsHeld(member))
                     askers.push_back(member);
             }
         }
 
-        if (master && std::find(askers.begin(), askers.end(), master) == askers.end() &&
-            IsWyrmguardTagHeld(botAI, master->GetSelectedUnit()))
+        if (master && std::find(askers.begin(), askers.end(), master) == askers.end() && selectsHeld(master))
             askers.push_back(master);
 
         return !askers.empty();

@@ -178,7 +178,8 @@ public:
     bool Execute(Event event) override;
 };
 
-// A follow of the leader that stops at a line, so whatever stops the follow of a bot stops this one too.
+// A follow of the leader that stops at a line, so other modules' follow suppressions stop it too; the follow holds of
+// this module leave it out.
 class BwlDeathTalonWyrmguardWaitFollowAction : public FollowAction
 {
 public:

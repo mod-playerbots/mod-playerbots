@@ -181,9 +181,7 @@ namespace BlackwingLairHelpers
     // The target that the commanded action "attack my target", "tank attack chat shortcut" (the master's target) or
     // "pull rti target" will use, or null.
     Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName);
-    // True when the commanded pull ("pull my target", "pull rti target") is on a held Wyrmguard or Krixix. The pull
-    // takes the selection of whoever commands it, so for "pull my target" any real player of the group counts. The
-    // players to answer go to askers: those with such a selection, the master for the RTI target.
+    // True for a pull on a held target: the RTI target, or the selection of a real player (askers, the master for RTI).
     bool FindWyrmguardHeldPull(PlayerbotAI* botAI, std::string const& actionName, std::vector<Player*>& askers);
     // The call that the main tank owes the leader now, or None. Only this and NoteWyrmguardEbonrocCall write the
     // bookkeeping of the calls.
