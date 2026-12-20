@@ -191,7 +191,7 @@ namespace BlackwingLairHelpers
     // bookkeeping of the calls.
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI);
     void NoteWyrmguardEbonrocCall(PlayerbotAI* botAI, WyrmguardEbonrocCall call);
-    // True when this refusal is the first of the requester for the commanded action within WYRMGUARD_CALL_GAP_MS, so
+    // True when this refusal is the first to the requester for the commanded action within WYRMGUARD_CALL_GAP_MS, so
     // that one command gets one answer from the raid.
     bool NoteWyrmguardRefusal(PlayerbotAI* botAI, Player const* requester, std::string const& actionName);
     // The distance from the foot that the bot does not follow the leader nearer than, or 0 for none.

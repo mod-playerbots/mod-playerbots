@@ -14,6 +14,7 @@
 #include "GenericSpellActions.h"
 #include "GoAction.h"
 #include "HunterActions.h"
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "ReachTargetActions.h"
 #include "UseMeetingStoneAction.h"
@@ -204,16 +205,36 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 {
-    // A commanded action reads its target from the master or the RTI, not from GetTarget().
     std::string const name = action->getName();
+    if (name == "follow chat shortcut" || name == "stay chat shortcut" || name == "go" || name == "summon")
+    {
+        NoteWyrmguardRelease(botAI);
+        return 1.0f;
+    }
+
+    // A commanded action reads its target from the master or the RTI, not from GetTarget().
+    bool const commanded = name == "attack my target" || name == "tank attack chat shortcut" ||
+                           name == "pull my target" || name == "pull rti target";
     Unit* target = nullptr;
-    if (name == "attack my target" || name == "tank attack chat shortcut" || name == "pull my target" ||
-        name == "pull rti target")
+    if (commanded)
         target = GetWyrmguardCommandTarget(botAI, name);
     else if (dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action))
         target = action->GetTarget();
 
-    return IsWyrmguardTagHeld(botAI, target) ? 0.0f : 1.0f;
+    if (!IsWyrmguardTagHeld(botAI, target))
+        return 1.0f;
+
+    // The pull commands and the tank attack act on tanks only, so only a tank answers. The multiplier is asked more
+    // than once for a command, and the refusal is sent once per master and command within the gap.
+    Player* master = botAI->GetMaster();
+    if (commanded && master && (name == "attack my target" || PlayerbotAI::IsTank(bot)) &&
+        NoteWyrmguardRefusal(botAI, master, name))
+        botAI->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                           "bwl_wyrmguard_command_held",
+                           "Not yet, Ebonroc is close to the pack. Wait until he walks back up his ramp.", {}),
+                       master->GetName());
+
+    return 0.0f;
 }
 
 float DeathTalonWyrmguardRaidWaitMultiplier::GetValue(Action* action)

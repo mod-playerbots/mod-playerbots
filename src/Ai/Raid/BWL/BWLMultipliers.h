@@ -65,8 +65,8 @@ public:
     float GetValue(Action* action) override;
 };
 
-// No bot opens on the pack or on Krixix while Ebonroc can reach it: no attack, no cast and no commanded attack or pull.
-// The engine drops an action that this zeroes, so a held command does not run later.
+// No bot opens on the pack or on Krixix while Ebonroc can reach it. It also sees the chat commands: both engines pass
+// them. It refuses a held one with a whisper and notes the release that follow, stay, go and summon give.
 class DeathTalonWyrmguardEbonrocHoldMultiplier : public Multiplier
 {
 public:
