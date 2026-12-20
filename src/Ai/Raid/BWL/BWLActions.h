@@ -178,8 +178,7 @@ public:
     bool Execute(Event event) override;
 };
 
-// A waiting bot walks to its wait point instead of following the leader. It is a follow action on purpose: a module
-// that stops every follow action of its members stops this one too.
+// A follow of the leader that stops at a line, so whatever stops the follow of a bot stops this one too.
 class BwlDeathTalonWyrmguardWaitFollowAction : public FollowAction
 {
 public:

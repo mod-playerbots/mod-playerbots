@@ -232,7 +232,10 @@ namespace BlackwingLairHelpers
             Player* bot = botAI->GetBot();
             Group* group = bot->GetGroup();
             Player* leader = group ? ObjectAccessor::GetPlayer(bot->GetMap(), group->GetLeaderGUID()) : nullptr;
-            return leader ? leader : botAI->GetMaster();
+            if (!leader)
+                leader = botAI->GetMaster();
+
+            return leader && bot->IsInMap(leader) ? leader : nullptr;
         }
 
         // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
@@ -721,8 +724,10 @@ namespace BlackwingLairHelpers
             hold.pullAngleLocked = true;
             for (auto it = wyrmguardHolds.begin(); it != wyrmguardHolds.end();)
             {
-                bool const stale =
-                    !it->second.skull && getMSTimeDiff(it->second.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
+                // An entry that holds state of a pull to come (a release, a call, the leader in combat) stays.
+                WyrmguardInstanceState const& other = it->second;
+                bool const stale = !other.skull && other.released.empty() && !other.lastCallMs &&
+                                   !other.leaderCombatMs && getMSTimeDiff(other.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
                 it = stale && &it->second != &hold ? wyrmguardHolds.erase(it) : std::next(it);
             }
         }
