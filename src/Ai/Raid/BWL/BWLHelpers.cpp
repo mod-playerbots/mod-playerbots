@@ -1169,8 +1169,8 @@ namespace BlackwingLairHelpers
         return instance->refusals.emplace(std::make_pair(requester->GetGUID(), actionName), now).second;
     }
 
-    // The main tank waits at the end of the pull back, the others behind it, until a Wyrmguard is on the main tank or
-    // the take bound passes.
+    // The main tank waits at the hold point by the puller, to taunt before the puller dies; the others behind it. It
+    // waits until a Wyrmguard is on it or the take bound passes.
     float GetWyrmguardWaitLine(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -1201,7 +1201,7 @@ namespace BlackwingLairHelpers
         return waits ? GetMainTankWaitDistance(GetWyrmguardPullBackAngle(botAI)) : 0.0f;
     }
 
-    // The main tank waits at the pull back end, also through the tag; the others on the line, a bot nearer stays put.
+    // The main tank waits by the puller's hold point, also through the tag; the others on the line, a bot nearer stays.
     bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point)
     {
         Player* bot = botAI->GetBot();

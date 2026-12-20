@@ -185,8 +185,8 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
         PlayerbotAI::IsTank(bot) && FindWyrmguardToPullBack(botAI))
         return 0.0f;
 
-    // The main tank holds at the pull back end through the tag, so that follow, assist and reach do not take it to
-    // the pack before its Wyrmguard comes.
+    // The main tank holds by the puller's hold point through the tag, so that follow, assist and reach do not take it
+    // to the pack before its Wyrmguard comes.
     if ((dynamic_cast<FollowAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
          dynamic_cast<ReachTargetAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) &&
         !dynamic_cast<BwlDeathTalonWyrmguardWaitFollowAction*>(action) && IsWyrmguardMainTankWaiting(botAI))
