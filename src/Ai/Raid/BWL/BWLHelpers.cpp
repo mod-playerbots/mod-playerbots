@@ -274,14 +274,6 @@ namespace BlackwingLairHelpers
             return it != wyrmguardHolds.end() && it->second.skull == guid && !IsWyrmguardPackFightRunning(it->second);
         }
 
-        bool IsWyrmguardHoldRunning(Player* bot)
-        {
-            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
-            auto const it = wyrmguardHolds.find(bot->GetInstanceId());
-            return it != wyrmguardHolds.end() && it->second.startedMs &&
-                   getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
-        }
-
         // The distance from the foot, on the pull back angle, where the main tank waits: the puller dies before a tank
         // 55 yd out reaches it, so the tank stands as near as the aggro of Ebonroc and the pack allows.
         float GetMainTankWaitDistance(float angle)
@@ -757,10 +749,33 @@ namespace BlackwingLairHelpers
         return started;
     }
 
+    // The pack Wyrmguards of the instance list that are alive and in combat, as IsWyrmguardPackEngaged reads them.
+    std::vector<Unit*> GetEngagedPackWyrmguards(Player* bot)
+    {
+        std::vector<Unit*> engaged;
+        for (ObjectGuid const& guid : GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
+                                                       WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids))
+        {
+            Creature* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
+            if (wyrmguard && wyrmguard->IsAlive() && wyrmguard->IsInCombat() && IsPackWyrmguard(wyrmguard))
+                engaged.push_back(wyrmguard);
+        }
+        return engaged;
+    }
+
+    // Reads the engagement of the instance list: the attackers value and the 1 s hold trigger lag it, and a swing
+    // started in that gap ran on.
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI)
     {
-        return IsWyrmguardHoldRunning(botAI->GetBot()) &&
-               !AreWyrmguardsHeldAndSpread(botAI, GetWyrmguardAttackers(botAI));
+        Player* bot = botAI->GetBot();
+        WyrmguardEngagement const engagement = GetWyrmguardEngagement(bot);
+        if (!engagement.engaged)
+            return false;
+
+        if (engagement.engagedMs && getMSTimeDiff(engagement.engagedMs, getMSTime()) >= WYRMGUARD_HOLD_LIMIT_MS)
+            return false;
+
+        return !AreWyrmguardsHeldAndSpread(botAI, GetEngagedPackWyrmguards(bot));
     }
 
     // The nearest Wyrmguard that is in War Stomp reach of a ranged bot and does not attack it.

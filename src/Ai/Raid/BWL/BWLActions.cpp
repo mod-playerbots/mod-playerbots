@@ -327,7 +327,13 @@ bool BwlDeathTalonWyrmguardMarkAction::Execute(Event /*event*/)
 
 bool BwlDeathTalonWyrmguardHoldSelectAction::Execute(Event /*event*/)
 {
-    return SelectTarget(botAI, GetWyrmguardKillTarget(GetWyrmguardAttackers(botAI)));
+    bool acted = SelectTarget(botAI, GetWyrmguardKillTarget(GetWyrmguardAttackers(botAI)));
+    for (Unit* wyrmguard : GetEngagedPackWyrmguards(bot))
+    {
+        if (IsAttackingTarget(bot, wyrmguard))
+            acted |= StopAttackingTarget(bot, wyrmguard);
+    }
+    return acted;
 }
 
 bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
