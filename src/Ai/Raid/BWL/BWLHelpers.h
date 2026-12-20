@@ -108,6 +108,8 @@ namespace BlackwingLairHelpers
     constexpr float WYRMGUARD_PULL_BACK_REACH = 10.0f;
     // The off-tanks go to their stations while the leader is this close to the foot of Ebonroc's ramp.
     constexpr float WYRMGUARD_STATION_LEADER_RANGE = 110.0f;
+    // The leader is on the pack's floor within this Z of the foot: the ramp is 10.6 yd above, a group below 16.6.
+    constexpr float WYRMGUARD_FLOOR_TOLERANCE = 12.0f;
     // A station is this far to the side of the point where the pull back ends, so that the Wyrmguards arrive within
     // taunt reach of both off-tanks.
     constexpr float WYRMGUARD_STATION_SIDE = 10.0f;
@@ -178,7 +180,7 @@ namespace BlackwingLairHelpers
     // True while an off-tank must stay at its station: out of combat before the pull, and while its own Wyrmguard is
     // not on a tank yet or on the first victim of the pack, for the take bound at most.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
-    // Both off-tanks that are in the map stand at their stations.
+    // Both off-tanks that are in the map stand at their stations; one that is dead, in combat or released does not count.
     bool AreWyrmguardStationsTaken(PlayerbotAI* botAI);
     // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: no bot opens on it.
     bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target);

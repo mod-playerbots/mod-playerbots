@@ -49,6 +49,8 @@ namespace BlackwingLairHelpers
             Position(-7400.41f, -961.01f, 465.14f), Position(-7394.61f, -956.29f, 465.15f),
             Position(-7389.70f, -951.74f, 465.15f)};
 
+        Position const WYRMGUARD_FOOT(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
+
         struct WyrmguardInstanceState
         {
             uint32 lastSeenMs = 0;
@@ -242,6 +244,14 @@ namespace BlackwingLairHelpers
             return leader && bot->IsInMap(leader) ? leader : nullptr;
         }
 
+        // A player leader within range of the center and on the pack's floor: other floors lie in the same 2D range.
+        bool IsLeaderNearWyrmguardPack(Player* leader, Position const& center, float range)
+        {
+            return leader && !GET_PLAYERBOT_AI(leader) && leader->GetMapId() == BWL_MAP_ID &&
+                   leader->GetExactDist2d(center) < range &&
+                   std::abs(leader->GetPositionZ() - EBONROC_RAMP_FOOT_Z) < WYRMGUARD_FLOOR_TOLERANCE;
+        }
+
         // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
         float GetLeaderPullBackAngle(PlayerbotAI* botAI)
         {
@@ -430,21 +440,23 @@ namespace BlackwingLairHelpers
             }
         }
 
+        bool IsWyrmguardGuidReleased(Player const* bot, ObjectGuid guid)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            WyrmguardInstanceState const* state = FindWyrmguardState(bot);
+            return state && state->released.find(guid) != state->released.end();
+        }
+
         // A direct command released the bot. The release ends with the pack fight (cleared where the pack goes from
         // engaged to unengaged), when the pack is dead and when the leader is out of the station range.
         bool IsWyrmguardReleased(PlayerbotAI* botAI)
         {
             Player* bot = botAI->GetBot();
-            {
-                std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
-                WyrmguardInstanceState const* state = FindWyrmguardState(bot);
-                if (!state || state->released.find(bot->GetGUID()) == state->released.end())
-                    return false;
-            }
+            if (!IsWyrmguardGuidReleased(bot, bot->GetGUID()))
+                return false;
 
             Player* leader = GetWyrmguardLeader(botAI);
-            if (leader &&
-                leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) < WYRMGUARD_STATION_LEADER_RANGE &&
+            if (IsLeaderNearWyrmguardPack(leader, WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE) &&
                 IsWyrmguardPackAlive(bot))
                 return true;
 
@@ -1035,7 +1047,8 @@ namespace BlackwingLairHelpers
         return GetWyrmguardStationOfSlot(botAI, GetWyrmguardTankSlot(botAI), botAI->GetBot()->GetPositionZ(), station);
     }
 
-    // Slot 1 and 2 of the tanks that are in the map stand at their stations.
+    // Slot 1 and 2 of the tanks that are in the map stand at their stations. A tank that is dead, in combat or
+    // released by a command is not counted.
     bool AreWyrmguardStationsTaken(PlayerbotAI* botAI)
     {
         std::vector<Player*> const tanks = GetWyrmguardTanks(botAI);
@@ -1043,7 +1056,9 @@ namespace BlackwingLairHelpers
         {
             Player const* tank = tanks[slot];
             Position station;
-            if (tank && tank->IsAlive() && GetWyrmguardStationOfSlot(botAI, slot, tank->GetPositionZ(), station) &&
+            if (tank && tank->IsAlive() && !tank->IsInCombat() &&
+                !IsWyrmguardGuidReleased(botAI->GetBot(), tank->GetGUID()) &&
+                GetWyrmguardStationOfSlot(botAI, slot, tank->GetPositionZ(), station) &&
                 tank->GetExactDist2d(station) >= WYRMGUARD_STATION_RADIUS)
                 return false;
         }
@@ -1058,8 +1073,7 @@ namespace BlackwingLairHelpers
             return false;
 
         Player* leader = GetWyrmguardLeader(botAI);
-        if (!leader ||
-            leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
+        if (!IsLeaderNearWyrmguardPack(leader, WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE) ||
             GetWyrmguardTankSlot(botAI) < 1 || !IsWyrmguardPackAlive(bot))
             return false;
 
@@ -1171,9 +1185,8 @@ namespace BlackwingLairHelpers
             return WyrmguardEbonrocCall::None;
 
         Player* leader = GetWyrmguardLeader(botAI);
-        if (!leader || GET_PLAYERBOT_AI(leader) || leader->IsInCombat() ||
-            leader->GetExactDist2d(WYRMGUARD_HOMES[1]) >= WYRMGUARD_CALL_LEADER_RANGE ||
-            GetWyrmguardMainTank(botAI) != bot || !FindEbonroc(bot))
+        if (!IsLeaderNearWyrmguardPack(leader, WYRMGUARD_HOMES[1], WYRMGUARD_CALL_LEADER_RANGE) ||
+            leader->IsInCombat() || GetWyrmguardMainTank(botAI) != bot || !FindEbonroc(bot))
             return WyrmguardEbonrocCall::None;
 
         if (!IsWyrmguardPackAlive(bot) || IsWyrmguardPackEngaged(bot))
@@ -1244,8 +1257,7 @@ namespace BlackwingLairHelpers
             return 0.0f;
 
         Player* leader = GetWyrmguardLeader(botAI);
-        if (!leader || leader == bot || GET_PLAYERBOT_AI(leader) ||
-            leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
+        if (!IsLeaderNearWyrmguardPack(leader, WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE) ||
             !IsWyrmguardPackAlive(bot) || IsWyrmguardStationActive(botAI))
             return 0.0f;
 
@@ -1284,7 +1296,7 @@ namespace BlackwingLairHelpers
         // The main tank waits while the leader is inside the end of the pull back, whatever its wait point is.
         bool const mainTank = GetWyrmguardMainTank(botAI) == bot;
         float const leaderLimit = mainTank ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : line;
-        if (!leader || (!IsWyrmguardPackEngaged(bot) && leader->GetExactDist2d(&foot) >= leaderLimit))
+        if (!leader || (!IsWyrmguardPackEngaged(bot) && !IsLeaderNearWyrmguardPack(leader, foot, leaderLimit)))
             return false;
 
         if (bot->GetExactDist2d(&foot) < line)
@@ -1309,8 +1321,8 @@ namespace BlackwingLairHelpers
     {
         Player* bot = botAI->GetBot();
         Player* leader = GetWyrmguardLeader(botAI);
-        if (bot->GetMapId() != BWL_MAP_ID || !leader ||
-            leader->GetExactDist2d(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y) >= WYRMGUARD_STATION_LEADER_RANGE ||
+        if (bot->GetMapId() != BWL_MAP_ID ||
+            !IsLeaderNearWyrmguardPack(leader, WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE) ||
             !IsWyrmguardPackAlive(bot))
             return;
 
