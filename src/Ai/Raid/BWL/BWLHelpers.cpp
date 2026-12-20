@@ -66,6 +66,8 @@ namespace BlackwingLairHelpers
             WyrmguardEbonrocCall observed = WyrmguardEbonrocCall::None;
             uint32 observedSinceMs = 0;
             uint32 lastNearMs = 0;
+            // When the leader went into combat, 0 while he is out of it.
+            uint32 leaderCombatMs = 0;
             // The bots that a direct command released from their station or wait point, until the pack fight ends.
             std::set<ObjectGuid> released;
             // When a bot told a player that a command is held, by player and commanded action.
@@ -82,6 +84,29 @@ namespace BlackwingLairHelpers
         {
             auto const it = wyrmguardHolds.find(bot->GetInstanceId());
             return it != wyrmguardHolds.end() ? &it->second : nullptr;
+        }
+
+        // The leader has been in combat for the tag flight grace. A ranged tag puts the leader in combat when it is
+        // cast and the pack when it lands, and the pack reads as unengaged until then.
+        bool IsLeaderPastTagFlight(Player* bot, Player const* leader)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            WyrmguardInstanceState* state = FindWyrmguardState(bot);
+            if (!leader->IsInCombat())
+            {
+                if (state)
+                    state->leaderCombatMs = 0;
+                return false;
+            }
+
+            if (!state)
+                return true;
+
+            uint32 const now = getMSTime();
+            if (!state->leaderCombatMs)
+                state->leaderCombatMs = now;
+
+            return getMSTimeDiff(state->leaderCombatMs, now) >= WYRMGUARD_TAG_FLIGHT_GRACE_MS;
         }
 
         bool FindWyrmguardSlot(Unit const* wyrmguard, uint8& slot)
@@ -953,7 +978,7 @@ namespace BlackwingLairHelpers
 
         WyrmguardEngagement const engagement = GetWyrmguardEngagement(bot);
         if (!engagement.engaged)
-            return !leader->IsInCombat();
+            return !IsLeaderPastTagFlight(bot, leader);
 
         Unit const* own = FindOwnWyrmguard(botAI);
         if (!own)
@@ -1102,9 +1127,9 @@ namespace BlackwingLairHelpers
         // The tag of the leader puts him in combat: only the main tank keeps its line through it.
         WyrmguardEngagement const engagement = GetWyrmguardEngagement(bot);
         if (GetWyrmguardMainTank(botAI) != bot)
-            return leader->IsInCombat() || engagement.engaged ? 0.0f : WYRMGUARD_RAID_WAIT_DISTANCE;
+            return IsLeaderPastTagFlight(bot, leader) || engagement.engaged ? 0.0f : WYRMGUARD_RAID_WAIT_DISTANCE;
 
-        if (bot->IsInCombat() || (leader->IsInCombat() && !engagement.engaged))
+        if (bot->IsInCombat() || (!engagement.engaged && IsLeaderPastTagFlight(bot, leader)))
             return 0.0f;
 
         Unit const* own = FindOwnWyrmguard(botAI);

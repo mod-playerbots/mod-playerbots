@@ -7,6 +7,7 @@
 #include "BWLActions.h"
 #include "BWLHelpers.h"
 #include "EncounterHelpers.h"
+#include "LastMovementValue.h"
 #include "MotionMaster.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
@@ -486,6 +487,20 @@ bool BwlDeathTalonWyrmguardEbonrocCallAction::Execute(Event /*event*/)
     return true;
 }
 
+// A follow movement or another move runs on after the follow action is stopped: end it, unless it goes to the target.
+static void StopStrayMovement(Player* bot, LastMovement& lastMove, Position const& target)
+{
+    bool const follows = bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE;
+    bool const goesThere =
+        lastMove.lastMoveShort.GetExactDist2d(target.GetPositionX(), target.GetPositionY()) < WYRMGUARD_STATION_RADIUS;
+    if (!follows && (!bot->isMoving() || goesThere))
+        return;
+
+    bot->GetMotionMaster()->Clear();
+    bot->StopMoving();
+    lastMove.msTime = 0;
+}
+
 bool BwlDeathTalonWyrmguardWaitFollowAction::isUseful()
 {
     Position point;
@@ -509,8 +524,11 @@ bool BwlDeathTalonWyrmguardWaitFollowAction::Execute(Event /*event*/)
         return true;
     }
 
-    return IsMovingAllowed() &&
-           MoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false, false,
+    if (!IsMovingAllowed())
+        return false;
+
+    StopStrayMovement(bot, AI_VALUE(LastMovement&, "last movement"), point);
+    return MoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false, false,
                   false, false, MovementPriority::MOVEMENT_NORMAL, true);
 }
 
@@ -556,6 +574,7 @@ bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)
         bot->GetExactDist2d(station) < WYRMGUARD_STATION_RADIUS)
         return false;
 
+    StopStrayMovement(bot, AI_VALUE(LastMovement&, "last movement"), station);
     return MoveTo(bot->GetMapId(), station.GetPositionX(), station.GetPositionY(), station.GetPositionZ(), false,
                   false, false, false, MovementPriority::MOVEMENT_NORMAL, true);
 }

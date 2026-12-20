@@ -193,7 +193,8 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 
     // Follow, tank assist, reach and the movement of other modules pull an off-tank away from its station.
     // The movements that answer a direct command and the actions of this module are not stopped.
-    if (!dynamic_cast<MovementAction*>(action) || dynamic_cast<BwlDeathTalonWyrmguardTakePositionAction*>(action) ||
+    if (!(dynamic_cast<MovementAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) ||
+        dynamic_cast<BwlDeathTalonWyrmguardTakePositionAction*>(action) ||
         dynamic_cast<BwlDeathTalonWyrmguardTakeAction*>(action) || dynamic_cast<SummonAction*>(action) ||
         dynamic_cast<GoAction*>(action) || dynamic_cast<FollowChatShortcutAction*>(action))
         return 1.0f;

@@ -115,6 +115,10 @@ namespace BlackwingLairHelpers
     // Implementation value, the take bound: a Wyrmguard that stays out of taunt reach this long after the tag is
     // fetched.
     constexpr uint32 WYRMGUARD_STATION_TAKE_BOUND_MS = 8 * IN_MILLISECONDS;
+    // Implementation value: a ranged tag puts the leader in combat when it is cast and the pack when it lands, 0.6 s
+    // later, and the formation needs time to join. The stations and waits hold this long after the leader's combat
+    // start.
+    constexpr uint32 WYRMGUARD_TAG_FLIGHT_GRACE_MS = 2 * IN_MILLISECONDS;
     // Implementation value: the pull back line (55 yd), plus War Stomp reach (15 yd) and melee reach (7.83 yd) of a
     // Wyrmguard that stands on it, plus 2 yd. The raid waits behind that line.
     constexpr float WYRMGUARD_RAID_WAIT_DISTANCE = 80.0f;
