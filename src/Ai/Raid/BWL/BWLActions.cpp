@@ -320,6 +320,11 @@ bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
     return StartWyrmguardHold(botAI);
 }
 
+bool BwlDeathTalonWyrmguardResetAction::Execute(Event /*event*/)
+{
+    return ResetWyrmguardInstance(botAI);
+}
+
 bool BwlDeathTalonWyrmguardMarkAction::Execute(Event /*event*/)
 {
     return MarkWyrmguards(botAI);

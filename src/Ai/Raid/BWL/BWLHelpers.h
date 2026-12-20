@@ -216,6 +216,11 @@ namespace BlackwingLairHelpers
     WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI);
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard, WyrmguardOwners const& owners);
     bool StartWyrmguardHold(PlayerbotAI* botAI);
+    // The raid left the pack: no pack fight runs and the leader is out of the station range, so the state of the
+    // instance (marks, pull angle, calls, releases) is stale.
+    bool IsWyrmguardInstanceStale(PlayerbotAI* botAI);
+    // Drops the stale state of the instance and the Skull that this module set. Returns true when it dropped one.
+    bool ResetWyrmguardInstance(PlayerbotAI* botAI);
     std::vector<Unit*> GetEngagedPackWyrmguards(Player* bot);
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI);
     bool IsWyrmguardTankHolding(PlayerbotAI* botAI);

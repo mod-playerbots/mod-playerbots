@@ -803,6 +803,54 @@ namespace BlackwingLairHelpers
         return started;
     }
 
+    bool IsWyrmguardInstanceStale(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        if (bot->GetMapId() != BWL_MAP_ID ||
+            IsLeaderNearWyrmguardPack(GetWyrmguardLeader(botAI), WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE))
+            return false;
+
+        ObjectGuid skull;
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            WyrmguardInstanceState const* state = FindWyrmguardState(bot);
+            uint32 const now = getMSTime();
+            if (!state || IsWyrmguardPackFightRunning(*state) ||
+                (state->lastNearMs && getMSTimeDiff(state->lastNearMs, now) < WYRMGUARD_PACK_GAP_MS))
+                return false;
+
+            skull = state->skull;
+        }
+
+        // Only the bot that sets and clears the Skull may drop a state that holds it.
+        return !skull || EncounterHelpers::IsMechanicTrackerBot(bot, BWL_MAP_ID);
+    }
+
+    bool ResetWyrmguardInstance(PlayerbotAI* botAI)
+    {
+        if (!IsWyrmguardInstanceStale(botAI))
+            return false;
+
+        Player* bot = botAI->GetBot();
+        ObjectGuid skull;
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            auto const it = wyrmguardHolds.find(bot->GetInstanceId());
+            if (it == wyrmguardHolds.end())
+                return false;
+
+            skull = it->second.skull;
+            wyrmguardHolds.erase(it);
+        }
+
+        Group* group = bot->GetGroup();
+        if (skull && group && group->GetTargetIcon(RtiTargetValue::skullIndex) == skull)
+            EncounterHelpers::ClearStrategyTargetIcon(
+                bot, RtiTargetValue::skullIndex, {static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD)});
+
+        return true;
+    }
+
     // The pack Wyrmguards of the instance list that are alive and in combat, as IsWyrmguardPackEngaged reads them.
     std::vector<Unit*> GetEngagedPackWyrmguards(Player* bot)
     {

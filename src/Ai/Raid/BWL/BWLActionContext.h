@@ -43,6 +43,7 @@ public:
 
         creators["bwl death talon wyrmguard start hold"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_start_hold;
         creators["bwl death talon wyrmguard mark"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_mark;
+        creators["bwl death talon wyrmguard reset"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_reset;
         creators["bwl death talon wyrmguard hold select"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_hold_select;
         creators["bwl death talon wyrmguard take"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_take;
         creators["bwl death talon wyrmguard tank spread"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_tank_spread;
@@ -85,6 +86,10 @@ private:
     static Action* bwl_nefarian_kill_corrupted_totem(PlayerbotAI* botAI) { return new BwlNefarianKillCorruptedTotemAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_start_hold(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardStartHoldAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_mark(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardMarkAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_reset(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardResetAction(botAI);
+    }
     static Action* bwl_death_talon_wyrmguard_hold_select(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardHoldSelectAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_take(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTakeAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_tank_spread(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTankSpreadAction(botAI); }

@@ -143,6 +143,11 @@ bool BwlDeathTalonWyrmguardPackEngagedTrigger::IsActive()
     return !GetWyrmguardAttackers(botAI).empty();
 }
 
+bool BwlDeathTalonWyrmguardResetTrigger::IsActive()
+{
+    return IsWyrmguardInstanceStale(botAI);
+}
+
 bool BwlDeathTalonWyrmguardMarkTrigger::IsActive()
 {
     return IsNearWyrmguardPack(bot) || !GetWyrmguardAttackers(botAI).empty();
