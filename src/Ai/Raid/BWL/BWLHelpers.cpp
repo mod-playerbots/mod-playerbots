@@ -815,7 +815,12 @@ namespace BlackwingLairHelpers
             std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
             WyrmguardInstanceState const* state = FindWyrmguardState(bot);
             uint32 const now = getMSTime();
-            if (!state || IsWyrmguardPackFightRunning(*state) ||
+            // The list reads make an entry without encounter data anywhere in the instance: that one is not stale.
+            if (!state || (!state->lastSeenMs && !state->lastNearMs && !state->skull && state->released.empty() &&
+                           state->heldPulls.empty()))
+                return false;
+
+            if (IsWyrmguardPackFightRunning(*state) ||
                 (state->lastNearMs && getMSTimeDiff(state->lastNearMs, now) < WYRMGUARD_PACK_GAP_MS))
                 return false;
 
