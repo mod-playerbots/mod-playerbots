@@ -1023,9 +1023,6 @@ namespace BlackwingLairHelpers
         if (actionName == "attack my target" || actionName == "tank attack chat shortcut")
             return master && master->GetTarget() ? botAI->GetUnit(master->GetTarget()) : nullptr;
 
-        if (actionName == "pull my target")
-            return master ? master->GetSelectedUnit() : nullptr;
-
         if (actionName != "pull rti target")
             return nullptr;
 
@@ -1037,6 +1034,37 @@ namespace BlackwingLairHelpers
         int32 const index = RtiTargetValue::GetRtiIndex(context->GetValue<std::string>("rti")->Get());
         ObjectGuid const guid = group && index >= 0 ? group->GetTargetIcon(index) : ObjectGuid::Empty;
         return guid.IsEmpty() ? nullptr : botAI->GetUnit(guid);
+    }
+
+    bool FindWyrmguardHeldPull(PlayerbotAI* botAI, std::string const& actionName, std::vector<Player*>& askers)
+    {
+        Player* master = botAI->GetMaster();
+        if (actionName == "pull rti target")
+        {
+            if (!IsWyrmguardTagHeld(botAI, GetWyrmguardCommandTarget(botAI, actionName)))
+                return false;
+
+            if (master)
+                askers.push_back(master);
+            return true;
+        }
+
+        Group* group = botAI->GetBot()->GetGroup();
+        if (group)
+        {
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            {
+                Player* member = ref->GetSource();
+                if (member && !GET_PLAYERBOT_AI(member) && IsWyrmguardTagHeld(botAI, member->GetSelectedUnit()))
+                    askers.push_back(member);
+            }
+        }
+
+        if (master && std::find(askers.begin(), askers.end(), master) == askers.end() &&
+            IsWyrmguardTagHeld(botAI, master->GetSelectedUnit()))
+            askers.push_back(master);
+
+        return !askers.empty();
     }
 
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI)

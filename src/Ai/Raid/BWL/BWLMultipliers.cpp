@@ -217,9 +217,32 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
         return 1.0f;
     }
 
-    // A commanded action reads its target from the master or the RTI, not from GetTarget().
-    bool const commanded = name == "attack my target" || name == "tank attack chat shortcut" ||
-                           name == "pull my target" || name == "pull rti target";
+    // The refusal is sent once per player and command within the gap, as the multiplier is asked more than once.
+    auto const refuse = [this, &name](std::vector<Player*> const& askers)
+    {
+        for (Player* asker : askers)
+        {
+            if (NoteWyrmguardRefusal(botAI, asker, name))
+                botAI->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                                   "bwl_wyrmguard_command_held",
+                                   "Not yet, Ebonroc is close to the pack. Wait until he walks back up his ramp.", {}),
+                               asker->GetName());
+        }
+    };
+
+    // A pull takes the selection of whoever commands it, and only a tank acts on it.
+    if (name == "pull my target" || name == "pull rti target")
+    {
+        std::vector<Player*> askers;
+        if (!PlayerbotAI::IsTank(bot) || !FindWyrmguardHeldPull(botAI, name, askers))
+            return 1.0f;
+
+        refuse(askers);
+        return 0.0f;
+    }
+
+    // An attack command reads its target from the master, not from GetTarget().
+    bool const commanded = name == "attack my target" || name == "tank attack chat shortcut";
     Unit* target = nullptr;
     if (commanded)
         target = GetWyrmguardCommandTarget(botAI, name);
@@ -229,15 +252,10 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
     if (!IsWyrmguardTagHeld(botAI, target))
         return 1.0f;
 
-    // The pull commands and the tank attack act on tanks only, so only a tank answers. The multiplier is asked more
-    // than once for a command, and the refusal is sent once per master and command within the gap.
+    // The tank attack acts on tanks only, so only a tank answers.
     Player* master = botAI->GetMaster();
-    if (commanded && master && (name == "attack my target" || PlayerbotAI::IsTank(bot)) &&
-        NoteWyrmguardRefusal(botAI, master, name))
-        botAI->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                           "bwl_wyrmguard_command_held",
-                           "Not yet, Ebonroc is close to the pack. Wait until he walks back up his ramp.", {}),
-                       master->GetName());
+    if (commanded && master && (name == "attack my target" || PlayerbotAI::IsTank(bot)))
+        refuse({master});
 
     return 0.0f;
 }
