@@ -25,6 +25,9 @@ namespace BlackwingLairHelpers
     static constexpr float WYRMGUARD_HOME_TOLERANCE = 5.0f;
     static constexpr float WYRMGUARD_MARK_RANGE = 80.0f;
     static constexpr uint32 WYRMGUARD_HOLD_LIMIT_MS = 20 * IN_MILLISECONDS;
+    // The pack stays held and apart this long without a break before the DPS hold ends. An implementation value:
+    // the off-tanks get threat before the DPS open.
+    static constexpr uint32 WYRMGUARD_HOLD_SETTLE_MS = 2 * IN_MILLISECONDS;
     static constexpr uint32 WYRMGUARD_PACK_GAP_MS = 30 * IN_MILLISECONDS;
     // The pack stands within this distance of the middle home, and the list is read again after this long.
     static constexpr float WYRMGUARD_PACK_SEARCH_RADIUS = 30.0f;
@@ -59,6 +62,8 @@ namespace BlackwingLairHelpers
             bool packEngaged = false;
             uint32 engagedMs = 0;
             ObjectGuid firstVictim;
+            // When the engaged pack became held and apart, 0 while it is not.
+            uint32 heldApartMs = 0;
             // What the main tank said to the leader, and what it saw since.
             WyrmguardEbonrocCall lastCall = WyrmguardEbonrocCall::None;
             uint32 lastCallMs = 0;
@@ -357,6 +362,7 @@ namespace BlackwingLairHelpers
                 state->packEngaged = true;
                 state->engagedMs = getMSTime();
                 state->firstVictim = victim;
+                state->heldApartMs = 0;
             }
             else if (engaged && !state->firstVictim)
                 state->firstVictim = victim;
@@ -365,6 +371,7 @@ namespace BlackwingLairHelpers
                 state->packEngaged = false;
                 state->engagedMs = 0;
                 state->firstVictim = ObjectGuid::Empty;
+                state->heldApartMs = 0;
                 state->released.clear();
             }
             return engaged;
@@ -391,6 +398,28 @@ namespace BlackwingLairHelpers
                 engagement.firstVictim = state->firstVictim;
             }
             return engagement;
+        }
+
+        // Held and apart counts only after WYRMGUARD_HOLD_SETTLE_MS without a break. The time is per instance, and a
+        // bot that sees a break starts it again.
+        bool IsWyrmguardPackSettled(Player* bot, bool heldApart)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            WyrmguardInstanceState* state = FindWyrmguardState(bot);
+            if (!state)
+                return heldApart;
+
+            if (!heldApart)
+            {
+                state->heldApartMs = 0;
+                return false;
+            }
+
+            uint32 const now = getMSTime();
+            if (!state->heldApartMs)
+                state->heldApartMs = now;
+
+            return getMSTimeDiff(state->heldApartMs, now) >= WYRMGUARD_HOLD_SETTLE_MS;
         }
 
         // The pack Wyrmguard of the bot's slot, alive: from the owners while it is in combat, else by its home.
@@ -774,6 +803,7 @@ namespace BlackwingLairHelpers
 
     // Reads the engagement of the instance list: the attackers value and the 1 s hold trigger lag it, and a swing
     // started in that gap ran on.
+    // One moment apart in the spread gives the off-tanks too little threat, so the pack must stay held and apart.
     bool IsWyrmguardHoldActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -784,7 +814,7 @@ namespace BlackwingLairHelpers
         if (engagement.engagedMs && getMSTimeDiff(engagement.engagedMs, getMSTime()) >= WYRMGUARD_HOLD_LIMIT_MS)
             return false;
 
-        return !AreWyrmguardsHeldAndSpread(botAI, GetEngagedPackWyrmguards(bot));
+        return !IsWyrmguardPackSettled(bot, AreWyrmguardsHeldAndSpread(botAI, GetEngagedPackWyrmguards(bot)));
     }
 
     bool IsWyrmguardTankHolding(PlayerbotAI* botAI)
