@@ -76,6 +76,8 @@ namespace BlackwingLairHelpers
             std::set<ObjectGuid> released;
             // When a bot told a player that a command is held, by player and commanded action.
             std::map<std::pair<ObjectGuid, std::string>, uint32> refusals;
+            // The held "pull my target" of a bot: its target and when it was refused.
+            std::map<ObjectGuid, std::pair<ObjectGuid, uint32>> heldPulls;
             EncounterHelpers::InstanceObjectList pack;
             GuidVector packSeen;
             EncounterHelpers::InstanceObjectList ebonroc;
@@ -213,22 +215,6 @@ namespace BlackwingLairHelpers
                     return ebonroc;
             }
             return nullptr;
-        }
-
-        // Ebonroc may stay out of the pull if he is dead or gone. Else he must walk up his route, out of combat, and be
-        // at least EBONROC_PULL_CLEARANCE from the foot, so that the pack is back before he walks down again.
-        bool IsEbonrocClearForPull(Player* bot)
-        {
-            Creature const* ebonroc = FindEbonroc(bot);
-            if (!ebonroc)
-                return true;
-
-            float const dx = ebonroc->GetPositionX() - EBONROC_RAMP_FOOT_X;
-            float const dy = ebonroc->GetPositionY() - EBONROC_RAMP_FOOT_Y;
-            float const facing = ebonroc->GetOrientation();
-            bool const walksAway = std::cos(facing) * dx + std::sin(facing) * dy > 0.0f;
-            return !ebonroc->IsInCombat() && ebonroc->isMoving() && walksAway &&
-                   std::hypot(dx, dy) >= EBONROC_PULL_CLEARANCE;
         }
 
         // At least one Wyrmguard of the pack is alive.
@@ -373,6 +359,7 @@ namespace BlackwingLairHelpers
                 state->firstVictim = ObjectGuid::Empty;
                 state->heldApartMs = 0;
                 state->released.clear();
+                state->heldPulls.clear();
             }
             return engaged;
         }
@@ -478,6 +465,22 @@ namespace BlackwingLairHelpers
             Unit const* unit = ObjectAccessor::GetUnit(*bot, guid);
             return !unit || (!unit->IsPlayer() && (!unit->IsAlive() || IsPackWyrmguard(unit)));
         }
+    }
+
+    // Ebonroc may stay out of the pull if he is dead or gone. Else he must walk up his route, out of combat, and be
+    // at least EBONROC_PULL_CLEARANCE from the foot, so that the pack is back before he walks down again.
+    bool IsEbonrocClearForPull(Player* bot)
+    {
+        Creature const* ebonroc = FindEbonroc(bot);
+        if (!ebonroc)
+            return true;
+
+        float const dx = ebonroc->GetPositionX() - EBONROC_RAMP_FOOT_X;
+        float const dy = ebonroc->GetPositionY() - EBONROC_RAMP_FOOT_Y;
+        float const facing = ebonroc->GetOrientation();
+        bool const walksAway = std::cos(facing) * dx + std::sin(facing) * dy > 0.0f;
+        return !ebonroc->IsInCombat() && ebonroc->isMoving() && walksAway &&
+               std::hypot(dx, dy) >= EBONROC_PULL_CLEARANCE;
     }
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot)
@@ -1128,39 +1131,37 @@ namespace BlackwingLairHelpers
         return guid.IsEmpty() ? nullptr : botAI->GetUnit(guid);
     }
 
-    bool FindWyrmguardHeldPull(PlayerbotAI* botAI, std::string const& actionName, std::vector<Player*>& askers)
+    void NoteWyrmguardHeldPull(PlayerbotAI* botAI, Unit const* target)
     {
-        Player* master = botAI->GetMaster();
-        if (actionName == "pull rti target")
+        if (!target)
+            return;
+
+        Player* bot = botAI->GetBot();
+        uint32 const now = getMSTime();
+        std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+        if (WyrmguardInstanceState* state = FindWyrmguardState(bot))
+            state->heldPulls[bot->GetGUID()] = {target->GetGUID(), now};
+    }
+
+    bool HasWyrmguardHeldPull(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        ObjectGuid targetGuid;
         {
-            if (!IsWyrmguardTagHeld(botAI, GetWyrmguardCommandTarget(botAI, actionName)))
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            WyrmguardInstanceState const* state = FindWyrmguardState(bot);
+            if (!state)
                 return false;
 
-            if (master)
-                askers.push_back(master);
-            return true;
+            auto const it = state->heldPulls.find(bot->GetGUID());
+            if (it == state->heldPulls.end() ||
+                getMSTimeDiff(it->second.second, getMSTime()) >= sPlayerbotAIConfig.ExpireActionTime)
+                return false;
+
+            targetGuid = it->second.first;
         }
 
-        // The selection is read on the map of the bot: a player of another map is skipped.
-        Player* bot = botAI->GetBot();
-        auto const selectsHeld = [botAI, bot](Player* player)
-        { return bot->IsInMap(player) && IsWyrmguardTagHeld(botAI, botAI->GetUnit(player->GetTarget())); };
-
-        Group* group = bot->GetGroup();
-        if (group)
-        {
-            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-            {
-                Player* member = ref->GetSource();
-                if (member && !GET_PLAYERBOT_AI(member) && selectsHeld(member))
-                    askers.push_back(member);
-            }
-        }
-
-        if (master && std::find(askers.begin(), askers.end(), master) == askers.end() && selectsHeld(master))
-            askers.push_back(master);
-
-        return !askers.empty();
+        return IsWyrmguardTagHeld(botAI, botAI->GetUnit(targetGuid));
     }
 
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI)

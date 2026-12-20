@@ -191,4 +191,29 @@ public:
     bool isUseful() override;
 };
 
+// A direct command releases the bot from its station and wait point. It fails on purpose, so the command still runs.
+class BwlDeathTalonWyrmguardReleaseAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardReleaseAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard release") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+// Whispers the player of an attack or pull command that is held while Ebonroc can reach the pack.
+class BwlDeathTalonWyrmguardCommandHeldAction : public Action
+{
+public:
+    BwlDeathTalonWyrmguardCommandHeldAction(PlayerbotAI* botAI, std::string const& name,
+                                            std::string const& commandedAction)
+        : Action(botAI, name), commandedAction(commandedAction)
+    {
+    }
+    bool Execute(Event event) override;
+    bool isUseful() override;
+
+private:
+    std::string const commandedAction;
+};
+
 #endif

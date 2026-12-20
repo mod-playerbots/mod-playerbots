@@ -15,11 +15,13 @@ public:
     RaidBwlStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
     std::string const getName() override { return "bwl"; }
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;
+    void InitReactionTriggers(std::vector<TriggerNode*>& triggers) override;
     void InitMultipliers(std::vector<Multiplier*> &multipliers) override;
     void AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type) override;
     bool HasTargetExclusions() const override { return true; }
 
 private:
+    void InitWyrmguardCommandTriggers(std::vector<TriggerNode*>& triggers);
     void AppendWyrmguardTankExclusions(GuidSet& exclusions);
     void AppendWyrmguardDpsExclusions(GuidSet& exclusions);
 };

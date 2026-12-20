@@ -15,7 +15,6 @@
 #include "GenericSpellActions.h"
 #include "GoAction.h"
 #include "HunterActions.h"
-#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "ReachTargetActions.h"
 #include "UseMeetingStoneAction.h"
@@ -214,59 +213,20 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 {
+    // A commanded action reads its target from the master or the RTI, not from GetTarget(); the pull commands act on
+    // tanks only. The chat trigger nodes answer and release; this only scales.
     std::string const name = action->getName();
-    if (name == "follow chat shortcut" || name == "stay chat shortcut" || name == "summon" ||
-        dynamic_cast<GoAction*>(action))
-    {
-        // A command releases a hold that exists; an earlier command releases nothing.
-        Position point;
-        if (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point))
-            NoteWyrmguardRelease(botAI);
-
-        return 1.0f;
-    }
-
-    // The refusal is sent once per player and command within the gap, as the multiplier is asked more than once.
-    auto const refuse = [this, &name](std::vector<Player*> const& askers)
-    {
-        for (Player* asker : askers)
-        {
-            if (NoteWyrmguardRefusal(botAI, asker, name))
-                botAI->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                                   "bwl_wyrmguard_command_held",
-                                   "Not yet, Ebonroc is close to the pack. Wait until he walks back up his ramp.", {}),
-                               asker->GetName());
-        }
-    };
-
-    // A pull takes the selection of whoever commands it, and only a tank acts on it.
-    if (name == "pull my target" || name == "pull rti target")
-    {
-        std::vector<Player*> askers;
-        if (!PlayerbotAI::IsTank(bot) || !FindWyrmguardHeldPull(botAI, name, askers))
-            return 1.0f;
-
-        refuse(askers);
-        return 0.0f;
-    }
-
-    // An attack command reads its target from the master, not from GetTarget().
-    bool const commanded = name == "attack my target" || name == "tank attack chat shortcut";
     Unit* target = nullptr;
-    if (commanded)
+    if (name == "attack my target" || name == "tank attack chat shortcut")
         target = GetWyrmguardCommandTarget(botAI, name);
+    else if (name == "pull rti target")
+        target = PlayerbotAI::IsTank(bot) ? GetWyrmguardCommandTarget(botAI, name) : nullptr;
+    else if (name == "pull my target")
+        return PlayerbotAI::IsTank(bot) && HasWyrmguardHeldPull(botAI) ? 0.0f : 1.0f;
     else if (dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action))
         target = action->GetTarget();
 
-    if (!IsWyrmguardTagHeld(botAI, target))
-        return 1.0f;
-
-    // The tank attack acts on tanks only, so only a tank answers.
-    Player* master = botAI->GetMaster();
-    if (commanded && master && (name == "attack my target" || PlayerbotAI::IsTank(bot)))
-        refuse({master});
-
-    return 0.0f;
+    return IsWyrmguardTagHeld(botAI, target) ? 0.0f : 1.0f;
 }
 
 float DeathTalonWyrmguardRaidWaitMultiplier::GetValue(Action* action)
