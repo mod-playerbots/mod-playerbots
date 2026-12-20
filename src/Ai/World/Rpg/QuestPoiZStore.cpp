@@ -26,16 +26,16 @@ void QuestPoiZStore::Load()
     _candidates.clear();
 
     // The table is optional: a server with Playerbots.Updates.EnableDatabases=0 may not have it.
-    // Check information_schema first; the core's MySQL connection treats ER_NO_SUCH_TABLE as
-    // fatal, so a SELECT on a missing table would abort worldserver before the fallback. This
-    // bootstrap check uses a prepared statement; the optional data query below cannot be prepared
-    // at startup because preparing it when the table is absent would abort startup.
+    // Check for the new XYZ/ObjectiveIndex columns first; the core's MySQL connection treats
+    // ER_NO_SUCH_TABLE / unknown column as fatal, so a SELECT on a legacy/missing table would
+    // abort worldserver before the fallback.
     PreparedQueryResult table = PlayerbotsDatabase.Query(
         PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_SEL_QUEST_POI_Z_TABLE));
-    if (!table || !table->Fetch())
+    Field* check = table ? table->Fetch() : nullptr;
+    if (!check || check[0].Get<uint64_t>() < 3)
     {
         LOG_INFO("playerbots",
-                 "Quest POI Z store: playerbots_quest_poi_z is not present; "
+                 "Quest POI Z store: playerbots_quest_poi_z (XYZ schema) is not present; "
                  "quest destinations use the terrain-height fallback.");
         return;
     }
@@ -43,19 +43,22 @@ void QuestPoiZStore::Load()
     // A direct startup query also avoids Field::GetData()'s unaligned raw-pointer read for the
     // packed prepared row.
     QueryResult result = PlayerbotsDatabase.Query(
-        "SELECT `QuestId`, `PoiIdx`, `PointIdx`, `Rank`, `Z`, `Confidence`, `NavmeshOk`, `MapId`, "
-        "`Evidence`, `WalkablePoints` FROM `playerbots_quest_poi_z` "
-        "ORDER BY `QuestId`, `PoiIdx`, `Rank`, `Confidence` DESC, `PointIdx`, `Z`");
+        "SELECT `QuestId`, `PoiIdx`, `ObjectiveIndex`, `PointIdx`, `Rank`, `MapId`, "
+        "`X`, `Y`, `Z`, `Confidence`, `NavmeshOk`, `Evidence`, `WalkablePoints` "
+        "FROM `playerbots_quest_poi_z` WHERE `X` IS NOT NULL AND `Y` IS NOT NULL "
+        "ORDER BY `QuestId`, `PoiIdx`, `ObjectiveIndex`, `Rank`, `Confidence` DESC, "
+        "`PointIdx`, `Z`");
 
     if (!result)
     {
         LOG_INFO("playerbots",
-                 "Quest POI Z store: no baked data (playerbots_quest_poi_z empty); "
+                 "Quest POI Z store: no baked XYZ rows (playerbots_quest_poi_z empty); "
                  "quest destinations use the terrain-height fallback.");
         return;
     }
 
     uint32 rows = 0;
+    uint32 syntheticRows = 0;
     uint32 triggerRows = 0;
     uint32 walkableRows = 0;
     do
@@ -63,21 +66,23 @@ void QuestPoiZStore::Load()
         Field* fields = result->Fetch();
 
         QuestPoiZCandidate candidate;
-        candidate.pointIdx = fields[2].Get<uint16>();
-        candidate.rank = fields[3].Get<uint8>();
-        candidate.z = fields[4].Get<float>();
-        candidate.confidence = fields[5].Get<uint8>();
-        candidate.navmeshOk = fields[6].Get<uint8>() != 0;
-        // PoiIdx and MapId are SMALLINT in the schema.
-        candidate.mapId = fields[7].Get<uint16>();
-        candidate.evidence = fields[8].Get<std::string>();
+        candidate.objectiveIndex = fields[2].Get<int16>();
+        candidate.pointIdx = fields[3].Get<uint16>();
+        candidate.rank = fields[4].Get<uint16>();
+        candidate.mapId = fields[5].Get<uint16>();
+        candidate.x = fields[6].Get<float>();
+        candidate.y = fields[7].Get<float>();
+        candidate.z = fields[8].Get<float>();
+        candidate.confidence = fields[9].Get<uint8>();
+        candidate.navmeshOk = fields[10].Get<uint8>() != 0;
+        candidate.evidence = fields[11].Get<std::string>();
 
-        if (!Acore::IsValidMapCoord(candidate.z))
+        if (!Acore::IsValidMapCoord(candidate.x, candidate.y, candidate.z))
             continue;
 
-        if (!fields[9].IsNull())
+        if (!fields[12].IsNull())
         {
-            std::string const& walkable = fields[9].Get<std::string>();
+            std::string const& walkable = fields[12].Get<std::string>();
             size_t start = 0;
             while (start < walkable.size())
             {
@@ -99,13 +104,15 @@ void QuestPoiZStore::Load()
             ++triggerRows;
         if (!candidate.walkablePoints.empty())
             ++walkableRows;
+        if (fields[1].Get<uint16>() == 65535)
+            ++syntheticRows;
 
-        _candidates[Key(fields[0].Get<uint32>(), fields[1].Get<uint16>())].push_back(candidate);
+        _candidates[Key(fields[0].Get<uint32>(), fields[1].Get<uint16>(), candidate.objectiveIndex)]
+            .push_back(candidate);
         ++rows;
     } while (result->NextRow());
 
-    // Rank first; for equal rank prefer the baker's confidence, then trigger evidence. This keeps a
-    // surface candidate from beating the underground/trigger floor for multi-level POIs.
+    // Sort by rank, then confidence; tied rows stay deterministically ordered.
     for (auto& [key, list] : _candidates)
         std::stable_sort(list.begin(), list.end(), [](QuestPoiZCandidate const& a, QuestPoiZCandidate const& b)
         {
@@ -113,65 +120,51 @@ void QuestPoiZStore::Load()
                 return a.rank < b.rank;
             if (a.confidence != b.confidence)
                 return a.confidence > b.confidence;
-
-            bool const aTrigger = a.evidence.find("trigger") != std::string::npos;
-            bool const bTrigger = b.evidence.find("trigger") != std::string::npos;
-            if (aTrigger != bTrigger)
-                return aTrigger && !bTrigger;
-
-            // Tied rank/confidence/trigger rows are common (quest 7702 has twelve rank-1
-            // candidates). Order them deterministically instead of trusting database row order.
-            if (a.pointIdx != b.pointIdx)
-                return a.pointIdx < b.pointIdx;
+            if (a.mapId != b.mapId)
+                return a.mapId < b.mapId;
+            if (a.x != b.x)
+                return a.x < b.x;
+            if (a.y != b.y)
+                return a.y < b.y;
             return a.z < b.z;
         });
 
     LOG_INFO("playerbots",
-             "Quest POI Z store: loaded {} candidate rows for {} quest POIs ({} trigger evidence, "
-             "{} with walkable points).",
-             rows, _candidates.size(), triggerRows, walkableRows);
+             "Quest POI Z store: loaded {} XYZ candidates for {} quest POI/objective keys "
+             "({} synthetic objective rows, {} trigger evidence, {} with walkable points).",
+             rows, _candidates.size(), syntheticRows, triggerRows, walkableRows);
 }
 
-std::vector<QuestPoiZCandidate const*> QuestPoiZStore::LookupAll(uint32 questId, uint32 poiId, uint32 mapId) const
+std::vector<QuestPoiZCandidate const*> QuestPoiZStore::LookupAll(uint32 questId, uint32 poiId,
+                                                                 int32 objectiveIndex) const
 {
     std::vector<QuestPoiZCandidate const*> result;
 
-    auto itr = _candidates.find(Key(questId, poiId));
+    auto itr = _candidates.find(Key(questId, poiId, objectiveIndex));
     if (itr == _candidates.end())
         return result;
 
-    // Rows are rank/confidence ordered; keep every candidate the baker marked navmesh-reachable on
-    // this map.
     for (QuestPoiZCandidate const& candidate : itr->second)
-        if (candidate.navmeshOk && candidate.mapId == mapId)
+        if (candidate.navmeshOk)
             result.push_back(&candidate);
 
     return result;
 }
 
-QuestPoiZCandidate const* QuestPoiZStore::Lookup(uint32 questId, uint32 poiId, uint32 mapId) const
+QuestPoiZCandidate const* QuestPoiZStore::Lookup(uint32 questId, uint32 poiId, int32 objectiveIndex) const
 {
-    std::vector<QuestPoiZCandidate const*> const candidates = LookupAll(questId, poiId, mapId);
+    std::vector<QuestPoiZCandidate const*> const candidates = LookupAll(questId, poiId, objectiveIndex);
     return candidates.empty() ? nullptr : candidates.front();
 }
 
-bool QuestPoiZStore::FindNearestWalkablePoint(uint32 questId, uint32 poiId, uint32 mapId, float x, float y,
+bool QuestPoiZStore::FindNearestWalkablePoint(uint32 questId, uint32 poiId, int32 objectiveIndex,
+                                              uint32 mapId, float x, float y,
                                               float& outX, float& outY, float& outZ,
                                               std::function<bool(float, float, float)> const& accept) const
 {
-    QuestPoiZCandidate const* best = Lookup(questId, poiId, mapId);
-    if (!best)
-        return false;
-
-    auto itr = _candidates.find(Key(questId, poiId));
+    auto itr = _candidates.find(Key(questId, poiId, objectiveIndex));
     if (itr == _candidates.end())
         return false;
-
-    // Only consider candidates as trustworthy as the selected floor: same-or-higher confidence,
-    // and trigger-backed candidates when the best one is trigger-backed. This keeps a surface
-    // sample from winning the 2D nearest-point test for an underground trigger.
-    uint8 const bestConfidence = best->confidence;
-    bool const preferTrigger = best->evidence.find("trigger") != std::string::npos;
 
     bool found = false;
     float bestDistance = FLT_MAX;
@@ -180,33 +173,26 @@ bool QuestPoiZStore::FindNearestWalkablePoint(uint32 questId, uint32 poiId, uint
         if (candidate.mapId != mapId || !candidate.navmeshOk)
             continue;
 
-        // A trigger-volume search is already constrained by the predicate; do not discard a
-        // lower-confidence row whose sample is the only one inside the live volume.
-        if (!accept)
+        auto consider = [&](float px, float py, float pz)
         {
-            if (candidate.confidence < bestConfidence)
-                continue;
-            if (preferTrigger && candidate.evidence.find("trigger") == std::string::npos)
-                continue;
-        }
-
-        for (std::array<float, 3> const& point : candidate.walkablePoints)
-        {
-            if (accept && !accept(point[0], point[1], point[2]))
-                continue;
-
-            float const dx = point[0] - x;
-            float const dy = point[1] - y;
+            if (accept && !accept(px, py, pz))
+                return;
+            float const dx = px - x;
+            float const dy = py - y;
             float const dist = dx * dx + dy * dy;
             if (dist < bestDistance)
             {
                 bestDistance = dist;
-                outX = point[0];
-                outY = point[1];
-                outZ = point[2];
+                outX = px;
+                outY = py;
+                outZ = pz;
                 found = true;
             }
-        }
+        };
+
+        consider(candidate.x, candidate.y, candidate.z);
+        for (std::array<float, 3> const& point : candidate.walkablePoints)
+            consider(point[0], point[1], point[2]);
     }
 
     return found;

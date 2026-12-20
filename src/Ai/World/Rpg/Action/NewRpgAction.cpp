@@ -64,6 +64,14 @@ std::pair<int32, uint32> ObjectiveSignature(Quest const* quest, int32 objectiveI
         return {int32(quest->RequiredItemId[itemIdx]), quest->RequiredItemCount[itemIdx]};
     }
 
+    if (objectiveIdx >= QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT &&
+        objectiveIdx < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT + QUEST_SOURCE_ITEM_IDS_COUNT)
+    {
+        int32 const idx = objectiveIdx - QUEST_OBJECTIVES_COUNT - QUEST_ITEM_OBJECTIVES_COUNT;
+        uint32 const qty = quest->ItemDropQuantity[idx] ? quest->ItemDropQuantity[idx] : 1u;
+        return {int32(quest->ItemDrop[idx]), qty};
+    }
+
     return {0, 0};
 }
 
@@ -754,6 +762,14 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
                 quest->RequiredItemCount[currentObjective - QUEST_OBJECTIVES_COUNT])
                 completed = false;
         }
+        else if (currentObjective >= QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT &&
+                 currentObjective < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT + QUEST_SOURCE_ITEM_IDS_COUNT)
+        {
+            int32 const idx = currentObjective - QUEST_OBJECTIVES_COUNT - QUEST_ITEM_OBJECTIVES_COUNT;
+            uint32 const itemId = quest->ItemDrop[idx];
+            if (itemId && itemId != quest->GetSrcItemId() && bot->GetItemCount(itemId, false) == 0)
+                completed = false;
+        }
         // the current objective is completed, clear and find a new objective later
         if (completed)
         {
@@ -1150,6 +1166,14 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         {
             if (q_status.ItemCount[currentObjective - QUEST_OBJECTIVES_COUNT] != 0 &&
                 quest->RequiredItemCount[currentObjective - QUEST_OBJECTIVES_COUNT])
+                hasProgression = true;
+        }
+        else if (currentObjective >= QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT &&
+                 currentObjective < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT + QUEST_SOURCE_ITEM_IDS_COUNT)
+        {
+            int32 const idx = currentObjective - QUEST_OBJECTIVES_COUNT - QUEST_ITEM_OBJECTIVES_COUNT;
+            uint32 const itemId = quest->ItemDrop[idx];
+            if (itemId && bot->GetItemCount(itemId, false) != 0)
                 hasProgression = true;
         }
         if (!hasProgression)

@@ -52,6 +52,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <set>
 #include <shared_mutex>
 
 namespace
@@ -1015,14 +1016,12 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
     };
 
     QuestPOIVector const* poiVector = sObjectMgr->GetQuestPOIVector(questId);
-    if (!poiVector)
-    {
-        // Trigger-only exploration quests have no POI vector; the trigger is still a valid
-        // destination. A completed quest must use its turn-in path instead.
-        if (baseExplore && !q_status.Explored && q_status.Status == QUEST_STATUS_INCOMPLETE)
-            addTriggerDestinations();
-        return !poiInfo.empty();
-    }
+    std::set<int32> realPoiObjectives;
+    if (poiVector)
+        for (QuestPOI const& poi : *poiVector)
+            realPoiObjectives.insert(poi.ObjectiveIndex);
+    bool const hasExplorePoi = realPoiObjectives.count(QUEST_OBJECTIVE_EXPLORE) > 0;
+    bool const isExplore = baseExplore || hasExplorePoi;
 
     auto triggerForPoi = [&](uint32 mapId, float x, float y) -> AreaTrigger const*
     {
@@ -1049,16 +1048,10 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return best;
     };
 
-    bool const hasExplorePoi = std::any_of(poiVector->begin(), poiVector->end(),
-                                           [](QuestPOI const& poi) {
-                                               return poi.ObjectiveIndex == QUEST_OBJECTIVE_EXPLORE;
-                                           });
-    bool const isExplore = baseExplore || hasExplorePoi;
-
     auto resolveTerrain = [&](float x, float y, int32 objectiveIdx, uint32 poiId,
                               uint32 mapId) -> std::optional<POIInfo>
     {
-        // Terrain queries use the current map object; other maps need baked Z or a spawn/trigger.
+        // Terrain queries use the current map object; other maps need baked XYZ or a spawn/trigger.
         if (mapId != bot->GetMapId())
             return std::nullopt;
 
@@ -1088,20 +1081,21 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return info;
     };
 
-    // Resolve one POI to its final destination: the baked floor paired with its own POI point
-    // when available, otherwise the weighted-average x/y with the terrain height.
+    // Resolve one POI to its final destination: the baked XYZ candidate if available, otherwise
+    // the weighted-average outline x/y with the terrain height.
     auto resolvePoi = [&](QuestPOI const& qPoi) -> std::optional<POIInfo>
     {
-        if (qPoi.points.empty())
-            return std::nullopt;
-
+        bool const hasOutline = !qPoi.points.empty();
         float dx = 0, dy = 0;
-        std::vector<float> weights = GenerateRandomWeights(qPoi.points.size());
-        for (size_t i = 0; i < qPoi.points.size(); i++)
+        if (hasOutline)
         {
-            QuestPOIPoint const& point = qPoi.points[i];
-            dx += point.x * weights[i];
-            dy += point.y * weights[i];
+            std::vector<float> weights = GenerateRandomWeights(qPoi.points.size());
+            for (size_t i = 0; i < qPoi.points.size(); i++)
+            {
+                QuestPOIPoint const& point = qPoi.points[i];
+                dx += point.x * weights[i];
+                dy += point.y * weights[i];
+            }
         }
 
         uint32 const mapId = qPoi.MapId;
@@ -1110,7 +1104,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         info.mapId = mapId;
         info.poiId = qPoi.Id;
 
-        AreaTrigger const* trigger = triggerForPoi(mapId, dx, dy);
+        AreaTrigger const* trigger = hasOutline ? triggerForPoi(mapId, dx, dy) : nullptr;
         if (isExplore && qPoi.ObjectiveIndex == QUEST_OBJECTIVE_EXPLORE && trigger)
         {
             // The POI outline is usually wider than the area trigger. Use the walkable sample
@@ -1121,7 +1115,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             auto findSample = [&](float margin)
             {
                 return QuestPoiZStore::Instance().FindNearestWalkablePoint(
-                    questId, qPoi.Id, mapId, trigger->x, trigger->y, wx, wy, wz,
+                    questId, qPoi.Id, qPoi.ObjectiveIndex, mapId, trigger->x, trigger->y, wx, wy, wz,
                     [&](float x, float y, float z)
                     {
                         return NewRpgHelpers::IsPositionInAreaTrigger(trigger, x, y, z, margin) &&
@@ -1149,33 +1143,42 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         }
         else
         {
-            // Try every ranked baked candidate: a rejected point must not suppress another
-            // candidate. If none passes, fall back to the terrain destination on the bot's map.
+            // Try every ranked baked XYZ candidate: a rejected point must not suppress another
+            // candidate. Prefer a candidate on the bot's current map, then fall back to terrain.
             bool bakedResolved = false;
-            for (QuestPoiZCandidate const* baked : QuestPoiZStore::Instance().LookupAll(questId, qPoi.Id, mapId))
+            POIInfo chosen = info;
+            for (QuestPoiZCandidate const* baked :
+                 QuestPoiZStore::Instance().LookupAll(questId, qPoi.Id, qPoi.ObjectiveIndex))
             {
-                if (!Acore::IsValidMapCoord(baked->z))
-                    continue;
-
-                if (baked->pointIdx >= qPoi.points.size())
+                if (!Acore::IsValidMapCoord(baked->x, baked->y, baked->z))
                     continue;
 
                 POIInfo candidate = info;
-                candidate.pos = {float(qPoi.points[baked->pointIdx].x),
-                                 float(qPoi.points[baked->pointIdx].y)};
+                candidate.mapId = baked->mapId;
+                candidate.pos = {baked->x, baked->y};
                 candidate.hasBakedZ = true;
                 candidate.z = baked->z;
 
-                if (IsDestinationAllowed(bot, candidate.mapId, candidate.pos.x, candidate.pos.y, candidate.z))
+                if (!IsDestinationAllowed(bot, candidate.mapId, candidate.pos.x, candidate.pos.y, candidate.z))
+                    continue;
+
+                if (!bakedResolved)
                 {
-                    info = candidate;
+                    chosen = candidate;
                     bakedResolved = true;
+                }
+                if (candidate.mapId == bot->GetMapId())
+                {
+                    chosen = candidate;
                     break;
                 }
             }
-
-            if (!bakedResolved)
+            if (bakedResolved)
+                info = chosen;
+            else if (hasOutline)
                 return resolveTerrain(dx, dy, qPoi.ObjectiveIndex, qPoi.Id, mapId);
+            else
+                return std::nullopt;
         }
 
         if (!IsDestinationAllowed(bot, info.mapId, info.pos.x, info.pos.y, info.z))
@@ -1184,20 +1187,58 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return info;
     };
 
+    auto addSyntheticCandidates = [&](int32 objectiveIdx)
+    {
+        for (QuestPoiZCandidate const* baked :
+             QuestPoiZStore::Instance().LookupAll(questId, QUEST_POI_SYNTHETIC_ID, objectiveIdx))
+        {
+            if (!Acore::IsValidMapCoord(baked->x, baked->y, baked->z))
+                continue;
+            if (!IsDestinationAllowed(bot, baked->mapId, baked->x, baked->y, baked->z))
+                continue;
+
+            bool const duplicate = std::any_of(poiInfo.begin(), poiInfo.end(), [&](POIInfo const& existing)
+            {
+                return existing.objectiveIdx == objectiveIdx && existing.mapId == baked->mapId &&
+                       std::abs(existing.pos.x - baked->x) <= 0.5f &&
+                       std::abs(existing.pos.y - baked->y) <= 0.5f &&
+                       std::abs(existing.z - baked->z) <= 1.0f;
+            });
+            if (duplicate)
+                continue;
+
+            POIInfo info;
+            info.objectiveIdx = objectiveIdx;
+            info.poiId = QUEST_POI_SYNTHETIC_ID;
+            info.mapId = baked->mapId;
+            info.pos = {baked->x, baked->y};
+            info.z = baked->z;
+            info.hasBakedZ = true;
+            poiInfo.push_back(info);
+        }
+    };
+
     if (toComplete && q_status.Status == QUEST_STATUS_COMPLETE)
     {
-        for (QuestPOI const& qPoi : *poiVector)
+        bool anyRealTurnInPoi = false;
+        if (poiVector)
         {
-            // not the poi pos to reward quest
-            if (qPoi.ObjectiveIndex != -1)
-                continue;
+            for (QuestPOI const& qPoi : *poiVector)
+            {
+                // not the poi pos to reward quest
+                if (qPoi.ObjectiveIndex != -1)
+                    continue;
 
-            if (!LongRangeTravelEnabled() && qPoi.MapId != bot->GetMapId())
-                continue;
+                if (!LongRangeTravelEnabled() && qPoi.MapId != bot->GetMapId())
+                    continue;
 
-            if (std::optional<POIInfo> info = resolvePoi(qPoi))
-                poiInfo.push_back(*info);
+                anyRealTurnInPoi = true;
+                if (std::optional<POIInfo> info = resolvePoi(qPoi))
+                    poiInfo.push_back(*info);
+            }
         }
+        if (!anyRealTurnInPoi)
+            addSyntheticCandidates(-1);
 
         return !poiInfo.empty();
     }
@@ -1205,7 +1246,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
     if (q_status.Status != QUEST_STATUS_INCOMPLETE)
         return false;
 
-    // Get incomplete quest objective index
+    // Get incomplete quest objective index (0..3 NpcOrGo, 4..9 RequiredItemId, 10..13 ItemDrop).
     std::vector<int32> incompleteObjectiveIdx;
     for (int i = 0; i < QUEST_OBJECTIVES_COUNT; i++)
     {
@@ -1225,45 +1266,66 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         if (q_status.ItemCount[i] < quest->RequiredItemCount[i])
             incompleteObjectiveIdx.push_back(QUEST_OBJECTIVES_COUNT + i);
     }
+    for (int i = 0; i < QUEST_SOURCE_ITEM_IDS_COUNT; i++)
+    {
+        uint32 itemId = quest->ItemDrop[i];
+        if (!itemId || itemId == quest->GetSrcItemId())
+            continue;
+
+        // The client treats a source item objective as pending while the item is missing from
+        // the bags (ComputeBlobQuestObjectives bits 10..13).
+        if (bot->GetItemCount(itemId, false) == 0)
+            incompleteObjectiveIdx.push_back(QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT + i);
+    }
 
     bool const explorePending = isExplore && !q_status.Explored;
 
-    // Get POIs to go
-    for (QuestPOI const& qPoi : *poiVector)
+    // Real quest_poi rows.
+    if (poiVector)
     {
-        if (!LongRangeTravelEnabled() && qPoi.MapId != bot->GetMapId())
-            continue;
-
-        if (qPoi.ObjectiveIndex == QUEST_OBJECTIVE_EXPLORE)
+        for (QuestPOI const& qPoi : *poiVector)
         {
-            if (!explorePending)
+            if (!LongRangeTravelEnabled() && qPoi.MapId != bot->GetMapId())
+                continue;
+
+            if (qPoi.ObjectiveIndex == QUEST_OBJECTIVE_EXPLORE)
+            {
+                if (!explorePending)
+                    continue;
+
+                if (std::optional<POIInfo> info = resolvePoi(qPoi))
+                    poiInfo.push_back(*info);
+                continue;
+            }
+
+            bool inComplete = false;
+            for (uint32 objective : incompleteObjectiveIdx)
+            {
+                if (qPoi.ObjectiveIndex == static_cast<int32>(objective))
+                {
+                    inComplete = true;
+                    break;
+                }
+            }
+            if (!inComplete)
                 continue;
 
             if (std::optional<POIInfo> info = resolvePoi(qPoi))
                 poiInfo.push_back(*info);
-            continue;
         }
-
-        bool inComplete = false;
-        for (uint32 objective : incompleteObjectiveIdx)
-        {
-            if (qPoi.ObjectiveIndex == static_cast<int32>(objective))
-            {
-                inComplete = true;
-                break;
-            }
-        }
-        if (!inComplete)
-            continue;
-
-        if (std::optional<POIInfo> info = resolvePoi(qPoi))
-            poiInfo.push_back(*info);
     }
 
     // Keep trigger destinations even when a remote explore POI resolved. The POI may fail the
     // route check later, and a local trigger can still be reachable.
     if (explorePending)
         addTriggerDestinations();
+
+    // Synthetic objective candidates for objectives with no quest_poi row.
+    for (int32 objective : incompleteObjectiveIdx)
+        if (!realPoiObjectives.count(objective))
+            addSyntheticCandidates(objective);
+    if (explorePending && !realPoiObjectives.count(QUEST_OBJECTIVE_EXPLORE))
+        addSyntheticCandidates(QUEST_OBJECTIVE_EXPLORE);
 
     if (poiInfo.size() == 0)
     {

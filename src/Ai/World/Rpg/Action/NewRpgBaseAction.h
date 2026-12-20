@@ -33,6 +33,10 @@ struct POIInfo
 // six item slots, so the normal incomplete-objective loop never matches it.
 constexpr int32 QUEST_OBJECTIVE_EXPLORE = 16;
 
+// Synthetic baked objective rows (objectives without a quest_poi blob) use this PoiIdx and carry
+// the objective index in playerbots_quest_poi_z.ObjectiveIndex.
+constexpr uint32 QUEST_POI_SYNTHETIC_ID = 65535;
+
 // A resolved 3D objective/turn-in position from spawn data (quest guidp map).
 struct QuestObjectivePosition
 {
