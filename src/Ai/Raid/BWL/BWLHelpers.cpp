@@ -727,7 +727,8 @@ namespace BlackwingLairHelpers
                 // An entry that holds state of a pull to come (a release, a call, the leader in combat) stays.
                 WyrmguardInstanceState const& other = it->second;
                 bool const stale = !other.skull && other.released.empty() && !other.lastCallMs &&
-                                   !other.leaderCombatMs && getMSTimeDiff(other.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
+                                   !other.leaderCombatMs &&
+                                   getMSTimeDiff(other.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
                 it = stale && &it->second != &hold ? wyrmguardHolds.erase(it) : std::next(it);
             }
         }
@@ -961,10 +962,7 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    // The off-tank waits at its station out of combat while the leader is near the live pack. The station holds until
-    // its own Wyrmguard is dead, on the off-tank, or on someone other than the first victim and the main tank, and
-    // ends after the take bound if that Wyrmguard stays out of taunt reach. The station trigger and the multiplier of
-    // the tank read it.
+    // The off-tank waits at its station until its Wyrmguard is on it, dead, or on neither first victim nor main tank.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -1175,11 +1173,7 @@ namespace BlackwingLairHelpers
         return waits ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : 0.0f;
     }
 
-    // Where the bot waits, or false for none: it has a wait line, it is not released, and before the pack is engaged
-    // the leader is nearer the foot than the line (the main tank keeps its point through the tag, the leader walks
-    // back past it). The main tank waits at the end of the pull back. Another bot waits on the line at its own
-    // bearing from the foot, within WYRMGUARD_RAID_WAIT_SECTOR of the leader's side. A bot nearer than its line waits
-    // where it stands.
+    // The main tank waits at the pull back end, also through the tag; the others on the line, a bot nearer stays put.
     bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point)
     {
         Player* bot = botAI->GetBot();

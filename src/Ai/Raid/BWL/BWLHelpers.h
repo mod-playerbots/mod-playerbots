@@ -112,24 +112,18 @@ namespace BlackwingLairHelpers
     // taunt reach of both off-tanks.
     constexpr float WYRMGUARD_STATION_SIDE = 10.0f;
     constexpr float WYRMGUARD_STATION_RADIUS = 3.0f;
-    // Implementation value, the take bound: a Wyrmguard that stays out of taunt reach this long after the tag is
-    // fetched.
+    // The take bound: a Wyrmguard that stays out of taunt reach this long after the tag is fetched.
     constexpr uint32 WYRMGUARD_STATION_TAKE_BOUND_MS = 8 * IN_MILLISECONDS;
-    // Implementation value: a ranged tag puts the leader in combat when it is cast and the pack when it lands, 0.6 s
-    // later, and the formation needs time to join. The stations and waits hold this long after the leader's combat
-    // start.
+    // The pack reads as unengaged until the tag lands (0.6 s) and the formation joins, so holds stay this long.
     constexpr uint32 WYRMGUARD_TAG_FLIGHT_GRACE_MS = 2 * IN_MILLISECONDS;
-    // Implementation value: the pull back line (55 yd), plus War Stomp reach (15 yd) and melee reach (7.83 yd) of a
-    // Wyrmguard that stands on it, plus 2 yd. The raid waits behind that line.
+    // The pull back line (55 yd), plus War Stomp and melee reach of a Wyrmguard on it (23 yd), plus 2 yd.
     constexpr float WYRMGUARD_RAID_WAIT_DISTANCE = 80.0f;
-    // Implementation value, 30 degrees: the raid waits within this angle of the leader's side, so that it spreads
-    // along the line without a walk round to the side of Ebonroc.
+    // 30 degrees: the raid spreads along the line without a walk round to the side of Ebonroc.
     constexpr float WYRMGUARD_RAID_WAIT_SECTOR = static_cast<float>(M_PI) / 6.0f;
-    // Implementation value: the leader is at the pack within this distance of its middle (the longest tag of a hunter,
-    // 41 yd, plus the spread of the pack).
+    // The leader is at the pack within this distance of its middle (a hunter's longest tag, 41 yd, plus the spread).
     constexpr float WYRMGUARD_CALL_LEADER_RANGE = 50.0f;
-    // Implementation values: a state must hold this long before the main tank calls it, calls are at least this far
-    // apart (also the gap between two refusals of one command), and a leader that was away this long starts again.
+    // A state holds this long before it is called, calls are this far apart (also two refusals of one command), and a
+    // leader away this long starts again.
     constexpr uint32 WYRMGUARD_CALL_SETTLE_MS = 1 * IN_MILLISECONDS;
     constexpr uint32 WYRMGUARD_CALL_GAP_MS = 5 * IN_MILLISECONDS;
     constexpr uint32 WYRMGUARD_CALL_REENTRY_MS = 5 * IN_MILLISECONDS;
