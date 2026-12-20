@@ -198,6 +198,26 @@ public:
     bool IsActive() override;
 };
 
+class BwlDeathTalonWyrmguardBearFormTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardBearFormTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard bear form", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardDefensiveStanceTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardDefensiveStanceTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard defensive stance", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
 class BwlDeathTalonWyrmguardRangedTrigger : public Trigger
 {
 public:

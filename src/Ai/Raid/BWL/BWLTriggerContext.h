@@ -54,6 +54,9 @@ public:
         creators["bwl death talon wyrmguard ebonroc call"] =
             &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_ebonroc_call;
         creators["bwl death talon wyrmguard ranged"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_ranged;
+        creators["bwl death talon wyrmguard bear form"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_bear_form;
+        creators["bwl death talon wyrmguard defensive stance"] =
+            &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_defensive_stance;
     }
 
 private:
@@ -95,6 +98,14 @@ private:
         return new BwlDeathTalonWyrmguardEbonrocCallTrigger(botAI);
     }
     static Trigger* bwl_death_talon_wyrmguard_ranged(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardRangedTrigger(botAI); }
+    static Trigger* bwl_death_talon_wyrmguard_bear_form(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardBearFormTrigger(botAI);
+    }
+    static Trigger* bwl_death_talon_wyrmguard_defensive_stance(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardDefensiveStanceTrigger(botAI);
+    }
 };
 
 #endif

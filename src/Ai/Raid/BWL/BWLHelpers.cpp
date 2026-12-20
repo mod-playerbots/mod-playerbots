@@ -778,6 +778,17 @@ namespace BlackwingLairHelpers
         return !AreWyrmguardsHeldAndSpread(botAI, GetEngagedPackWyrmguards(bot));
     }
 
+    bool IsWyrmguardTankHolding(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        if (!PlayerbotAI::IsTank(bot) || bot->IsInCombat())
+            return false;
+
+        Position point;
+        return IsWyrmguardStationActive(botAI) ||
+               (bot == GetWyrmguardMainTank(botAI) && GetWyrmguardWaitPoint(botAI, point));
+    }
+
     // The nearest Wyrmguard that is in War Stomp reach of a ranged bot and does not attack it.
     Unit* FindWyrmguardToMoveAwayFrom(PlayerbotAI* botAI)
     {

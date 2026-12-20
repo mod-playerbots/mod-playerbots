@@ -9,6 +9,7 @@
 #include "BWLHelpers.h"
 #include "ChatShortcutActions.h"
 #include "ChooseTargetActions.h"
+#include "DruidShapeshiftActions.h"
 #include "EncounterHelpers.h"
 #include "FollowActions.h"
 #include "GenericSpellActions.h"
@@ -18,6 +19,7 @@
 #include "Playerbots.h"
 #include "ReachTargetActions.h"
 #include "UseMeetingStoneAction.h"
+#include "WarriorActions.h"
 
 using namespace BlackwingLairHelpers;
 using namespace EncounterHelpers;
@@ -176,6 +178,13 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 {
+    // A non-combat buff or rage action must not shift a holding tank out of its tank form or stance.
+    if ((bot->getClass() == CLASS_DRUID || bot->getClass() == CLASS_WARRIOR) &&
+        (dynamic_cast<CastCasterFormAction*>(action) || dynamic_cast<CastCatFormAction*>(action) ||
+         dynamic_cast<CastBattleStanceAction*>(action) || dynamic_cast<CastBerserkerStanceAction*>(action)) &&
+        IsWyrmguardTankHolding(botAI))
+        return 0.0f;
+
     // Tank face walks the tank back to the group, and the Wyrmguard follows it out of its distance.
     if (dynamic_cast<TankFaceAction*>(action) && GetAssignedWyrmguard(botAI))
         return 0.0f;

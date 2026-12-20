@@ -195,6 +195,19 @@ bool BwlDeathTalonWyrmguardTakePositionTrigger::IsActive()
     return IsWyrmguardStationActive(botAI);
 }
 
+bool BwlDeathTalonWyrmguardBearFormTrigger::IsActive()
+{
+    ShapeshiftForm const form = bot->GetShapeshiftForm();
+    return bot->getClass() == CLASS_DRUID && form != FORM_BEAR && form != FORM_DIREBEAR &&
+           IsWyrmguardTankHolding(botAI);
+}
+
+bool BwlDeathTalonWyrmguardDefensiveStanceTrigger::IsActive()
+{
+    return bot->getClass() == CLASS_WARRIOR && bot->GetShapeshiftForm() != FORM_DEFENSIVESTANCE &&
+           IsWyrmguardTankHolding(botAI);
+}
+
 bool BwlDeathTalonWyrmguardEbonrocCallTrigger::IsActive()
 {
     return GetDueWyrmguardEbonrocCall(botAI) != WyrmguardEbonrocCall::None;
