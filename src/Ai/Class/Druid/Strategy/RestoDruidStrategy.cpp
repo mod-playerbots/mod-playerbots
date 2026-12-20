@@ -21,7 +21,7 @@ void RestoDruidStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     triggers.push_back(new TriggerNode(
         "party member to heal out of spell range",
-        { NextAction("reach party member to heal", 39.0f) }));
+        { NextAction("reach party member to heal", ACTION_MOVE + 9) }));
 
     triggers.push_back(
         new TriggerNode("party member critical health",
@@ -82,7 +82,7 @@ void RestoDruidStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode("medium mana", { NextAction("innervate", 25.0f) }));
 
     triggers.push_back(new TriggerNode("enemy too close for spell",
-                                       { NextAction("flee", 39.0f) }));
+                                       { NextAction("flee", ACTION_MOVE + 8) }));
 }
 
 void DruidTranquilityStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
