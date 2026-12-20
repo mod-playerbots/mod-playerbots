@@ -282,6 +282,26 @@ namespace BlackwingLairHelpers
                    getMSTimeDiff(it->second.startedMs, getMSTime()) < WYRMGUARD_HOLD_LIMIT_MS;
         }
 
+        // The distance from the foot, on the pull back angle, where the main tank waits: the puller dies before a tank
+        // 55 yd out reaches it, so the tank stands as near as the aggro of Ebonroc and the pack allows.
+        float GetMainTankWaitDistance(float angle)
+        {
+            Position const krixix(-7398.43f, -966.97f, 465.0f);
+            float distance = EBONROC_WAIT_CLEARANCE;
+            for (; distance < WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH; distance += 0.5f)
+            {
+                float const x = EBONROC_RAMP_FOOT_X + distance * std::cos(angle);
+                float const y = EBONROC_RAMP_FOOT_Y + distance * std::sin(angle);
+                bool clear = krixix.GetExactDist2d(x, y) >= WYRMGUARD_WAIT_CLEARANCE;
+                for (Position const& home : WYRMGUARD_HOMES)
+                    clear = clear && home.GetExactDist2d(x, y) >= WYRMGUARD_WAIT_CLEARANCE;
+
+                if (clear)
+                    break;
+            }
+            return distance;
+        }
+
         // Krixix stands 6.3 yd from the pack, and an attack on him calls it.
         bool IsWyrmguardPackKrixix(Unit const* unit)
         {
@@ -998,7 +1018,11 @@ namespace BlackwingLairHelpers
             bot->GetExactDist(own) > WYRMGUARD_TAKE_RANGE)
             return false;
 
-        return !victim || !engagement.firstVictim || victim->GetGUID() == engagement.firstVictim || victim == mainTank;
+        // A healer after an evade is not the puller: the first victim holds only as the leader or the main tank.
+        bool const puller = (engagement.firstVictim == leader->GetGUID() && leader->IsAlive()) ||
+                            (mainTank && engagement.firstVictim == mainTank->GetGUID());
+        return !victim || !engagement.firstVictim || victim == mainTank ||
+               (victim->GetGUID() == engagement.firstVictim && puller);
     }
 
     // The first bot tank that is alive in tank order: the main tank, unless that one is a human or dead.
@@ -1174,7 +1198,7 @@ namespace BlackwingLairHelpers
         bool const waits = !engagement.engaged ||
                            getMSTimeDiff(engagement.engagedMs, getMSTime()) < WYRMGUARD_STATION_TAKE_BOUND_MS ||
                            (own && bot->GetExactDist(own) <= WYRMGUARD_TAKE_RANGE);
-        return waits ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : 0.0f;
+        return waits ? GetMainTankWaitDistance(GetWyrmguardPullBackAngle(botAI)) : 0.0f;
     }
 
     // The main tank waits at the pull back end, also through the tag; the others on the line, a bot nearer stays put.
@@ -1191,7 +1215,10 @@ namespace BlackwingLairHelpers
 
         Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
         Player* leader = GetWyrmguardLeader(botAI);
-        if (!leader || (!IsWyrmguardPackEngaged(bot) && leader->GetExactDist2d(&foot) >= line))
+        // The main tank waits while the leader is inside the end of the pull back, whatever its wait point is.
+        bool const mainTank = GetWyrmguardMainTank(botAI) == bot;
+        float const leaderLimit = mainTank ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : line;
+        if (!leader || (!IsWyrmguardPackEngaged(bot) && leader->GetExactDist2d(&foot) >= leaderLimit))
             return false;
 
         if (bot->GetExactDist2d(&foot) < line)
@@ -1202,7 +1229,7 @@ namespace BlackwingLairHelpers
 
         float const towardsLeader = GetWyrmguardPullBackAngle(botAI);
         float angle = towardsLeader;
-        if (GetWyrmguardMainTank(botAI) != bot)
+        if (!mainTank)
         {
             float const offset = std::remainder(foot.GetAngle(bot) - towardsLeader, 2.0f * static_cast<float>(M_PI));
             angle += std::clamp(offset, -WYRMGUARD_RAID_WAIT_SECTOR, WYRMGUARD_RAID_WAIT_SECTOR);

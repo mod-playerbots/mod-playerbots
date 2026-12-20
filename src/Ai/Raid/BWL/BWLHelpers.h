@@ -116,6 +116,10 @@ namespace BlackwingLairHelpers
     constexpr uint32 WYRMGUARD_STATION_TAKE_BOUND_MS = 8 * IN_MILLISECONDS;
     // The pack reads as unengaged until the tag lands (0.6 s) and the formation joins, so holds stay this long.
     constexpr uint32 WYRMGUARD_TAG_FLIGHT_GRACE_MS = 2 * IN_MILLISECONDS;
+    // The main tank waits by the puller: its point is at least this far from the foot (Ebonroc's aggro 23 yd, plus 2)
+    // and this far from every pack home and Krixix (the aggro of a walking bot tank 24.7 yd, plus 2).
+    constexpr float EBONROC_WAIT_CLEARANCE = 25.0f;
+    constexpr float WYRMGUARD_WAIT_CLEARANCE = 26.7f;
     // The pull back line (55 yd), plus War Stomp and melee reach of a Wyrmguard on it (23 yd), plus 2 yd.
     constexpr float WYRMGUARD_RAID_WAIT_DISTANCE = 80.0f;
     // 30 degrees: the raid spreads along the line without a walk round to the side of Ebonroc.
