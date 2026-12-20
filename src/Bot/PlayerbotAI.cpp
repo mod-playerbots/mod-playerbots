@@ -1860,6 +1860,9 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
     {
         engines[BOT_STATE_COMBAT]->removeStrategy(entry.second);
         engines[BOT_STATE_NON_COMBAT]->removeStrategy(entry.second);
+        // Init on the reaction engine drops queued chat commands, so keep the map's own strategy.
+        if (entry.first != mapId)
+            engines[BOT_STATE_REACTION]->removeStrategy(entry.second);
     }
 
     auto const it = instanceStrategies.find(mapId);
@@ -1869,6 +1872,8 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
     std::string const& strategyName = it->second;
     engines[BOT_STATE_COMBAT]->addStrategy(strategyName);
     engines[BOT_STATE_NON_COMBAT]->addStrategy(strategyName);
+    if (!engines[BOT_STATE_REACTION]->HasStrategy(strategyName))
+        engines[BOT_STATE_REACTION]->addStrategy(strategyName);
 
     if (tellMaster)
     {
