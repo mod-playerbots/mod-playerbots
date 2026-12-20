@@ -48,7 +48,6 @@ namespace BlackwingLairHelpers
 
         struct WyrmguardInstanceState
         {
-            uint32 startedMs = 0;
             uint32 lastSeenMs = 0;
             // The Wyrmguard that this module marked with Skull.
             ObjectGuid skull;
@@ -73,6 +72,7 @@ namespace BlackwingLairHelpers
             // When a bot told a player that a command is held, by player and commanded action.
             std::map<std::pair<ObjectGuid, std::string>, uint32> refusals;
             EncounterHelpers::InstanceObjectList pack;
+            GuidVector packSeen;
             EncounterHelpers::InstanceObjectList ebonroc;
         };
 
@@ -183,6 +183,20 @@ namespace BlackwingLairHelpers
                                                            search);
         }
 
+        // The search sees the pack only at home, and the fight takes it away, so every GUID it ever found stays.
+        GuidVector GetWyrmguardPackGuids(Player* bot)
+        {
+            std::lock_guard<std::mutex> lock(wyrmguardHoldMutex);
+            WyrmguardInstanceState& state = wyrmguardHolds[bot->GetInstanceId()];
+            for (ObjectGuid const& guid : EncounterHelpers::GetInstanceObjectList(
+                     state.pack, WYRMGUARD_PACK_CACHE_INTERVAL_MS, bot, FindWyrmguardPackGuids))
+            {
+                if (std::find(state.packSeen.begin(), state.packSeen.end(), guid) == state.packSeen.end())
+                    state.packSeen.push_back(guid);
+            }
+            return state.packSeen;
+        }
+
         // Ebonroc if he is alive.
         Creature const* FindEbonroc(Player* bot)
         {
@@ -215,8 +229,7 @@ namespace BlackwingLairHelpers
         // At least one Wyrmguard of the pack is alive.
         bool IsWyrmguardPackAlive(Player* bot)
         {
-            GuidVector const guids = GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
-                                                      WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids);
+            GuidVector const guids = GetWyrmguardPackGuids(bot);
             for (ObjectGuid const& guid : guids)
             {
                 Creature const* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
@@ -305,8 +318,7 @@ namespace BlackwingLairHelpers
         // The Wyrmguard of a slot from the list of the instance, if it is alive.
         Unit* FindPackWyrmguardOfSlot(Player* bot, uint8 slot)
         {
-            for (ObjectGuid const& guid : GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
-                                                           WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids))
+            for (ObjectGuid const& guid : GetWyrmguardPackGuids(bot))
             {
                 Creature* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
                 uint8 wyrmguardSlot = 0;
@@ -323,8 +335,7 @@ namespace BlackwingLairHelpers
         {
             bool engaged = false;
             ObjectGuid victim;
-            for (ObjectGuid const& guid : GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
-                                                           WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids))
+            for (ObjectGuid const& guid : GetWyrmguardPackGuids(bot))
             {
                 Creature const* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
                 if (!wyrmguard || !wyrmguard->IsAlive() || !wyrmguard->IsInCombat() || !IsPackWyrmguard(wyrmguard))
@@ -719,8 +730,8 @@ namespace BlackwingLairHelpers
         return false;
     }
 
-    // Shared by the raid, so a bot that joins late does not wait on its own. A gap of 30 s without a Wyrmguard in
-    // combat ends the pack. Returns true when this call starts the window.
+    // Shared by the raid. At the start of a pack fight (no Wyrmguard in combat for 30 s before) it locks the pull back
+    // angle and prunes the stale state of other instances; returns true when it starts one.
     bool StartWyrmguardHold(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -731,7 +742,6 @@ namespace BlackwingLairHelpers
         bool const started = !hold.lastSeenMs || getMSTimeDiff(hold.lastSeenMs, now) >= WYRMGUARD_PACK_GAP_MS;
         if (started)
         {
-            hold.startedMs = now;
             hold.pullAngle = pullAngle;
             hold.pullAngleLocked = true;
             for (auto it = wyrmguardHolds.begin(); it != wyrmguardHolds.end();)
@@ -753,8 +763,7 @@ namespace BlackwingLairHelpers
     std::vector<Unit*> GetEngagedPackWyrmguards(Player* bot)
     {
         std::vector<Unit*> engaged;
-        for (ObjectGuid const& guid : GetInstanceGuids(bot, &WyrmguardInstanceState::pack,
-                                                       WYRMGUARD_PACK_CACHE_INTERVAL_MS, FindWyrmguardPackGuids))
+        for (ObjectGuid const& guid : GetWyrmguardPackGuids(bot))
         {
             Creature* wyrmguard = ObjectAccessor::GetCreature(*bot, guid);
             if (wyrmguard && wyrmguard->IsAlive() && wyrmguard->IsInCombat() && IsPackWyrmguard(wyrmguard))
