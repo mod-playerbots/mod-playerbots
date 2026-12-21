@@ -197,8 +197,9 @@ bool PickLockTargetAction::Execute(Event /*event*/)
     // The range Spell::CheckRange uses for a gameobject target.
     if (!go->IsAtInteractDistance(bot, spellInfo))
     {
-        // MoveTo() also fails while the previous move is still under way.
-        if (MoveTo(go, INTERACTION_DISTANCE / 2) || bot->isMoving())
+        // MoveTo() also fails while the previous move is still under way, and during the hold of a mount cast.
+        if (MoveTo(go, INTERACTION_DISTANCE / 2) || bot->isMoving() ||
+            IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
             return true;
 
         DropLockpickTarget(bot, target);
