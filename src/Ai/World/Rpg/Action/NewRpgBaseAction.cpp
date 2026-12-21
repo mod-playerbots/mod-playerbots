@@ -447,14 +447,10 @@ bool NewRpgBaseAction::OrganizeQuestLog()
         }
     }
 
-    // Cross-zone questing: quests from other zones are kept, so free slots only under pressure by
-    // dropping the quest whose objective/turn-in is the furthest away. Class/sort quests
-    // (ZoneOrSort < 0) are never dropped.
     freeSlotNum += dropped;
     if (freeSlotNum < 2)
     {
-        // The pressure pass only changes when the quest log does: the same scan would pick the
-        // same quest again. Re-run only after the log changed (accept, reward, drop).
+        // Skip the scan when the quest log did not change since the last scan.
         uint64 logKey = PressureLogHashOffset;
         for (uint16 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
         {
@@ -478,14 +474,11 @@ bool NewRpgBaseAction::OrganizeQuestLog()
                 continue;
 
             Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+            // Never drop sort quests (class, profession, holiday).
             if (quest->GetZoneOrSort() < 0)
                 continue;
 
-            // Rank candidates by their nearest reachable POI. Scoring needs x/y only: no height
-            // or zone lookup, so the map thread never loads terrain for a distant grid. Drop
-            // order: no POI data at all (unprogressable) first, then cross-map-only quests
-            // (travelable under cross-zone retention, but deliberately ranked below same-map),
-            // then the furthest same-map quest. Class/sort quests are never dropped.
+            // Use x/y only: a height lookup can load the terrain of a far grid.
             bool const complete = bot->GetQuestStatus(questId) == QUEST_STATUS_COMPLETE;
             float dist = std::numeric_limits<float>::max();
             bool hasSameMapPoi = false;
@@ -494,8 +487,7 @@ bool NewRpgBaseAction::OrganizeQuestLog()
             {
                 for (QuestPOI const& poi : *pois)
                 {
-                    // Completed quests are ranked by their turn-in POI (same filter as
-                    // GetQuestPOIPosAndObjectiveIdx).
+                    // A completed quest uses only its turn-in POI (ObjectiveIndex -1).
                     if (complete && poi.ObjectiveIndex != -1)
                         continue;
 
@@ -524,6 +516,7 @@ bool NewRpgBaseAction::OrganizeQuestLog()
                 }
             }
 
+            // Drop a quest with no POI first, then a quest with POIs only on other maps.
             if (!hasSameMapPoi)
                 dist = hasOtherMapPoi ? CrossMapPoiRank : std::numeric_limits<float>::max();
 
@@ -541,7 +534,7 @@ bool NewRpgBaseAction::OrganizeQuestLog()
         if (!dropSlot(worstSlot, worstQuest, QuestDropReason::LogFull))
             break;
 
-        // Remember it so the accept menu does not instantly take it again.
+        // If the bot can accept the quest again, it accepts and drops it in a loop.
         botAI->lowPriorityQuest.insert(worstQuest->GetQuestId());
         freeSlotNum++;
     }
@@ -588,7 +581,6 @@ bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
 
 bool NewRpgBaseAction::IsQuestAcceptableFromMenu(uint32 questId, Quest const* quest)
 {
-    // Dropped under log pressure: do not immediately re-accept it (accept->drop loops).
     if (botAI->lowPriorityQuest.find(questId) != botAI->lowPriorityQuest.end())
         return false;
 
