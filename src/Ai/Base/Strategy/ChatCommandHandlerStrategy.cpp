@@ -173,6 +173,7 @@ ChatCommandHandlerStrategy::ChatCommandHandlerStrategy(PlayerbotAI* botAI) : Pas
     supported.push_back("open items");
     supported.push_back("unlock items");
     supported.push_back("unlock traded item");
+    supported.push_back("lockpick");
     supported.push_back("wipe");
     supported.push_back("tame");
     supported.push_back("glyphs");
