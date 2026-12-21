@@ -17,6 +17,7 @@ LastMovement::LastMovement(LastMovement const& other)
 {
     lastMoveShort = other.lastMoveShort;
     nextTeleport = other.nextTeleport;
+    followHoldUntil = other.followHoldUntil;
     lastPath = other.lastPath;
     priority = other.priority;
     msTime = other.msTime;

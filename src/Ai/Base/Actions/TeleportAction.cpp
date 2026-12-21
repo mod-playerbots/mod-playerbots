@@ -12,6 +12,12 @@
 #include "Spell.h"
 #include "SpellMgr.h"
 
+namespace
+{
+// A mage portal stands for 60 s. The master gets twice that time to come through.
+constexpr time_t FOLLOW_HOLD_SECONDS = 120;
+}  // namespace
+
 bool TeleportAction::Execute(Event /*event*/)
 {
     /*
@@ -66,6 +72,8 @@ bool TeleportAction::Execute(Event /*event*/)
 
     // If no portal was found, fallback to spellcaster-type game objects
     GuidVector gos = *context->GetValue<GuidVector>("nearest game objects");
+    GameObject* portal = nullptr;
+    SpellInfo const* portalSpell = nullptr;
     for (ObjectGuid const guid : gos)
     {
         GameObject* go = botAI->GetGameObject(guid);
@@ -81,17 +89,32 @@ bool TeleportAction::Execute(Event /*event*/)
         if (!spellInfo || !spellInfo->HasEffect(SPELL_EFFECT_TELEPORT_UNITS))
             continue;
 
+        if (portal && bot->GetDistance(go) >= bot->GetDistance(portal))
+            continue;
+
+        portal = go;
+        portalSpell = spellInfo;
+    }
+
+    if (portal)
+    {
         std::ostringstream out;
-        out << "Teleporting using " << goInfo->name;
+        out << "Teleporting using " << portal->GetGOInfo()->name;
         botAI->TellMasterNoFacing(out.str());
 
-        botAI->ChangeStrategy("-follow,+stay", BOT_STATE_NON_COMBAT);
-
-        Spell* spell = new Spell(bot, spellInfo, TRIGGERED_NONE);
+        Spell* spell = new Spell(bot, portalSpell, TRIGGERED_NONE);
         SpellCastTargets targets;
         targets.SetUnitTarget(bot);
         spell->prepare(&targets, nullptr);
         spell->cast(true);
+
+        // A portal to the master's own map gives "follow" a valid spot, and the bot walks back to the master.
+        if (bot->IsBeingTeleported())
+        {
+            LastMovement& lastMovement = context->GetValue<LastMovement&>("last movement")->Get();
+            lastMovement.followHoldUntil = time(nullptr) + FOLLOW_HOLD_SECONDS;
+        }
+
         return true;
     }
 

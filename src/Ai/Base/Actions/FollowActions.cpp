@@ -336,6 +336,18 @@ bool FollowAction::isUseful()
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
         return false;
 
+    LastMovement& lastMovement = AI_VALUE(LastMovement&, "last movement");
+    if (lastMovement.followHoldUntil)
+    {
+        Player* master = botAI->GetMaster();
+        bool const masterArrived = master && master->IsInWorld() && master->GetMapId() == bot->GetMapId() &&
+                                   bot->GetDistance(master) <= sPlayerbotAIConfig.SightDistance;
+        if (!masterArrived && time(nullptr) < lastMovement.followHoldUntil)
+            return false;
+
+        lastMovement.followHoldUntil = 0;
+    }
+
     Formation* formation = AI_VALUE(Formation*, "formation");
     if (!formation)
         return false;
