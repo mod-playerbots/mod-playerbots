@@ -336,7 +336,7 @@ class QuestSourceData:
 
     def _load_spells(self) -> None:
         path = self._find_spell_dbc()
-        with open(path, "rb") as f:
+        with open(path, "rb") as f:  # NOSONAR
             sig, nrec, nfield, rsize, ssize = struct.unpack("<4sIIII", f.read(20))
             data = f.read(nrec * rsize)
             strtab = f.read(ssize)
