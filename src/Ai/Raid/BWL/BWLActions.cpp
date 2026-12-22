@@ -315,9 +315,10 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 // The spread walks this far past the gap to the distance, because the Wyrmguard follows a step behind.
 static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
 
-bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
+bool BwlDeathTalonWyrmguardTrackAction::Execute(Event /*event*/)
 {
-    return StartWyrmguardHold(botAI);
+    TrackWyrmguardPack(botAI);
+    return false;
 }
 
 bool BwlDeathTalonWyrmguardResetAction::Execute(Event /*event*/)

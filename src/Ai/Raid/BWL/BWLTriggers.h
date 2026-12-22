@@ -110,11 +110,18 @@ public:
 
 // Trash
 
-class BwlDeathTalonWyrmguardPackEngagedTrigger : public Trigger
+class BwlDeathTalonWyrmguardTrackTrigger : public Trigger
 {
 public:
-    BwlDeathTalonWyrmguardPackEngagedTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "bwl death talon wyrmguard pack engaged", 1 * IN_MILLISECONDS)
+    BwlDeathTalonWyrmguardTrackTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl death talon wyrmguard track") {}
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardPullTaggedTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardPullTaggedTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard pull tagged")
     {
     }
     bool IsActive() override;

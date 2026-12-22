@@ -41,7 +41,7 @@ public:
         creators["bwl nefarian rear flank"] = &RaidBwlActionContext::bwl_nefarian_rear_flank;
         creators["bwl nefarian kill corrupted totem"] = &RaidBwlActionContext::bwl_nefarian_kill_corrupted_totem;
 
-        creators["bwl death talon wyrmguard start hold"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_start_hold;
+        creators["bwl death talon wyrmguard track"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_track;
         creators["bwl death talon wyrmguard mark"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_mark;
         creators["bwl death talon wyrmguard reset"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_reset;
         creators["bwl death talon wyrmguard hold select"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_hold_select;
@@ -84,7 +84,7 @@ private:
     static Action* bwl_use_hourglass_sand(PlayerbotAI* botAI) { return new BwlUseHourglassSandAction(botAI); }
     static Action* bwl_nefarian_rear_flank(PlayerbotAI* botAI) { return new BossRearFlankAction(botAI, "nefarian"); }
     static Action* bwl_nefarian_kill_corrupted_totem(PlayerbotAI* botAI) { return new BwlNefarianKillCorruptedTotemAction(botAI); }
-    static Action* bwl_death_talon_wyrmguard_start_hold(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardStartHoldAction(botAI); }
+    static Action* bwl_death_talon_wyrmguard_track(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTrackAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_mark(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardMarkAction(botAI); }
     static Action* bwl_death_talon_wyrmguard_reset(PlayerbotAI* botAI)
     {

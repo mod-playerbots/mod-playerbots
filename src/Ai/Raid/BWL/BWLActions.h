@@ -99,10 +99,11 @@ public:
 
 // Trash
 
-class BwlDeathTalonWyrmguardStartHoldAction : public Action
+// Keeps the state of the pack fight. It fails on purpose, so it takes no tick from the bot.
+class BwlDeathTalonWyrmguardTrackAction : public Action
 {
 public:
-    BwlDeathTalonWyrmguardStartHoldAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard start hold") {}
+    BwlDeathTalonWyrmguardTrackAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard track") {}
     bool Execute(Event event) override;
 };
 

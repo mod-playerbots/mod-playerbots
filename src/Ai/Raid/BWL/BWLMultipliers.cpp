@@ -16,6 +16,8 @@
 #include "GoAction.h"
 #include "HunterActions.h"
 #include "Playerbots.h"
+#include "PositionAction.h"
+#include "PullActions.h"
 #include "ReachTargetActions.h"
 #include "UseMeetingStoneAction.h"
 #include "WarriorActions.h"
@@ -162,7 +164,9 @@ float NefarianCorruptedTotemMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
 {
-    if (!IsDpsHoldCandidate(bot, action))
+    // The hold select gives melee the kill target, and a reach would take them into War Stomp before the pack is held.
+    bool const reaches = dynamic_cast<ReachTargetAction*>(action);
+    if (!reaches && !IsDpsHoldCandidate(bot, action))
         return 1.0f;
 
     Unit const* target = action->GetTarget();
@@ -172,7 +176,10 @@ float DeathTalonWyrmguardDpsHoldMultiplier::GetValue(Action* action)
     if (PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI))
         return 1.0f;
 
-    return IsWyrmguardHoldActive(botAI) ? GetDpsHoldValue(bot, action) : 1.0f;
+    if (!IsWyrmguardHoldActive(botAI))
+        return 1.0f;
+
+    return reaches ? 0.0f : GetDpsHoldValue(bot, action);
 }
 
 float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
@@ -184,8 +191,10 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
         IsWyrmguardTankHolding(botAI))
         return 0.0f;
 
-    // Tank face walks the tank back to the group, and the Wyrmguard follows it out of its distance.
-    if (dynamic_cast<TankFaceAction*>(action) && GetAssignedWyrmguard(botAI))
+    // Tank face walks the tank back to the group and `stay` back to its spot, and the Wyrmguard follows it out of its
+    // distance.
+    if ((dynamic_cast<TankFaceAction*>(action) || dynamic_cast<ReturnToStayPositionAction*>(action)) &&
+        PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI))
         return 0.0f;
 
     // A tank that walks a Wyrmguard back uses no charge or reach towards the pack.
@@ -205,7 +214,8 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
     if (!(dynamic_cast<MovementAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) ||
         dynamic_cast<BwlDeathTalonWyrmguardTakePositionAction*>(action) ||
         dynamic_cast<BwlDeathTalonWyrmguardTakeAction*>(action) || dynamic_cast<SummonAction*>(action) ||
-        dynamic_cast<GoAction*>(action) || dynamic_cast<FollowChatShortcutAction*>(action))
+        dynamic_cast<GoAction*>(action) || dynamic_cast<FollowChatShortcutAction*>(action) ||
+        dynamic_cast<ReachPullAction*>(action))
         return 1.0f;
 
     return IsWyrmguardStationActive(botAI) ? 0.0f : 1.0f;
@@ -215,13 +225,12 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 {
     // A commanded action reads its target from the master or the RTI, not from GetTarget(); the pull commands act on
     // tanks only. The chat trigger nodes answer and release; this only scales.
-    std::string const name = action->getName();
     Unit* target = nullptr;
-    if (name == "attack my target" || name == "tank attack chat shortcut")
-        target = GetWyrmguardCommandTarget(botAI, name);
-    else if (name == "pull rti target")
-        target = PlayerbotAI::IsTank(bot) ? GetWyrmguardCommandTarget(botAI, name) : nullptr;
-    else if (name == "pull my target")
+    if (dynamic_cast<AttackMyTargetAction*>(action) || dynamic_cast<TankAttackChatShortcutAction*>(action))
+        target = GetWyrmguardCommandTarget(botAI, "attack my target");
+    else if (dynamic_cast<PullRtiTargetAction*>(action))
+        target = PlayerbotAI::IsTank(bot) ? GetWyrmguardCommandTarget(botAI, "pull rti target") : nullptr;
+    else if (dynamic_cast<PullMyTargetAction*>(action))
         return PlayerbotAI::IsTank(bot) && HasWyrmguardHeldPull(botAI) ? 0.0f : 1.0f;
     else if (dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action))
         target = action->GetTarget();
@@ -231,7 +240,9 @@ float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardRaidWaitMultiplier::GetValue(Action* action)
 {
-    if (!dynamic_cast<FollowAction*>(action) || dynamic_cast<BwlDeathTalonWyrmguardWaitFollowAction*>(action))
+    // A bot under `stay` has a wait point only as the main tank, and that wins over its spot.
+    if (!(dynamic_cast<FollowAction*>(action) || dynamic_cast<ReturnToStayPositionAction*>(action)) ||
+        dynamic_cast<BwlDeathTalonWyrmguardWaitFollowAction*>(action))
         return 1.0f;
 
     Position point;

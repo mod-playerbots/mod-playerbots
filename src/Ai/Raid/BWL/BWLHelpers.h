@@ -178,7 +178,7 @@ namespace BlackwingLairHelpers
     // for slot 1 and -1 for slot 2.
     bool GetWyrmguardSideAngle(PlayerbotAI* botAI, float& angle, float* sign = nullptr);
     // True while an off-tank must stay at its station: out of combat before the pull, and while its own Wyrmguard is
-    // not on a tank yet or on the first victim of the pack, for the take bound at most.
+    // not on a tank yet or on the puller or its pet, for the take bound at most.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
     // Both off-tanks in the map stand at their stations. One that is dead, in combat or released does not count.
     bool AreWyrmguardStationsTaken(PlayerbotAI* botAI);
@@ -204,8 +204,7 @@ namespace BlackwingLairHelpers
     float GetWyrmguardWaitLine(PlayerbotAI* botAI);
     // Where the bot waits for the pull, or false: see the definition. The bot walks there and does not follow.
     bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point);
-    // A direct command (follow, stay, go, summon) releases the bot from its station and wait point until the fight
-    // ends.
+    // A direct command (follow, go, summon) releases the bot from its station and wait point until the fight ends.
     void NoteWyrmguardRelease(PlayerbotAI* botAI);
     // The main tank is out of combat after the tag and its wait line still holds: no follow, assist or reach.
     bool IsWyrmguardMainTankWaiting(PlayerbotAI* botAI);
@@ -215,7 +214,11 @@ namespace BlackwingLairHelpers
     Unit* GetWyrmguardKillTarget(std::vector<Unit*> const& wyrmguards);
     WyrmguardOwners GetWyrmguardOwners(PlayerbotAI* botAI);
     bool IsAssignedToOtherTank(Player* bot, Unit const* wyrmguard, WyrmguardOwners const& owners);
-    bool StartWyrmguardHold(PlayerbotAI* botAI);
+    // Writes what the bot sees of the pack fight to the state of the instance. Only the action
+    // "bwl death talon wyrmguard track" calls it, while IsWyrmguardTrackingDue sees a difference.
+    bool IsWyrmguardTrackingDue(PlayerbotAI* botAI);
+    void TrackWyrmguardPack(PlayerbotAI* botAI);
+    bool IsWyrmguardPullTagged(PlayerbotAI* botAI);
     // The raid left the pack: no pack fight runs and the leader is out of the station range, so the state of the
     // instance (marks, pull angle, calls, releases) is stale.
     bool IsWyrmguardInstanceStale(PlayerbotAI* botAI);

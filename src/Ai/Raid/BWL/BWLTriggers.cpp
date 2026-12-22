@@ -138,9 +138,14 @@ bool BwlNefarianCorruptedTotemTrigger::IsActive()
 
 // Trash
 
-bool BwlDeathTalonWyrmguardPackEngagedTrigger::IsActive()
+bool BwlDeathTalonWyrmguardTrackTrigger::IsActive()
 {
-    return !GetWyrmguardAttackers(botAI).empty();
+    return IsWyrmguardTrackingDue(botAI);
+}
+
+bool BwlDeathTalonWyrmguardPullTaggedTrigger::IsActive()
+{
+    return IsWyrmguardPullTagged(botAI);
 }
 
 bool BwlDeathTalonWyrmguardResetTrigger::IsActive()

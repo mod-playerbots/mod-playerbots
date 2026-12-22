@@ -59,8 +59,11 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("bwl nefarian corrupted totem", {
         NextAction("bwl nefarian kill corrupted totem", ACTION_RAID + 1) }));
 
-    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pack engaged", {
-        NextAction("bwl death talon wyrmguard start hold", ACTION_RAID + 2) }));
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard track", {
+        NextAction("bwl death talon wyrmguard track", ACTION_PASSTHROUGH + 10) }));
+    // As high as the end of the pull itself.
+    triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull tagged", {
+        NextAction("pull end", ACTION_PASSTHROUGH + 7) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard mark", {
         NextAction("bwl death talon wyrmguard mark", ACTION_RAID + 1) }));
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard reset", {
@@ -98,7 +101,7 @@ void RaidBwlStrategy::InitReactionTriggers(std::vector<TriggerNode*>& triggers)
 // answer before the held command is dropped.
 void RaidBwlStrategy::InitWyrmguardCommandTriggers(std::vector<TriggerNode*>& triggers)
 {
-    for (char const* command : {"follow", "stay", "go", "summon"})
+    for (char const* command : {"follow", "go", "summon"})
         triggers.push_back(
             new TriggerNode(command, {NextAction("bwl death talon wyrmguard release", ACTION_PASSTHROUGH + 1)}));
     triggers.push_back(new TriggerNode(
