@@ -38,7 +38,7 @@ public:
         lastMoveShort = other.lastMoveShort;
         lastPath = other.lastPath;
         nextTeleport = other.nextTeleport;
-        followHoldUntil = other.followHoldUntil;
+        FollowHoldUntil = other.FollowHoldUntil;
         priority = other.priority;
         msTime = other.msTime;
         holdStartMs = other.holdStartMs;
@@ -74,9 +74,9 @@ public:
     uint32 holdDurationMs{0};
     TravelPath lastPath;
     time_t nextTeleport;
-    // After "teleport" the bot does not follow until this time, until the master comes through, or until a
-    // "follow" command.
-    time_t followHoldUntil{0};
+    // After "teleport" the bot does not follow until this time, until the master comes through, or until the
+    // player sends "follow" or resets the AI.
+    time_t FollowHoldUntil{0};
     // The entry of the transport that the bot rides during the journey. RideTransport controls the ride
     // while the bot is on it. WaitForTransport clears the entry when the bot leaves the transport. 0 = none.
     uint32 lastTransportEntry{0};

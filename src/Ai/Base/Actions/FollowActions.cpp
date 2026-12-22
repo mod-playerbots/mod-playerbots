@@ -337,15 +337,15 @@ bool FollowAction::isUseful()
         return false;
 
     LastMovement& lastMovement = AI_VALUE(LastMovement&, "last movement");
-    if (lastMovement.followHoldUntil)
+    if (lastMovement.FollowHoldUntil)
     {
         Player* master = botAI->GetMaster();
         bool const masterArrived = master && master->IsInWorld() && master->GetMapId() == bot->GetMapId() &&
                                    bot->GetDistance(master) <= sPlayerbotAIConfig.SightDistance;
-        if (!masterArrived && time(nullptr) < lastMovement.followHoldUntil)
+        if (!masterArrived && time(nullptr) < lastMovement.FollowHoldUntil)
             return false;
 
-        lastMovement.followHoldUntil = 0;
+        lastMovement.FollowHoldUntil = 0;
     }
 
     Formation* formation = AI_VALUE(Formation*, "formation");

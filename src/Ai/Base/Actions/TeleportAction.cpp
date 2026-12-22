@@ -112,7 +112,7 @@ bool TeleportAction::Execute(Event /*event*/)
         if (bot->IsBeingTeleported())
         {
             LastMovement& lastMovement = context->GetValue<LastMovement&>("last movement")->Get();
-            lastMovement.followHoldUntil = time(nullptr) + FOLLOW_HOLD_SECONDS;
+            lastMovement.FollowHoldUntil = time(nullptr) + FOLLOW_HOLD_SECONDS;
         }
 
         return true;
