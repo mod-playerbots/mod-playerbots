@@ -1077,6 +1077,15 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return best;
     };
 
+    auto hasLiveTrigger = [&]() -> bool
+    {
+        for (uint32 id : triggerIds)
+            if (sObjectMgr->GetAreaTrigger(id) && sObjectMgr->GetQuestForAreaTrigger(id) == questId)
+                return true;
+
+        return false;
+    };
+
     auto resolveTerrain = [&](float x, float y, int32 objectiveIdx, uint32 poiId,
                               uint32 mapId) -> std::optional<POIInfo>
     {
@@ -1214,7 +1223,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         {
             if (AreaTrigger const* exploreTrigger = triggerAtPoint(info.mapId, info.pos.x, info.pos.y, info.z))
                 info.triggerId = exploreTrigger->entry;
-            else if (triggerForPoi(info.mapId, info.pos.x, info.pos.y))
+            else if (hasLiveTrigger())
                 return std::nullopt;
         }
 
@@ -1246,7 +1255,7 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             {
                 if (AreaTrigger const* exploreTrigger = triggerAtPoint(info.mapId, info.pos.x, info.pos.y, info.z))
                     info.triggerId = exploreTrigger->entry;
-                else if (triggerForPoi(info.mapId, info.pos.x, info.pos.y))
+                else if (hasLiveTrigger())
                     continue;
             }
 
