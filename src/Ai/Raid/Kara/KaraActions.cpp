@@ -396,22 +396,30 @@ bool MaidenOfVirtueTankPositionBossAction::Execute(Event /*event*/)
     if (GetNearestRepentantHealer(bot, maiden))
         return false;
 
+    // Maiden keeps running at a victim that moves before she has stopped.
+    if (maiden->isMoving())
+        return false;
+
     Position const& position = MAIDEN_OF_VIRTUE_TANKING_POSITION;
     float const distToPosition = maiden->GetExactDist2d(position);
     if (distToPosition <= MAIDEN_OF_VIRTUE_BOSS_ARRIVAL_DISTANCE)
         return false;
 
-    float const ratio = MAIDEN_OF_VIRTUE_TANK_LEAD_DISTANCE / distToPosition;
+    float const dragDistance = CONTACT_DISTANCE + maiden->GetCombatReach() +
+        bot->GetCombatReach() + MAIDEN_OF_VIRTUE_DRAG_MARGIN;
+    float const ratio = dragDistance / distToPosition;
+    float const bossX = maiden->GetPositionX();
+    float const bossY = maiden->GetPositionY();
     Position const destination(
-        position.GetPositionX() + (position.GetPositionX() - maiden->GetPositionX()) * ratio,
-        position.GetPositionY() + (position.GetPositionY() - maiden->GetPositionY()) * ratio,
-        bot->GetPositionZ());
+        bossX + (position.GetPositionX() - bossX) * ratio,
+        bossY + (position.GetPositionY() - bossY) * ratio, bot->GetPositionZ());
 
     float moveX;
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, destination, KARA_ARRIVAL_DISTANCE, maiden, moveX, moveY, backwards))
+            bot, destination, MAIDEN_OF_VIRTUE_DRAG_ARRIVAL_DISTANCE, maiden, moveX, moveY,
+            backwards))
     {
         return false;
     }
