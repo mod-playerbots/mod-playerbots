@@ -60,7 +60,7 @@ void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         NextAction("bwl nefarian kill corrupted totem", ACTION_RAID + 1) }));
 
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard track", {
-        NextAction("bwl death talon wyrmguard track", ACTION_PASSTHROUGH + 10) }));
+        NextAction("bwl death talon wyrmguard track", ACTION_PASSTHROUGH + 3) }));
     // As high as the end of the pull itself.
     triggers.push_back(new TriggerNode("bwl death talon wyrmguard pull tagged", {
         NextAction("pull end", ACTION_PASSTHROUGH + 7) }));

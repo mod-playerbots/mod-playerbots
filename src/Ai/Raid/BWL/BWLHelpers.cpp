@@ -325,36 +325,41 @@ namespace BlackwingLairHelpers
             return victim ? victim->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
         }
 
-        // What the tracking writes to the state of the instance, as the bot sees it now.
+        // What the tracking writes to the state of the instance, as the bot sees it now. What the bot cannot judge, for
+        // lack of a leader or owners, keeps the value of the state, so that two bots never overwrite each other.
         struct WyrmguardPackView
         {
-            bool engaged = false;
-            Player* victim = nullptr;
-            bool heldApart = false;
-            bool leaderInCombat = false;
+            bool engaged;
+            Player* victim;
+            bool heldApart;
+            bool leaderInCombat;
             // The leader is near a pack that is alive, so a release still counts.
-            bool pullPending = false;
+            bool pullPending;
         };
 
         WyrmguardPackView ViewWyrmguardPack(PlayerbotAI* botAI)
         {
             Player* bot = botAI->GetBot();
-            WyrmguardPackView view;
+            WyrmguardInstanceState const& state = GetWyrmguardState(bot);
             std::vector<Unit*> const engaged = GetEngagedPackWyrmguards(bot);
-            view.engaged = !engaged.empty();
+            WyrmguardPackView view{!engaged.empty(), nullptr, state.heldApartMs != 0, state.leaderCombatMs != 0, true};
             for (Unit const* wyrmguard : engaged)
             {
                 if (!view.victim)
                     view.victim = GetVictimPlayer(wyrmguard);
             }
-            view.heldApart = view.engaged && GetWyrmguardEngagedTime(bot) < WYRMGUARD_HOLD_LIMIT_MS &&
-                             AreWyrmguardsHeldAndSpread(botAI, engaged);
+            if (!view.engaged || GetWyrmguardEngagedTime(bot) >= WYRMGUARD_HOLD_LIMIT_MS)
+                view.heldApart = false;
+            else if (!GetWyrmguardOwners(botAI).empty())
+                view.heldApart = AreWyrmguardsHeldAndSpread(botAI, engaged);
 
-            Player* leader = GetWyrmguardLeader(botAI);
-            view.leaderInCombat = leader && leader->IsInCombat();
-            view.pullPending =
-                IsLeaderNearWyrmguardPack(leader, WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE) &&
-                IsWyrmguardPackAlive(bot);
+            if (Player* leader = GetWyrmguardLeader(botAI))
+            {
+                view.leaderInCombat = leader->IsInCombat();
+                view.pullPending =
+                    IsLeaderNearWyrmguardPack(leader, WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE) &&
+                    IsWyrmguardPackAlive(bot);
+            }
             return view;
         }
 
@@ -1067,7 +1072,7 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    // The off-tank waits at its station until its Wyrmguard is on it, dead, or on neither first victim nor main tank.
+    // The off-tank waits at its station until its Wyrmguard is on it, dead, or on neither puller nor main tank.
     bool IsWyrmguardStationActive(PlayerbotAI* botAI)
     {
         Player* bot = botAI->GetBot();
@@ -1268,7 +1273,7 @@ namespace BlackwingLairHelpers
     }
 
     // The main tank waits by the puller's hold point, also through the tag; the others on the line, a bot nearer stays.
-    bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point)
+    bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point, bool ignoreStay)
     {
         Player* bot = botAI->GetBot();
         if (IsWyrmguardReleased(botAI))
@@ -1283,7 +1288,7 @@ namespace BlackwingLairHelpers
         // The main tank waits while the leader is inside the end of the pull back, whatever its wait point is.
         bool const mainTank = GetWyrmguardMainTank(botAI) == bot;
         // The player parked this bot. Only the tanks leave that spot for the pull.
-        if (!mainTank && botAI->HasStrategy("stay", BOT_STATE_NON_COMBAT))
+        if (!mainTank && !ignoreStay && botAI->HasStrategy("stay", BOT_STATE_NON_COMBAT))
             return false;
 
         float const leaderLimit = mainTank ? WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH : line;

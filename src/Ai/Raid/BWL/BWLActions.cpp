@@ -546,8 +546,10 @@ bool BwlDeathTalonWyrmguardWaitFollowAction::Execute(Event /*event*/)
 
 bool BwlDeathTalonWyrmguardReleaseAction::isUseful()
 {
+    // The command ends `stay` as well, so the wait point that the bot gets then counts.
     Position point;
-    return bot->GetMapId() == BWL_MAP_ID && (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point));
+    return bot->GetMapId() == BWL_MAP_ID &&
+           (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point, true));
 }
 
 bool BwlDeathTalonWyrmguardReleaseAction::Execute(Event /*event*/)

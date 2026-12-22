@@ -203,7 +203,7 @@ namespace BlackwingLairHelpers
     // The distance from the foot that the bot does not follow the leader nearer than, or 0 for none.
     float GetWyrmguardWaitLine(PlayerbotAI* botAI);
     // Where the bot waits for the pull, or false: see the definition. The bot walks there and does not follow.
-    bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point);
+    bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point, bool ignoreStay = false);
     // A direct command (follow, go, summon) releases the bot from its station and wait point until the fight ends.
     void NoteWyrmguardRelease(PlayerbotAI* botAI);
     // The main tank is out of combat after the tag and its wait line still holds: no follow, assist or reach.
