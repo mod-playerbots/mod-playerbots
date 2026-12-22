@@ -88,14 +88,19 @@ Engine::~Engine(void)
 
 void Engine::Reset()
 {
-    strategyTypeMask = 0;
-
     ActionNode* action = nullptr;
 
     while ((action = queue.Pop()) != nullptr)
     {
         delete action;
     }
+
+    ClearStrategyData();
+}
+
+void Engine::ClearStrategyData()
+{
+    strategyTypeMask = 0;
 
     for (TriggerNode* trigger : triggers)
     {
