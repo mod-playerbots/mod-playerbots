@@ -14,6 +14,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotsDatabase.h"
+#include "QuestPoiZGeometryWorker.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
 #include "StringConvert.h"
@@ -22,6 +23,7 @@
 #include "WorldSession.h"
 #include <mutex>
 #include <shared_mutex>
+#include <sstream>
 
 using namespace Acore::ChatCommands;
 
@@ -50,6 +52,11 @@ public:
             {"linkreport", HandleTravelLinkReportCommand, SEC_GAMEMASTER, Console::Yes},
         };
 
+        static ChatCommandTable playerbotsPoiZCommandTable = {
+            {"geom", HandleQuestPoiZGeomCommand, SEC_GAMEMASTER, Console::Yes},
+            {"worker", HandleQuestPoiZWorkerCommand, SEC_GAMEMASTER, Console::Yes},
+        };
+
         static ChatCommandTable playerbotsCommandTable = {
             {"bot", HandlePlayerbotCommand, SEC_PLAYER, Console::No},
             {"exec", HandleExecCommand, SEC_GAMEMASTER, Console::Yes},
@@ -58,6 +65,7 @@ public:
             {"pmon", HandlePerfMonCommand, SEC_GAMEMASTER, Console::Yes},
             {"rndbot", HandleRandomPlayerbotCommand, SEC_GAMEMASTER, Console::Yes},
             {"travel", playerbotsTravelCommandTable},
+            {"poiz", playerbotsPoiZCommandTable},
             {"debug", playerbotsDebugCommandTable},
             {"account", playerbotsAccountCommandTable},
         };
@@ -268,6 +276,44 @@ public:
         }
         handler->PSendSysMessage("Travel node regeneration complete. Paths saved to database.");
         return true;
+    }
+
+    static bool HandleQuestPoiZGeomCommand(ChatHandler* handler, char const* args)
+    {
+        std::istringstream in(args ? args : "");
+        std::string requestPath, responsePath;
+        if (!(in >> requestPath >> responsePath))
+        {
+            handler->PSendSysMessage("Usage: .playerbots poiz geom <request.txt> <response.txt>");
+            return false;
+        }
+
+        bool const ok = QuestPoiZGeometryWorker::Instance().ProcessFile(requestPath, responsePath);
+        handler->PSendSysMessage("Quest POI Z geometry batch {} -> {}", ok ? "done" : "failed", requestPath);
+        return ok;
+    }
+
+    static bool HandleQuestPoiZWorkerCommand(ChatHandler* handler, char const* args)
+    {
+        std::istringstream in(args ? args : "");
+        std::string dir;
+        if (!(in >> dir))
+        {
+            handler->PSendSysMessage(
+                "Usage: .playerbots poiz worker <dir> | stop (watches <dir>/request.txt -> response.txt)");
+            return false;
+        }
+
+        if (dir == "stop")
+        {
+            QuestPoiZGeometryWorker::Instance().Stop();
+            handler->PSendSysMessage("Quest POI Z geometry worker stopped.");
+            return true;
+        }
+
+        bool const ok = QuestPoiZGeometryWorker::Instance().StartFileWorker(dir);
+        handler->PSendSysMessage("Quest POI Z geometry worker {} on {}", ok ? "started" : "failed", dir);
+        return ok;
     }
 
     static bool HandleDebugBGCommand(ChatHandler* handler, char const* args)
