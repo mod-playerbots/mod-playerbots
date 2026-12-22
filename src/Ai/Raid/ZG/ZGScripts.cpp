@@ -10,7 +10,7 @@
 
 using namespace ZulGurubHelpers;
 
-// A bot's engine does not run while it is casting, so the gazed bot is asked from here to drop a cast under way.
+// A bot's engine does not run during a cast, so this listener asks the gazed bot to drop it.
 class BloodlordMandokirThreateningGazeSpellListenerScript : public AllSpellScript
 {
 public:

@@ -10,7 +10,4 @@
 
 using namespace ZulGurubHelpers;
 
-bool BloodlordMandokirThreateningGazeTrigger::IsActiveInEncounter()
-{
-    return IsGazedByMandokir(bot);
-}
+bool BloodlordMandokirThreateningGazeTrigger::IsActiveInEncounter() { return IsGazedByMandokir(bot); }
