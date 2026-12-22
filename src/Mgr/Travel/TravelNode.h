@@ -741,10 +741,18 @@ public:
     void calcMapOffset();
     WorldPosition getMapOffset(uint32 mapId);
 
+    struct TaxiRoute
+    {
+        std::vector<uint32> path;
+        float length = 0.0f;
+        float time = 0.0f;
+    };
+
     // Taxi graph (BFS-based path lookup between taxi nodes)
     void InitTaxiGraph();
     std::vector<uint32> FindTaxiPath(uint32 fromNode, uint32 toNode);
     bool HasTaxiPathFrom(uint32 fromNode) const;
+    std::vector<TaxiRoute> GetTaxiRoutesToMap(uint32 fromNode, uint32 mapId);
 
     void PrecomputeReachability(bool reportComponents = false);
 
@@ -780,9 +788,17 @@ private:
     std::unordered_map<uint32, uint32> BFS(uint32 startNode);
     std::vector<uint32> BuildPath(uint32 fromNode, uint32 toNode,
                                   std::unordered_map<uint32, uint32> const& parentMap);
+    void BuildTaxiRouteCosts();
+
+    struct TaxiRouteEdge
+    {
+        float length = 0.0f;
+        float time = 0.0f;
+    };
 
     std::unordered_map<uint32, std::vector<uint32>> taxiGraph;
     std::map<uint32, std::map<uint32, std::vector<uint32>>> taxiPathCache;
+    std::unordered_map<uint64, TaxiRouteEdge> taxiRouteCosts;
 
     std::vector<TravelNode*> _nodes;
 

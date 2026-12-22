@@ -2563,34 +2563,6 @@ std::vector<TravelMgr::FlightMasterInfo const*> TravelMgr::GetFlightMastersWithi
     return result;
 }
 
-std::vector<std::vector<uint32>> TravelMgr::GetReachableFlightPaths(Player* bot,
-                                                                    FlightMasterInfo const* origin) const
-{
-    std::vector<std::vector<uint32>> paths;
-    if (!origin || !origin->taxiNodeId || origin->pos.GetMapId() != bot->GetMapId())
-        return paths;
-
-    auto const& flightMasterCache =
-        (bot->GetTeamId() == TEAM_ALLIANCE) ? allianceFlightMasterCache : hordeFlightMasterCache;
-
-    std::unordered_set<uint32> seenNodes;
-    for (auto const& [dbGuid, info] : flightMasterCache)
-    {
-        if (!info.taxiNodeId || info.taxiNodeId == origin->taxiNodeId ||
-            info.pos.GetMapId() != bot->GetMapId())
-            continue;
-
-        if (!seenNodes.insert(info.taxiNodeId).second)
-            continue;
-
-        std::vector<uint32> path = sTravelNodeMap.FindTaxiPath(origin->taxiNodeId, info.taxiNodeId);
-        if (!path.empty())
-            paths.push_back(std::move(path));
-    }
-
-    return paths;
-}
-
 std::vector<uint32> TravelMgr::GetFlightNodesInZone(uint32 zoneId, TeamId team, uint32 excludeNode) const
 {
     auto const& cache = (team == TEAM_ALLIANCE) ? allianceFlightMasterCache : hordeFlightMasterCache;

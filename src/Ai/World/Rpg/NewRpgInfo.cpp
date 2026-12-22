@@ -49,6 +49,7 @@ void NewRpgInfo::ChangeToTravelFlight(uint32 flightMasterEntry, WorldPosition fl
     flight.flightMasterPos = flightMasterPos;
     flight.path = std::move(path);
     flight.inFlight = false;
+    flight.routeStarted = false;
     data = flight;
 }
 
@@ -210,6 +211,7 @@ std::string NewRpgInfo::ToString()
             out << "\nfromNode: " << arg.path[0];
             out << "\ntoNode: " << arg.path[arg.path.size() - 1];
             out << "\ninFlight: " << arg.inFlight;
+            out << "\nrouteStarted: " << arg.routeStarted;
         }
         else if constexpr (std::is_same_v<T, OutdoorPvP>)
         {

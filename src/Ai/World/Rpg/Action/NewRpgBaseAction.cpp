@@ -39,12 +39,12 @@
 #include "StatsWeightCalculator.h"
 #include "Timer.h"
 #include "TravelMgr.h"
+#include "TravelNode.h"
 #include "World.h"
 #include "G3D/Vector2.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <unordered_map>
 
 namespace
 {
@@ -161,76 +161,6 @@ namespace
         }
 
         return distance;
-    }
-
-    uint64 TaxiEdgeKey(uint32 from, uint32 to)
-    {
-        return (uint64(from) << 32) | uint64(to);
-    }
-
-    std::unordered_map<uint64, uint32> const& TaxiPathByEdge()
-    {
-        static std::unordered_map<uint64, uint32> const paths = []
-        {
-            std::unordered_map<uint64, uint32> result;
-            for (uint32 i = 0; i < sTaxiPathStore.GetNumRows(); ++i)
-            {
-                TaxiPathEntry const* entry = sTaxiPathStore.LookupEntry(i);
-                if (entry)
-                    result.emplace(TaxiEdgeKey(entry->from, entry->to), entry->ID);
-            }
-            return result;
-        }();
-        return paths;
-    }
-
-    float TaxiRouteLength(std::vector<uint32> const& path)
-    {
-        if (path.size() < 2)
-            return 0.0f;
-
-        float length = 0.0f;
-        for (size_t i = 1; i < path.size(); ++i)
-        {
-            TaxiNodesEntry const* from = sTaxiNodesStore.LookupEntry(path[i - 1]);
-            TaxiNodesEntry const* to = sTaxiNodesStore.LookupEntry(path[i]);
-            if (!from || !to || from->map_id != to->map_id)
-                return 0.0f;
-
-            float segment = 0.0f;
-            auto const& pathsByEdge = TaxiPathByEdge();
-            auto const edge = pathsByEdge.find(TaxiEdgeKey(path[i - 1], path[i]));
-            if (edge != pathsByEdge.end() && edge->second < sTaxiPathNodesByPath.size())
-            {
-                TaxiPathNodeList const& nodes = sTaxiPathNodesByPath[edge->second];
-                for (size_t j = 1; j < nodes.size(); ++j)
-                {
-                    TaxiPathNodeEntry const* previous = nodes[j - 1];
-                    TaxiPathNodeEntry const* current = nodes[j];
-                    if (!previous || !current || previous->mapid != current->mapid)
-                    {
-                        segment = 0.0f;
-                        break;
-                    }
-                    float const dx = current->x - previous->x;
-                    float const dy = current->y - previous->y;
-                    float const dz = current->z - previous->z;
-                    segment += std::sqrt(dx * dx + dy * dy + dz * dz);
-                }
-            }
-
-            // Fall back to the node-to-node distance only when the waypoint list is unavailable.
-            if (segment <= 0.0f)
-            {
-                float const dx = to->x - from->x;
-                float const dy = to->y - from->y;
-                float const dz = to->z - from->z;
-                segment = std::sqrt(dx * dx + dy * dy + dz * dz);
-            }
-            length += segment;
-        }
-
-        return length;
     }
 
     void GetWalkPathLength(Player* bot, WorldPosition const& destination, float& length)
@@ -1026,6 +956,41 @@ WorldPosition NewRpgBaseAction::SelectRandomCampPos(Player* bot)
     return dest;
 }
 
+uint32 NewRpgBaseAction::GetTaxiNodeForCreature(Creature* creature)
+{
+    if (!creature || !creature->IsInWorld())
+        return 0;
+
+    return sObjectMgr->GetNearestTaxiNode(creature->GetPositionX(), creature->GetPositionY(),
+                                          creature->GetPositionZ(), creature->GetMapId(), bot->GetTeamId());
+}
+
+bool NewRpgBaseAction::DiscoverFlightPath(Creature* flightMaster)
+{
+    if (!flightMaster || !flightMaster->IsInWorld() ||
+        !flightMaster->HasNpcFlag(UNIT_NPC_FLAG_FLIGHTMASTER))
+        return false;
+
+    uint32 const nodeId = GetTaxiNodeForCreature(flightMaster);
+    if (!nodeId || bot->m_taxi.IsTaximaskNodeKnown(nodeId))
+        return false;
+
+    bot->GetSession()->SendLearnNewTaxiNode(flightMaster);
+    LOG_DEBUG("playerbots", "[New RPG] {} learned flight point node {} from {}", bot->GetName(), nodeId,
+              flightMaster->GetName());
+    return true;
+}
+
+bool NewRpgBaseAction::LearnFlightPoint(uint32 nodeId)
+{
+    if (!nodeId || !sTaxiNodesStore.LookupEntry(nodeId) || bot->m_taxi.IsTaximaskNodeKnown(nodeId))
+        return false;
+
+    bot->GetSession()->SendDiscoverNewTaxiNode(nodeId);
+    LOG_DEBUG("playerbots", "[New RPG] {} learned flight point node {}", bot->GetName(), nodeId);
+    return true;
+}
+
 bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, WorldPosition& flightMasterPos,
                                                   std::vector<uint32>& path, bool questAware)
 {
@@ -1053,16 +1018,31 @@ bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, Wor
 
             float const runSpeed = std::max(bot->GetSpeed(MOVE_RUN), 1.0f);
             float const flightSpeed = std::max(sWorld->getFloatConfig(CONFIG_TAXI_FLIGHT_SPEED), runSpeed);
+            uint32 const mountSlot = bot->GetTeamId() == TEAM_ALLIANCE ? 1 : 0;
             for (ReachableFlightMaster const& origin : origins)
             {
-                for (std::vector<uint32>& flightPath : sTravelMgr.GetReachableFlightPaths(bot, origin.info))
+                // Unknown taxi nodes remain eligible so the bot can discover new flight points.
+                for (TravelNodeMap::TaxiRoute const& flightRoute :
+                     sTravelNodeMap.GetTaxiRoutesToMap(origin.info->taxiNodeId, bot->GetMapId()))
                 {
-                    TaxiNodesEntry const* destination = sTaxiNodesStore.LookupEntry(flightPath.back());
-                    if (!destination || destination->map_id != bot->GetMapId())
+                    if (flightRoute.path.size() < 2)
                         continue;
 
-                    float const flightLength = TaxiRouteLength(flightPath);
-                    if (flightLength <= 0.0f)
+                    TaxiNodesEntry const* destination = sTaxiNodesStore.LookupEntry(flightRoute.path.back());
+                    if (!destination || destination->map_id != bot->GetMapId() ||
+                        !destination->MountCreatureID[mountSlot])
+                        continue;
+
+                    float flightLength = flightRoute.length;
+                    float flightTime = 0.0f;
+                    if (flightLength > 0.0f)
+                        flightTime = flightLength / flightSpeed;
+                    else if (flightRoute.time > 0.0f)
+                    {
+                        flightTime = flightRoute.time;
+                        flightLength = flightTime * flightSpeed;
+                    }
+                    else
                         continue;
 
                     float const remainingLength = DistanceToQuestPoints(destination, questPoints);
@@ -1071,11 +1051,11 @@ bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, Wor
 
                     ScoredFlightRoute route;
                     route.origin = origin.info;
-                    route.path = flightPath;
+                    route.path = flightRoute.path;
                     route.walkLength = origin.walkLength;
                     route.flightLength = flightLength;
                     route.remainingLength = remainingLength;
-                    route.score = route.walkLength / runSpeed + route.flightLength / flightSpeed +
+                    route.score = route.walkLength / runSpeed + flightTime +
                                   route.remainingLength / runSpeed;
                     scoredRoutes.push_back(std::move(route));
                 }

@@ -60,6 +60,9 @@ protected:
     static WorldPosition SelectRandomCampPos(Player* bot);
     bool SelectRandomFlightTaxiNode(uint32& flightMasterEntry, WorldPosition& flightMasterPos,
                                     std::vector<uint32>& path, bool questAware = false);
+    uint32 GetTaxiNodeForCreature(Creature* creature);
+    bool DiscoverFlightPath(Creature* flightMaster);
+    bool LearnFlightPoint(uint32 nodeId);
     bool RandomChangeStatus(std::vector<NewRpgStatus> candidateStatus);
     bool CheckRpgStatusAvailable(NewRpgStatus status);
 
