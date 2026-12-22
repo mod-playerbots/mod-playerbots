@@ -35,41 +35,18 @@ bool MalygosPositionAction::Execute(Event /*event*/)
 
     if (phase == MalygosPhase::P1 || intro)
     {
-        MalygosAggro const& aggro = GetMalygosAggro(botAI);
-        bool const isBossTank = aggro.mainTank || (!intro && aggro.victim);
+        MalygosP1Hold const hold = ResolveMalygosP1Hold(botAI, intro);
 
-        bool const gripDuty = !isBossTank && IsOnPowerSparkGripDuty(botAI);
-        MalygosP1Layout const& layout = GetMalygosP1Layout(bot);
-        bool const hunter = PlayerbotAI::IsRangedDps(bot) && bot->IsClass(CLASS_HUNTER);
-        bool const onStack = !isBossTank && !gripDuty && !hunter;
-        std::pair<float, float> const& spot = isBossTank ? layout.tank
-                                              : gripDuty ? layout.grip
-                                              : hunter   ? layout.hunter
-                                                         : layout.stack;
-        float const tolerance = gripDuty ? POWER_SPARK_GRIP_TOLERANCE : MALYGOS_P1_POSITION_TOLERANCE;
-
-        float spotX = spot.first;
-        float spotY = spot.second;
-
-        if (onStack && !intro && boss)
+        if (bot->GetDistance2d(hold.x, hold.y) > hold.tolerance)
         {
-            float const bossDist = boss->GetExactDist2d(spotX, spotY);
-            if (bossDist > MALYGOS_MELEE_HOLD_DISTANCE)
-            {
-                float const bossX = boss->GetPositionX();
-                float const bossY = boss->GetPositionY();
-                spotX = bossX + (spotX - bossX) / bossDist * MALYGOS_MELEE_HOLD_DISTANCE;
-                spotY = bossY + (spotY - bossY) / bossDist * MALYGOS_MELEE_HOLD_DISTANCE;
-            }
+            bool const urgent = hold.job == MalygosP1Job::Breath || hold.job == MalygosP1Job::Aggro;
+            return MoveTo(EOE_MAP_ID, hold.x, hold.y, bot->GetPositionZ(), false, false, false, false,
+                          urgent ? MovementPriority::MOVEMENT_FORCED : MovementPriority::MOVEMENT_COMBAT);
         }
 
-        if (bot->GetDistance2d(spotX, spotY) > tolerance)
-        {
-            return MoveTo(EOE_MAP_ID, spotX, spotY, bot->GetPositionZ(),
-                false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
-        }
-
-        if (isBossTank && boss)
+        bool const faces = hold.job == MalygosP1Job::Tank || hold.job == MalygosP1Job::Flank ||
+                           hold.job == MalygosP1Job::Aggro;
+        if (faces && boss)
             ServerFacade::instance().SetFacingTo(bot, boss);
         return false;
     }

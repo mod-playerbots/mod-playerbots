@@ -48,9 +48,40 @@ struct MalygosP1Layout
     std::pair<float, float> stack;
     std::pair<float, float> hunter;
     std::pair<float, float> grip;
+    std::pair<float, float> flank;
 };
 
 MalygosP1Layout const& GetMalygosP1Layout(Player* bot);
+
+enum class MalygosP1Job : uint8
+{
+    Tank,
+    Breath,
+    Aggro,
+    Flank,
+    Grip,
+    Hunter,
+    Pool,
+    Stack,
+};
+
+struct MalygosP1Hold
+{
+    float x = 0.0f;
+    float y = 0.0f;
+    float tolerance = MALYGOS_P1_POSITION_TOLERANCE;
+    MalygosP1Job job = MalygosP1Job::Stack;
+};
+
+MalygosP1Hold ResolveMalygosP1Hold(PlayerbotAI* botAI, bool intro);
+
+bool IsMalygosBreathCarrier(Player* bot);
+
+bool MalygosOwesFlank(PlayerbotAI* botAI);
+
+void UpdateMalygosThreatBrake(Player* bot);
+bool MalygosThreatBraked(Player* bot);
+void ReleaseMalygosThreatBrake(Player* bot);
 
 void GetLivePowerSparks(Player* bot, std::vector<Unit*>& out);
 bool AnyLivePowerSpark(Player* bot);

@@ -26,6 +26,10 @@ enum EyeOfEternityIDs
 
     SPELL_HASTE                         = 57060,
 
+    SPELL_ARCANE_BREATH_10              = 56272,
+    SPELL_ARCANE_BREATH_25              = 60072,
+    SPELL_POWER_SPARK_GROUND_BUFF       = 55852,
+
     SPELL_ARCANE_OVERLOAD_AURA          = 56432,
     SPELL_ARCANE_OVERLOAD_PROTECTION    = 56438,
     SPELL_SURGE_OF_POWER_P2             = 56505,
@@ -62,6 +66,24 @@ inline constexpr float MALYGOS_STACK_OFFSET = 12.0f;
 inline constexpr float MALYGOS_HUNTER_OFFSET = -14.0f;
 inline constexpr float MALYGOS_P1_POSITION_TOLERANCE = 5.0f;
 inline constexpr float MALYGOS_MELEE_HOLD_DISTANCE = 15.0f;
+inline constexpr float MALYGOS_FLANK_LATERAL = 24.0f;
+inline constexpr float MALYGOS_FLANK_TOLERANCE = 3.0f;
+inline constexpr float MALYGOS_PLATFORM_SPOT_RADIUS = 47.0f;
+
+inline constexpr float MALYGOS_THREAT_CAP = 0.9f;
+inline constexpr float MALYGOS_THREAT_RELEASE = 0.8f;
+inline constexpr float MALYGOS_AREA_THREAT_REACH = 30.0f;
+
+inline constexpr float MALYGOS_BREATH_RANGE = 40.0f;
+inline constexpr float MALYGOS_BREATH_HALF_ANGLE = static_cast<float>(M_PI) / 6.0f;
+
+inline constexpr float POWER_SPARK_POOL_SHIFT = 5.0f;
+inline constexpr float POWER_SPARK_POOL_TOLERANCE = 2.0f;
+inline constexpr float POWER_SPARK_POOL_MELEE_MARGIN = 0.5f;
+inline constexpr float POWER_SPARK_POOL_CLEARANCE = 15.0f;
+inline constexpr float POWER_SPARK_POOL_STACK_REACH = 25.0f;
+inline constexpr float POWER_SPARK_POOL_CONE_MARGIN = static_cast<float>(M_PI) / 36.0f;
+inline constexpr uint32 POWER_SPARK_POOL_MIN_MS = 5000;
 
 inline constexpr float POWER_SPARK_BUFF_RADIUS = 12.0f;
 inline constexpr float POWER_SPARK_GRIP_OFFSET = 4.5f;

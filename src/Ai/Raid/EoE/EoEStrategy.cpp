@@ -7,6 +7,8 @@
 #include "EoEStrategy.h"
 #include "EoEDefinitions.h"
 
+void RaidEoEStrategy::OnTick() { EoEMalygosDefinition().OnTick(botAI); }
+
 void RaidEoEStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     EoEMalygosDefinition().AddTriggerNodes(triggers);

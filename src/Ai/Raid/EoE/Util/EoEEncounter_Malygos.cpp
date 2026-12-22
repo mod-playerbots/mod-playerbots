@@ -6,12 +6,14 @@
 
 #include "EoEEncounter_Malygos.h"
 #include "CellImpl.h"
+#include "EncounterHelpers.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "InstanceScript.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
+#include "RaidCombatHelpers.h"
 #include "RaidInstanceState.h"
 #include "SpellAuraEffects.h"
 #include "Timer.h"
@@ -57,6 +59,7 @@ struct MalygosInstanceState
     ObjectGuid boss;
     LayoutCacheEntry layout;
     std::unordered_map<uint32 /*entry*/, CreatureCacheEntry> creatures;
+    GuidUnorderedSet threatBrake;
 };
 
 RaidInstanceState<MalygosInstanceState> malygosStates;
@@ -112,15 +115,94 @@ std::vector<ObjectGuid> const& GetEoECreatureGuids(Player* bot, uint32 entry)
     return cached.guids;
 }
 
-std::pair<float, float> MalygosP1Spot(float angle, float offset)
+std::pair<float, float> MalygosP1Spot(float angle, float offset, float lateral = 0.0f)
 {
-    return {MALYGOS_CENTER_POSITION.first + std::cos(angle) * offset,
-            MALYGOS_CENTER_POSITION.second + std::sin(angle) * offset};
+    return {MALYGOS_CENTER_POSITION.first + std::cos(angle) * offset - std::sin(angle) * lateral,
+            MALYGOS_CENTER_POSITION.second + std::sin(angle) * offset + std::cos(angle) * lateral};
 }
 
 bool IsLivePowerSpark(Unit* spark)
 {
     return spark->IsAlive() && !spark->HasUnitFlag(UnitFlags(UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE));
+}
+
+float Distance(float x, float y, std::pair<float, float> const& spot)
+{
+    return std::hypot(x - spot.first, y - spot.second);
+}
+
+bool OutsideBreathCone(float x, float y, Unit* boss, std::pair<float, float> const& tank)
+{
+    float const bossX = boss->GetPositionX();
+    float const bossY = boss->GetPositionY();
+    float const toBoss = std::hypot(x - bossX, y - bossY);
+    if (toBoss > MALYGOS_BREATH_RANGE + POWER_SPARK_POOL_TOLERANCE)
+        return true;
+    if (toBoss <= POWER_SPARK_POOL_TOLERANCE)
+        return false;
+
+    float const off = std::fabs(std::remainder(
+        std::atan2(y - bossY, x - bossX) - std::atan2(tank.second - bossY, tank.first - bossX), EOE_TWO_PI));
+    float const spread = std::asin(POWER_SPARK_POOL_TOLERANCE / toBoss) + POWER_SPARK_POOL_CONE_MARGIN;
+    return off > MALYGOS_BREATH_HALF_ANGLE + spread;
+}
+
+bool PoolSpotUsable(float x, float y, Unit* boss, MalygosP1Layout const& layout)
+{
+    return Distance(x, y, MALYGOS_CENTER_POSITION) <= MALYGOS_PLATFORM_SPOT_RADIUS &&
+           Distance(x, y, layout.tank) >= POWER_SPARK_POOL_CLEARANCE &&
+           Distance(x, y, layout.flank) >= POWER_SPARK_POOL_CLEARANCE && OutsideBreathCone(x, y, boss, layout.tank);
+}
+
+bool FindPowerSparkPool(Player* bot, Unit* boss, MalygosP1Layout const& layout, std::pair<float, float> const& stack,
+                        std::pair<float, float>& out)
+{
+    bool const melee = !PlayerbotAI::IsRanged(bot);
+    float const bossX = boss->GetPositionX();
+    float const bossY = boss->GetPositionY();
+    float const meleeLimit = bot->GetMeleeRange(boss) - POWER_SPARK_POOL_TOLERANCE - POWER_SPARK_POOL_MELEE_MARGIN;
+
+    bool found = false;
+    float best = POWER_SPARK_POOL_STACK_REACH;
+    for (ObjectGuid const& guid : GetEoECreatureGuids(bot, NPC_POWER_SPARK))
+    {
+        Unit* corpse = ObjectAccessor::GetUnit(*bot, guid);
+        if (!corpse || IsLivePowerSpark(corpse))
+            continue;
+
+        Aura const* pool = corpse->GetAura(SPELL_POWER_SPARK_GROUND_BUFF);
+        if (!pool || pool->GetDuration() < static_cast<int32>(POWER_SPARK_POOL_MIN_MS))
+            continue;
+
+        float const corpseX = corpse->GetPositionX();
+        float const corpseY = corpse->GetPositionY();
+        float const toBoss = std::hypot(bossX - corpseX, bossY - corpseY);
+
+        float shift = 0.0f;
+        if (melee)
+        {
+            shift = std::max(0.0f, toBoss - meleeLimit);
+            if (shift > POWER_SPARK_POOL_SHIFT)
+                continue;
+        }
+
+        float x = corpseX;
+        float y = corpseY;
+        if (shift > 0.0f && toBoss > EOE_DIRECTION_EPSILON)
+        {
+            x += (bossX - corpseX) / toBoss * shift;
+            y += (bossY - corpseY) / toBoss * shift;
+        }
+
+        float const fromStack = Distance(x, y, stack);
+        if (fromStack > best || !PoolSpotUsable(x, y, boss, layout))
+            continue;
+
+        best = fromStack;
+        out = {x, y};
+        found = true;
+    }
+    return found;
 }
 }
 
@@ -300,7 +382,114 @@ MalygosP1Layout const& GetMalygosP1Layout(Player* bot)
     cached.layout.stack = MalygosP1Spot(angle, MALYGOS_STACK_OFFSET);
     cached.layout.hunter = MalygosP1Spot(angle, MALYGOS_HUNTER_OFFSET);
     cached.layout.grip = MalygosP1Spot(angle, POWER_SPARK_GRIP_OFFSET);
+    cached.layout.flank = MalygosP1Spot(angle, MALYGOS_STACK_OFFSET, MALYGOS_FLANK_LATERAL);
     return cached.layout;
+}
+
+bool IsMalygosBreathCarrier(Player* bot)
+{
+    return bot->HasAura(SPELL_ARCANE_BREATH_25) || bot->HasAura(SPELL_ARCANE_BREATH_10);
+}
+
+bool MalygosOwesFlank(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    if (bot->GetVehicle() || GetMalygosPhase(bot) != MalygosPhase::P1)
+        return false;
+
+    MalygosAggro const& aggro = GetMalygosAggro(botAI);
+    if (aggro.mainTank || (!aggro.victim && !IsMalygosBreathCarrier(bot)))
+        return false;
+
+    MalygosP1Hold const hold = ResolveMalygosP1Hold(botAI, false);
+    return bot->GetDistance2d(hold.x, hold.y) > hold.tolerance;
+}
+
+MalygosP1Hold ResolveMalygosP1Hold(PlayerbotAI* botAI, bool intro)
+{
+    Player* bot = botAI->GetBot();
+    MalygosP1Layout const& layout = GetMalygosP1Layout(bot);
+    MalygosAggro const& aggro = GetMalygosAggro(botAI);
+    Unit* boss = GetMalygos(bot);
+
+    MalygosP1Hold hold;
+    auto const place = [&hold](std::pair<float, float> const& spot, MalygosP1Job job, float tolerance)
+    {
+        hold.x = spot.first;
+        hold.y = spot.second;
+        hold.job = job;
+        hold.tolerance = tolerance;
+    };
+
+    std::pair<float, float> stack = layout.stack;
+    if (!intro && boss)
+    {
+        float const bossDist = boss->GetExactDist2d(stack.first, stack.second);
+        if (bossDist > MALYGOS_MELEE_HOLD_DISTANCE)
+        {
+            float const bossX = boss->GetPositionX();
+            float const bossY = boss->GetPositionY();
+            stack = {bossX + (stack.first - bossX) / bossDist * MALYGOS_MELEE_HOLD_DISTANCE,
+                     bossY + (stack.second - bossY) / bossDist * MALYGOS_MELEE_HOLD_DISTANCE};
+        }
+    }
+
+    std::pair<float, float> pool;
+    if (aggro.mainTank)
+        place(layout.tank, MalygosP1Job::Tank, MALYGOS_P1_POSITION_TOLERANCE);
+    else if (!intro && IsMalygosBreathCarrier(bot))
+        place(layout.flank, MalygosP1Job::Breath, MALYGOS_FLANK_TOLERANCE);
+    else if (!intro && aggro.victim)
+        place(layout.flank, MalygosP1Job::Aggro, MALYGOS_FLANK_TOLERANCE);
+    else if (PlayerbotAI::IsTank(bot))
+        place(layout.flank, MalygosP1Job::Flank, MALYGOS_FLANK_TOLERANCE);
+    else if (IsOnPowerSparkGripDuty(botAI))
+        place(layout.grip, MalygosP1Job::Grip, POWER_SPARK_GRIP_TOLERANCE);
+    else if (PlayerbotAI::IsRangedDps(bot) && bot->IsClass(CLASS_HUNTER))
+        place(layout.hunter, MalygosP1Job::Hunter, MALYGOS_P1_POSITION_TOLERANCE);
+    else if (!intro && boss && IsRaidDpsBot(bot) && FindPowerSparkPool(bot, boss, layout, stack, pool))
+        place(pool, MalygosP1Job::Pool, POWER_SPARK_POOL_TOLERANCE);
+    else
+        place(stack, MalygosP1Job::Stack, MALYGOS_P1_POSITION_TOLERANCE);
+
+    return hold;
+}
+
+void UpdateMalygosThreatBrake(Player* bot)
+{
+    MalygosInstanceState& state = MalygosStateFor(bot);
+    bool const held = state.threatBrake.count(bot->GetGUID()) != 0;
+
+    bool braked = false;
+    if (!bot->GetVehicle() && GetMalygosPhase(bot) == MalygosPhase::P1 && IsRaidDpsBot(bot))
+    {
+        Unit* boss = GetMalygos(bot);
+        Player* tank = EncounterHelpers::GetGroupMainTank(bot);
+        if (boss && tank && tank != bot)
+        {
+            float const top = boss->GetThreatMgr().GetThreat(tank);
+            float const own = boss->GetThreatMgr().GetThreat(bot);
+            float const share = held ? MALYGOS_THREAT_RELEASE : MALYGOS_THREAT_CAP;
+            braked = top > 0.0f && own > 0.0f && own >= share * top;
+        }
+    }
+
+    if (braked && !held)
+        state.threatBrake.insert(bot->GetGUID());
+    else if (!braked && held)
+        state.threatBrake.erase(bot->GetGUID());
+}
+
+bool MalygosThreatBraked(Player* bot)
+{
+    MalygosInstanceState* state = malygosStates.Find(bot->GetInstanceId());
+    return state && state->threatBrake.count(bot->GetGUID()) != 0;
+}
+
+void ReleaseMalygosThreatBrake(Player* bot)
+{
+    if (MalygosInstanceState* state = malygosStates.Find(bot->GetInstanceId()))
+        state->threatBrake.clear();
 }
 
 void GetLivePowerSparks(Player* bot, std::vector<Unit*>& out)
@@ -412,7 +601,7 @@ Unit* GetPowerSparkToSnare(PlayerbotAI* botAI)
 bool IsOnPowerSparkGripDuty(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    if (!bot->IsClass(CLASS_DEATH_KNIGHT) || bot->GetVehicle())
+    if (!bot->IsClass(CLASS_DEATH_KNIGHT) || bot->GetVehicle() || PlayerbotAI::IsTank(bot))
         return false;
 
     uint32 const gripId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", "death grip")->Get();

@@ -17,6 +17,8 @@ bool MalygosTrigger::IsActive()
     return phase == MalygosPhase::P1 || phase == MalygosPhase::P2 || phase == MalygosPhase::Transition;
 }
 
+bool MalygosFlankTrigger::IsActive() { return MalygosOwesFlank(botAI); }
+
 bool PowerSparkTrigger::IsActive() { return GetMalygosPhase(bot) == MalygosPhase::P1 && AnyLivePowerSpark(bot); }
 
 bool MalygosBubbleTrigger::IsActive()

@@ -30,10 +30,9 @@ bool Phase1TankedAndNotMainTank(PlayerbotAI* botAI)
     return Phase1(botAI) && !GetMalygosAggro(botAI).mainTank && GetMalygosAggro(botAI).victimIsTank;
 }
 
-bool Phase1NotBossTank(PlayerbotAI* botAI)
-{
-    return Phase1(botAI) && !GetMalygosAggro(botAI).mainTank && !GetMalygosAggro(botAI).victim;
-}
+void TickMalygos(PlayerbotAI* botAI) { UpdateMalygosThreatBrake(botAI->GetBot()); }
+
+void EndMalygosFight(PlayerbotAI* botAI) { ReleaseMalygosThreatBrake(botAI->GetBot()); }
 
 bool Phase1BossVictim(PlayerbotAI* botAI) { return Phase1(botAI) && GetMalygosAggro(botAI).victim; }
 bool Phase1NotMainTank(PlayerbotAI* botAI) { return Phase1(botAI) && !GetMalygosAggro(botAI).mainTank; }
@@ -53,9 +52,14 @@ constexpr EncounterGate MalygosGate{&MalygosGateOpen, &BossStateGateLive, nullpt
 
 void DefineMalygos(EncounterBuilder& e)
 {
+    e.Tick(TickMalygos);
+    e.OnFightEnd(EndMalygosFight);
+
     e.Node<MalygosTrigger, MalygosPositionAction>(ACTION_MOVE);
     e.Node<MalygosTrigger, MalygosTargetAction>(ACTION_RAID + 1);
     e.Node<MalygosTrigger, MalygosSpellstealAction>(ACTION_RAID + 2);
+
+    e.Node<MalygosFlankTrigger, MalygosPositionAction>(ACTION_EMERGENCY + 1);
 
     e.Node<PowerSparkTrigger, PullPowerSparkAction>(ACTION_RAID + 3);
     e.Node<PowerSparkTrigger, KillPowerSparkAction>(ACTION_RAID + 2);
@@ -81,11 +85,14 @@ void DefineMalygos(EncounterBuilder& e)
 
     e.OwnTargeting("malygos", Role::Dps, Phase1, Family::DpsAssist);
 
-    e.OwnMovement("malygos", Role::Any, Phase1NotBossTank, Family::ReachHeal,
+    e.OwnMovement("malygos", Role::Any, Phase1NotMainTank, Family::ReachHeal,
                   {MalygosPositionAction::Name, MalygosTargetAction::Name, KillPowerSparkAction::Name});
-    e.Block("malygos", Role::Any, Phase1NotBossTank, Family::Charge);
+    e.Block("malygos", Role::Any, Phase1NotMainTank, Family::Charge);
 
     e.Block("malygos", Role::Any, Phase1NotMainTank, Family::TankAssist);
+
+    e.LiveMultiplier<MalygosThreatBrakeMultiplier>(Family::Spell | Family::Melee);
+    e.Multiplier<MalygosTricksMultiplier>(Family::Spell);
 
     e.Block("malygos", Role::Any, Phase2Riding, Family::Charge);
 

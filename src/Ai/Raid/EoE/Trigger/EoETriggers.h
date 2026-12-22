@@ -21,6 +21,15 @@ public:
     bool IsActive() override;
 };
 
+class MalygosFlankTrigger : public Trigger
+{
+public:
+    static constexpr char const* Name = "malygos flank";
+
+    MalygosFlankTrigger(PlayerbotAI* botAI) : Trigger(botAI, Name) {}
+    bool IsActive() override;
+};
+
 class PowerSparkTrigger : public Trigger
 {
 public:
