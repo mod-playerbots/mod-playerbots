@@ -1403,6 +1403,11 @@ Playerbots.RandomBotNonCombatStrategies = ""
 # Additional altbot strategies
 # Strategies added here are applied to all altbots, in addition (or subtraction) to spec/role-based default strategies.
 # These rules are processed after the defaults.
+# Example for NonCombatStrategies: "+silent". It stops most whispers and say, yell, party and raid lines that do not
+# answer a command. Examples are "Added <name> instance strategy" and "I am out of reagents for ...".
+# It does not stop guild, world and channel chat (EnableBroadcasts), the "reveal" strategy, TellWhenAvoidAoe, or emote
+# replies.
+# Send "nc +silent" or "nc -silent" to a bot or to the party to change it in the game.
 Playerbots.CombatStrategies = ""
 Playerbots.NonCombatStrategies = ""
 

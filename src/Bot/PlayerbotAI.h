@@ -645,6 +645,23 @@ public:
     std::unordered_set<uint32> lowPriorityQuest;
     time_t bgReleaseAttemptTime = 0;
     ForceRebuffState forceRebuff;
+    // While the scope exists, the chat of the bot is an answer to a player and IsSilenced returns false.
+    // A scope with replying = false keeps the state of the outer scope.
+    class ReplyScope
+    {
+    public:
+        ReplyScope(PlayerbotAI* botAI, bool replying) : _botAI(botAI), _wasReplying(botAI->_replyingToPlayer)
+        {
+            _botAI->_replyingToPlayer = _wasReplying || replying;
+        }
+        ~ReplyScope() { _botAI->_replyingToPlayer = _wasReplying; }
+        ReplyScope(ReplyScope const&) = delete;
+        ReplyScope& operator=(ReplyScope const&) = delete;
+
+    private:
+        PlayerbotAI* _botAI;
+        bool const _wasReplying;
+    };
 
     // Schedules a callback to run once after <delayMs> milliseconds.
     void AddTimedEvent(std::function<void()> callback, uint32 delayMs);
@@ -653,6 +670,9 @@ private:
     static void _fillGearScoreData(Player* player, Item* item, std::vector<uint32>* gearScore, uint32& twoHandScore,
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
+    // True when a strategy silences the bot and the bot does not answer a player.
+    bool IsSilenced() const;
+    bool _replyingToPlayer = false;
     void UpdateAIGroupMaster();
     Item* FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const;
     void ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const;
