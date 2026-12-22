@@ -6,6 +6,7 @@
 
 #include "PlayerbotAI.h"
 #include "AiFactory.h"
+#include "AreaDefines.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
 #include "CharacterPackets.h"
@@ -64,6 +65,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 
 namespace
 {
@@ -1802,168 +1804,73 @@ std::vector<std::string> PlayerbotAI::GetStrategies(BotState type)
 
 void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 {
-    static const std::vector<std::string> allInstanceStrategies =
-    {
-        "aq20", "aq40", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
-        "maraudon", "moltencore", "naxx", "onyxia", "rs", "ssc", "sunwell", "tbc-ac", "tbc-mech", "tbc-mgt",
-        "tbc-ramp", "tbc-seth", "tbc-ub", "tempestkeep", "ulduar", "voa", "wotlk-an", "wotlk-cos",
-        "wotlk-dtk", "wotlk-eoe", "wotlk-fos", "wotlk-gd", "wotlk-hol", "wotlk-hos", "wotlk-nex",
-        "wotlk-occ", "wotlk-ok", "wotlk-os", "wotlk-pos", "wotlk-toc", "wotlk-uk", "wotlk-up",
-        "wotlk-vh", "zulaman", "zulgurub"
+    static std::unordered_map<uint32, std::string> const instanceStrategies = {
+        // Vanilla
+        {MAP_RUINS_OF_AHN_QIRAJ, "aq20"},
+        {MAP_AHN_QIRAJ_TEMPLE, "aq40"},
+        {MAP_BLACKWING_LAIR, "bwl"},
+        {MAP_MARAUDON, "maraudon"},
+        {MAP_MOLTEN_CORE, "moltencore"},
+        {MAP_ZUL_GURUB, "zulgurub"},
+
+        // The Burning Crusade
+        {MAP_BLACK_TEMPLE, "blacktemple"},
+        {MAP_GRUULS_LAIR, "gruulslair"},
+        {MAP_THE_BATTLE_FOR_MOUNT_HYJAL, "hyjal"},
+        {MAP_KARAZHAN, "karazhan"},
+        {MAP_MAGTHERIDONS_LAIR, "magtheridon"},
+        {MAP_COILFANG_SERPENTSHRINE_CAVERN, "ssc"},
+        {MAP_THE_SUNWELL, "sunwell"},
+        {MAP_AUCHINDOUN_AUCHENAI_CRYPTS, "tbc-ac"},
+        {MAP_TEMPEST_KEEP_THE_MECHANAR, "tbc-mech"},
+        {MAP_MAGISTERS_TERRACE, "tbc-mgt"},
+        {MAP_HELLFIRE_CITADEL_RAMPARTS, "tbc-ramp"},
+        {MAP_AUCHINDOUN_SETHEKK_HALLS, "tbc-seth"},
+        {MAP_COILFANG_THE_UNDERBOG, "tbc-ub"},
+        {MAP_TEMPEST_KEEP, "tempestkeep"},  // Tempest Keep: The Eye
+        {MAP_ZUL_AMAN, "zulaman"},
+
+        // Wrath of the Lich King
+        {MAP_ICECROWN_CITADEL, "icc"},
+        {MAP_NAXXRAMAS, "naxx"},
+        {MAP_ONYXIAS_LAIR, "onyxia"},
+        {MAP_THE_RUBY_SANCTUM, "rs"},
+        {MAP_ULDUAR, "ulduar"},
+        {MAP_VAULT_OF_ARCHAVON, "voa"},
+        {MAP_AZJOL_NERUB, "wotlk-an"},
+        {MAP_THE_CULLING_OF_STRATHOLME, "wotlk-cos"},
+        {MAP_DRAK_THARON_KEEP, "wotlk-dtk"},
+        {MAP_THE_EYE_OF_ETERNITY, "wotlk-eoe"},
+        {MAP_THE_FORGE_OF_SOULS, "wotlk-fos"},
+        {MAP_GUNDRAK, "wotlk-gd"},
+        {MAP_HALLS_OF_LIGHTNING, "wotlk-hol"},
+        {MAP_HALLS_OF_STONE, "wotlk-hos"},
+        {MAP_THE_NEXUS, "wotlk-nex"},
+        {MAP_THE_OCULUS, "wotlk-occ"},
+        {MAP_AHN_KAHET_THE_OLD_KINGDOM, "wotlk-ok"},
+        {MAP_THE_OBSIDIAN_SANCTUM, "wotlk-os"},
+        {MAP_PIT_OF_SARON, "wotlk-pos"},
+        {MAP_TRIAL_OF_THE_CHAMPION, "wotlk-toc"},
+        {MAP_UTGARDE_KEEP, "wotlk-uk"},
+        {MAP_UTGARDE_PINNACLE, "wotlk-up"},
+        {MAP_VIOLET_HOLD, "wotlk-vh"},
     };
 
-    for (std::string const& strat : allInstanceStrategies)
+    for (auto const& entry : instanceStrategies)
     {
-        engines[BOT_STATE_COMBAT]->removeStrategy(strat);
-        engines[BOT_STATE_NON_COMBAT]->removeStrategy(strat);
+        engines[BOT_STATE_COMBAT]->removeStrategy(entry.second);
+        engines[BOT_STATE_NON_COMBAT]->removeStrategy(entry.second);
     }
 
-    std::string strategyName;
-    switch (mapId)
-    {
-        case 249:
-            strategyName = "onyxia";  // Onyxia's Lair
-            break;
-        case 309:
-            strategyName = "zulgurub";  // Zul'Gurub
-            break;
-        case 349:
-            strategyName = "maraudon";  // Maraudon
-            break;
-        case 409:
-            strategyName = "moltencore";  // Molten Core
-            break;
-        case 469:
-            strategyName = "bwl";  // Blackwing Lair
-            break;
-        case 509:
-            strategyName = "aq20";  // Ruins of Ahn'Qiraj
-            break;
-        case 531:
-            strategyName = "aq40";  // Temple of Ahn'Qiraj
-            break;
-        case 532:
-            strategyName = "karazhan";  // Karazhan
-            break;
-        case 533:
-            strategyName = "naxx";  // Naxxramas
-            break;
-        case 534:
-            strategyName = "hyjal";  // The Battle for Mount Hyjal (Hyjal Summit)
-            break;
-        case 543:
-            strategyName = "tbc-ramp";  // Hellfire Citadel: Hellfire Ramparts
-            break;
-        case 544:
-            strategyName = "magtheridon";  // Magtheridon's Lair
-            break;
-        case 546:
-            strategyName = "tbc-ub";  // Coilfang Reservoir: The Underbog
-            break;
-        case 548:
-            strategyName = "ssc";  // Serpentshrine Cavern
-            break;
-        case 550:
-            strategyName = "tempestkeep";  // Tempest Keep: The Eye
-            break;
-        case 556:
-            strategyName = "tbc-seth";  // Auchindoun: Sethekk Halls
-            break;
-        case 554:
-            strategyName = "tbc-mech";  // Tempest Keep: The Mechanar
-            break;
-        case 558:
-            strategyName = "tbc-ac";  // Auchindoun: Auchenai Crypts
-            break;
-        case 564:
-            strategyName = "blacktemple";  // Black Temple
-            break;
-        case 565:
-            strategyName = "gruulslair";  // Gruul's Lair
-            break;
-        case 568:
-            strategyName = "zulaman";  // Zul'Aman
-            break;
-        case 574:
-            strategyName = "wotlk-uk";  // Utgarde Keep
-            break;
-        case 575:
-            strategyName = "wotlk-up";  // Utgarde Pinnacle
-            break;
-        case 576:
-            strategyName = "wotlk-nex";  // The Nexus
-            break;
-        case 578:
-            strategyName = "wotlk-occ";  // The Oculus
-            break;
-        case 580:
-            strategyName = "sunwell";  // Sunwell Plateau
-            break;
-        case 585:
-            strategyName = "tbc-mgt";  // Magisters' Terrace
-            break;
-        case 595:
-            strategyName = "wotlk-cos";  // The Culling of Stratholme
-            break;
-        case 599:
-            strategyName = "wotlk-hos";  // Halls of Stone
-            break;
-        case 600:
-            strategyName = "wotlk-dtk";  // Drak'Tharon Keep
-            break;
-        case 601:
-            strategyName = "wotlk-an";  // Azjol-Nerub
-            break;
-        case 602:
-            strategyName = "wotlk-hol";  // Halls of Lightning
-            break;
-        case 603:
-            strategyName = "ulduar";  // Ulduar
-            break;
-        case 604:
-            strategyName = "wotlk-gd";  // Gundrak
-            break;
-        case 608:
-            strategyName = "wotlk-vh";  // Violet Hold
-            break;
-        case 615:
-            strategyName = "wotlk-os";  // Obsidian Sanctum
-            break;
-        case 616:
-            strategyName = "wotlk-eoe";  // Eye Of Eternity
-            break;
-        case 619:
-            strategyName = "wotlk-ok";  // Ahn'kahet: The Old Kingdom
-            break;
-        case 624:
-            strategyName = "voa";  // Vault of Archavon
-            break;
-        case 631:
-            strategyName = "icc";  // Icecrown Citadel
-            break;
-        case 632:
-            strategyName = "wotlk-fos";  // The Forge of Souls
-            break;
-        case 650:
-            strategyName = "wotlk-toc";  // Trial of the Champion
-            break;
-        case 658:
-            strategyName = "wotlk-pos";  // Pit of Saron
-            break;
-        case 724:
-            strategyName = "rs";  // Ruby Sanctum
-            break;
-        default:
-            break;
-    }
-
-    if (strategyName.empty())
+    auto const it = instanceStrategies.find(mapId);
+    if (it == instanceStrategies.end())
         return;
 
+    std::string const& strategyName = it->second;
     engines[BOT_STATE_COMBAT]->addStrategy(strategyName);
     engines[BOT_STATE_NON_COMBAT]->addStrategy(strategyName);
 
-    if (tellMaster && !strategyName.empty())
+    if (tellMaster)
     {
         std::ostringstream out;
         out << "Added " << strategyName << " instance strategy";

@@ -61,7 +61,7 @@ bool ZulAmanRingStrangeGongAction::Execute(Event /*event*/)
     float const destX = gong->GetPositionX() + std::cos(angle) * targetDist;
     float const destY = gong->GetPositionY() + std::sin(angle) * targetDist;
 
-    return MoveTo(ZA_MAP_ID, destX, destY, gong->GetPositionZ());
+    return MoveTo(MAP_ZUL_AMAN, destX, destY, gong->GetPositionZ());
 }
 
 bool ZulAmanMisdirectBossToMainTankAction::Execute(Event /*event*/)
@@ -96,7 +96,7 @@ bool ZulAmanTanksPositionBossAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -147,7 +147,7 @@ bool AkilzonMoveToEyeOfTheStormAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        ZA_MAP_ID, target->GetPositionX(), target->GetPositionY(), bot->GetPositionZ(),
+        MAP_ZUL_AMAN, target->GetPositionX(), target->GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -203,7 +203,7 @@ bool NalorakkTanksPositionBossAction::Execute(Event event)
     }
 
     return MoveTo(
-        ZA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -244,7 +244,7 @@ bool JanalaiSpreadRangedInCircleAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -270,7 +270,7 @@ bool JanalaiAvoidFireBombsAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        ZA_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
+        MAP_ZUL_AMAN, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
 }
 
 // Bots kill the Hatcher marked with skull and leave the one marked with moon alone, so eggs do not
@@ -305,7 +305,7 @@ bool HalazziFirstAssistTankAttackSpiritLynxAction::Execute(Event event)
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
+        MAP_ZUL_AMAN, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -402,6 +402,6 @@ bool ZuljinPositionRangedForCyclonesAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }

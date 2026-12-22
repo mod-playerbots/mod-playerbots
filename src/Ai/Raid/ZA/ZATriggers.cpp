@@ -18,10 +18,10 @@ using namespace EncounterHelpers;
 
 bool ZulAmanNoEncounterInProgressTrigger::IsActive()
 {
-    if (IsEncounterInProgress(bot, ZA_MAP_ID))
+    if (IsEncounterInProgress(bot, MAP_ZUL_AMAN))
         return false;
 
-    return IsMechanicTrackerBot(bot, ZA_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_ZUL_AMAN);
 }
 
 // Harrison Jones makes the Strange Gong usable when he starts to bang it, and the gong becomes
@@ -31,7 +31,7 @@ bool ZulAmanNoEncounterInProgressTrigger::IsActive()
 bool ZulAmanStrangeGongCanBeRungTrigger::IsActive()
 {
     if (bot->GetExactDist2d(STRANGE_GONG_POSITION) > STRANGE_GONG_APPROACH_RADIUS ||
-        !IsMechanicTrackerBot(bot, ZA_MAP_ID))
+        !IsMechanicTrackerBot(bot, MAP_ZUL_AMAN))
     {
         return false;
     }
@@ -54,7 +54,7 @@ bool ZulAmanHunterShouldMisdirectTrigger::IsActiveInEncounter()
 
 bool AmanishiMedicineManSummonedWardTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, ZA_MAP_ID) &&
+    return IsMechanicTrackerBot(bot, MAP_ZUL_AMAN) &&
         FindThreatTarget(bot, "amani'shi medicine man");
 }
 
@@ -93,7 +93,7 @@ bool AkilzonElectricalStormIncomingTrigger::IsActiveInEncounter()
 
 bool AkilzonShouldTrackElectricalStormTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, ZA_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_ZUL_AMAN);
 }
 
 // Nalorakk <Bear Avatar>
@@ -182,7 +182,7 @@ bool HalazziShouldFocusAttacksTrigger::IsActiveInEncounter()
 
 bool HexLordMalacrassShouldPrioritizeAddsTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, ZA_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_ZUL_AMAN);
 }
 
 bool HexLordMalacrassChannelingWhirlwindTrigger::IsActiveInEncounter()

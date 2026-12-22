@@ -80,7 +80,7 @@ float KarazhanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     bool const isBloodlust = bot->getClass() == CLASS_SHAMAN &&
         (dynamic_cast<CastBloodlustAction*>(action) || dynamic_cast<CastHeroismAction*>(action));
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, KARA_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_KARAZHAN);
     if (!bossId)
         return 1.0f;
 

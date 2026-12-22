@@ -23,8 +23,8 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsBossInProgress(
-            bot, ZaHelpers::ZA_MAP_ID, ZaHelpers::Id(_boss)) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_ZUL_AMAN, ZaHelpers::Id(_boss)) &&
+            IsActiveInEncounter();
     }
 
 protected:

@@ -178,7 +178,7 @@ void RaidZulAmanStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValu
 {
     Player* bot = botAI->GetBot();
     if (type == TargetValueExclusionType::TankTarget &&
-        IsBossInProgress(bot, ZA_MAP_ID, Id(ZaBosses::DATA_JANALAI)))
+        IsBossInProgress(bot, MAP_ZUL_AMAN, Id(ZaBosses::DATA_JANALAI)))
     {
         AppendJanalaiTankExclusions(bot, exclusions);
     }

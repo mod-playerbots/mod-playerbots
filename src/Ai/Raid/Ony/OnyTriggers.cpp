@@ -111,10 +111,10 @@ bool OnyxiaPhaseThreeThreatHoldTrigger::IsActive()
 
 bool OnyxiaNoEncounterInProgressTrigger::IsActive()
 {
-    if (EncounterHelpers::IsEncounterInProgress(bot, OnyxiaHelpers::ONYXIAS_LAIR_MAP_ID))
+    if (EncounterHelpers::IsEncounterInProgress(bot, MAP_ONYXIAS_LAIR))
         return false;
 
-    return EncounterHelpers::IsMechanicTrackerBot(bot, OnyxiaHelpers::ONYXIAS_LAIR_MAP_ID);
+    return EncounterHelpers::IsMechanicTrackerBot(bot, MAP_ONYXIAS_LAIR);
 }
 
 OnyxiaAvoidEggsTrigger::OnyxiaAvoidEggsTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ony avoid eggs") {}

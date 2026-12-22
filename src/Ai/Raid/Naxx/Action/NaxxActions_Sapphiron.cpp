@@ -18,7 +18,7 @@ bool SapphironGroundPositionAction::Execute(Event /*event*/)
     if (PlayerbotAI::IsMainTank(bot))
     {
         if (AI_VALUE2(bool, "has aggro", "current target"))
-            return MoveTo(NAXX_MAP_ID, helper.mainTankPos.first, helper.mainTankPos.second, helper.GENERIC_HEIGHT, false, false, false,
+            return MoveTo(MAP_NAXXRAMAS, helper.mainTankPos.first, helper.mainTankPos.second, helper.GENERIC_HEIGHT, false, false, false,
                           false, MovementPriority::MOVEMENT_COMBAT);
 
         return false;
@@ -39,16 +39,16 @@ bool SapphironGroundPositionAction::Execute(Event /*event*/)
 
         float posX = helper.center.first + cos(angle) * distance;
         float posY = helper.center.second + sin(angle) * distance;
-        if (MoveTo(NAXX_MAP_ID, posX, posY, helper.GENERIC_HEIGHT, false, false, false, false, MovementPriority::MOVEMENT_COMBAT))
+        if (MoveTo(MAP_NAXXRAMAS, posX, posY, helper.GENERIC_HEIGHT, false, false, false, false, MovementPriority::MOVEMENT_COMBAT))
             return true;
 
-        return MoveInside(NAXX_MAP_ID, posX, posY, helper.GENERIC_HEIGHT, 2.0f, MovementPriority::MOVEMENT_COMBAT);
+        return MoveInside(MAP_NAXXRAMAS, posX, posY, helper.GENERIC_HEIGHT, 2.0f, MovementPriority::MOVEMENT_COMBAT);
     }
     else
     {
         std::vector<float> dest;
         if (helper.FindPosToAvoidChill(dest))
-            return MoveTo(NAXX_MAP_ID, dest[0], dest[1], dest[2], false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+            return MoveTo(MAP_NAXXRAMAS, dest[0], dest[1], dest[2], false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
     }
     return false;
 }
@@ -64,7 +64,7 @@ bool SapphironFlightPositionAction::Execute(Event /*event*/)
     {
         std::vector<float> dest;
         if (helper.FindPosToAvoidChill(dest))
-            return MoveTo(NAXX_MAP_ID, dest[0], dest[1], dest[2], false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+            return MoveTo(MAP_NAXXRAMAS, dest[0], dest[1], dest[2], false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
     }
     return false;
 }
@@ -98,7 +98,7 @@ bool SapphironFlightPositionAction::MoveToNearestIcebolt()
             float angle = boss->GetAngle(playerWithIcebolt);
             float posX = playerWithIcebolt->GetPositionX() + cos(angle) * 3.0f;
             float posY = playerWithIcebolt->GetPositionY() + sin(angle) * 3.0f;
-            if (MoveTo(NAXX_MAP_ID, posX, posY, helper.GENERIC_HEIGHT, false, false, false, false, MovementPriority::MOVEMENT_COMBAT))
+            if (MoveTo(MAP_NAXXRAMAS, posX, posY, helper.GENERIC_HEIGHT, false, false, false, false, MovementPriority::MOVEMENT_COMBAT))
                 return true;
 
             return MoveNear(playerWithIcebolt->GetMapId(), playerWithIcebolt->GetPositionX(), playerWithIcebolt->GetPositionY(),

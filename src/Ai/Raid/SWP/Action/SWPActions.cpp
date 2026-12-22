@@ -112,7 +112,7 @@ bool SunwellResetEncounterStatesAction::Execute(Event /*event*/)
     // encounter, so an out-of-encounter release is needed.
     reset |= ReleaseStaleRootFlag(bot);
 
-    if (!IsMechanicTrackerBot(bot, SWP_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_THE_SUNWELL))
         return reset;
 
     reset |= ClearStrategyTargetIcon(
@@ -130,7 +130,7 @@ bool SunwellAssignClassRolesAction::Execute(Event /*event*/)
 
 bool SunwellRemoveAuraAction::Execute(Event /*event*/)
 {
-    if (!IsEncounterInProgress(bot, SWP_MAP_ID))
+    if (!IsEncounterInProgress(bot, MAP_THE_SUNWELL))
         return ClearBurnAfterBrutallus() || ClearFireBloomAfterKiljaeden();
 
     uint32 const spellId = GetCancelableSelfImmunity(bot);

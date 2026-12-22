@@ -35,7 +35,7 @@ Unit* GetGruulsLairBoss(Player* bot, GruulBosses boss)
     if (boss == GruulBosses::DATA_HIGH_KING_MAULGAR)
         return GetMaulgarCouncilMember(bot, GruulNpcs::NPC_HIGH_KING_MAULGAR);
 
-    if (!IsBossInProgress(bot, GRUUL_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_GRUULS_LAIR, Id(boss)))
         return nullptr;
 
     return FindThreatTarget(bot, "gruul the dragonkiller");
@@ -65,7 +65,7 @@ bool IsBlindeyeTank(Player* bot)
 bool UpdateGruulClassRoles(PlayerbotAI* botAI)
 {
     GruulInstanceState& state = GruulState(botAI->GetBot()->GetInstanceId());
-    return UpdateClassRoleAssignments(botAI, GRUUL_MAP_ID, {
+    return UpdateClassRoleAssignments(botAI, MAP_GRUULS_LAIR, {
         { KROSH_MAGE_TANK_ROLE, state.kroshMageTank },
         { KIGGLER_MOONKIN_TANK_ROLE, state.kigglerMoonkinTank },
     });
@@ -119,7 +119,7 @@ bool IsKigglerMoonkinTank(PlayerbotAI* botAI)
 // Sorted by GUID so every warlock indexes the same Fel Stalker.
 GuidVector FindWildFelStalkerGuids(Player* bot)
 {
-    if (bot->GetMapId() != GRUUL_MAP_ID)
+    if (bot->GetMapId() != MAP_GRUULS_LAIR)
         return {};
 
     GuidVector guids = FindCreatureGuidsAround(
@@ -164,7 +164,7 @@ GuidVector FindMaulgarCouncilGuids(Player* bot)
 
 Unit* GetMaulgarCouncilMember(Player* bot, GruulNpcs npc)
 {
-    if (!IsBossInProgress(bot, GRUUL_MAP_ID, Id(GruulBosses::DATA_HIGH_KING_MAULGAR)))
+    if (!IsBossInProgress(bot, MAP_GRUULS_LAIR, Id(GruulBosses::DATA_HIGH_KING_MAULGAR)))
         return nullptr;
 
     GuidVector const& guids = GetInstanceObjectList(

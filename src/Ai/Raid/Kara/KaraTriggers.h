@@ -24,8 +24,8 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsBossInProgress(
-            bot, KaraHelpers::KARA_MAP_ID, KaraHelpers::Id(_boss)) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_KARAZHAN, KaraHelpers::Id(_boss)) &&
+            IsActiveInEncounter();
     }
 
 protected:
