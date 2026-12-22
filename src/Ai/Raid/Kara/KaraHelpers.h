@@ -266,14 +266,17 @@ GuidVector FindMoroesGuestGuids(Player* bot);
 
 // Maiden of Virtue
 
-// The tank stops moving once Maiden is within this distance of her position. She follows a moving
-// tank more closely than a standing one, so she can end up to 4 yd past her position. If this were
-// any smaller than that, the tank could keep dragging her back and forth across it. At 5 yd, the
-// nearest ranged position is still 14.5 yd from her, outside of Holy Ground.
+// The tank drags Maiden by backing out this far past the distance at which she stops chasing (6.8
+// yd, center to center). That's still in melee range, where she runs at the tank itself until she
+// is back in range and the tank has stopped. She checks for that every 400ms, so at 12 yd/s, she
+// moves up to about 5 yd each time.
+inline constexpr float MAIDEN_OF_VIRTUE_DRAG_MARGIN = 0.1f;
+// This must be smaller than the margin, or the tank could stop before Maiden follows.
+inline constexpr float MAIDEN_OF_VIRTUE_DRAG_ARRIVAL_DISTANCE = 0.05f;
+// The tank stops dragging once Maiden is this close to her position. If this were much smaller,
+// she could run past it and out the other side, and the tank would drag her back and forth. At 5
+// yd, the nearest ranged position is still 14.5 yd from her, outside of Holy Ground.
 inline constexpr float MAIDEN_OF_VIRTUE_BOSS_ARRIVAL_DISTANCE = 5.0f;
-// Maiden stops 6.8 yd from the tank (her combat reach is 4.8 yd), so the tank moves this far past
-// her position to put her on it.
-inline constexpr float MAIDEN_OF_VIRTUE_TANK_LEAD_DISTANCE = 7.0f;
 // Holy Ground hits everybody within 12 yd of Maiden, center to center, every 2s. The damage breaks
 // Repentance, so the tank moves her close enough to a stunned healer to hit them with it.
 inline constexpr float HOLY_GROUND_RADIUS = 12.0f;
