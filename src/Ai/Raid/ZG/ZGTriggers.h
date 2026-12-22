@@ -9,7 +9,6 @@
 
 #include "EncounterHelpers.h"
 #include "Trigger.h"
-#include "ZGHelpers.h"
 #include <string>
 
 class ZulGurubEncounterTrigger : public Trigger
@@ -22,7 +21,7 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, ZulGurubHelpers::ZG_MAP_ID) && IsActiveInEncounter();
+        return EncounterHelpers::IsEncounterInProgress(bot, MAP_ZUL_GURUB) && IsActiveInEncounter();
     }
 
 protected:

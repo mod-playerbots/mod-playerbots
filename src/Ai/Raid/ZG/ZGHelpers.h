@@ -13,8 +13,6 @@ class Player;
 
 namespace ZulGurubHelpers
 {
-constexpr uint32 ZG_MAP_ID = 309;
-
 enum class ZulGurubSpells : uint32
 {
     // Hakkar

@@ -9,7 +9,6 @@
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "ObjectAccessor.h"
-#include "Pet.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
 #include "SSCHelpers.h"
@@ -40,6 +39,45 @@ bool SscResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
+    Action* hydrossPetAction = context->GetAction("hydross the unstable set pet stance");
+    if (hydrossPetAction &&
+        static_cast<HydrossTheUnstableSetPetStanceAction*>(hydrossPetAction)->ResetPetStance())
+    {
+        reset = true;
+    }
+
+    Action* leotherasPetAction = context->GetAction("leotheras the blind set pet stance");
+    if (leotherasPetAction &&
+        static_cast<LeotherasTheBlindSetPetStanceAction*>(leotherasPetAction)->ResetPetStance())
+    {
+        reset = true;
+    }
+
+    Action* karathressPetAction = context->GetAction("fathom-lord karathress set pet stance");
+    if (karathressPetAction &&
+        static_cast<FathomLordKarathressSetPetStanceAction*>(karathressPetAction)->ResetPetStance())
+    {
+        reset = true;
+    }
+
+    Action* vashjPetAction = context->GetAction("lady vashj set pet stance");
+    if (vashjPetAction &&
+        static_cast<LadyVashjSetPetStanceAction*>(vashjPetAction)->ResetPetStance())
+    {
+        reset = true;
+    }
+
+    for (char const* name :
+        { "lady vashj avoid toxic spores", "lady vashj melee move around toxic spores" })
+    {
+        Action* sporeAction = context->GetAction(name);
+        if (sporeAction && static_cast<LadyVashjAvoidToxicSporesAction*>(
+                sporeAction)->ResetBreakoutPosition())
+        {
+            reset = true;
+        }
+    }
+
     if (!IsMechanicTrackerBot(bot, SSC_MAP_ID))
         return reset;
 
@@ -62,7 +100,7 @@ bool SscAssignClassRolesAction::Execute(Event /*event*/)
 
 bool SscMisdirectToMainTankAction::Execute(Event /*event*/)
 {
-    Unit* boss = FindThreatTarget(bot, _bossName);
+    Unit* boss = GetSscBoss(bot, _boss);
     if (!boss)
         return false;
 
@@ -70,7 +108,7 @@ bool SscMisdirectToMainTankAction::Execute(Event /*event*/)
     if (!tank || !tank->IsAlive())
         return false;
 
-    return MisdirectTargetToTank(botAI, boss, tank);
+    return MisdirectToTank(botAI, boss, tank);
 }
 
 bool SscStopAttackingAction::Execute(Event /*event*/)
@@ -78,36 +116,14 @@ bool SscStopAttackingAction::Execute(Event /*event*/)
     return StopAttackingAndChanneling(bot);
 }
 
-bool HydrossTheUnstableStopAttackingAction::Execute(Event event)
-{
-    if (!PlayerbotAI::IsTank(bot))
-        return SscStopAttackingAction::Execute(event);
-
-    Unit* hydross = FindThreatTarget(bot, "hydross the unstable");
-    return hydross && StopAttackingTarget(bot, *hydross);
-}
-
-bool SscSelectTargetForHoldAction::isUseful()
-{
-    return botAI->GetState() == BOT_STATE_NON_COMBAT;
-}
-
 bool SscSelectTargetForHoldAction::Execute(Event /*event*/)
 {
     return SelectTarget(botAI, AI_VALUE(Unit*, "dps target"));
 }
 
-bool HydrossTheUnstableSelectTargetForHoldAction::Execute(Event event)
+bool SscSelectTargetForHoldAction::isUseful()
 {
-    if (!IsHydrossAddTank(bot))
-        return SscSelectTargetForHoldAction::Execute(event);
-
-    return SelectTarget(botAI, AI_VALUE(Unit*, "tank target"));
-}
-
-bool LeotherasTheBlindSelectTargetForHoldAction::isUseful()
-{
-    return SscSelectTargetForHoldAction::isUseful() && !PlayerbotAI::IsTank(bot);
+    return botAI->GetState() == BOT_STATE_NON_COMBAT;
 }
 
 bool SscSpreadRangedAction::Execute(Event /*event*/)
@@ -148,7 +164,7 @@ bool GreyheartTidecallerMarkWaterElementalTotemAction::Execute(Event /*event*/)
 
 bool HydrossTheUnstablePositionAndSwapTanksAction::Execute(Event /*event*/)
 {
-    Unit* hydross = FindThreatTarget(bot, "hydross the unstable");
+    Unit* hydross = GetSscBoss(bot, SscBosses::DATA_HYDROSS_THE_UNSTABLE);
     if (!hydross)
         return false;
 
@@ -184,12 +200,14 @@ bool HydrossTheUnstablePositionAndSwapTanksAction::Execute(Event /*event*/)
 
     Position const& otherPosition = _frostTank ?
         HYDROSS_NATURE_TANK_POSITION : HYDROSS_FROST_TANK_POSITION;
-    SscInstanceState const& state = SscState(hydross->GetInstanceId());
-    std::optional<uint32> const& markMaxedTime =
-        _frostTank ? state.hydrossFrostMarkMaxedTime : state.hydrossNatureMarkMaxedTime;
+    SscInstanceState const* state = FindSscState(hydross->GetInstanceId());
+    if (!state)
+        return false;
 
-    constexpr uint32 phaseChangeDelayMs = 1 * IN_MILLISECONDS;
-    if (markMaxedTime && getMSTimeDiff(*markMaxedTime, getMSTime()) >= phaseChangeDelayMs)
+    std::optional<uint32> const& markMaxedMs =
+        _frostTank ? state->hydrossFrostMarkMaxedMs : state->hydrossNatureMarkMaxedMs;
+
+    if (markMaxedMs && getMSTimeDiff(*markMaxedMs, getMSTime()) >= HYDROSS_HANDOFF_DELAY_MS)
         return StepTo(otherPosition, hydross);
 
     StopAttackingAndChanneling(bot);
@@ -198,11 +216,10 @@ bool HydrossTheUnstablePositionAndSwapTanksAction::Execute(Event /*event*/)
 
 bool HydrossTheUnstablePositionAndSwapTanksAction::StepTo(Position const& position, Unit* hydross)
 {
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, position, arrivalDist, hydross, moveX, moveY, backwards))
+    if (!GetStepToPosition(bot, position, SSC_ARRIVAL_DISTANCE, hydross, moveX, moveY, backwards))
         return false;
 
     return MoveTo(
@@ -212,7 +229,7 @@ bool HydrossTheUnstablePositionAndSwapTanksAction::StepTo(Position const& positi
 
 bool HydrossTheUnstableMisdirectToTankAction::Execute(Event /*event*/)
 {
-    Unit* hydross = FindThreatTarget(bot, "hydross the unstable");
+    Unit* hydross = GetSscBoss(bot, SscBosses::DATA_HYDROSS_THE_UNSTABLE);
     if (!hydross)
         return false;
 
@@ -221,20 +238,37 @@ bool HydrossTheUnstableMisdirectToTankAction::Execute(Event /*event*/)
     if (!tank || !tank->IsAlive())
         return false;
 
-    return MisdirectTargetToTank(botAI, hydross, tank);
+    return MisdirectToTank(botAI, hydross, tank);
+}
+
+bool HydrossTheUnstableStopAttackingAction::Execute(Event event)
+{
+    if (!PlayerbotAI::IsTank(bot))
+        return SscStopAttackingAction::Execute(event);
+
+    Unit* hydross = GetSscBoss(bot, SscBosses::DATA_HYDROSS_THE_UNSTABLE);
+    return hydross && StopAttackingTarget(bot, hydross);
+}
+
+bool HydrossTheUnstableSelectTargetForHoldAction::Execute(Event event)
+{
+    if (!IsHydrossAddTank(bot))
+        return SscSelectTargetForHoldAction::Execute(event);
+
+    return SelectTarget(botAI, AI_VALUE(Unit*, "tank target"));
 }
 
 bool HydrossTheUnstableManagePhaseTimersAction::Execute(Event /*event*/)
 {
-    Unit* hydross = FindThreatTarget(bot, "hydross the unstable");
+    Unit* hydross = GetSscBoss(bot, SscBosses::DATA_HYDROSS_THE_UNSTABLE);
     if (!hydross)
         return false;
 
     uint32 const instanceId = hydross->GetInstanceId();
     uint32 const now = getMSTime();
 
-    // Measure the phase based on the Hydross tank (measuring on the bot itself, who is the
-    // mechanic tracker, may be unreliable if the bot died and was resurrected).
+    // Check Hydross's tank for the 100% Mark instead of the bot itself, which is the mechanic
+    // tracker, because the bot won't have the Mark if it died and was resurrected.
     Unit* victim = hydross->GetVictim();
     Player* marked = victim && victim->IsPlayer() ? victim->ToPlayer() : bot;
 
@@ -243,87 +277,58 @@ bool HydrossTheUnstableManagePhaseTimersAction::Execute(Event /*event*/)
 
     if (IsHydrossInFrostPhase(hydross))
     {
-        updated |= EmplaceIfUnset(state.hydrossFrostPhaseStartTime, now);
-        updated |= ResetIfSet(state.hydrossNaturePhaseStartTime);
-        updated |= ResetIfSet(state.hydrossNatureMarkMaxedTime);
+        updated |= EmplaceIfUnset(state.hydrossFrostPhaseStartMs, now);
+        updated |= ResetIfSet(state.hydrossNaturePhaseStartMs);
+        updated |= ResetIfSet(state.hydrossNatureMarkMaxedMs);
 
-        if (!state.hydrossFrostMarkMaxedTime && CanHydrossMarkBeMaxed(hydross) &&
+        if (!state.hydrossFrostMarkMaxedMs && CanHydrossMarkBeMaxed(hydross) &&
             HasMarkOfHydrossAt100Percent(marked))
         {
-            updated |= EmplaceIfUnset(state.hydrossFrostMarkMaxedTime, now);
+            updated |= EmplaceIfUnset(state.hydrossFrostMarkMaxedMs, now);
         }
     }
     else // Nature phase
     {
-        updated |= EmplaceIfUnset(state.hydrossNaturePhaseStartTime, now);
-        updated |= ResetIfSet(state.hydrossFrostPhaseStartTime);
-        updated |= ResetIfSet(state.hydrossFrostMarkMaxedTime);
+        updated |= EmplaceIfUnset(state.hydrossNaturePhaseStartMs, now);
+        updated |= ResetIfSet(state.hydrossFrostPhaseStartMs);
+        updated |= ResetIfSet(state.hydrossFrostMarkMaxedMs);
 
-        if (!state.hydrossNatureMarkMaxedTime && CanHydrossMarkBeMaxed(hydross) &&
+        if (!state.hydrossNatureMarkMaxedMs && CanHydrossMarkBeMaxed(hydross) &&
             HasMarkOfCorruptionAt100Percent(marked))
         {
-            updated |= EmplaceIfUnset(state.hydrossNatureMarkMaxedTime, now);
+            updated |= EmplaceIfUnset(state.hydrossNatureMarkMaxedMs, now);
         }
     }
 
     return updated;
 }
 
-// The Lurker Below
-
-namespace
+bool HydrossTheUnstableSetPetStanceAction::Execute(Event /*event*/)
 {
-
-// Fun fact: bool exact_waypoint, the 8th parameter of MovementAction::MoveTo(), does not actually
-// issue a straight-line movement to the point. It skips the module's SearchForBestPath (which
-// determines the destination's height) but not the core's pathfinding via MotionMaster::MovePoint.
-bool MoveStraightTo(PlayerbotAI* botAI, float x, float y, float z, MovementPriority priority)
-{
-    if (!botAI->CanMove())
-        return false;
-
-    Player* bot = botAI->GetBot();
-    float const distance = bot->GetExactDist(x, y, z);
-    if (distance <= 0.01f)
-        return false;
-
-    // MovePoint and a 2-point escort path both pathfind (PointMovementGenerator hands the spline
-    // generatePath true). A path of three points is followed as given.
-    float const startX = bot->GetPositionX();
-    float const startY = bot->GetPositionY();
-    float const startZ = bot->GetPositionZ();
-    Movement::PointsArray path = {
-        G3D::Vector3(startX, startY, startZ),
-        G3D::Vector3((startX + x) / 2.0f, (startY + y) / 2.0f, (startZ + z) / 2.0f),
-        G3D::Vector3(x, y, z),
-    };
-
-    MotionMaster* motionMaster = bot->GetMotionMaster();
-    motionMaster->Clear();
-    motionMaster->MoveSplinePath(&path);
-
-    float const delay = std::clamp(
-        IN_MILLISECONDS * distance / bot->GetSpeed(MOVE_RUN) -
-            static_cast<float>(botAI->GetReactDelay()),
-        0.0f, static_cast<float>(sPlayerbotAIConfig.MaxWaitForMove));
-
-    botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get().Set(
-        SSC_MAP_ID, x, y, z, bot->GetOrientation(), delay, priority);
-    return true;
+    Unit* hydross = GetSscBoss(bot, SscBosses::DATA_HYDROSS_THE_UNSTABLE);
+    return hydross &&
+        SetMinionStancesForHold(bot, IsHydrossPetHoldActive(hydross), _previousReactStates);
 }
 
-} // end anonymous namespace (Lurker)
+bool HydrossTheUnstableSetPetStanceAction::ResetPetStance()
+{
+    bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
+    _previousReactStates.clear();
+    return restored;
+}
+
+// The Lurker Below
 
 // Runnin', runnin', runnin', I'm runnin' over here, run, run, run-run, run.
 bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
 {
-    Unit* lurker = FindThreatTarget(bot, "the lurker below");
+    Unit* lurker = GetSscBoss(bot, SscBosses::DATA_THE_LURKER_BELOW);
     if (!lurker)
         return false;
 
     constexpr float pi = static_cast<float>(M_PI);
 
-    // Everyone gets a radius between 20 and 22y from their GUID, so the running looks a bit more
+    // Everyone gets a radius between 20 and 22 yd from their GUID, so the running looks a bit more
     // natural, but the main tank always gets 20 because they start at the worst position.
     uint32 const seed = bot->GetGUID().GetCounter();
     float const runRadius = PlayerbotAI::IsMainTank(bot) ? LURKER_SPOUT_RUN_RADIUS_MIN :
@@ -340,7 +345,7 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
     float const lurkerY = lurker->GetPositionY();
     float const lurkerZ = lurker->GetPositionZ();
 
-    // Lurker is spinning: Bots will not advance more than 30 degrees past directly behind the boss
+    // Lurker is spinning: Bots will not advance more than 30° past directly behind the boss
     // because bots are smart and can otherwise lap the spin with Sprint/Spirit Walk.
     if (int8 const spin = GetLurkerSpoutSpin(lurker))
     {
@@ -357,7 +362,6 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
         float const moveAngle = botAngle + spin * stepAngle;
 
         constexpr MovementPriority spinPriority = MovementPriority::MOVEMENT_FORCED;
-        bot->CastStop();
         if (IsWaitingForLastMove(spinPriority))
             return false;
 
@@ -366,7 +370,7 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
             lurkerY + moveRadius * std::sin(moveAngle), lurkerZ, spinPriority);
     }
 
-    // Lurker is winding-up, and the bot is behind the boss: Get to the right radius and wait for
+    // Lurker is winding up, and the bot is behind the boss: Get to the right radius and wait for
     // the direction of the spin to be determined.
     if (inArc)
     {
@@ -379,8 +383,8 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
             MovementPriority::MOVEMENT_FORCED, true, false);
     }
 
-    // Lurker is winding-up, and the bot is in front of it: make one far move to the nearer arc
-    // edge, at a lower movement priority than the run during the spin so this can be overriden.
+    // Lurker is winding up, and the bot is in front of him: Make one far move to the nearer arc
+    // edge, at a lower movement priority than the run during the spin so this can be overridden.
     int8 const direction = relative < pi ? 1 : -1;
     float const edgeAngle =
         lurker->GetOrientation() + pi - direction * LURKER_SPOUT_RUN_ARC_HALF_WIDTH;
@@ -391,7 +395,7 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
     if (IsWaitingForLastMove(priority))
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     if (DoesPathRoundLurker(bot, lurker, edgeX, edgeY, lurkerZ, direction))
     {
         return MoveTo(
@@ -406,7 +410,7 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
 
 bool TheLurkerBelowPositionMainTankAction::Execute(Event /*event*/)
 {
-    Unit* lurker = FindThreatTarget(bot, "the lurker below");
+    Unit* lurker = GetSscBoss(bot, SscBosses::DATA_THE_LURKER_BELOW);
     if (!lurker)
         return false;
 
@@ -417,8 +421,7 @@ bool TheLurkerBelowPositionMainTankAction::Execute(Event /*event*/)
         return false;
 
     Position const& position = LURKER_MAIN_TANK_POSITION;
-    constexpr float arrivalDist = 1.0f;
-    if (bot->GetExactDist2d(position) <= arrivalDist)
+    if (bot->GetExactDist2d(position) <= SSC_ARRIVAL_DISTANCE)
         return false;
 
     constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
@@ -446,40 +449,38 @@ bool TheLurkerBelowPositionMainTankAction::Execute(Event /*event*/)
 
 bool TheLurkerBelowSpreadRangedInArcAction::Execute(Event /*event*/)
 {
-    Unit* lurker = FindThreatTarget(bot, "the lurker below");
+    Unit* lurker = GetSscBoss(bot, SscBosses::DATA_THE_LURKER_BELOW);
     if (!lurker)
         return false;
 
-    if (!_hasRangedPosition)
+    if (!_rangedPosition)
     {
         constexpr float arcSpan = 2.0f * M_PI / 3.0f;
-        constexpr float arcCenter = 5.592f; // M<easured in game to be across from the main tank.
+        constexpr float arcCenter = 5.592f; // Measured in game to be across from the main tank.
         float angle;
         if (!GetRangedArcAngle(bot, arcCenter, arcSpan, angle))
             return false;
 
         float const targetX =
-            lurker->GetPositionX() + LURKER_RANGED_SAFE_DISTANCE * std::cos(angle);
+            lurker->GetPositionX() + LURKER_RANGED_CLEARANCE * std::cos(angle);
         float const targetY =
-            lurker->GetPositionY() + LURKER_RANGED_SAFE_DISTANCE * std::sin(angle);
+            lurker->GetPositionY() + LURKER_RANGED_CLEARANCE * std::sin(angle);
 
         _rangedPosition = Position(targetX, targetY, lurker->GetPositionZ());
-        _hasRangedPosition = true;
     }
 
-    Position const& position = _rangedPosition;
-    constexpr float arrivalDist = 2.0f;
+    Position const& position = *_rangedPosition;
     float moveX;
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, position, arrivalDist, nullptr, moveX, moveY, backwards))
+            bot, position, LURKER_RANGED_ARRIVAL_DISTANCE, nullptr, moveX, moveY, backwards))
     {
         return false;
     }
 
-    // Incremental movement does not work if the bot is in the water (there is no walkable height
-    // and MoveTo returns false). Therefore, this block calls a path directly to the final position.
+    // MoveTo returns false if a step ends in the water because there is no walkable height there.
+    // In that case, the bot moves all the way to its final position at once.
     if (!IsDryGround(bot, moveX, moveY))
     {
         return MoveTo(
@@ -492,8 +493,8 @@ bool TheLurkerBelowSpreadRangedInArcAction::Execute(Event /*event*/)
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
-// The method that divides up Guardians by tank runs only if there are at least 3 living tanks,
-// including human tanks. Otherwise, just rely on tank assist.
+// The main tank and the first two assist tanks each pick up one Guardian, but only if all three are
+// alive (human tanks count). Otherwise, bots just rely on tank assist.
 bool TheLurkerBelowTanksPickUpGuardiansAction::Execute(Event /*event*/)
 {
     std::vector<Unit*> const guardians = GetLurkerGuardians(botAI);
@@ -556,11 +557,10 @@ bool TheLurkerBelowMeleeMoveDirectlyToTargetAction::Execute(Event /*event*/)
     if (bot->IsWithinMeleeRange(target))
         return false;
 
-    Unit* lurker = FindThreatTarget(bot, "the lurker below");
+    Unit* lurker = GetSscBoss(bot, SscBosses::DATA_THE_LURKER_BELOW);
     if (!lurker)
         return false;
 
-    uint32 const entry = target->GetEntry();
     bool const toWalkway = ShouldGoToLurkerWalkway(bot, lurker, target);
 
     if (!toWalkway && !IsDryGround(bot, target->GetPositionX(), target->GetPositionY()))
@@ -573,7 +573,8 @@ bool TheLurkerBelowMeleeMoveDirectlyToTargetAction::Execute(Event /*event*/)
     float const destY = anchor->GetPositionY() + std::sin(angle) * anchorDistance;
     float const destZ = anchor->GetPositionZ();
 
-    MovementPriority const priority = entry == Id(SscNpcs::NPC_THE_LURKER_BELOW) ?
+    // FORCED stops TheLurkerBelowMeleeCannotReachTargetTrigger from firing again during this move.
+    MovementPriority const priority = target == lurker ?
         MovementPriority::MOVEMENT_FORCED : MovementPriority::MOVEMENT_COMBAT;
     return MoveTo(
         SSC_MAP_ID, destX, destY, destZ, false, false, false, false, priority, true, false);
@@ -581,7 +582,7 @@ bool TheLurkerBelowMeleeMoveDirectlyToTargetAction::Execute(Event /*event*/)
 
 bool TheLurkerBelowMeleeGetOutOfWaterAction::Execute(Event /*event*/)
 {
-    Unit* lurker = FindThreatTarget(bot, "the lurker below");
+    Unit* lurker = GetSscBoss(bot, SscBosses::DATA_THE_LURKER_BELOW);
     if (!lurker)
         return false;
 
@@ -632,8 +633,10 @@ bool LeotherasTheBlindWarlockTankAttackDemonFormAction::Execute(Event /*event*/)
         return true;
     }
 
-    return botAI->CanCastSpell("searing pain", leotherasDemon) &&
-        botAI->CastSpell("searing pain", leotherasDemon);
+    uint32 const searingPain = AI_VALUE2(uint32, "spell id", "searing pain");
+    return IsInSpellReach(bot, leotherasDemon, searingPain) &&
+        botAI->CanCastSpell(searingPain, leotherasDemon) &&
+        botAI->CastSpell(searingPain, leotherasDemon);
 }
 
 bool LeotherasTheBlindRangedKeepDistanceAction::Execute(Event /*event*/)
@@ -643,7 +646,7 @@ bool LeotherasTheBlindRangedKeepDistanceAction::Execute(Event /*event*/)
     if (Creature* leotherasHumanoid = GetLeotherasHumanoidToAvoid(botAI))
     {
         if (FleePosition(
-                leotherasHumanoid->GetPosition(), LEOTHERAS_RANGED_SAFE_DISTANCE, minInterval))
+                leotherasHumanoid->GetPosition(), LEOTHERAS_RANGED_CLEARANCE, minInterval))
         {
             return true;
         }
@@ -651,7 +654,7 @@ bool LeotherasTheBlindRangedKeepDistanceAction::Execute(Event /*event*/)
 
     Unit* blastTarget = GetChaosBlastTargetToAvoid(botAI);
     return blastTarget && FleePosition(
-        blastTarget->GetPosition(), LEOTHERAS_CHAOS_BLAST_SAFE_DISTANCE, minInterval);
+        blastTarget->GetPosition(), LEOTHERAS_CHAOS_BLAST_CLEARANCE, minInterval);
 }
 
 bool LeotherasTheBlindRunAwayFromWhirlwindAction::Execute(Event /*event*/)
@@ -661,11 +664,11 @@ bool LeotherasTheBlindRunAwayFromWhirlwindAction::Execute(Event /*event*/)
         return false;
 
     float const currentDistance = bot->GetExactDist2d(leotherasHumanoid);
-    if (currentDistance >= LEOTHERAS_WHIRLWIND_SAFE_DISTANCE)
+    if (currentDistance >= LEOTHERAS_WHIRLWIND_CLEARANCE)
         return false;
 
-    bot->CastStop();
-    return MoveAway(leotherasHumanoid, LEOTHERAS_WHIRLWIND_SAFE_DISTANCE - currentDistance);
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+    return MoveAway(leotherasHumanoid, LEOTHERAS_WHIRLWIND_CLEARANCE - currentDistance);
 }
 
 bool LeotherasTheBlindMeleeRunFromChaosBlastAction::Execute(Event /*event*/)
@@ -682,7 +685,7 @@ bool LeotherasTheBlindMeleeRunFromChaosBlastAction::Execute(Event /*event*/)
         return false;
 
     float const currentDistance = bot->GetExactDist2d(demonVictim);
-    return MoveAway(demonVictim, LEOTHERAS_CHAOS_BLAST_SAFE_DISTANCE - currentDistance);
+    return MoveAway(demonVictim, LEOTHERAS_CHAOS_BLAST_CLEARANCE - currentDistance);
 }
 
 bool LeotherasTheBlindDestroyInnerDemonAction::Execute(Event /*event*/)
@@ -697,10 +700,12 @@ bool LeotherasTheBlindDestroyInnerDemonAction::Execute(Event /*event*/)
         return Attack(innerDemon);
     }
 
-    if (bot->getClass() == CLASS_DRUID && PlayerbotAI::IsTank(bot))
+    uint8 const botClass = bot->getClass();
+
+    if (botClass == CLASS_DRUID && PlayerbotAI::IsTank(bot))
         return HandleFeralTankStrategy(innerDemon);
 
-    if (bot->getClass() == CLASS_HUNTER)
+    if (botClass == CLASS_HUNTER)
         return HandleHunterStrategy(innerDemon);
 
     if (PlayerbotAI::IsHeal(bot))
@@ -709,14 +714,22 @@ bool LeotherasTheBlindDestroyInnerDemonAction::Execute(Event /*event*/)
     return false;
 }
 
+bool LeotherasTheBlindDestroyInnerDemonAction::CastOnInnerDemon(Unit* innerDemon, uint32 spellId)
+{
+    return IsInSpellReach(bot, innerDemon, spellId) && botAI->CanCastSpell(spellId, innerDemon) &&
+        botAI->CastSpell(spellId, innerDemon);
+}
+
+bool LeotherasTheBlindDestroyInnerDemonAction::CastOnInnerDemon(Unit* innerDemon, char const* spell)
+{
+    return CastOnInnerDemon(innerDemon, AI_VALUE2(uint32, "spell id", spell));
+}
+
 bool LeotherasTheBlindDestroyInnerDemonAction::HandleFeralTankStrategy(Unit* innerDemon)
 {
     constexpr uint32 faerieFire = Id(SscSpells::SPELL_FAERIE_FIRE_FERAL);
-    if (!innerDemon->HasAura(faerieFire) && botAI->CanCastSpell(faerieFire, innerDemon) &&
-        botAI->CastSpell(faerieFire, innerDemon))
-    {
+    if (!innerDemon->HasAura(faerieFire) && CastOnInnerDemon(innerDemon, faerieFire))
         return true;
-    }
 
     bool const isBelowEnrageRageThreshold = bot->GetPower(POWER_RAGE) < 700; // 70 rage
     if (isBelowEnrageRageThreshold &&
@@ -731,15 +744,12 @@ bool LeotherasTheBlindDestroyInnerDemonAction::HandleFeralTankStrategy(Unit* inn
         return true;
     }
 
-    if (botAI->CanCastSpell("mangle (bear)", innerDemon) &&
-        botAI->CastSpell("mangle (bear)", innerDemon))
-    {
+    if (CastOnInnerDemon(innerDemon, "mangle (bear)"))
         return true;
-    }
 
-    // The first cast of Faerie Fire (Feral) is to apply the armor debuff. After that, cast on CD
-    // (but lower priority than Mangle) for rageless damage.
-    if (botAI->CanCastSpell(faerieFire, innerDemon) && botAI->CastSpell(faerieFire, innerDemon))
+    // The first cast of Faerie Fire (Feral) is to apply the armor debuff. After that, cast on
+    // cooldown (but lower priority than Mangle) for rageless damage.
+    if (CastOnInnerDemon(innerDemon, faerieFire))
         return true;
 
     Aura const* whisper = bot->GetAura(Id(SscSpells::SPELL_INSIDIOUS_WHISPER));
@@ -749,10 +759,10 @@ bool LeotherasTheBlindDestroyInnerDemonAction::HandleFeralTankStrategy(Unit* inn
     bool const isAboveMaulRageThreshold = bot->GetPower(POWER_RAGE) > 400; // 40 rage
     constexpr int32 maulFreeUseMs = 4 * IN_MILLISECONDS;
     return (isAboveMaulRageThreshold || whisper->GetDuration() < maulFreeUseMs) &&
-        botAI->CanCastSpell("maul", innerDemon) && botAI->CastSpell("maul", innerDemon);
+        CastOnInnerDemon(innerDemon, "maul");
 }
 
-// Hunters can have a bit of trouble since they need to take down their Inner Demons in melee.
+// Hunters can have a bit of trouble because they need to take down their Inner Demons in melee.
 // Focus on traps, their main source of damage in this situation.
 bool LeotherasTheBlindDestroyInnerDemonAction::HandleHunterStrategy(Unit* innerDemon)
 {
@@ -793,8 +803,7 @@ bool LeotherasTheBlindDestroyInnerDemonAction::HandleHealerStrategy(Unit* innerD
             if (botAI->CanCastSpell("barkskin", bot) && botAI->CastSpell("barkskin", bot))
                 return true;
 
-            return botAI->CanCastSpell("wrath", innerDemon) &&
-                botAI->CastSpell("wrath", innerDemon);
+            return CastOnInnerDemon(innerDemon, "wrath");
         }
         case CLASS_PALADIN:
         {
@@ -804,51 +813,27 @@ bool LeotherasTheBlindDestroyInnerDemonAction::HandleHealerStrategy(Unit* innerD
                 return true;
             }
 
-            if (botAI->CanCastSpell("consecration", bot) && botAI->CastSpell("consecration", bot))
-                return true;
-
-            if (botAI->CanCastSpell("exorcism", innerDemon) &&
-                botAI->CastSpell("exorcism", innerDemon))
+            uint32 const consecration = AI_VALUE2(uint32, "spell id", "consecration");
+            if (IsInSpellReach(bot, innerDemon, consecration) &&
+                botAI->CanCastSpell(consecration, bot) && botAI->CastSpell(consecration, bot))
             {
                 return true;
             }
 
-            if (botAI->CanCastSpell("hammer of wrath", innerDemon) &&
-                botAI->CastSpell("hammer of wrath", innerDemon))
-            {
-                return true;
-            }
-
-            if (botAI->CanCastSpell("holy shock", innerDemon) &&
-                botAI->CastSpell("holy shock", innerDemon))
-            {
-                return true;
-            }
-
-            return botAI->CanCastSpell("judgement of light", innerDemon) &&
-                botAI->CastSpell("judgement of light", innerDemon);
+            return CastOnInnerDemon(innerDemon, "exorcism") ||
+                CastOnInnerDemon(innerDemon, "hammer of wrath") ||
+                CastOnInnerDemon(innerDemon, "holy shock") ||
+                CastOnInnerDemon(innerDemon, "judgement of light");
         }
         case CLASS_PRIEST:
         {
-            return botAI->CanCastSpell("smite", innerDemon) &&
-                botAI->CastSpell("smite", innerDemon);
+            return CastOnInnerDemon(innerDemon, "smite");
         }
         case CLASS_SHAMAN:
         {
-            if (botAI->CanCastSpell("earth shock", innerDemon) &&
-                botAI->CastSpell("earth shock", innerDemon))
-            {
-                return true;
-            }
-
-            if (botAI->CanCastSpell("chain lightning", innerDemon) &&
-                botAI->CastSpell("chain lightning", innerDemon))
-            {
-                return true;
-            }
-
-            return botAI->CanCastSpell("lightning bolt", innerDemon) &&
-                botAI->CastSpell("lightning bolt", innerDemon);
+            return CastOnInnerDemon(innerDemon, "earth shock") ||
+                CastOnInnerDemon(innerDemon, "chain lightning") ||
+                CastOnInnerDemon(innerDemon, "lightning bolt");
         }
         default:
             return false;
@@ -885,72 +870,110 @@ bool LeotherasTheBlindMisdirectDemonFormToTankAction::Execute(Event /*event*/)
     if (!tank)
         tank = GetGroupMainTank(bot);
 
-    if (!tank)
-        return false;
+    return tank && MisdirectToTank(botAI, leotherasDemon, tank);
+}
 
-    return MisdirectTargetToTank(botAI, leotherasDemon, tank);
+bool LeotherasTheBlindSelectTargetForHoldAction::isUseful()
+{
+    return SscSelectTargetForHoldAction::isUseful() && !PlayerbotAI::IsTank(bot);
 }
 
 bool LeotherasTheBlindManageDpsHoldTimersAction::Execute(Event /*event*/)
 {
-    Unit* leotheras = FindThreatTarget(bot, "leotheras the blind");
+    Unit* leotheras = GetLeotheras(botAI);
     if (!leotheras)
         return false;
 
     SscInstanceState& state = SscState(leotheras->GetInstanceId());
     uint32 const now = getMSTime();
-
     bool changed = false;
 
     if (IsLeotherasHumanoidPhase(botAI))
     {
-        changed |= EmplaceIfUnset(state.leotherasHumanoidPhaseStartTime, now);
-        changed |= TrackWhirlwindEnd(leotheras, state.leotherasWhirlwindEndTime, now);
-        changed |= ResetIfSet(state.leotherasDemonPhaseStartTime);
-        changed |= ResetIfSet(state.leotherasFinalPhaseStartTime);
+        changed |= EmplaceIfUnset(state.leotherasHumanoidPhaseStartMs, now);
+        changed |= TrackWhirlwindEnd(leotheras, state, now);
+        changed |= ResetIfSet(state.leotherasDemonPhaseStartMs);
+        changed |= ResetIfSet(state.leotherasFinalPhaseStartMs);
     }
     else if (IsLeotherasDemonPhase(botAI))
     {
-        changed |= EmplaceIfUnset(state.leotherasDemonPhaseStartTime, now);
-        changed |= ResetIfSet(state.leotherasHumanoidPhaseStartTime);
-        changed |= ResetIfSet(state.leotherasWhirlwindEndTime);
-        changed |= ResetIfSet(state.leotherasFinalPhaseStartTime);
+        changed |= EmplaceIfUnset(state.leotherasDemonPhaseStartMs, now);
+        changed |= ResetIfSet(state.leotherasHumanoidPhaseStartMs);
+        changed |= ResetIfSet(state.leotherasWhirlwindEndMs);
+        if (state.leotherasWhirlwindActive)
+        {
+            state.leotherasWhirlwindActive = false;
+            changed = true;
+        }
+        changed |= ResetIfSet(state.leotherasFinalPhaseStartMs);
     }
     else if (IsLeotherasFinalPhase(botAI))
     {
-        changed |= EmplaceIfUnset(state.leotherasFinalPhaseStartTime, now);
-        changed |= TrackWhirlwindEnd(leotheras, state.leotherasWhirlwindEndTime, now);
-        changed |= ResetIfSet(state.leotherasHumanoidPhaseStartTime);
-        changed |= ResetIfSet(state.leotherasDemonPhaseStartTime);
+        changed |= EmplaceIfUnset(state.leotherasFinalPhaseStartMs, now);
+        changed |= TrackWhirlwindEnd(leotheras, state, now);
+        changed |= ResetIfSet(state.leotherasHumanoidPhaseStartMs);
+        changed |= ResetIfSet(state.leotherasDemonPhaseStartMs);
     }
 
     return changed;
 }
 
-// Whirlwind resets threat on every tick. Hold dps for a moment after it ends. But do not hold
-// dps while Whirlwind is active.
+// Whirlwind resets Leotheras's threat on every tick, so there's no need to hold DPS during it, just
+// for a moment after it ends.
 bool LeotherasTheBlindManageDpsHoldTimersAction::TrackWhirlwindEnd(
-    Unit* leotheras, std::optional<uint32>& whirlwindEnd, uint32 now)
+    Unit* leotheras, SscInstanceState& state, uint32 now)
 {
-    if (Aura const* whirlwind = leotheras->GetAura(Id(SscSpells::SPELL_LEOTHERAS_WHIRLWIND)))
-        return EmplaceIfUnset(whirlwindEnd, now + whirlwind->GetDuration());
-
-    if (!whirlwindEnd)
-        return false;
-
-    if (now < *whirlwindEnd)
+    std::optional<uint32>& whirlwindEndMs = state.leotherasWhirlwindEndMs;
+    if (IsLeotherasChannelingWhirlwind(leotheras))
     {
-        whirlwindEnd = now;
+        bool changed = ResetIfSet(whirlwindEndMs);
+        if (!state.leotherasWhirlwindActive)
+        {
+            state.leotherasWhirlwindActive = true;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    if (state.leotherasWhirlwindActive)
+    {
+        state.leotherasWhirlwindActive = false;
+        whirlwindEndMs = now;
         return true;
     }
 
-    if (now - *whirlwindEnd >= LEOTHERAS_WHIRLWIND_DPS_HOLD_MS)
+    if (whirlwindEndMs && getMSTimeDiff(*whirlwindEndMs, now) >= LEOTHERAS_WHIRLWIND_DPS_HOLD_MS)
     {
-        whirlwindEnd.reset();
+        whirlwindEndMs.reset();
         return true;
     }
 
     return false;
+}
+
+bool LeotherasTheBlindSetPetStanceAction::Execute(Event /*event*/)
+{
+    Unit* leotheras = GetLeotheras(botAI);
+    return leotheras && SetMinionStancesForHold(
+        bot, IsLeotherasPetHoldActive(botAI, leotheras), _previousReactStates);
+}
+
+bool LeotherasTheBlindSetPetStanceAction::ResetPetStance()
+{
+    bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
+    _previousReactStates.clear();
+    return restored;
+}
+
+bool LeotherasTheBlindCommandPetTargetAction::Execute(Event /*event*/)
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet)
+        return false;
+
+    Unit* target = GetLeotherasPetTarget(botAI, pet);
+    return target && CommandPetAttack(pet, target);
 }
 
 bool LeotherasTheBlindAnnounceClassRolesAction::Execute(Event /*event*/)
@@ -959,7 +982,7 @@ bool LeotherasTheBlindAnnounceClassRolesAction::Execute(Event /*event*/)
 }
 
 // Fathom-Lord Karathress
-// Note: The strategy uses 4 tanks, and having at least 2 is crucial to separate Caribdis.
+// The strategy uses four tanks and needs at least two to separate Caribdis.
 
 bool FathomLordKarathressTanksPositionTargetsAction::Execute(Event /*event*/)
 {
@@ -969,25 +992,25 @@ bool FathomLordKarathressTanksPositionTargetsAction::Execute(Event /*event*/)
     if (PlayerbotAI::IsMainTank(bot))
     {
         // Karathress is tanked by the main tank near his starting position.
-        target = FindThreatTarget(bot, "fathom-lord karathress");
+        target = GetSscBoss(bot, SscBosses::DATA_FATHOM_LORD_KARATHRESS);
         position = KARATHRESS_TANK_POSITION;
     }
     else if (PlayerbotAI::IsAssistTankOfIndex(bot, 0, false))
     {
-        // Caribdis is pulled far to the West in the corner by the first assist tank.
-        target = FindThreatTarget(bot, "fathom-guard caribdis");
+        // Caribdis is pulled far to the west in the corner by the first assist tank.
+        target = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
         position = CARIBDIS_TANK_POSITION;
     }
     else if (PlayerbotAI::IsAssistTankOfIndex(bot, 1, false))
     {
-        // Sharkkis is pulled North to the other side of the ramp by the second assist tank.
+        // Sharkkis is pulled north to the other side of the ramp by the second assist tank.
         target = GetSharkkisTankTarget(botAI);
         position = SHARKKIS_TANK_POSITION;
     }
     else if (PlayerbotAI::IsAssistTankOfIndex(bot, 2, false))
     {
-        // Tidalvess is pulled Northwest near the pillar by the third assist tank.
-        target = FindThreatTarget(bot, "fathom-guard tidalvess");
+        // Tidalvess is pulled northwest near the pillar by the third assist tank.
+        target = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_TIDALVESS);
         position = TIDALVESS_TANK_POSITION;
     }
 
@@ -1003,15 +1026,11 @@ bool FathomLordKarathressTanksPositionTargetsAction::Execute(Event /*event*/)
     if (IsHoldingAnotherTanksCouncilMember(botAI, target))
         return false;
 
-    constexpr float arrivalDist = 4.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(
-            bot, position, arrivalDist, target, moveX, moveY, backwards))
-    {
+    if (!GetStepToPosition(bot, position, SSC_ARRIVAL_DISTANCE, target, moveX, moveY, backwards))
         return false;
-    }
 
     return MoveTo(
         SSC_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
@@ -1024,12 +1043,12 @@ bool FathomLordKarathressPositionCaribdisTankHealerAction::Execute(Event /*event
     if (IsWaitingForLastMove(priority))
         return false;
 
-    Unit* caribdis = FindThreatTarget(bot, "fathom-guard caribdis");
+    Unit* caribdis = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
     if (!caribdis)
         return false;
 
     bool const inSight = bot->IsWithinLOSInMap(caribdis);
-    if (inSight && bot->GetExactDist(caribdis) < CARIBDIS_HEALER_MAX_DISTANCE)
+    if (inSight && bot->GetExactDist(caribdis) <= CARIBDIS_HEALER_MAX_DISTANCE)
         return false;
 
     float const stopDistance =
@@ -1045,6 +1064,38 @@ bool FathomLordKarathressPositionCaribdisTankHealerAction::Execute(Event /*event
         priority, true, false);
 }
 
+bool FathomLordKarathressHealCaribdisTankAction::Execute(Event /*event*/)
+{
+    Player* tank = GetCaribdisTank(bot);
+    if (!tank)
+        return false;
+
+    auto const castHeal = [&](char const* name)
+    {
+        uint32 const spellId = AI_VALUE2(uint32, "spell id", name);
+        return IsInSpellReach(bot, tank, spellId) && botAI->CanCastSpell(spellId, tank) &&
+            botAI->CastSpell(spellId, tank);
+    };
+
+    // Each class uses its main single-target heal with a cast time. Druids use Regrowth because
+    // they don't get Nourish until level 80.
+    switch (bot->getClass())
+    {
+        case CLASS_DRUID:
+            // Casting Regrowth again would waste what's left of the first one, so try Swiftmend.
+            return (botAI->HasAura("regrowth", tank) && castHeal("swiftmend")) ||
+                castHeal("regrowth");
+        case CLASS_PALADIN:
+            return castHeal("holy light");
+        case CLASS_PRIEST:
+            return castHeal("greater heal");
+        case CLASS_SHAMAN:
+            return castHeal("healing wave");
+        default:
+            return false;
+    }
+}
+
 // Misdirect priority: (1) Caribdis tank, (2) Tidalvess tank, (3) Sharkkis tank.
 bool FathomLordKarathressMisdirectToTanksAction::Execute(Event /*event*/)
 {
@@ -1056,7 +1107,7 @@ bool FathomLordKarathressMisdirectToTanksAction::Execute(Event /*event*/)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->IsAlive() && member->GetMapId() == SSC_MAP_ID &&
+        if (member && member->IsAlive() && bot->IsInMap(member) &&
             member->getClass() == CLASS_HUNTER && GET_PLAYERBOT_AI(member))
         {
             hunters.push_back(member);
@@ -1082,24 +1133,24 @@ bool FathomLordKarathressMisdirectToTanksAction::Execute(Event /*event*/)
     Player* tank = nullptr;
     if (hunterIndex == 0)
     {
-        enemy = FindThreatTarget(bot, "fathom-guard caribdis");
+        enemy = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
         tank = GetGroupAssistTank(bot, 0);
     }
     else if (hunterIndex == 1)
     {
-        enemy = FindThreatTarget(bot, "fathom-guard tidalvess");
+        enemy = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_TIDALVESS);
         tank = GetGroupAssistTank(bot, 2);
     }
     else if (hunterIndex == 2)
     {
-        enemy = FindThreatTarget(bot, "fathom-guard sharkkis");
+        enemy = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_SHARKKIS);
         tank = GetGroupAssistTank(bot, 1);
     }
 
     if (!enemy || !tank || !tank->IsAlive())
         return false;
 
-    return MisdirectTargetToTank(botAI, enemy, tank);
+    return MisdirectToTank(botAI, enemy, tank);
 }
 
 // Priority: (1) Spitfire Totem, (2) Tidalvess, (3) Caribdis (ranged only), (4) Sharkkis,
@@ -1111,11 +1162,11 @@ bool FathomLordKarathressAssignDpsPriorityAction::Execute(Event /*event*/)
 
     Unit* target = nullptr;
     // Karathress gets the totem when Tidalvess dies, so it stays top priority for the whole fight.
-    Unit* totem = GetSpitfireTotem(botAI);
-    Unit* tidalvess = FindThreatTarget(bot, "fathom-guard tidalvess");
-    Unit* caribdis = FindThreatTarget(bot, "fathom-guard caribdis");
+    Unit* totem = GetNearestSpitfireTotem(botAI);
+    Unit* tidalvess = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_TIDALVESS);
+    Unit* caribdis = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
 
-    if (ShouldAttackSpitfireTotem(bot, totem))
+    if (ShouldAttackSpitfireTotem(botAI, totem))
     {
         target = totem;
     }
@@ -1127,7 +1178,7 @@ bool FathomLordKarathressAssignDpsPriorityAction::Execute(Event /*event*/)
     {
         target = caribdis;
     }
-    else if (Unit* sharkkis = FindThreatTarget(bot, "fathom-guard sharkkis"))
+    else if (Unit* sharkkis = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_SHARKKIS))
     {
         target = sharkkis;
     }
@@ -1135,14 +1186,14 @@ bool FathomLordKarathressAssignDpsPriorityAction::Execute(Event /*event*/)
     {
         target = pet;
     }
-    else if (Unit* karathress = FindThreatTarget(bot, "fathom-lord karathress"))
+    else if (Unit* karathress = GetSscBoss(bot, SscBosses::DATA_FATHOM_LORD_KARATHRESS))
     {
         if (caribdis && karathress->GetHealthPct() <= KARATHRESS_BLESSING_HOLD_HEALTH_PCT)
         {
             if (AI_VALUE(Unit*, "current target") != karathress)
                 return false;
 
-            return StopAttackingTarget(bot, *karathress);
+            return StopAttackingTarget(bot, karathress);
         }
 
         target = karathress;
@@ -1162,12 +1213,12 @@ bool FathomLordKarathressAssignDpsPriorityAction::Execute(Event /*event*/)
         if (MarkTargetWithCross(bot, caribdis))
             return true;
 
-        if (bot->GetExactDist(caribdis) >= CARIBDIS_TIDAL_SURGE_SAFE_DISTANCE)
+        if (bot->GetExactDist(caribdis) >= CARIBDIS_TIDAL_SURGE_CLEARANCE)
             return false;
 
         constexpr uint32 minInterval = 0;
         return FleePosition(
-            caribdis->GetPosition(), CARIBDIS_TIDAL_SURGE_SAFE_DISTANCE, minInterval);
+            caribdis->GetPosition(), CARIBDIS_TIDAL_SURGE_CLEARANCE, minInterval);
     }
 
     return (!totem || target == totem) && MarkTargetWithSkull(bot, target);
@@ -1175,6 +1226,10 @@ bool FathomLordKarathressAssignDpsPriorityAction::Execute(Event /*event*/)
 
 bool FathomLordKarathressAssignDpsPriorityAction::ApproachCaribdis(Unit* caribdis)
 {
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
+    if (IsWaitingForLastMove(priority))
+        return false;
+
     float stepX;
     float stepY;
     if (!GetPathStepTowardUnit(
@@ -1184,43 +1239,37 @@ bool FathomLordKarathressAssignDpsPriorityAction::ApproachCaribdis(Unit* caribdi
     }
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-        MovementPriority::MOVEMENT_COMBAT, true, false);
+        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        false);
 }
 
 bool FathomLordKarathressManageDpsTimerAction::Execute(Event /*event*/)
 {
-    Unit* karathress = FindThreatTarget(bot, "fathom-lord karathress");
+    Unit* karathress = GetSscBoss(bot, SscBosses::DATA_FATHOM_LORD_KARATHRESS);
     if (!karathress)
         return false;
 
     return EmplaceIfUnset(
-        SscState(karathress->GetInstanceId()).karathressDpsHoldTimer, getMSTime());
+        SscState(karathress->GetInstanceId()).karathressDpsHoldStartMs, getMSTime());
 }
 
-bool FathomLordKarathressControlPetAggressionAction::Execute(Event /*event*/)
+bool FathomLordKarathressSetPetStanceAction::Execute(Event /*event*/)
 {
-    Pet* pet = bot->GetPet();
-    if (!pet)
-        return false;
+    return SetMinionStancesForHold(bot, IsKarathressPetHoldActive(bot), _previousReactStates);
+}
 
-    if (IsKarathressBlessingHoldActive(bot))
-    {
-        if (!pet->HasReactState(REACT_PASSIVE))
-        {
-            _previousReactState = pet->GetReactState();
-            _setPassive = true;
-            CallBackPets(bot);
-            pet->SetReactState(REACT_PASSIVE);
-        }
-    }
-    else if (_setPassive)
-    {
-        pet->SetReactState(_previousReactState);
-        _setPassive = false;
-    }
+bool FathomLordKarathressSetPetStanceAction::ResetPetStance()
+{
+    bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
+    _previousReactStates.clear();
+    return restored;
+}
 
-    return false;
+bool FathomLordKarathressCommandPetTargetAction::Execute(Event /*event*/)
+{
+    Guardian* pet = bot->GetGuardianPet();
+    Unit* target = GetKarathressPetTarget(botAI, pet);
+    return target && CommandPetAttack(pet, target);
 }
 
 bool FathomLordKarathressDropToGroundAfterCycloneAction::Execute(Event /*event*/)
@@ -1234,6 +1283,9 @@ bool FathomLordKarathressDropToGroundAfterCycloneAction::Execute(Event /*event*/
         bot->StopMoving();
     }
 
+    if (Position const* pillar = GetKarathressLedgePillar(bot))
+        return StepOffPillarLedge(*pillar);
+
     float const x = bot->GetPositionX();
     float const y = bot->GetPositionY();
     float const floorZ = bot->GetMapHeight(x, y, bot->GetPositionZ(), true, MAX_FALL_DISTANCE);
@@ -1245,15 +1297,45 @@ bool FathomLordKarathressDropToGroundAfterCycloneAction::Execute(Event /*event*/
         return false;
 
     return MoveTo(
-        SSC_MAP_ID, x, y, floorZ, false, false, false, true,
-        MovementPriority::MOVEMENT_FORCED, true, false);
+        SSC_MAP_ID, x, y, floorZ, false, false, false, true, MovementPriority::MOVEMENT_FORCED,
+        true, false);
+}
+
+// Move the bot straight out past the base, then straight down. This skips the core's pathfinding,
+// which would start the path on the ledge and end it at the ledge's edge.
+bool FathomLordKarathressDropToGroundAfterCycloneAction::StepOffPillarLedge(Position const& pillar)
+{
+    if (!botAI->CanMove() || !bot->movespline->Finalized())
+        return false;
+
+    float const angle = pillar.GetAngle(bot);
+    float const x = pillar.GetPositionX() + KARATHRESS_PILLAR_STEP_OFF_DISTANCE * std::cos(angle);
+    float const y = pillar.GetPositionY() + KARATHRESS_PILLAR_STEP_OFF_DISTANCE * std::sin(angle);
+    float const startZ = bot->GetPositionZ();
+    float const floorZ = bot->GetMapHeight(x, y, startZ, true, MAX_FALL_DISTANCE);
+    if (floorZ <= INVALID_HEIGHT)
+        return false;
+
+    Movement::PointsArray path = {
+        G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), startZ),
+        G3D::Vector3(x, y, startZ),
+        G3D::Vector3(x, y, floorZ),
+    };
+
+    MotionMaster* mm = bot->GetMotionMaster();
+    mm->Clear();
+    mm->MoveSplinePath(&path);
+
+    AI_VALUE(LastMovement&, "last movement").Set(
+        SSC_MAP_ID, x, y, floorZ, bot->GetOrientation(), MovementPriority::MOVEMENT_FORCED);
+    return true;
 }
 
 // Morogrim Tidewalker
 
 bool MorogrimTidewalkerPositionMainTankAction::Execute(Event /*event*/)
 {
-    Unit* tidewalker = FindThreatTarget(bot, "morogrim tidewalker");
+    Unit* tidewalker = GetSscBoss(bot, SscBosses::DATA_MOROGRIM_TIDEWALKER);
     if (!tidewalker)
         return false;
 
@@ -1263,72 +1345,39 @@ bool MorogrimTidewalkerPositionMainTankAction::Execute(Event /*event*/)
     if (tidewalker->GetVictim() != bot || !bot->IsWithinMeleeRange(tidewalker))
         return false;
 
-    if (tidewalker->GetHealthPct() > TIDEWALKER_PHASE_2_MOVE_HEALTH_PCT)
-        return MoveToPhase1TankPosition(tidewalker);
-
-    return MoveToPhase2TankPosition(tidewalker);
-}
-
-// Phase 1: Position up against the Northeast pillar.
-bool MorogrimTidewalkerPositionMainTankAction::MoveToPhase1TankPosition(Unit* tidewalker)
-{
-    constexpr float arrivalDist = 1.0f;
-    float moveX;
-    float moveY;
-    bool backwards;
-    if (!GetStepToPosition(
-            bot, TIDEWALKER_PHASE_1_TANK_POSITION, arrivalDist, tidewalker, moveX, moveY,
-            backwards))
-    {
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
+    if (IsWaitingForLastMove(priority))
         return false;
-    }
 
-    return MoveTo(
-        SSC_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
-        MovementPriority::MOVEMENT_COMBAT, true, backwards);
-}
-
-// Phase 2: Move around the pillar and back up into the Northeast corner to get max distance from
-// the Water Globules.
-bool MorogrimTidewalkerPositionMainTankAction::MoveToPhase2TankPosition(Unit* tidewalker)
-{
-    Position const& phase2 = TIDEWALKER_PHASE_2_TANK_POSITION;
-    constexpr float arrivalDist = 1.0f;
+    Position const& position = tidewalker->GetHealthPct() > TIDEWALKER_PHASE_2_MOVE_HEALTH_PCT ?
+        TIDEWALKER_PHASE_1_TANK_POSITION : TIDEWALKER_PHASE_2_TANK_POSITION;
 
     float stepX;
     float stepY;
-    if (!GetPathStepTowardPoint(bot, phase2, arrivalDist, PATH_STEP_DISTANCE, stepX, stepY))
-        return false;
-
-    float const botX = bot->GetPositionX();
-    float const botY = bot->GetPositionY();
-    bool const backwards =
-        (stepX - botX) * (tidewalker->GetPositionX() - botX) +
-        (stepY - botY) * (tidewalker->GetPositionY() - botY) < 0.0f;
-
-    if (backwards && !GetPathStepTowardPoint(
-            bot, phase2, arrivalDist, PATH_BACKWARD_STEP_DISTANCE, stepX, stepY))
+    bool backwards;
+    if (!GetTankPathStep(
+            bot, position, SSC_ARRIVAL_DISTANCE, tidewalker, stepX, stepY, backwards))
     {
         return false;
     }
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-        MovementPriority::MOVEMENT_COMBAT, true, backwards);
+        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        backwards);
 }
 
-// Ranged stack behind the boss in the Northeast corner in phase 2. Melee do this automatically.
+// Ranged stack behind the boss in the northeast corner in phase 2. Melee do this automatically.
 bool MorogrimTidewalkerStackRangedBehindBossAction::Execute(Event /*event*/)
 {
     constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
     if (IsWaitingForLastMove(priority))
         return false;
 
-    Unit* tidewalker = FindThreatTarget(bot, "morogrim tidewalker");
+    Unit* tidewalker = GetSscBoss(bot, SscBosses::DATA_MOROGRIM_TIDEWALKER);
     if (!tidewalker)
         return false;
 
-    Position const behind = GetTidewalkerStackPoint(*bot, *tidewalker);
+    Position const behind = GetTidewalkerStackPoint(bot, *tidewalker);
 
     float stepX;
     float stepY;
@@ -1339,8 +1388,8 @@ bool MorogrimTidewalkerStackRangedBehindBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-        priority, true, false);
+        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+        true, false);
 }
 
 bool MorogrimTidewalkerReturnToBossAction::Execute(Event /*event*/)
@@ -1349,7 +1398,7 @@ bool MorogrimTidewalkerReturnToBossAction::Execute(Event /*event*/)
     if (IsWaitingForLastMove(priority))
         return false;
 
-    Unit* tidewalker = FindThreatTarget(bot, "morogrim tidewalker");
+    Unit* tidewalker = GetSscBoss(bot, SscBosses::DATA_MOROGRIM_TIDEWALKER);
     if (!tidewalker)
         return false;
 
@@ -1370,7 +1419,7 @@ bool MorogrimTidewalkerReturnToBossAction::Execute(Event /*event*/)
 
 bool LadyVashjMainTankPositionBossAction::Execute(Event /*event*/)
 {
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj)
         return false;
 
@@ -1389,13 +1438,12 @@ bool LadyVashjMainTankPositionBossAction::Execute(Event /*event*/)
 // Phase 1: Position Vashj in the center of the dais.
 bool LadyVashjMainTankPositionBossAction::MoveToPhase1TankPosition(Unit* vashj)
 {
-    constexpr float arrivalDistance = 3.0f;
     float moveX;
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, VASHJ_PLATFORM_CENTER_POSITION, arrivalDistance,
-            vashj, moveX, moveY, backwards))
+            bot, VASHJ_PLATFORM_CENTER_POSITION, SSC_ARRIVAL_DISTANCE, vashj, moveX, moveY,
+            backwards))
     {
         return false;
     }
@@ -1409,15 +1457,23 @@ bool LadyVashjMainTankPositionBossAction::MoveToPhase1TankPosition(Unit* vashj)
 // that are held by another tank or that are free.
 bool LadyVashjMainTankPositionBossAction::MoveAwayFromElementalsAndStriders(Unit* vashj)
 {
-    constexpr float searchRadius = 25.0f;
-    auto const& adds = context->GetValue<VashjAddGuids>("ssc vashj adds")->RefGet();
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
+    if (IsWaitingForLastMove(priority))
+        return false;
 
-    // Surge range is 5.5y from Vashj's center so this leaves some room.
-    constexpr float safeDistance = 10.0f;
+    constexpr float searchRadius = 25.0f;
+    GuidVector const& adds = GetVashjAdds(bot);
+
+    // Enchanted Elementals cast Surge 7.5 yd from Vashj, center to center, plus 0.35 yd for each
+    // stack she has, so this leaves some room.
+    constexpr float enchantedClearance = 12.0f;
     std::vector<Unit*> units;
     bool tooClose = false;
-    for (ObjectGuid const& guid : adds.enchanted)
+    for (ObjectGuid const& guid : adds)
     {
+        if (guid.GetEntry() != Id(SscNpcs::NPC_ENCHANTED_ELEMENTAL))
+            continue;
+
         Unit* enchanted = botAI->GetUnit(guid);
         if (!enchanted || !enchanted->IsAlive())
             continue;
@@ -1427,14 +1483,17 @@ bool LadyVashjMainTankPositionBossAction::MoveAwayFromElementalsAndStriders(Unit
             continue;
 
         units.push_back(enchanted);
-        if (distance < safeDistance)
+        if (distance < enchantedClearance)
             tooClose = true;
     }
 
-    // Panic fears within 11y, so this tries to keep melee dps behind Vashj out of range as well.
-    constexpr float striderSafeDistance = 18.0f;
-    for (ObjectGuid const& guid : adds.striders)
+    // Panic fears within 11 yd, so this tries to keep melee DPS behind Vashj out of range as well.
+    constexpr float striderClearance = VASHJ_STRIDER_PANIC_RADIUS + 7.0f;
+    for (ObjectGuid const& guid : adds)
     {
+        if (guid.GetEntry() != Id(SscNpcs::NPC_COILFANG_STRIDER))
+            continue;
+
         Unit* strider = botAI->GetUnit(guid);
         if (!strider || !strider->IsAlive() || strider->GetVictim() == bot)
             continue;
@@ -1444,7 +1503,7 @@ bool LadyVashjMainTankPositionBossAction::MoveAwayFromElementalsAndStriders(Unit
             continue;
 
         units.push_back(strider);
-        if (distance < striderSafeDistance)
+        if (distance < striderClearance)
             tooClose = true;
     }
 
@@ -1457,22 +1516,22 @@ bool LadyVashjMainTankPositionBossAction::MoveAwayFromElementalsAndStriders(Unit
     bool backwards;
     if (!FindVashjDaisStepAwayFromUnits(
             bot, units, vashj, VASHJ_NORTH_ROCK_CLEARANCE, stepX, stepY, stepZ, backwards,
-            &GetToxicSporePositions(botAI), TOXIC_SPORES_TANK_AVOID_RADIUS))
+            &GetToxicSporePositions(botAI), TOXIC_SPORES_TANK_CLEARANCE))
     {
         return false;
     }
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false,
-        MovementPriority::MOVEMENT_COMBAT, true, backwards);
+        SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, backwards);
 }
 
-// Semicircle around center of the room (to allow escape paths by Static Charged bots).
+// Ranged spread on a 25 yd semicircle west of the platform center, so bots with Static Charge have
+// room to get away.
 bool LadyVashjPhase1SpreadRangedInArcAction::Execute(Event /*event*/)
 {
-    if (!_hasRangedPosition)
+    if (!_rangedPosition)
     {
-        constexpr float arcCenter = M_PI / 2.0f; // West
+        constexpr float arcCenter = M_PI / 2.0f; // west
         constexpr float arcSpan = M_PI; // 180°
         float angle;
         if (!GetRangedArcAngle(bot, arcCenter, arcSpan, angle))
@@ -1488,11 +1547,9 @@ bool LadyVashjPhase1SpreadRangedInArcAction::Execute(Event /*event*/)
             targetZ = center.GetPositionZ();
 
         _rangedPosition = Position(targetX, targetY, targetZ);
-        _hasRangedPosition = true;
     }
 
-    constexpr float arrivalDistance = 2.0f;
-    if (bot->GetExactDist2d(_rangedPosition) <= arrivalDistance)
+    if (bot->GetExactDist2d(*_rangedPosition) <= SSC_ARRIVAL_DISTANCE)
     {
         _reachedRangedPosition = true;
         return false;
@@ -1505,7 +1562,7 @@ bool LadyVashjPhase1SpreadRangedInArcAction::Execute(Event /*event*/)
     float stepX;
     float stepY;
     if (!GetPathStepTowardPoint(
-            bot, _rangedPosition, arrivalDistance, PATH_STEP_DISTANCE, stepX, stepY))
+            bot, *_rangedPosition, SSC_ARRIVAL_DISTANCE, PATH_STEP_DISTANCE, stepX, stepY))
     {
         return false;
     }
@@ -1515,7 +1572,8 @@ bool LadyVashjPhase1SpreadRangedInArcAction::Execute(Event /*event*/)
         priority, true, false);
 }
 
-// Fills the slots in group order initially. Also fill vacated slots (mainly due to deaths).
+// Fills the slots in group order at the start of phase 2. After that, spare bots take any slot that
+// is empty or whose holder died or left.
 bool LadyVashjAssignStationSlotsAction::Execute(Event /*event*/)
 {
     Group* group = bot->GetGroup();
@@ -1538,7 +1596,7 @@ bool LadyVashjAssignStationSlotsAction::Execute(Event /*event*/)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != SSC_MAP_ID ||
+        if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
             !GET_PLAYERBOT_AI(member) || holdsSlot(member->GetGUID()))
         {
             continue;
@@ -1586,8 +1644,7 @@ bool LadyVashjPhase2PositionAtStationAction::Execute(Event /*event*/)
     float stepX;
     float stepY;
     if (!GetPathStepTowardPoint(
-            bot, *stationPosition, VASHJ_STATION_ARRIVAL_DISTANCE, PATH_STEP_DISTANCE,
-            stepX, stepY))
+            bot, *stationPosition, SSC_ARRIVAL_DISTANCE, PATH_STEP_DISTANCE, stepX, stepY))
     {
         return false;
     }
@@ -1603,12 +1660,12 @@ bool LadyVashjPhase3PositionRangedAction::Execute(Event /*event*/)
     if (IsWaitingForLastMove(priority))
         return false;
 
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj || !IsVashjPhase3RangedTooClose(bot, vashj))
         return false;
 
     std::vector<Unit*> avoid;
-    if (bot->GetExactDist2d(vashj) < VASHJ_PHASE_3_RANGED_DISTANCE)
+    if (bot->GetExactDist2d(vashj) < VASHJ_PHASE_3_RANGED_CLEARANCE)
         avoid.push_back(vashj);
     else
         avoid = GetOtherLivingGroupMembers(bot);
@@ -1634,14 +1691,14 @@ bool LadyVashjPhase3MoveIntoSightAction::Execute(Event /*event*/)
     if (IsWaitingForLastMove(priority))
         return false;
 
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj)
         return false;
 
     float stepX;
     float stepY;
     if (!GetPathStepTowardUnit(
-            bot, vashj, VASHJ_PHASE_3_RANGED_DISTANCE, PATH_STEP_DISTANCE, stepX, stepY))
+            bot, vashj, VASHJ_PHASE_3_RANGED_STEP_STOP_DISTANCE, PATH_STEP_DISTANCE, stepX, stepY))
     {
         return false;
     }
@@ -1661,7 +1718,7 @@ bool LadyVashjAssignGroundingShamanAction::Execute(Event /*event*/)
     return true;
 }
 
-// For absorbing Shock Blast.
+// The grounding shaman keeps Grounding Totem up for the main tank to absorb Shock Blast.
 bool LadyVashjSetGroundingTotemInMainTankGroupAction::Execute(Event /*event*/)
 {
     Player* mainTank = GetGroupMainTank(bot);
@@ -1671,18 +1728,21 @@ bool LadyVashjSetGroundingTotemInMainTankGroupAction::Execute(Event /*event*/)
     if (mainTank->HasAura(Id(SscSpells::SPELL_GROUNDING_TOTEM_EFFECT)))
         return false;
 
-    // Grounding Totem Effect has a 30y range, but totems are dropped 3y away from the Shaman.
-    constexpr float distFromTank = 27.0f;
-    if (bot->GetDistance(mainTank) > distFromTank)
+    // Grounding Totem Effect has a 30 yd range, but totems are dropped 3 yd away from the shaman.
+    constexpr float maxDistFromTank = 27.0f;
+    if (bot->GetDistance(mainTank) > maxDistFromTank)
     {
-        Unit* vashj = FindThreatTarget(bot, "lady vashj");
+        Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
         if (!vashj || ShouldAvoidVashjStaticCharge(bot, vashj))
             return false;
 
-        return MoveTo(mainTank, distFromTank, MovementPriority::MOVEMENT_COMBAT);
+        // Moving 2 yd closer than the effect range compensates for the movement distance being
+        // measured in 2D while the condition to move is measured in 3D.
+        return MoveTo(mainTank, maxDistFromTank - 2.0f, MovementPriority::MOVEMENT_COMBAT);
     }
 
-    return botAI->CanCastSpell("grounding totem", bot) && botAI->CastSpell("grounding totem", bot);
+    constexpr uint32 groundingTotem = Id(SscSpells::SPELL_GROUNDING_TOTEM);
+    return botAI->CanCastSpell(groundingTotem, bot) && botAI->CastSpell(groundingTotem, bot);
 }
 
 bool LadyVashjStaticChargeMoveAwayFromGroupAction::Execute(Event /*event*/)
@@ -1691,7 +1751,7 @@ bool LadyVashjStaticChargeMoveAwayFromGroupAction::Execute(Event /*event*/)
     if (IsWaitingForLastMove(priority))
         return false;
 
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj || !IsInVashjStaticChargeReach(bot, vashj))
         return false;
 
@@ -1717,11 +1777,77 @@ bool LadyVashjStaticChargeMoveAwayFromGroupAction::Execute(Event /*event*/)
         SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, backwards);
 }
 
-namespace
+bool LadyVashjAssignTargetPriorityAction::Execute(Event /*event*/)
 {
+    VashjTargetFacts facts;
+    facts.vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
+    if (!facts.vashj)
+        return false;
 
-bool IsVashjTargetAllowed(
-    Player* bot, VashjTargetFacts const& facts, VashjTargetTier const& tier, Unit* unit)
+    facts.phase = GetLadyVashjPhase(facts.vashj);
+    if (facts.phase != 2 && facts.phase != 3)
+        return false;
+
+    bool const isTank = PlayerbotAI::IsTank(bot);
+    facts.maxSearchRange = PlayerbotAI::IsRanged(bot) ? 60.0f : 55.0f;
+    facts.maxPursueRange = facts.maxSearchRange - 5.0f;
+    facts.standardSpellRange = GetStandardSpellRange(botAI);
+    facts.holdsStationSlot = facts.phase == 2 && PlayerbotAI::IsRangedDps(bot);
+    facts.waitForTank = facts.phase == 2 && !isTank;
+    facts.oneTankEach = isTank;
+
+    if (facts.holdsStationSlot)
+        facts.tainted = GetTaintedElementalToKill(bot);
+
+    GuidVector const& adds = GetVashjAdds(bot);
+    if (PlayerbotAI::IsMelee(bot) && PlayerbotAI::IsDps(bot))
+    {
+        for (ObjectGuid const& guid : adds)
+        {
+            if (guid.GetEntry() != Id(SscNpcs::NPC_COILFANG_STRIDER))
+                continue;
+
+            Unit* strider = botAI->GetUnit(guid);
+            if (strider && strider->IsAlive())
+                facts.panicStriders.push_back(strider);
+        }
+    }
+
+    std::vector<VashjTargetTier> const& tiers =
+        GetVashjTargetTiers(bot, facts.phase, facts.tainted);
+
+    // In phase 2, a tank keeps its own Elite even over a Strider, which the next free tank takes.
+    // In phase 3, a Strider always comes first.
+    Unit* currentTarget = AI_VALUE(Unit*, "current target");
+    if (facts.phase == 2 && facts.oneTankEach && IsOwnAdd(currentTarget))
+        return false;
+
+    size_t currentTier = tiers.size();
+    for (size_t i = 0; currentTarget && i < tiers.size(); ++i)
+    {
+        if (IsTargetAllowed(facts, tiers[i], currentTarget))
+        {
+            currentTier = i;
+            break;
+        }
+    }
+
+    for (size_t i = 0; i < currentTier; ++i)
+    {
+        Unit* candidate = GetBestTarget(facts, adds, tiers[i]);
+        if (candidate && Attack(candidate))
+            return true;
+    }
+
+    if (currentTier < tiers.size() || !currentTarget)
+        return false;
+
+    StandDown(botAI);
+    return false;
+}
+
+bool LadyVashjAssignTargetPriorityAction::IsTargetAllowed(
+    VashjTargetFacts const& facts, VashjTargetTier const& tier, Unit* unit)
 {
     if (!unit || !unit->IsAlive())
         return false;
@@ -1745,7 +1871,8 @@ bool IsVashjTargetAllowed(
     if (facts.phase == 2 && unit->GetExactDist2d(center) > facts.maxSearchRange)
         return false;
 
-    if (facts.holdsStationSlot && !bot->IsWithinCombatRange(unit, facts.spellRange) &&
+    if (facts.holdsStationSlot &&
+        !IsWithinStandardSpellRange(bot, unit, facts.standardSpellRange) &&
         !IsTankedStriderInStepInReach(bot, unit))
     {
         return false;
@@ -1794,11 +1921,9 @@ bool IsVashjTargetAllowed(
     }
 }
 
-bool IsBetterVashjTarget(Player* bot, Unit* vashj, VashjTarget target, Unit* a, Unit* b)
+bool LadyVashjAssignTargetPriorityAction::IsBetterTarget(
+    Unit* vashj, VashjTarget target, Unit* a, Unit* b)
 {
-    if (!vashj || !a || !b)
-        return false;
-
     switch (target)
     {
         case VashjTarget::EnchantedElemental:
@@ -1813,38 +1938,41 @@ bool IsBetterVashjTarget(Player* bot, Unit* vashj, VashjTarget target, Unit* a, 
     }
 }
 
-Unit* GetBestVashjTarget(
-    PlayerbotAI* botAI, VashjTargetFacts const& facts, VashjAddGuids const& adds,
-    VashjTargetTier const& tier)
+Unit* LadyVashjAssignTargetPriorityAction::GetBestTarget(
+    VashjTargetFacts const& facts, GuidVector const& adds, VashjTargetTier const& tier)
 {
-    Player* bot = botAI->GetBot();
-    GuidVector const* guids = nullptr;
+    SscNpcs npc;
     switch (tier.target)
     {
         case VashjTarget::TaintedElemental:
-            return IsVashjTargetAllowed(bot, facts, tier, facts.tainted) ? facts.tainted : nullptr;
+            return IsTargetAllowed(facts, tier, facts.tainted) ? facts.tainted : nullptr;
         case VashjTarget::LadyVashj:
-            return IsVashjTargetAllowed(bot, facts, tier, facts.vashj) ? facts.vashj : nullptr;
+            return IsTargetAllowed(facts, tier, facts.vashj) ? facts.vashj : nullptr;
         case VashjTarget::EnchantedElemental:
-            guids = &adds.enchanted;
+            npc = SscNpcs::NPC_ENCHANTED_ELEMENTAL;
             break;
         case VashjTarget::CoilfangElite:
-            guids = &adds.elites;
+            npc = SscNpcs::NPC_COILFANG_ELITE;
             break;
         case VashjTarget::CoilfangStrider:
-            guids = &adds.striders;
+            npc = SscNpcs::NPC_COILFANG_STRIDER;
             break;
         case VashjTarget::ToxicSporebat:
-            guids = &adds.sporebats;
+            npc = SscNpcs::NPC_TOXIC_SPOREBAT;
             break;
+        default:
+            return nullptr;
     }
 
     Unit* best = nullptr;
-    for (ObjectGuid const& guid : *guids)
+    for (ObjectGuid const& guid : adds)
     {
+        if (guid.GetEntry() != Id(npc))
+            continue;
+
         Unit* unit = botAI->GetUnit(guid);
-        if (IsVashjTargetAllowed(bot, facts, tier, unit) &&
-            (!best || IsBetterVashjTarget(bot, facts.vashj, tier.target, unit, best)))
+        if (IsTargetAllowed(facts, tier, unit) &&
+            (!best || IsBetterTarget(facts.vashj, tier.target, unit, best)))
         {
             best = unit;
         }
@@ -1853,7 +1981,7 @@ Unit* GetBestVashjTarget(
     return best;
 }
 
-bool IsOwnVashjAdd(Player* bot, Unit* target)
+bool LadyVashjAssignTargetPriorityAction::IsOwnAdd(Unit* target)
 {
     if (!target || !target->IsAlive())
         return false;
@@ -1867,74 +1995,6 @@ bool IsOwnVashjAdd(Player* bot, Unit* target)
     return GetVashjAddOwningTank(bot, target) == bot;
 }
 
-} // end anonymous namespace (Vashj targeting)
-
-bool LadyVashjAssignTargetPriorityAction::Execute(Event /*event*/)
-{
-    VashjTargetFacts facts;
-    facts.vashj = FindThreatTarget(bot, "lady vashj");
-    if (!facts.vashj)
-        return false;
-
-    facts.phase = GetLadyVashjPhase(facts.vashj);
-    if (facts.phase != 2 && facts.phase != 3)
-        return false;
-
-    bool const isTank = PlayerbotAI::IsTank(bot);
-    facts.maxSearchRange = PlayerbotAI::IsRanged(bot) ? 60.0f : 55.0f;
-    facts.maxPursueRange = facts.maxSearchRange - 5.0f;
-    facts.spellRange = botAI->GetRange("spell");
-    facts.holdsStationSlot = facts.phase == 2 && PlayerbotAI::IsRangedDps(bot);
-    facts.waitForTank = facts.phase == 2 && !isTank;
-    facts.oneTankEach = isTank;
-
-    if (facts.holdsStationSlot)
-        facts.tainted = GetTaintedElementalToKill(bot);
-
-    auto const& adds = context->GetValue<VashjAddGuids>("ssc vashj adds")->RefGet();
-    if (PlayerbotAI::IsMelee(bot) && PlayerbotAI::IsDps(bot))
-    {
-        for (ObjectGuid const& guid : adds.striders)
-        {
-            Unit* strider = botAI->GetUnit(guid);
-            if (strider && strider->IsAlive())
-                facts.panicStriders.push_back(strider);
-        }
-    }
-
-    std::vector<VashjTargetTier> const& tiers =
-        GetVashjTargetTiers(bot, facts.phase, facts.tainted);
-
-    // In phase 2, a tank keeps its own Elite even over a Strider, which the next free tank takes.
-    // In phase 3, a Strider always comes first.
-    Unit* currentTarget = AI_VALUE(Unit*, "current target");
-    if (facts.phase == 2 && facts.oneTankEach && IsOwnVashjAdd(bot, currentTarget))
-        return false;
-
-    size_t currentTier = tiers.size();
-    for (size_t i = 0; currentTarget && i < tiers.size(); ++i)
-    {
-        if (IsVashjTargetAllowed(bot, facts, tiers[i], currentTarget))
-        {
-            currentTier = i;
-            break;
-        }
-    }
-
-    for (size_t i = 0; i < currentTier; ++i)
-    {
-        Unit* candidate = GetBestVashjTarget(botAI, facts, adds, tiers[i]);
-        if (candidate && Attack(candidate))
-            return true;
-    }
-
-    if (currentTier < tiers.size() || !currentTarget)
-        return false;
-
-    StandDown(botAI);
-    return false;
-}
-
 // Fear Ward makes Striders tankable. This simulates the real-life strategy of meleeing a Strider
 // in an Ogre Suit (due to the extended combat reach). Well, that's me rationalizing cheating.
 bool LadyVashjTankApplyFearWardAction::Execute(Event /*event*/)
@@ -1944,7 +2004,7 @@ bool LadyVashjTankApplyFearWardAction::Execute(Event /*event*/)
 
 bool LadyVashjPositionCoilfangStriderAction::Execute(Event /*event*/)
 {
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj)
         return false;
 
@@ -1970,8 +2030,8 @@ bool LadyVashjPositionCoilfangStriderAction::MoveStriderToHoldPosition(Unit* str
     float stepY;
     bool backwards;
     if (!GetStepToBringTankedUnitTo(
-            bot, strider, GetVashjStriderHoldPosition(*strider),
-            VASHJ_ADD_TANK_ARRIVAL_DISTANCE, stepX, stepY, backwards))
+            bot, strider, GetVashjStriderHoldPosition(*strider), VASHJ_ADD_TANK_ARRIVAL_DISTANCE,
+            stepX, stepY, backwards))
     {
         return false;
     }
@@ -1984,6 +2044,10 @@ bool LadyVashjPositionCoilfangStriderAction::MoveStriderToHoldPosition(Unit* str
 bool LadyVashjPositionCoilfangStriderAction::MoveStriderAwayFromVashj(
     Unit* strider, Unit* vashj)
 {
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
+    if (IsWaitingForLastMove(priority))
+        return false;
+
     float stepX;
     float stepY;
     float stepZ;
@@ -1996,11 +2060,10 @@ bool LadyVashjPositionCoilfangStriderAction::MoveStriderAwayFromVashj(
     }
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false,
-        MovementPriority::MOVEMENT_COMBAT, true, backwards);
+        SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, backwards);
 }
 
-// Two locations: (1) 12y in front of the north rock's tip, and (2) southeast of the dais middle.
+// Two locations: (1) 12 yd in front of the north rock's tip, and (2) southeast of the dais middle.
 bool LadyVashjPositionCoilfangEliteAction::Execute(Event /*event*/)
 {
     Unit* elite = AI_VALUE(Unit*, "current target");
@@ -2031,7 +2094,7 @@ bool LadyVashjTankWaitInTheMiddleAction::Execute(Event /*event*/)
     if (IsWaitingForLastMove(priority))
         return false;
 
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj)
         return false;
 
@@ -2079,7 +2142,7 @@ bool LadyVashjAssignTaintedCoreLooterAction::Execute(Event /*event*/)
 }
 
 // From a station, the edge of the dais usually blocks LoS to the Tainted Elemental spawn points.
-// Attack() will reject any target not in LoS, so a custom movement to get into LoS is needed.
+// AttackAction::Attack rejects targets out of LoS, so this action moves the bot into range and LoS.
 bool LadyVashjAttackTaintedElementalAction::Execute(Event /*event*/)
 {
     Unit* tainted = GetTaintedElementalToKill(bot);
@@ -2087,17 +2150,20 @@ bool LadyVashjAttackTaintedElementalAction::Execute(Event /*event*/)
         return false;
 
     constexpr float stopDistance = 3.0f;
-    if (!bot->IsWithinCombatRange(tainted, botAI->GetRange("spell")) ||
-        !bot->IsWithinLOSInMap(tainted))
+    if (!IsWithinStandardSpellRange(botAI, tainted) || !bot->IsWithinLOSInMap(tainted))
     {
+        constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
+        if (IsWaitingForLastMove(priority))
+            return bot->isMoving();
+
         float stepX;
         float stepY;
         if (!GetPathStepTowardUnit(bot, tainted, stopDistance, PATH_STEP_DISTANCE, stepX, stepY))
             return false;
 
         bool const moved = MoveTo(
-            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-            MovementPriority::MOVEMENT_FORCED, true, false);
+            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+            true, false);
 
         return moved || bot->isMoving();
     }
@@ -2108,8 +2174,8 @@ bool LadyVashjAttackTaintedElementalAction::Execute(Event /*event*/)
     return false;
 }
 
-// The looter sends the loot packets itself because the standard loot action would skip the Core
-// because bots deem it worthless (ITEM_USAGE_NONE).
+// The looter sends the loot packets itself. The standard loot action would skip the Core because
+// bots deem it worthless (ITEM_USAGE_NONE).
 bool LadyVashjLootTaintedCoreAction::Execute(Event /*event*/)
 {
     Creature* tainted = GetAssignedTaintedElemental(bot);
@@ -2122,14 +2188,18 @@ bool LadyVashjLootTaintedCoreAction::Execute(Event /*event*/)
         float const stopDistance =
             VASHJ_CORE_LOOT_RANGE + bot->GetCombatReach() + tainted->GetCombatReach() - rangeMargin;
 
+        constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
+        if (IsWaitingForLastMove(priority))
+            return false;
+
         float stepX;
         float stepY;
         if (!GetPathStepTowardUnit(bot, tainted, stopDistance, PATH_STEP_DISTANCE, stepX, stepY))
             return false;
 
         return MoveTo(
-            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-            MovementPriority::MOVEMENT_FORCED, true, false);
+            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+            true, false);
     }
 
     if (tainted->IsAlive())
@@ -2165,7 +2235,7 @@ bool LadyVashjLootTaintedCoreAction::Execute(Event /*event*/)
     *releasePacket << tainted->GetGUID();
     bot->GetSession()->QueuePacket(releasePacket);
 
-    botAI->SetNextCheckDelay(sPlayerbotAIConfig.LootDelay); // 1s default; for realism before throw.
+    botAI->SetNextCheckDelay(sPlayerbotAIConfig.LootDelay); // 1s default, for realism before throw.
     return true;
 }
 
@@ -2176,10 +2246,10 @@ bool LadyVashjPassTheTaintedCoreAction::Execute(Event /*event*/)
         return false;
 
     int8 const index = GetVashjCoreCatcherIndex(*chain, bot);
-    Item* core = HasTaintedCore(bot) ?
-        bot->GetItemByEntry(Id(SscItems::ITEM_TAINTED_CORE)) : nullptr;
+    Item* core =
+        HasTaintedCore(bot) ? bot->GetItemByEntry(Id(SscItems::ITEM_TAINTED_CORE)) : nullptr;
     if (!core)
-        return index >= 0 && MoveToCoreSpot(*chain, index);
+        return index >= 0 && MoveToCorePosition(*chain, index);
 
     GameObject* generator = botAI->GetGameObject(chain->generator);
 
@@ -2205,18 +2275,18 @@ bool LadyVashjPassTheTaintedCoreAction::Execute(Event /*event*/)
     return ThrowCore(*chain, next, core, generator);
 }
 
-bool LadyVashjPassTheTaintedCoreAction::MoveToCoreSpot(VashjCorePassingChain& chain, int8 index)
+bool LadyVashjPassTheTaintedCoreAction::MoveToCorePosition(VashjCorePassingChain& chain, int8 index)
 {
     size_t const next = static_cast<size_t>(index + 1);
     bool const last = next == chain.catchers.size();
-    float const arrival = GetVashjCoreSpotArrivalDistance(chain, index);
+    float const arrival = GetVashjCorePositionArrivalDistance(chain, index);
     VashjCoreCatcher& catcher = chain.catchers[index];
 
     // The second catcher is picked and moves to position simultaneously with the first.
     if (index == 0 && !last)
         ReleaseVashjCoreCatcher(bot, chain, next);
 
-    if (bot->GetExactDist2d(catcher.spot) <= arrival)
+    if (bot->GetExactDist2d(catcher.position) <= arrival)
     {
         // Any third catcher (or later) does not move until the prior catcher is in position. This
         // is just to try to preserve some realism.
@@ -2230,16 +2300,20 @@ bool LadyVashjPassTheTaintedCoreAction::MoveToCoreSpot(VashjCorePassingChain& ch
         return false;
     }
 
-    Position const& spot = catcher.spot;
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
+    if (IsWaitingForLastMove(priority))
+        return false;
+
+    Position const& position = catcher.position;
 
     float stepX;
     float stepY;
-    if (!GetPathStepTowardPoint(bot, spot, arrival / 2.0f, PATH_STEP_DISTANCE, stepX, stepY))
+    if (!GetPathStepTowardPoint(bot, position, arrival / 2.0f, PATH_STEP_DISTANCE, stepX, stepY))
         return false;
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-        MovementPriority::MOVEMENT_FORCED, true, false);
+        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority, true,
+        false);
 }
 
 bool LadyVashjPassTheTaintedCoreAction::ThrowCore(
@@ -2248,7 +2322,7 @@ bool LadyVashjPassTheTaintedCoreAction::ThrowCore(
     uint32 const now = getMSTime();
     VashjCoreCatcher const& catcher = chain.catchers[next];
     Player* player = ObjectAccessor::GetPlayer(*bot, catcher.bot);
-    if (!player || !player->IsAlive() || !player->IsInMap(bot))
+    if (!player || !player->IsAlive())
     {
         ReassignVashjCoreCatcher(bot, chain, next);
         return false;
@@ -2257,34 +2331,34 @@ bool LadyVashjPassTheTaintedCoreAction::ThrowCore(
     if (chain.waitTarget != player->GetGUID())
     {
         chain.waitTarget = player->GetGUID();
-        chain.waitStart = now;
-        chain.blockedStart = 0;
+        chain.waitStartMs = now;
+        chain.blockedStartMs.reset();
     }
 
     bool const last = next + 1 == chain.catchers.size();
-    constexpr float onSpotDistance = 1.5f;
-    bool const onSpot = last ?
+    constexpr float atPositionDistance = 1.5f;
+    bool const atPosition = last ?
         generator->IsAtInteractDistance(*player, generator->GetInteractionDistance()) :
-        player->GetExactDist2d(catcher.spot) <= onSpotDistance;
-    if (!onSpot)
+        player->GetExactDist2d(catcher.position) <= atPositionDistance;
+    if (!atPosition)
     {
         constexpr uint32 lateMs = 10 * IN_MILLISECONDS;
-        if (getMSTimeDiff(chain.waitStart, now) > lateMs)
+        if (getMSTimeDiff(chain.waitStartMs, now) > lateMs)
             ReassignVashjCoreCatcher(bot, chain, next);
 
         return false;
     }
 
-    // Throw Key (38134) throws the Core when used and has a 40y range (3D edge-to-edge, as usual).
-    constexpr float throwKeyRange = 40.0f;
-    if (bot->GetDistance(player) > throwKeyRange || !bot->IsWithinLOSInMap(player))
+    // Throw Key (38134) throws the Core when used and has a 40 yd range (3D, edge to edge).
+    if (!IsInSpellReach(bot, player, Id(SscSpells::SPELL_THROW_KEY)) ||
+        !bot->IsWithinLOSInMap(player))
     {
         constexpr uint32 blockedMs = 3 * IN_MILLISECONDS;
-        if (!chain.blockedStart)
+        if (!chain.blockedStartMs)
         {
-            chain.blockedStart = now;
+            chain.blockedStartMs = now;
         }
-        else if (getMSTimeDiff(chain.blockedStart, now) > blockedMs)
+        else if (getMSTimeDiff(*chain.blockedStartMs, now) > blockedMs)
         {
             ReplanVashjCorePassingChain(bot, chain, ObjectGuid::Empty);
             return true;
@@ -2293,11 +2367,11 @@ bool LadyVashjPassTheTaintedCoreAction::ThrowCore(
         return false;
     }
 
-    chain.blockedStart = 0;
+    chain.blockedStartMs.reset();
 
     // 2s delay between throws for realism.
     constexpr uint32 throwIntervalMs = 2 * IN_MILLISECONDS;
-    if (chain.throwTime && getMSTimeDiff(chain.throwTime, now) < throwIntervalMs)
+    if (chain.lastThrowMs && getMSTimeDiff(*chain.lastThrowMs, now) < throwIntervalMs)
         return false;
 
     constexpr uint8 maxThrows = 2;
@@ -2310,10 +2384,12 @@ bool LadyVashjPassTheTaintedCoreAction::ThrowCore(
         }
     }
     else
+    {
         chain.failedThrows = 0;
+    }
 
     chain.throwTarget = player->GetGUID();
-    chain.throwTime = now;
+    chain.lastThrowMs = now;
     botAI->ImbueItem(core, player);
     return true;
 }
@@ -2323,11 +2399,12 @@ bool LadyVashjPassTheTaintedCoreAction::UseCoreOnGenerator(Item* core, GameObjec
     if (bot->CanUseItem(core) != EQUIP_ERR_OK)
         return false;
 
+    // Using the Core again would restart the cast.
     if (bot->IsNonMeleeSpellCast(false))
         return false;
 
-    // Opening on the generator, as a player using the core on it; GameObject::Use() does nothing.
-    // The bot's next tick skips while Opening is cast, and a second use would restart it.
+    // Using the Core on a generator casts Opening (3366), which takes 5s and is canceled by direct
+    // damage. GameObject::Use would skip the cast and only open the generator like a door.
     botAI->ImbueItem(core, TARGET_FLAG_GAMEOBJECT, generator->GetGUID());
     return true;
 }
@@ -2342,23 +2419,32 @@ bool LadyVashjDestroyTaintedCoreAction::Execute(Event /*event*/)
     return true;
 }
 
+bool LadyVashjSetPetStanceAction::Execute(Event /*event*/)
+{
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
+    return vashj &&
+        SetMinionStancesForHold(bot, ShouldVashjPetsBePassive(botAI, vashj), _previousReactStates);
+}
+
+bool LadyVashjSetPetStanceAction::ResetPetStance()
+{
+    bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
+    _previousReactStates.clear();
+    return restored;
+}
+
 // Pets never leave a living target on their own (PetAI::OwnerAttacked), so they would stay on
-// Vashj through phase 2 and be useless. This directs them to their master's target instead.
+// Vashj through phase 2 and be useless. This directs them to their owner's target instead. With
+// nothing useful to attack, the stance action holds them.
 bool LadyVashjCommandPetTargetAction::Execute(Event /*event*/)
 {
     Guardian* pet = bot->GetGuardianPet();
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!pet || !vashj)
         return false;
 
     Unit* target = GetVashjPetTarget(botAI, pet, vashj);
-    if (!target)
-    {
-        CallBackPets(bot);
-        return true;
-    }
-
-    return CommandPetAttack(pet, target);
+    return target && CommandPetAttack(pet, target);
 }
 
 bool LadyVashjReturnToTheGroundAction::Execute(Event /*event*/)
@@ -2381,27 +2467,37 @@ bool LadyVashjReturnToTheGroundAction::Execute(Event /*event*/)
 
 bool LadyVashjAvoidToxicSporesAction::Execute(Event /*event*/)
 {
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj)
         return false;
 
     std::vector<Position> const& spores = GetToxicSporePositions(botAI);
     bool const isTanking = vashj->GetVictim() == bot;
 
-    // Breakout = the tank is pinned in and has to run through Toxic Spores to get to a safe spot.
-    if (_hasBreakoutSpot)
+    // A breakout is when the tank is pinned in and has to move all the way to a safe position,
+    // through Toxic Spores if necessary.
+    if (_breakoutPosition)
     {
         constexpr uint32 maxBreakoutMs = 12 * IN_MILLISECONDS;
-        _hasBreakoutSpot = isTanking &&
-            getMSTimeDiff(_breakoutStartTime, getMSTime()) < maxBreakoutMs &&
-            std::none_of(spores.begin(), spores.end(), [this](Position const& spore)
+        Position const breakout = *_breakoutPosition;
+        bool const isStillValid = isTanking &&
+            getMSTimeDiff(_breakoutStartMs, getMSTime()) < maxBreakoutMs &&
+            std::none_of(spores.begin(), spores.end(), [&breakout](Position const& spore)
             {
-                return spore.GetExactDist2d(_breakoutSpot) < TOXIC_SPORES_TANK_AVOID_RADIUS;
+                return spore.GetExactDist2d(breakout) < TOXIC_SPORES_TANK_CLEARANCE;
             });
-
-        if (_hasBreakoutSpot && StepTowardBreakoutSpot(vashj))
-            return true;
+        if (!isStillValid)
+            _breakoutPosition.reset();
     }
+
+    // The breakout is tank-only and forced, so this matches every move below.
+    MovementPriority const priority = isTanking ?
+        MovementPriority::MOVEMENT_FORCED : MovementPriority::MOVEMENT_COMBAT;
+    if (IsWaitingForLastMove(priority))
+        return false;
+
+    if (_breakoutPosition && StepTowardBreakoutPosition(vashj))
+        return true;
 
     float stepX;
     float stepY;
@@ -2420,7 +2516,7 @@ bool LadyVashjAvoidToxicSporesAction::Execute(Event /*event*/)
                 return bot->GetExactDist2dSq(a) < bot->GetExactDist2dSq(b);
             });
 
-        if (closest != spores.end() && bot->GetExactDist2d(*closest) < TOXIC_SPORES_AVOID_RADIUS)
+        if (closest != spores.end() && bot->GetExactDist2d(*closest) < TOXIC_SPORES_CLEARANCE)
         {
             std::vector<Position> const nearest = { *closest };
             found = FindVashjDaisStepAwayFromPositions(
@@ -2428,38 +2524,39 @@ bool LadyVashjAvoidToxicSporesAction::Execute(Event /*event*/)
         }
     }
 
-    if (!found && isTanking && FindVashjTankBreakoutSpot(bot, spores, _breakoutSpot))
+    if (!found && isTanking)
     {
-        _hasBreakoutSpot = true;
-        _breakoutStartTime = getMSTime();
-        return StepTowardBreakoutSpot(vashj);
+        std::optional<Position> const breakout = FindVashjTankBreakoutPosition(bot, spores);
+        if (breakout)
+        {
+            _breakoutPosition = breakout;
+            _breakoutStartMs = getMSTime();
+            return StepTowardBreakoutPosition(vashj);
+        }
     }
 
     if (!found)
         return false;
 
-    MovementPriority const priority = isTanking ?
-        MovementPriority::MOVEMENT_FORCED : MovementPriority::MOVEMENT_COMBAT;
-
     return MoveTo(
         SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, backwards);
 }
 
-bool LadyVashjAvoidToxicSporesAction::StepTowardBreakoutSpot(Unit* vashj)
+bool LadyVashjAvoidToxicSporesAction::StepTowardBreakoutPosition(Unit* vashj)
 {
     float const botX = bot->GetPositionX();
     float const botY = bot->GetPositionY();
-    float const distance = bot->GetExactDist2d(_breakoutSpot);
+    Position const breakout = *_breakoutPosition;
+    float const distance = bot->GetExactDist2d(breakout);
 
-    constexpr float arrivalDistance = 1.5f;
-    if (distance <= arrivalDistance)
+    if (distance <= SSC_ARRIVAL_DISTANCE)
     {
-        _hasBreakoutSpot = false;
+        _breakoutPosition.reset();
         return false;
     }
 
-    float const dirX = (_breakoutSpot.GetPositionX() - botX) / distance;
-    float const dirY = (_breakoutSpot.GetPositionY() - botY) / distance;
+    float const dirX = (breakout.GetPositionX() - botX) / distance;
+    float const dirY = (breakout.GetPositionY() - botY) / distance;
     bool const backwards = dirX * (vashj->GetPositionX() - botX) +
         dirY * (vashj->GetPositionY() - botY) < 0.0f;
     float const moveDist = backwards ? PATH_BACKWARD_STEP_DISTANCE : PATH_STEP_DISTANCE;
@@ -2468,10 +2565,9 @@ bool LadyVashjAvoidToxicSporesAction::StepTowardBreakoutSpot(Unit* vashj)
     float stepY;
     float stepZ;
     if (!CanTakeStepTowards(
-            bot, _breakoutSpot.GetPositionX(), _breakoutSpot.GetPositionY(), moveDist, stepX,
-            stepY, stepZ))
+            bot, breakout.GetPositionX(), breakout.GetPositionY(), moveDist, stepX, stepY, stepZ))
     {
-        _hasBreakoutSpot = false;
+        _breakoutPosition.reset();
         return false;
     }
 
@@ -2480,13 +2576,16 @@ bool LadyVashjAvoidToxicSporesAction::StepTowardBreakoutSpot(Unit* vashj)
         MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
-// Melee dps stay in reach at the nearest angle that isn't covered by a pool. If all angles are
-// covered, stay back. If there is no safe path, walk straight out from the nearest pool.
+// Melee DPS stay in reach at the nearest angle that isn't covered by a pool. If all angles are
+// covered, step away from the pools. If that doesn't work and the bot is standing in one, move
+// straight out of it.
 bool LadyVashjMeleeMoveAroundToxicSporesAction::Execute(Event event)
 {
     constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
 
-    Unit* vashj = FindThreatTarget(bot, "lady vashj");
+    // Vashj's target skips the check, because the avoid action below then moves at forced priority,
+    // and a check at this action's combat priority could block a move that MoveTo would accept.
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if ((!vashj || vashj->GetVictim() != bot) && IsWaitingForLastMove(priority))
         return false;
 
@@ -2497,20 +2596,20 @@ bool LadyVashjMeleeMoveAroundToxicSporesAction::Execute(Event event)
     float stepY;
     float stepZ;
     if (target && target->IsAlive() && GetMeleeRingStepClearOfSpores(
-            bot, target, spores, TOXIC_SPORES_AVOID_RADIUS, stepX, stepY, stepZ))
+            bot, target, spores, TOXIC_SPORES_CLEARANCE, stepX, stepY, stepZ))
     {
         return MoveTo(
             SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
     }
 
-    if (!IsNearToxicSpores(botAI, TOXIC_SPORES_AVOID_RADIUS))
+    if (!IsNearToxicSpores(botAI, TOXIC_SPORES_CLEARANCE))
         return false;
 
     if (LadyVashjAvoidToxicSporesAction::Execute(event))
         return true;
 
     if (!IsNearToxicSpores(botAI, TOXIC_SPORES_HAZARD_RADIUS) || !GetStepOutOfNearestSpore(
-            bot, spores, TOXIC_SPORES_AVOID_RADIUS, stepX, stepY, stepZ))
+            bot, spores, TOXIC_SPORES_CLEARANCE, stepX, stepY, stepZ))
     {
         return false;
     }
@@ -2547,9 +2646,14 @@ bool LadyVashjRangedReachAroundToxicSporesAction::Execute(Event /*event*/)
 
 bool LadyVashjPaladinUseHandOfFreedomAction::Execute(Event /*event*/)
 {
-    Player* target = GetVashjHandOfFreedomTarget(botAI, FindThreatTarget(bot, "lady vashj"));
-    return target && botAI->CanCastSpell("hand of freedom", target) &&
-        botAI->CastSpell("hand of freedom", target);
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
+    if (!vashj)
+        return false;
+
+    Player* target = GetVashjHandOfFreedomTarget(botAI, vashj);
+    constexpr uint32 handOfFreedom = Id(SscSpells::SPELL_HAND_OF_FREEDOM);
+    return target && IsInSpellReach(bot, target, handOfFreedom) &&
+        botAI->CanCastSpell(handOfFreedom, target) && botAI->CastSpell(handOfFreedom, target);
 }
 
 bool LadyVashjRogueUseCloakOfShadowsAction::Execute(Event /*event*/)

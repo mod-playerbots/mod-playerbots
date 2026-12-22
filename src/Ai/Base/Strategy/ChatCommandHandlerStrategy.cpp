@@ -137,9 +137,7 @@ ChatCommandHandlerStrategy::ChatCommandHandlerStrategy(PlayerbotAI* botAI) : Pas
     supported.push_back("position");
     supported.push_back("summon");
     supported.push_back("who");
-    supported.push_back("save mana");
     supported.push_back("formation");
-    supported.push_back("stance");
     supported.push_back("cancel tree form");
     supported.push_back("cancel travel form");
     supported.push_back("cancel bear form");

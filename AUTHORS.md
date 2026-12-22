@@ -18,106 +18,155 @@ Authorship is assigned for each commit within the git history, which is stored i
 *Please inform us, if you find somebody who is missing!*
 
 * achyles222
-* Aldori
-* Alex Dcnh
-* Alvin Zhu
+* Aldori (Aldori15)
+* Alex Dcnh (Wishmaster117)
+* Alvin Zhu (AlvinZhu)
+* andrego
 * antony
+* Arkos (ArkosLUL)
+* Atanas Petrov (waterdrinkerAP)
 * Atidot3
 * avirar
 * AzoraNova
-* bash
-* BeardBear
-* Ben Wagner
-* Benjamin Jackson
+* Bálint Cserni (csernib)
+* bash (hermensbas)
+* BeardBear (BeardBear33)
+* Ben Wagner (BenWagner-UX)
+* Benjamin Jackson (heyitsbench)
 * blinkysc
+* boaworm
 * Bobblybook
-* Bogir[rus]
+* Bogir[rus] (Bogir)
 * Boidl
 * Boxhead78
-* Brian
+* Brian (brian8544)
 * Caffarius
-* chris
-* Chris Lacy
-* Christoph Wilk
+* celguar
+* Chris (ChrisTop700)
+* chris (LFTEC)
+* Chris Fraser (cfraser)
+* Chris Lacy (SI-ChrisL)
+* Christoph Wilk (CiMaWi)
+* Christopher Weeter (Weetermachine)
 * Chromie-WoW
-* Crow
+* CodaBottle
+* Crow (brighton-chi)
 * Cryo81
-* CrypticAvacado
-* Dennis
+* CrypticAvacado (CrypticAvocado)
+* Cyberium
+* Daniel Bautista P. (Danielbp019)
+* Daniel Mansour (demansou)
+* David Parra Ausina (flekz-games)
 * dillyns
+* djdefi
 * Dreathean
-* Dustin Hendrickson
-* Engardium
+* Dustin Hendrickson (DustinHendrickson)
+* Engardium (Regrad)
 * EricksOliveira
-* Fiery
+* Fiery (ScoobyPwnsOnU)
+* Finn (viik2k)
 * Flashtate98
 * FutterSillo
-* Fuzz
-* Gabriel Comeau
+* Fuzz (fuzzdeveloper)
+* Gabriel Comeau (gabriel-comeau)
 * Garashan
-* Gonzalo
-* gtkk
+* Gastón Levy (GastonLevy)
+* Gonzalo (gacuna89)
+* gtkk (gutoukuaiken)
+* guoyi7891
+* HavocBuilt
 * HennyWilly
+* Hobbyist (hilch1981-prog)
 * Hokken
 * hongyiqin
-* HT Cesta
-* Iain Donnelly
-* Ivan Novokhatski
-* Jay
-* Jelly
-* Jered
+* HT Cesta (htc16)
+* Iain Donnelly (IainD92)
+* iCore (vrzgames)
+* ike3
+* Ivan Novokhatski (deseven)
+* Jay (Vortikai)
+* Jelly (Jellypowered)
+* Jered (jl178)
 * Jgoodwin64
 * jimm0thy
+* Joe Amenta (airbreather)
+* Josh Martin (jbmartino)
+* jrad7
 * jublinq
-* Julien MAS
+* Julien MAS (Julien81)
 * kadeshar
-* Keleborn
+* karlverik
+* Keleborn (Celandriel)
+* Keli (Madison) Grubb (kgrubb)
 * kikiviki
 * killerzwelch
-* Lichborne
-* Mikhail
+* Lichborne (Lichborne-AC)
+* Marcel dos Santos Nunes-Zwach (madosa-dev)
+* Mark Klitgaard-Brodersen (Vezajin)
+* MassOCH
+* Matija Huremović (humra)
+* Michael (maluramichael)
+* Mike (raijyan)
+* Mikhail (pilovm)
 * mostlynick3
 * mtm84
-* nick
-* Nicolas Lebacq
+* nick (biship)
+* NickKononovich
+* Nicolas Lebacq (SmashingQuasar)
+* Nicolas-Puccio
 * Noscopezz
-* Not
+* Not (notOrrytrout)
 * NotCronky
 * NoxMax
+* NSO (NSO73)
 * Oiuv
 * OlegKungurov
 * oskov
-* Paulo
-* Paulo Oliveira
+* Patrick Dewey (ptdewey)
+* Paulo (ninito-ph)
+* Paulo Oliveira (fpoliveir)
 * privatecore
 * qcloud
+* quasistatic-setup
 * qudzy
-* Revision
-* Rikus Louw
-* SaW
+* Quit
+* Revision (noisiver)
+* Richard Franks (krashtestrich)
+* Rikus Louw (trolloks)
+* rkr87
+* Robin Lanz (Lanzen92)
+* SaW (nl-saw)
 * Scarecr0w12
 * sd3420625
+* Sebastiaan Keek (mostlikely4r)
 * secahtah
-* Spargel
-* St0ny
+* Spargel (Tierisch)
+* St0ny (Raz0r1337)
 * sudlud
-* Tecc
+* Tecc (icemansparks)
+* Terry Raimondo (terry90)
 * ThePenguinMan96
-* Thomas Frey
+* Thierry PROST (3kynox)
+* Thomas Frey (thomasfrey-cybersecurity)
+* Timberpoes
+* Timo425
 * tomcoffingiii
 * Trus3683
 * Type1Error
 * UltraNix
 * valsan-azerty-boi
-* Vanna White
-* Veit F.
+* Vanna White (wetbrownsauce)
+* Vedant Madane (VedantMadane)
+* Veit F. (HoodOG1)
 * Vigerus
-* wetbrownsauce
 * whipowill
 * xSparky911x
 * XYUU
 * yang
-* Yunfan Li
+* YaphetS (kongfankai)
+* Yegor Stolyarov (YegorStolyarov)
+* Yunfan Li (liyunfan1223)
+* Yuof
 * zeb139
 * ZhengPeiRu21
 * 姜耀

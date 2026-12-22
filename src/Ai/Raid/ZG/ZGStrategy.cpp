@@ -41,7 +41,7 @@ void RaidZulGurubStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetVal
         return;
 
     Player* bot = botAI->GetBot();
-    if (!EncounterHelpers::IsEncounterInProgress(bot, ZG_MAP_ID))
+    if (!EncounterHelpers::IsEncounterInProgress(bot, MAP_ZUL_GURUB))
         return;
 
     // Thekal's first phase: a low member of the trio is left alone while another is still high.

@@ -12,10 +12,12 @@
 #include "CharmInfo.h"
 #include "Creature.h"
 #include "CreatureAI.h"
+#include "DBCStructure.h"
 #include "DKActions.h"
 #include "DruidActions.h"
 #include "DruidBearActions.h"
 #include "DruidCatActions.h"
+#include "GameObject.h"
 #include "GenericSpellActions.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -33,7 +35,9 @@
 #include "RtiTargetValue.h"
 #include "ShamanActions.h"
 #include "Spell.h"
+#include "SpellHistory.h"
 #include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include <algorithm>
@@ -55,6 +59,33 @@ bool IsEncounterInProgress(Player* bot, uint32 mapId)
 
     InstanceScript* instance = bot->GetInstanceScript();
     return instance && instance->IsEncounterInProgress();
+}
+
+bool IsBossInProgress(WorldObject* object, uint32 mapId, uint32 bossId)
+{
+    if (!object || object->GetMapId() != mapId)
+        return false;
+
+    InstanceScript* instance = object->GetInstanceScript();
+    return instance && instance->GetBossState(bossId) == IN_PROGRESS;
+}
+
+std::optional<uint32> GetBossInProgress(Player* bot, uint32 mapId)
+{
+    if (bot->GetMapId() != mapId)
+        return std::nullopt;
+
+    InstanceScript* instance = bot->GetInstanceScript();
+    if (!instance)
+        return std::nullopt;
+
+    for (uint32 bossId = 0; bossId < instance->GetEncounterCount(); ++bossId)
+    {
+        if (instance->GetBossState(bossId) == IN_PROGRESS)
+            return bossId;
+    }
+
+    return std::nullopt;
 }
 
 // Class Roles
@@ -137,8 +168,9 @@ bool SayClassRoleChoice(
 
 ClassRoleChoice FindClassRoleChoice(PlayerbotAI* botAI, uint32 mapId, ClassRole const& role)
 {
-    Group* group = botAI->GetBot()->GetGroup();
-    if (!group)
+    Player* bot = botAI->GetBot();
+    Group* group = bot->GetGroup();
+    if (!group || bot->GetMapId() != mapId)
         return {};
 
     ClassRoleChoice best;
@@ -146,7 +178,7 @@ ClassRoleChoice FindClassRoleChoice(PlayerbotAI* botAI, uint32 mapId, ClassRole 
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != mapId || !member->IsAlive() ||
+        if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
             member->getClass() != role.playerClass)
         {
             continue;
@@ -275,6 +307,107 @@ bool IsClassRolePlayer(Player* bot, ClassRoleAssignment const& assignment)
 {
     ObjectGuid const guid = GetClassRolePlayerGuid(assignment);
     return !guid.IsEmpty() && guid == bot->GetGUID();
+}
+
+// Instance Object Lists
+
+GuidVector const& GetInstanceObjectList(
+    InstanceObjectList& list, uint32 intervalMs, Player* bot, GuidVector (*search)(Player*))
+{
+    uint32 const now = getMSTime();
+    if (!list.refreshedAt || getMSTimeDiff(*list.refreshedAt, now) >= intervalMs)
+    {
+        list.guids = search(bot);
+        list.refreshedAt = now;
+    }
+
+    return list.guids;
+}
+
+void ResetInstanceObjectList(InstanceObjectList& list)
+{
+    list.guids.clear();
+    list.refreshedAt.reset();
+}
+
+namespace
+{
+
+class CreatureEntriesAroundCheck
+{
+public:
+    CreatureEntriesAroundCheck(
+        Position const& center, float radius, std::vector<uint32> const& entries, bool includeDead)
+        : _center(center), _radius(radius), _entries(entries), _includeDead(includeDead) {}
+
+    bool operator()(Creature* creature) const
+    {
+        return std::find(_entries.begin(), _entries.end(), creature->GetEntry()) !=
+            _entries.end() && (_includeDead || creature->IsAlive()) &&
+            creature->GetExactDist2d(_center) <= _radius;
+    }
+
+private:
+    Position const& _center;
+    float const _radius;
+    std::vector<uint32> const& _entries;
+    bool const _includeDead;
+};
+
+class GameObjectEntriesAroundCheck
+{
+public:
+    GameObjectEntriesAroundCheck(
+        Position const& center, float radius, std::vector<uint32> const& entries)
+        : _center(center), _radius(radius), _entries(entries) {}
+
+    bool operator()(GameObject* gameObject) const
+    {
+        return std::find(_entries.begin(), _entries.end(), gameObject->GetEntry()) !=
+            _entries.end() && gameObject->GetExactDist2d(_center) <= _radius;
+    }
+
+private:
+    Position const& _center;
+    float const _radius;
+    std::vector<uint32> const& _entries;
+};
+
+} // end anonymous namespace (Instance Object Lists)
+
+GuidVector FindCreatureGuidsAround(
+    Player* bot, Position const& center, float radius, std::vector<uint32> const& entries,
+    bool includeDead)
+{
+    std::list<Creature*> creatures;
+    CreatureEntriesAroundCheck check(center, radius, entries, includeDead);
+    Acore::CreatureListSearcher<CreatureEntriesAroundCheck> searcher(bot, creatures, check);
+    Cell::VisitObjects(
+        center.GetPositionX(), center.GetPositionY(), bot->GetMap(), searcher, radius);
+
+    GuidVector guids;
+    guids.reserve(creatures.size());
+    for (Creature* creature : creatures)
+        guids.push_back(creature->GetGUID());
+
+    return guids;
+}
+
+GuidVector FindGameObjectGuidsAround(
+    Player* bot, Position const& center, float radius, std::vector<uint32> const& entries)
+{
+    std::list<GameObject*> gameObjects;
+    GameObjectEntriesAroundCheck check(center, radius, entries);
+    Acore::GameObjectListSearcher<GameObjectEntriesAroundCheck> searcher(bot, gameObjects, check);
+    Cell::VisitObjects(
+        center.GetPositionX(), center.GetPositionY(), bot->GetMap(), searcher, radius);
+
+    GuidVector guids;
+    guids.reserve(gameObjects.size());
+    for (GameObject* gameObject : gameObjects)
+        guids.push_back(gameObject->GetGUID());
+
+    return guids;
 }
 
 // Raid Target Icons (RTI)
@@ -427,12 +560,59 @@ bool CanTakeStepTowards(
     return true;
 }
 
+bool GetStepToPosition(
+    Player* bot, Position const& position, float arrivalDist, Unit* facing, float& stepX,
+    float& stepY, bool& backwards)
+{
+    float const distToPosition = bot->GetExactDist2d(position);
+    if (distToPosition <= arrivalDist)
+        return false;
+
+    float const botX = bot->GetPositionX();
+    float const botY = bot->GetPositionY();
+    float const toPosX = position.GetPositionX() - botX;
+    float const toPosY = position.GetPositionY() - botY;
+
+    // "facing" is optional and is for tanks. Pass the mob being tanked to allow the step to be
+    // walked backwards when (1) the bot has aggro on the mob it is tanking, (2) the bot is in
+    // melee range of the mob, and (3) the destination is on the opposite side of the bot from the
+    // mob. Generally, the entire movement would be gated on (1) and (2) anyway, but there are some
+    // exceptions and thus the checks are made again here. Pass nullptr for a plain forward step.
+    backwards = false;
+    if (facing && facing->GetVictim() == bot && bot->IsWithinMeleeRange(facing))
+    {
+        float const toFacingX = facing->GetPositionX() - botX;
+        float const toFacingY = facing->GetPositionY() - botY;
+        backwards = (toPosX * toFacingX + toPosY * toFacingY) < 0.0f;
+    }
+
+    // Default time between AI ticks is 100ms, and base run speed for players is 7 yd/s forwards and
+    // 4.5 yd/s backwards (i.e., 0.7/0.45 per tick). There is not really benefit to having the step
+    // be farther than the distance that can be covered in a single tick. But this uses 5x tick
+    // length to account for possible speed boosts, latency, and longer configured AI ticks.
+    constexpr float backwardDistancePerStep = 2.25f;
+    constexpr float forwardDistancePerStep = 3.5f;
+    float const maxMoveDist = backwards ? backwardDistancePerStep : forwardDistancePerStep;
+    float const ratio = std::min(maxMoveDist, distToPosition) / distToPosition;
+
+    stepX = botX + toPosX * ratio;
+    stepY = botY + toPosY * ratio;
+
+    return true;
+}
+
 bool GetPathStepTowardPoint(
     Player* bot, Position const& destination, float stopDistance, float stepDistance,
     float& stepX, float& stepY)
 {
     if (bot->GetExactDist(destination) < stopDistance)
         return false;
+
+    // Steps end a little inside stopDistance. If a step ended exactly on it, float rounding would
+    // decide a caller's arrival test at the same distance, and a bot that failed it would be stuck
+    // due to having not arrived but having no step left to take it closer.
+    constexpr float stopMargin = 0.1f;
+    float const aimDistance = std::max(0.0f, stopDistance - stopMargin);
 
     PathGenerator path(bot);
     path.CalculatePath(
@@ -460,15 +640,15 @@ bool GetPathStepTowardPoint(
         float const toDist = (to - targetPos).length();
         float ratio = 1.0f;
 
-        if (toDist < stopDistance)
+        if (toDist < aimDistance)
         {
             float const fromDist = (from - targetPos).length();
-            if (fromDist <= stopDistance)
+            if (fromDist <= aimDistance)
                 break;
 
             float const a = segment * segment;
             float const b = (from - targetPos).dot(to - from);
-            float const c = fromDist * fromDist - stopDistance * stopDistance;
+            float const c = fromDist * fromDist - aimDistance * aimDistance;
             ratio = (-b - std::sqrt(std::max(0.0f, b * b - a * c))) / a;
         }
 
@@ -498,48 +678,93 @@ bool GetPathStepTowardUnit(
         bot, target->GetPosition(), stopDistance, stepDistance, stepX, stepY);
 }
 
-bool GetStepToPosition(
-    Player* bot, Position const& position, float arrivalDist, Unit* facing, float& stepX,
-    float& stepY, bool& backwards)
+// Spell Range
+
+float GetStandardSpellRange(PlayerbotAI* botAI)
 {
-    float const distToPosition = bot->GetExactDist2d(position);
-    if (distToPosition <= arrivalDist)
+    return botAI->GetRange("spell") + CONTACT_DISTANCE;
+}
+
+// The test OutOfRangeTrigger::IsActive runs for "enemy out of spell range".
+bool IsWithinStandardSpellRange(Player* bot, Unit* target, float standardSpellRange)
+{
+    return target && bot->IsWithinCombatRange(target, standardSpellRange);
+}
+
+bool IsWithinStandardSpellRange(PlayerbotAI* botAI, Unit* target)
+{
+    return IsWithinStandardSpellRange(botAI->GetBot(), target, GetStandardSpellRange(botAI));
+}
+
+// Classifies the spell the way PlayerbotAI::CastSpell aims it and Spell::CheckRange measures it.
+SpellReach GetSpellReach(Unit* caster, uint32 spellId)
+{
+    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+    if (!spellInfo || !spellInfo->RangeEntry)
+        return {};
+
+    auto const getSelfReach = [&]()
+    {
+        float radius = 0.0f;
+        for (SpellEffectInfo const& effect : spellInfo->Effects)
+            radius = std::max(radius, effect.CalcRadius(caster));
+
+        return SpellReach{ SpellReachType::Self, radius, radius };
+    };
+
+    // Range entry 1 is "Self Only", which CheckRange passes without measuring.
+    SpellRangeEntry const* rangeEntry = spellInfo->RangeEntry;
+    if (rangeEntry->ID == 1)
+        return getSelfReach();
+
+    float const hostileRange = spellInfo->GetMaxRange(false, caster);
+    float const friendlyRange = rangeEntry->RangeMax[0] == rangeEntry->RangeMax[1] ?
+        hostileRange : spellInfo->GetMaxRange(true, caster);
+
+    // With no target unit, CheckRange takes the friendly range.
+    if (spellInfo->Targets & TARGET_FLAG_DEST_LOCATION)
+        return { SpellReachType::Point, friendlyRange, friendlyRange };
+
+    // CastSpell aims these at the caster's own position.
+    if (spellInfo->Targets & TARGET_FLAG_SOURCE_LOCATION)
+        return getSelfReach();
+
+    SpellReachType const type =
+        rangeEntry->Flags & SPELL_RANGE_MELEE ? SpellReachType::Melee : SpellReachType::Target;
+    return { type, hostileRange, friendlyRange };
+}
+
+bool IsInSpellReach(Unit* caster, Unit* target, SpellReach const& reach)
+{
+    if (!target)
         return false;
 
-    float const botX = bot->GetPositionX();
-    float const botY = bot->GetPositionY();
-    float const toPosX = position.GetPositionX() - botX;
-    float const toPosY = position.GetPositionY() - botY;
+    float const range = reach.hostileRange == reach.friendlyRange || caster->IsHostileTo(target) ?
+        reach.hostileRange : reach.friendlyRange;
 
-    // 'facing' is optional and is for tanks. Pass the mob being tanked to allow the step to be
-    // walked backwards when (1) the bot has aggro on the mob it is tanking, (2) the bot is in
-    // melee range of the mob, and (3) the destination is on the opposite side of the bot from the
-    // mob. Generally, the entire movement would be gated on (1) and (2) anyway, but there are some
-    // exceptions and thus the checks are made again here. Pass nullptr for a plain forward step.
-    backwards = false;
-    if (facing && facing->GetVictim() == bot && bot->IsWithinMeleeRange(facing))
+    switch (reach.type)
     {
-        float const toFacingX = facing->GetPositionX() - botX;
-        float const toFacingY = facing->GetPositionY() - botY;
-        backwards = (toPosX * toFacingX + toPosY * toFacingY) < 0.0f;
+        case SpellReachType::Self:
+        {
+            // An area search adds a creature victim's combat reach for a player-controlled caster.
+            float const victimReach =
+                target->IsControlledByPlayer() ? 0.0f : target->GetCombatReach();
+            return caster->GetExactDist(target) <= range + victimReach;
+        }
+        case SpellReachType::Point:
+            return caster->GetExactDist(target) < range + caster->GetCombatReach();
+        case SpellReachType::Melee:
+            return caster->IsWithinMeleeRange(target, std::max(range - 2 * MIN_MELEE_REACH, 0.0f));
+        case SpellReachType::Target:
+            return caster->IsWithinCombatRange(target, range);
+        default:
+            return false;
     }
+}
 
-    // Default time between AI ticks is 100ms, and base movement speed for players is 7y/s forwards
-    // and 4.5y/s backwards (i.e., 0.7y/0.45y per tick). There is not really benefit to having the
-    // step be farther than the distance that can be covered in a single tick. But this helper
-    // uses 5x tick distance to account for possible speed boosts, latency, and longer configured
-    // AI ticks. In my experience, this is plenty short enough to navigate poor terrain, but if you
-    // are moving steeply uphill and find that movement is failing, it may be possible that the step
-    // distances would need to be even shorter (in which case you couldn't use this helper).
-    constexpr float backwardDistancePerStep = 2.25f;
-    constexpr float forwardDistancePerStep = 3.5f;
-    float const maxMoveDist = backwards ? backwardDistancePerStep : forwardDistancePerStep;
-    float const ratio = std::min(maxMoveDist, distToPosition) / distToPosition;
-
-    stepX = botX + toPosX * ratio;
-    stepY = botY + toPosY * ratio;
-
-    return true;
+bool IsInSpellReach(Unit* caster, Unit* target, uint32 spellId)
+{
+    return IsInSpellReach(caster, target, GetSpellReach(caster, spellId));
 }
 
 // Player Getters
@@ -615,7 +840,7 @@ Player* GetNearestPlayerInRadius(Player* bot, float radius)
     Player* nearestPlayer = nullptr;
     float nearestDistance = radius;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref != nullptr; ref = ref->next())
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
         if (!member || !member->IsAlive() || member == bot)
@@ -636,7 +861,8 @@ Player* GetNearestPlayerInRadius(Player* bot, float radius)
 
 bool IsDpsCooldownAction(Player* bot, Action* action)
 {
-    if (bot->getClass() == CLASS_SHAMAN && // Before dps gate to capture Resto
+    uint8 const botClass = bot->getClass();
+    if (botClass == CLASS_SHAMAN && // Before dps gate to capture Resto
         (dynamic_cast<CastBloodlustAction*>(action) || dynamic_cast<CastHeroismAction*>(action)))
     {
         return true;
@@ -649,29 +875,33 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
         return true;
 
     bool isClassCooldown = false;
-    switch (bot->getClass())
+    switch (botClass)
     {
         case CLASS_DEATH_KNIGHT:
+        {
             isClassCooldown = dynamic_cast<CastSummonGargoyleAction*>(action) ||
                 dynamic_cast<CastDeathchillAction*>(action) ||
                 dynamic_cast<CastEmpowerRuneWeaponAction*>(action) ||
                 dynamic_cast<CastArmyOfTheDeadAction*>(action);
             break;
-
+        }
         case CLASS_DRUID:
+        {
             isClassCooldown = dynamic_cast<CastStarfallAction*>(action) ||
                 dynamic_cast<CastForceOfNatureAction*>(action) ||
                 dynamic_cast<CastBerserkAction*>(action);
             break;
-
+        }
         case CLASS_HUNTER:
+        {
             isClassCooldown = dynamic_cast<CastKillCommandAction*>(action) ||
                 dynamic_cast<CastRapidFireAction*>(action) ||
                 dynamic_cast<CastReadinessAction*>(action) ||
                 dynamic_cast<CastBestialWrathAction*>(action);
             break;
-
+        }
         case CLASS_MAGE:
+        {
             isClassCooldown = dynamic_cast<CastArcanePowerAction*>(action) ||
                 dynamic_cast<CastCombustionAction*>(action) ||
                 dynamic_cast<CastIcyVeinsAction*>(action) ||
@@ -679,35 +909,40 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
                 dynamic_cast<CastColdSnapAction*>(action) ||
                 dynamic_cast<CastPresenceOfMindAction*>(action);
             break;
-
+        }
         case CLASS_SHAMAN:
+        {
             isClassCooldown = dynamic_cast<CastElementalMasteryAction*>(action) ||
                 dynamic_cast<CastFeralSpiritAction*>(action) ||
                 dynamic_cast<CastFireElementalTotemAction*>(action) ||
                 dynamic_cast<CastFireElementalTotemMeleeAction*>(action);
             break;
-
+        }
         case CLASS_PALADIN:
+        {
             isClassCooldown = dynamic_cast<CastAvengingWrathAction*>(action);
             break;
-
+        }
         case CLASS_ROGUE:
+        {
             isClassCooldown = dynamic_cast<CastKillingSpreeAction*>(action) ||
                 dynamic_cast<CastBladeFlurryAction*>(action) ||
                 dynamic_cast<CastAdrenalineRushAction*>(action) ||
                 dynamic_cast<CastColdBloodAction*>(action);
             break;
-
+        }
         case CLASS_WARLOCK:
+        {
             isClassCooldown = dynamic_cast<CastMetamorphosisAction*>(action);
             break;
-
+        }
         case CLASS_WARRIOR:
+        {
             isClassCooldown = dynamic_cast<CastDeathWishAction*>(action) ||
                 dynamic_cast<CastBladestormAction*>(action) ||
                 dynamic_cast<CastRecklessnessAction*>(action);
             break;
-
+        }
         default:
             break; // Priest =(
     }
@@ -719,41 +954,52 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
     {
         case RACE_BLOODELF:
             return dynamic_cast<CastArcaneTorrentAction*>(action);
-
         case RACE_ORC:
             return dynamic_cast<CastBloodFuryAction*>(action);
-
         case RACE_TROLL:
             return dynamic_cast<CastBerserkingAction*>(action);
-
         default:
             return false;
     }
 }
 
+bool IsBlinkOrDisengage(Player* bot, Action* action)
+{
+    uint8 const botClass = bot->getClass();
+    return (botClass == CLASS_MAGE && dynamic_cast<CastBlinkBackAction*>(action)) ||
+        (botClass == CLASS_HUNTER && dynamic_cast<CastDisengageAction*>(action));
+}
+
+bool IsKillingSpree(Player* bot, Action* action)
+{
+    return bot->getClass() == CLASS_ROGUE && dynamic_cast<CastKillingSpreeAction*>(action);
+}
+
 bool IsTauntAction(Player* bot, Action* action)
 {
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
-
     switch (bot->getClass())
     {
         case CLASS_DEATH_KNIGHT:
+        {
             return dynamic_cast<CastDarkCommandAction*>(action) ||
                 dynamic_cast<CastDeathGripAction*>(action);
-
+        }
         case CLASS_DRUID:
+        {
             return dynamic_cast<CastGrowlAction*>(action) ||
                 dynamic_cast<CastChallengingRoarAction*>(action);
-
+        }
         case CLASS_PALADIN:
+        {
             return dynamic_cast<CastHandOfReckoningAction*>(action) ||
                 dynamic_cast<CastRighteousDefenseAction*>(action);
-
+        }
         case CLASS_WARRIOR:
+        {
             return dynamic_cast<CastTauntAction*>(action) ||
-                dynamic_cast<CastChallengingShoutAction*>(action);
-
+                dynamic_cast<CastChallengingShoutAction*>(action) ||
+                dynamic_cast<CastMockingBlowAction*>(action);
+        }
         default:
             return false;
     }
@@ -767,26 +1013,33 @@ bool IsAoeThreatAction(Player* bot, Action* action)
     switch (bot->getClass())
     {
         case CLASS_DEATH_KNIGHT:
+        {
             return dynamic_cast<CastDeathAndDecayAction*>(action) ||
                 dynamic_cast<CastPestilenceAction*>(action) ||
-                dynamic_cast<CastBloodBoilAction*>(action);
-
+                dynamic_cast<CastBloodBoilAction*>(action) ||
+                dynamic_cast<CastHeartStrikeAction*>(action);
+        }
         case CLASS_DRUID:
+        {
             return dynamic_cast<CastSwipeBearAction*>(action) ||
                 dynamic_cast<CastMaulAction*>(action) || // Hits multiple targets with the Glyph
-                dynamic_cast<CastDemoralizingRoarAction*>(action);
-
+                dynamic_cast<CastDemoralizingRoarAction*>(action) ||
+                dynamic_cast<CastBerserkAction*>(action); // Causes Mangle (Bear) to chain
+        }
         case CLASS_PALADIN:
+        {
             return dynamic_cast<CastAvengersShieldAction*>(action) ||
-                dynamic_cast<CastConsecrationAction*>(action);
-
+                dynamic_cast<CastConsecrationAction*>(action) ||
+                dynamic_cast<CastHammerOfTheRighteousAction*>(action);
+        }
         case CLASS_WARRIOR:
+        {
             return dynamic_cast<CastThunderClapAction*>(action) ||
                 dynamic_cast<CastShockwaveAction*>(action) ||
                 dynamic_cast<CastCleaveAction*>(action) ||
                 dynamic_cast<CastDemoralizingShoutAction*>(action) ||
                 dynamic_cast<CastDemoralizingShoutWithoutLifeTimeCheckAction*>(action);
-
+        }
         default:
             return false;
     }
@@ -814,54 +1067,62 @@ float GetDpsHoldValue(Player* bot, Action* action)
     return castOnRaidSpell ? 1.0f : 0.0f;
 }
 
-// Stopping Attacks and Spells
+// Stopping Attacks and Offensive Channels
 
 namespace
 {
 
 // Blizzard, Hurricane, Rain of Fire, and Volley have no unit target. TARGET_DEST_DYNOBJ_ENEMY
 // excludes friendly channeled AoEs.
-bool IsGroundChannelOnEnemies(Spell const& channel)
+bool IsGroundChannelOnEnemies(Spell const* channel)
 {
-    for (SpellEffectInfo const& effect : channel.GetSpellInfo()->Effects)
-    {
-        if (effect.TargetA.GetTarget() == TARGET_DEST_DYNOBJ_ENEMY)
-            return true;
-    }
-
-    return false;
+    return channel && std::ranges::any_of(
+        channel->GetSpellInfo()->Effects, [](SpellEffectInfo const& effect)
+        { return effect.TargetA.GetTarget() == TARGET_DEST_DYNOBJ_ENEMY; });
 }
 
-bool IsAutoRepeatAimedAt(Player* bot, Unit const& target)
+bool IsAutoRepeatAimedAt(Player* bot, Unit* target)
 {
+    if (!target)
+        return false;
+
     Spell* shot = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
-    return shot && shot->m_targets.GetUnitTargetGUID() == target.GetGUID();
+    return shot && shot->m_targets.GetUnitTargetGUID() == target->GetGUID();
 }
 
 // True if the channel is on this unit, or on the ground at enemies (which counts as on every
 // enemy). Excludes a self-channel (e.g., Evocation).
-bool IsChannelAimedAt(Player* bot, Unit const& target)
+bool IsChannelAimedAt(Player* bot, Unit* target)
 {
+    if (!target)
+        return false;
+
     Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-    return channel && (channel->m_targets.GetUnitTargetGUID() == target.GetGUID() ||
-        IsGroundChannelOnEnemies(*channel));
+    return channel && (channel->m_targets.GetUnitTargetGUID() == target->GetGUID() ||
+        IsGroundChannelOnEnemies(channel));
 }
 
 // True if the channel is on a hostile unit, whichever one, or on the ground at enemies. Excludes a
 // self-channel or channeled heal (Tranquility, Divine Hymn, Penance on an ally).
-bool IsOffensiveChannel(Player* bot, Spell const& channel)
+bool IsOffensiveChannel(Player* bot, Spell const* channel)
 {
-    if (Unit* unitTarget = channel.m_targets.GetUnitTarget())
+    if (!channel)
+        return false;
+
+    if (Unit* unitTarget = channel->m_targets.GetUnitTarget())
         return bot->IsHostileTo(unitTarget);
 
     return IsGroundChannelOnEnemies(channel);
 }
 
-} // end anonymous namespace (Stopping Attacks and Spells)
+} // end anonymous namespace (Stopping Attacks and Offensive Channels)
 
-bool IsAttackingTarget(Player* bot, Unit const& target)
+bool IsAttackingTarget(Player* bot, Unit* target)
 {
-    return bot->GetVictim() == &target || IsAutoRepeatAimedAt(bot, target) ||
+    if (!target)
+        return false;
+
+    return bot->GetVictim() == target || IsAutoRepeatAimedAt(bot, target) ||
         IsChannelAimedAt(bot, target);
 }
 
@@ -876,7 +1137,7 @@ bool StopAttackingAndChanneling(Player* bot)
 
     if (bot->GetCurrentSpell(CURRENT_MELEE_SPELL))
     {
-        // AttackStop() returns early without a victim, which would leave a queued swing ability.
+        // AttackStop returns early without a victim, which would leave a queued swing ability.
         bot->InterruptSpell(CURRENT_MELEE_SPELL);
         isStopped = true;
     }
@@ -888,7 +1149,7 @@ bool StopAttackingAndChanneling(Player* bot)
     }
 
     Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-    if (channel && IsOffensiveChannel(bot, *channel))
+    if (channel && IsOffensiveChannel(bot, channel))
     {
         bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
         isStopped = true;
@@ -897,12 +1158,15 @@ bool StopAttackingAndChanneling(Player* bot)
     return isStopped;
 }
 
-// Unlike StopAttackingAndChanneling(), a queued swing ability is canceled only if the bot's swing is
-// on the target (by AttackStop()). Otherwise, it fires at the bot's actual victim, not the target.
-bool StopAttackingTarget(Player* bot, Unit const& target)
+bool StopAttackingTarget(Player* bot, Unit* target)
 {
+    if (!target)
+        return false;
+
     bool isStopped = false;
-    if (bot->GetVictim() == &target)
+    // Unlike StopAttackingAndChanneling, a queued swing ability is canceled only if the bot's swing
+    // is on the target. Otherwise, it fires at the bot's actual victim, not the target.
+    if (bot->GetVictim() == target)
     {
         bot->AttackStop();
         isStopped = true;
@@ -944,8 +1208,9 @@ bool SelectTarget(PlayerbotAI* botAI, Unit* target)
         return false;
 
     if (oldTarget && oldTarget != target)
-        StopAttackingTarget(bot, *oldTarget);
+        StopAttackingTarget(bot, oldTarget);
 
+    // The swing and the current target can differ if the target changed without calling Attack.
     if (bot->GetVictim() && bot->GetVictim() != target)
         bot->AttackStop();
 
@@ -956,6 +1221,12 @@ bool SelectTarget(PlayerbotAI* botAI, Unit* target)
 }
 
 // Commanding Pets
+
+bool IsControllableMinion(Unit* unit)
+{
+    Creature* creature = unit ? unit->ToCreature() : nullptr;
+    return creature && creature->IsAlive() && creature->GetCharmInfo();
+}
 
 void CallBackPets(Player* bot)
 {
@@ -1019,18 +1290,130 @@ bool CommandPetAttack(Creature* pet, Unit* target)
     return true;
 }
 
+bool HasControllableMinion(Player* bot)
+{
+    return std::any_of(bot->m_Controlled.begin(), bot->m_Controlled.end(), IsControllableMinion);
+}
+
+bool IsMinionStanceWrongForHold(Player* bot, bool isHeld)
+{
+    return std::any_of(
+        bot->m_Controlled.begin(), bot->m_Controlled.end(),
+        [isHeld](Unit* unit)
+        {
+            return IsControllableMinion(unit) &&
+                unit->ToCreature()->HasReactState(REACT_PASSIVE) != isHeld;
+        });
+}
+
+bool SetMinionStancesForHold(Player* bot, bool isHeld, std::vector<SavedMinionStance>& savedStances)
+{
+    if (!isHeld)
+    {
+        Pet* pet = bot->GetPet();
+        CharmInfo* petCharmInfo = pet ? pet->GetCharmInfo() : nullptr;
+        uint32 const petNumber = petCharmInfo ? petCharmInfo->GetPetNumber() : 0;
+
+        bool restored = false;
+        std::vector<SavedMinionStance> petsAway;
+        for (SavedMinionStance const& saved : savedStances)
+        {
+            Creature* minion = nullptr;
+            if (!saved.petNumber)
+                minion = ObjectAccessor::GetCreatureOrPetOrVehicle(*bot, saved.guid);
+            else if (saved.petNumber == petNumber)
+                minion = pet;
+
+            if (minion)
+            {
+                minion->SetReactState(saved.reactState);
+                restored = true;
+            }
+            // A missing guardian has expired, and a new one starts with its default stance, so
+            // its entry is dropped. A missing pet keeps its entry: it comes back passive when it
+            // is revived or summoned again.
+            else if (saved.petNumber)
+                petsAway.push_back(saved);
+        }
+
+        savedStances = std::move(petsAway);
+        return restored;
+    }
+
+    std::vector<Creature*> minionsToHold;
+    for (Unit* unit : bot->m_Controlled)
+    {
+        if (IsControllableMinion(unit) && !unit->ToCreature()->HasReactState(REACT_PASSIVE))
+            minionsToHold.push_back(unit->ToCreature());
+    }
+
+    if (minionsToHold.empty())
+        return false;
+
+    CallBackPets(bot);
+    for (Creature* minion : minionsToHold)
+    {
+        uint32 const petNumber = minion->IsPet() ? minion->GetCharmInfo()->GetPetNumber() : 0;
+        savedStances.push_back({ minion->GetGUID(), petNumber, minion->GetReactState() });
+        minion->SetReactState(REACT_PASSIVE);
+    }
+
+    return true;
+}
+
+// Misdirection
+
+namespace
+{
+
+constexpr uint32 SPELL_MISDIRECTION = 34477;
+constexpr uint32 SPELL_MISDIRECTION_PROC = 35079;
+
+} // end anonymous namespace (Misdirection)
+
+bool IsMisdirectionActive(Player* bot)
+{
+    return bot->HasAura(SPELL_MISDIRECTION) || bot->HasAura(SPELL_MISDIRECTION_PROC);
+}
+
+bool CanUseMisdirection(Player* bot)
+{
+    return IsMisdirectionActive(bot) || !bot->GetSpellHistory()->HasCooldown(SPELL_MISDIRECTION);
+}
+
+bool MisdirectToTank(PlayerbotAI* botAI, Unit* enemy, Player* tank)
+{
+    if (!enemy || !tank)
+        return false;
+
+    Player* bot = botAI->GetBot();
+    if (IsInSpellReach(bot, tank, SPELL_MISDIRECTION) &&
+        botAI->CanCastSpell(SPELL_MISDIRECTION, tank))
+    {
+        return botAI->CastSpell(SPELL_MISDIRECTION, tank);
+    }
+
+    if (!IsMisdirectionActive(bot))
+        return false;
+
+    uint32 const steadyShot =
+        botAI->GetAiObjectContext()->GetValue<uint32>("spell id", "steady shot")->Get();
+    return IsInSpellReach(bot, enemy, steadyShot) && botAI->CanCastSpell(steadyShot, enemy) &&
+        botAI->CastSpell(steadyShot, enemy);
+}
+
 // Miscellaneous
 
 bool IsMechanicTrackerBot(Player* bot, uint32 mapId)
 {
     Group* group = bot->GetGroup();
-    if (!group)
+    if (!group || bot->GetMapId() != mapId)
         return false;
 
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != mapId ||
+        if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
             !GET_PLAYERBOT_AI(member))
         {
             continue;
@@ -1077,13 +1460,10 @@ uint32 GetSelfImmunitySpell(Player* bot)
     {
         case CLASS_MAGE:
             return SPELL_ICE_BLOCK;
-
         case CLASS_PALADIN:
             return SPELL_DIVINE_SHIELD;
-
         case CLASS_ROGUE:
             return SPELL_CLOAK_OF_SHADOWS;
-
         default:
             return 0;
     }
