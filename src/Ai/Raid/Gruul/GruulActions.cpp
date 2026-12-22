@@ -376,25 +376,29 @@ bool GruulTheDragonkillerTanksPositionBossAction::Execute(Event /*event*/)
     if (gruul->GetVictim() != bot || !bot->IsWithinMeleeRange(gruul))
         return false;
 
+    // Gruul keeps running at a victim that moves before he has stopped.
+    if (gruul->isMoving())
+        return false;
+
     Position const& position = GRUUL_TANKING_POSITION;
     float const distToPosition = gruul->GetExactDist2d(position);
     if (distToPosition <= GRUUL_BOSS_ARRIVAL_DISTANCE)
         return false;
 
-    // Gruul stops this far from the tank, so the tank moves this far past the center to put him on
-    // it. Each Growth stack adds 1 yd to his reach.
-    float const leadDistance = CONTACT_DISTANCE + gruul->GetCombatReach() + bot->GetCombatReach();
-    float const ratio = leadDistance / distToPosition;
+    float const dragDistance = CONTACT_DISTANCE + gruul->GetCombatReach() +
+        bot->GetCombatReach() + GRUUL_DRAG_MARGIN;
+    float const ratio = dragDistance / distToPosition;
+    float const bossX = gruul->GetPositionX();
+    float const bossY = gruul->GetPositionY();
     Position const destination(
-        position.GetPositionX() + (position.GetPositionX() - gruul->GetPositionX()) * ratio,
-        position.GetPositionY() + (position.GetPositionY() - gruul->GetPositionY()) * ratio,
-        bot->GetPositionZ());
+        bossX + (position.GetPositionX() - bossX) * ratio,
+        bossY + (position.GetPositionY() - bossY) * ratio, bot->GetPositionZ());
 
     float moveX;
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, destination, GRUUL_ARRIVAL_DISTANCE, gruul, moveX, moveY, backwards))
+            bot, destination, GRUUL_DRAG_ARRIVAL_DISTANCE, gruul, moveX, moveY, backwards))
     {
         return false;
     }
