@@ -1104,6 +1104,7 @@ std::vector<uint32> ItemUsageValue::SpellsUsingItem(uint32 itemId, Player* bot)
         bool usesItem = false;
         for (uint8 i = 0; i < MAX_SPELL_REAGENTS && !usesItem; i++)
             usesItem = spellInfo->ReagentCount[i] > 0 && uint32(spellInfo->Reagent[i]) == itemId;
+
         if (!usesItem)
             continue;
 
