@@ -72,8 +72,7 @@ void WorldPacketHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
     // loot roll
     triggers.push_back(new TriggerNode("very often", { NextAction("loot roll", relevance) }));
 
-    // In the combat and dead engines too, so the trigger can drop a "lockpick" target there. Above "return to
-    // stay position" (ACTION_MOVE), which pulls the bot off the object while it walks or tries again.
+    // In the combat and dead engines too, so the trigger can drop a "lockpick" target there.
     triggers.push_back(new TriggerNode("lockpick target", { NextAction("pick lock target", ACTION_MOVE + 1) }));
 }
 

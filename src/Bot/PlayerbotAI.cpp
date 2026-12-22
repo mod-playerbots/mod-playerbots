@@ -25,6 +25,8 @@
 #include "LFGMgr.h"
 #include "LastMovementValue.h"
 #include "LastSpellCastValue.h"
+#include "LockpickAction.h"
+#include "LockpickTargetValue.h"
 #include "LogLevelAction.h"
 #include "LootObjectStack.h"
 #include "MapMgr.h"
@@ -1016,6 +1018,7 @@ void PlayerbotAI::Reset(bool full)
     aiObjectContext->GetValue<ObjectGuid>("pull strategy target")->Set(ObjectGuid::Empty);
     aiObjectContext->GetValue<GuidPosition>("rpg target")->Set(GuidPosition());
     aiObjectContext->GetValue<LootObject>("loot target")->Set(LootObject());
+    DropLockpickTarget(bot, aiObjectContext->GetValue<LockpickTarget&>("lockpick target")->Get());
     aiObjectContext->GetValue<uint32>("lfg proposal")->Set(0);
     bot->SetTarget();
 

@@ -113,7 +113,7 @@ public:
         creators["nearest game objects"] = &ValueContext::nearest_game_objects;
         creators["nearest game objects no los"] = &ValueContext::nearest_game_objects_no_los;
         creators["closest game objects"] = &ValueContext::closest_game_objects;
-        creators["lockpick target"] = &ValueContext::lockpick_target;
+        creators["lockpick target"] = &ValueContext::LockpickTarget;
         creators["nearest npcs"] = &ValueContext::nearest_npcs;
         creators["nearest hostile npcs"] = &ValueContext::nearest_hostile_npcs;
         creators["nearest totems"] = &ValueContext::nearest_totems;
@@ -417,7 +417,7 @@ private:
     static UntypedValue* pet_happy(PlayerbotAI* botAI) { return new PetIsHappyValue(botAI); }
     static UntypedValue* pet_dead(PlayerbotAI* botAI) { return new PetIsDeadValue(botAI); }
     static UntypedValue* has_mana(PlayerbotAI* botAI) { return new HasManaValue(botAI); }
-    static UntypedValue* lockpick_target(PlayerbotAI* botAI) { return new LockpickTargetValue(botAI); }
+    static UntypedValue* LockpickTarget(PlayerbotAI* botAI) { return new LockpickTargetValue(botAI); }
     static UntypedValue* nearest_game_objects(PlayerbotAI* botAI) { return new NearestGameObjects(botAI); }
     static UntypedValue* nearest_game_objects_no_los(PlayerbotAI* botAI)
     {

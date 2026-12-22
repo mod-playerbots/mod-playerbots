@@ -15,7 +15,10 @@ class PlayerbotAI;
 // The door or chest a "lockpick" command sent the bot to.
 struct LockpickTarget
 {
-    ObjectGuid Guid;   // empty when the bot has nothing to pick
+    ObjectGuid Guid;  // empty when the bot has nothing to pick
+    // Game object guids are counted per map, so the guid alone does not name the object.
+    uint32 MapId = 0;
+    uint32 InstanceId = 0;
     time_t Until = 0;  // when the bot gives up
 
     void Clear() { *this = LockpickTarget(); }

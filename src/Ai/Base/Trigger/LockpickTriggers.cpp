@@ -16,11 +16,7 @@ bool LockpickTargetTrigger::IsActive()
     if (!target.Guid)
         return false;
 
-    uint32 requiredSkill = 0;
-    GameObject* go = botAI->GetGameObject(target.Guid);
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT && bot->IsAlive() && !bot->IsInCombat() &&
-        time(nullptr) <= target.Until && IsClosedPickLock(go, bot, requiredSkill) &&
-        bot->IsWithinDistInMap(go, LOCKPICK_DROP_RANGE))
+    if (FindLockpickTarget(botAI, target))
         return true;
 
     DropLockpickTarget(bot, target);

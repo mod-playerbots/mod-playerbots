@@ -39,6 +39,9 @@ public:
 // A spawned, closed door or unopened chest with a Pick Lock slot in its lock, and the skill that slot needs.
 bool IsClosedPickLock(GameObject const* go, Player* bot, uint32& requiredSkill);
 
+// The object of the target while the bot may still pick it, else nullptr.
+GameObject* FindLockpickTarget(PlayerbotAI* botAI, LockpickTarget const& target);
+
 // Clears the bot's lockpick target and its claim on the object.
 void DropLockpickTarget(Player* bot, LockpickTarget& target);
 
