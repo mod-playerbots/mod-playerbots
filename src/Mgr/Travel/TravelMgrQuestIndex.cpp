@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "DatabaseEnv.h"
-#include "GameObjectData.h"
 #include "Log.h"
 #include "LootMgr.h"
 #include "LootValues.h"
