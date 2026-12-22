@@ -48,8 +48,6 @@ public:
     // Synthetic objective rows use poiId = 65535 and the objective slot index.
     std::vector<QuestPoiZCandidate const*> LookupAll(uint32 questId, uint32 poiId, int32 objectiveIndex) const;
 
-    QuestPoiZCandidate const* Lookup(uint32 questId, uint32 poiId, int32 objectiveIndex) const;
-
     // Walkable sample nearest (x,y) for a quest POI on mapId, used to approach an area trigger
     // whose center sits outside the POI outline. `accept` filters samples by the trigger volume
     // before the nearest-point test. Returns false when the POI has no accepted baked samples.

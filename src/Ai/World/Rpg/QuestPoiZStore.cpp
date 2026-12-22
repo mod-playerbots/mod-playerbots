@@ -151,12 +151,6 @@ std::vector<QuestPoiZCandidate const*> QuestPoiZStore::LookupAll(uint32 questId,
     return result;
 }
 
-QuestPoiZCandidate const* QuestPoiZStore::Lookup(uint32 questId, uint32 poiId, int32 objectiveIndex) const
-{
-    std::vector<QuestPoiZCandidate const*> const candidates = LookupAll(questId, poiId, objectiveIndex);
-    return candidates.empty() ? nullptr : candidates.front();
-}
-
 bool QuestPoiZStore::FindNearestWalkablePoint(uint32 questId, uint32 poiId, int32 objectiveIndex,
                                               uint32 mapId, float x, float y,
                                               float& outX, float& outY, float& outZ,

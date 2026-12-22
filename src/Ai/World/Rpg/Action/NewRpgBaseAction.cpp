@@ -1048,6 +1048,35 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return best;
     };
 
+    auto triggerAtPoint = [&](uint32 mapId, float x, float y, float z) -> AreaTrigger const*
+    {
+        AreaTrigger const* best = nullptr;
+        float bestDistance = std::numeric_limits<float>::max();
+        for (uint32 id : triggerIds)
+        {
+            AreaTrigger const* trigger = sObjectMgr->GetAreaTrigger(id);
+            if (!trigger || trigger->map != mapId)
+                continue;
+
+            if (sObjectMgr->GetQuestForAreaTrigger(id) != questId)
+                continue;
+
+            if (!NewRpgHelpers::IsPositionInAreaTrigger(trigger, x, y, z))
+                continue;
+
+            float const dx = trigger->x - x;
+            float const dy = trigger->y - y;
+            float const dz = trigger->z - z;
+            float const distance = dx * dx + dy * dy + dz * dz;
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = trigger;
+            }
+        }
+        return best;
+    };
+
     auto resolveTerrain = [&](float x, float y, int32 objectiveIdx, uint32 poiId,
                               uint32 mapId) -> std::optional<POIInfo>
     {
@@ -1181,6 +1210,14 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
                 return std::nullopt;
         }
 
+        if (isExplore && qPoi.ObjectiveIndex == QUEST_OBJECTIVE_EXPLORE && !info.triggerId)
+        {
+            if (AreaTrigger const* exploreTrigger = triggerAtPoint(info.mapId, info.pos.x, info.pos.y, info.z))
+                info.triggerId = exploreTrigger->entry;
+            else if (triggerForPoi(info.mapId, info.pos.x, info.pos.y))
+                return std::nullopt;
+        }
+
         if (!IsDestinationAllowed(bot, info.mapId, info.pos.x, info.pos.y, info.z))
             return std::nullopt;
 
@@ -1197,16 +1234,6 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             if (!IsDestinationAllowed(bot, baked->mapId, baked->x, baked->y, baked->z))
                 continue;
 
-            bool const duplicate = std::any_of(poiInfo.begin(), poiInfo.end(), [&](POIInfo const& existing)
-            {
-                return existing.objectiveIdx == objectiveIdx && existing.mapId == baked->mapId &&
-                       std::abs(existing.pos.x - baked->x) <= 0.5f &&
-                       std::abs(existing.pos.y - baked->y) <= 0.5f &&
-                       std::abs(existing.z - baked->z) <= 1.0f;
-            });
-            if (duplicate)
-                continue;
-
             POIInfo info;
             info.objectiveIdx = objectiveIdx;
             info.poiId = QUEST_POI_SYNTHETIC_ID;
@@ -1214,6 +1241,25 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
             info.pos = {baked->x, baked->y};
             info.z = baked->z;
             info.hasBakedZ = true;
+
+            if (objectiveIdx == QUEST_OBJECTIVE_EXPLORE)
+            {
+                if (AreaTrigger const* exploreTrigger = triggerAtPoint(info.mapId, info.pos.x, info.pos.y, info.z))
+                    info.triggerId = exploreTrigger->entry;
+                else if (triggerForPoi(info.mapId, info.pos.x, info.pos.y))
+                    continue;
+            }
+
+            bool const duplicate = std::any_of(poiInfo.begin(), poiInfo.end(), [&](POIInfo const& existing)
+            {
+                return existing.objectiveIdx == objectiveIdx && existing.mapId == info.mapId &&
+                       std::abs(existing.pos.x - info.pos.x) <= 0.5f &&
+                       std::abs(existing.pos.y - info.pos.y) <= 0.5f &&
+                       std::abs(existing.z - info.z) <= 1.0f;
+            });
+            if (duplicate)
+                continue;
+
             poiInfo.push_back(info);
         }
     };
