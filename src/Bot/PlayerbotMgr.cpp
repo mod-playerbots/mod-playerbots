@@ -604,6 +604,11 @@ void PlayerbotHolder::OnBotLogin(Player* const bot)
     }
     PlayerbotRepository::instance().Load(botAI);
 
+    // The loaded strategies were saved at the bot's last strategy change and can include another
+    // instance's strategy, so apply the current map's again.
+    if (sPlayerbotAIConfig.ApplyInstanceStrategies)
+        botAI->ApplyInstanceStrategies(bot->GetMapId());
+
     if (master && !master->HasUnitState(UNIT_STATE_IN_FLIGHT))
     {
         bot->GetMotionMaster()->MovementExpired();
@@ -1146,8 +1151,16 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         {
             messages.push_back("SelfBot is now active.");
             PlayerbotsMgr::instance().AddPlayerbotData(master, true);
-            GET_PLAYERBOT_AI(master)->SetMaster(master);
-            PlayerbotRepository::instance().Load(GET_PLAYERBOT_AI(master));
+            PlayerbotAI* botAI = GET_PLAYERBOT_AI(master);
+            botAI->SetMaster(master);
+            botAI->ResetStrategies();
+            PlayerbotRepository::instance().Load(botAI);
+
+            if (sPlayerbotAIConfig.ApplyInstanceStrategies)
+                botAI->ApplyInstanceStrategies(master->GetMapId());
+
+            if (sPlayerbotAIConfig.RestrictHealerDPS)
+                botAI->EvaluateHealerDpsStrategy();
         }
 
         return messages;

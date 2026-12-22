@@ -76,6 +76,8 @@ void NewRpgInfo::ChangeToIdle()
 {
     startT = getMSTime();
     data = Idle{};
+    questGiver.Clear();
+    ignoredQuestGivers.clear();
 }
 
 bool NewRpgInfo::CanChangeTo(NewRpgStatus)
@@ -87,6 +89,8 @@ void NewRpgInfo::Reset()
 {
     data = Idle{};
     startT = getMSTime();
+    questGiver.Clear();
+    ignoredQuestGivers.clear();
 }
 
 void NewRpgInfo::SetMoveFarTo(WorldPosition pos)
@@ -128,6 +132,23 @@ NewRpgStatus NewRpgInfo::GetStatus()
         if constexpr (std::is_same_v<T, DoGather>) return RPG_DO_GATHER;
         return RPG_IDLE;
     }, data);
+}
+
+char const* NewRpgInfo::StatusName(NewRpgStatus status)
+{
+    switch (status)
+    {
+        case RPG_IDLE:          return "idle";
+        case RPG_GO_GRIND:      return "go-grind";
+        case RPG_GO_CAMP:       return "go-camp";
+        case RPG_WANDER_NPC:    return "wander-npc";
+        case RPG_WANDER_RANDOM: return "wander-random";
+        case RPG_REST:          return "rest";
+        case RPG_DO_QUEST:      return "do-quest";
+        case RPG_TRAVEL_FLIGHT: return "travel-flight";
+        case RPG_OUTDOOR_PVP:   return "outdoor-pvp";
+        default:                return "?";
+    }
 }
 
 std::string NewRpgInfo::ToString()

@@ -6,11 +6,12 @@
 
 #include "ZAActions.h"
 #include "EncounterHelpers.h"
+#include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
+#include "ThreatHelpers.h"
 #include "ZAHelpers.h"
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <iterator>
 #include <vector>
@@ -23,7 +24,7 @@ using namespace EncounterHelpers;
 bool ZulAmanResetEncounterStatesAction::Execute(Event /*event*/)
 {
     bool reset = false;
-    reset |= akilzonStormTimer.erase(bot->GetInstanceId()) > 0;
+    reset |= ZaResetInstance(bot->GetInstanceId());
     reset |= ClearStrategyTargetIcon(bot, RtiTargetValue::skullIndex, {
         Id(ZaNpcs::NPC_LORD_RAADAN),
         Id(ZaNpcs::NPC_ALYSON_ANTILLE),
@@ -33,15 +34,39 @@ bool ZulAmanResetEncounterStatesAction::Execute(Event /*event*/)
         Id(ZaNpcs::NPC_GAZAKROTH),
         Id(ZaNpcs::NPC_THURG),
         Id(ZaNpcs::NPC_SLITHER),
-        Id(ZaNpcs::NPC_HEX_LORD_MALACRASS),
     });
 
     return reset;
 }
 
+// A bot that is already near the gong may still be on its follow generator, which StopMoving
+// doesn't remove. The generator would keep moving the bot during the channel and break it, so the
+// bot clears its motion master first.
+bool ZulAmanRingStrangeGongAction::Execute(Event /*event*/)
+{
+    GameObject* gong = GetStrangeGong(bot);
+    if (!gong)
+        return false;
+
+    if (bot->GetExactDist2d(gong) <= STRANGE_GONG_USE_DISTANCE)
+    {
+        bot->GetMotionMaster()->Clear();
+        bot->StopMoving();
+        gong->Use(bot);
+        return true;
+    }
+
+    float const targetDist = STRANGE_GONG_USE_DISTANCE - 1.0f;
+    float const angle = gong->GetAngle(bot);
+    float const destX = gong->GetPositionX() + std::cos(angle) * targetDist;
+    float const destY = gong->GetPositionY() + std::sin(angle) * targetDist;
+
+    return MoveTo(MAP_ZUL_AMAN, destX, destY, gong->GetPositionZ());
+}
+
 bool ZulAmanMisdirectBossToMainTankAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", _bossName);
+    Unit* boss = GetZaBoss(bot, _boss);
     if (!boss)
         return false;
 
@@ -49,18 +74,12 @@ bool ZulAmanMisdirectBossToMainTankAction::Execute(Event /*event*/)
     if (!mainTank || !mainTank->IsAlive())
         return false;
 
-    if (botAI->CanCastSpell(Id(ZaSpells::SPELL_MISDIRECTION), mainTank))
-        return botAI->CastSpell(Id(ZaSpells::SPELL_MISDIRECTION), mainTank);
-
-    if (!bot->HasAura(Id(ZaSpells::SPELL_MISDIRECTION_AURA)))
-        return false;
-
-    return botAI->CanCastSpell("steady shot", boss) && botAI->CastSpell("steady shot", boss);
+    return MisdirectToTank(botAI, boss, mainTank);
 }
 
 bool ZulAmanTanksPositionBossAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", _bossName);
+    Unit* boss = GetZaBoss(bot, _boss);
     if (!boss)
         return false;
 
@@ -70,15 +89,14 @@ bool ZulAmanTanksPositionBossAction::Execute(Event /*event*/)
     if (boss->GetVictim() != bot || !bot->IsWithinMeleeRange(boss))
         return false;
 
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, _position, arrivalDist, boss, moveX, moveY, backwards))
+    if (!GetStepToPosition(bot, _position, ZA_ARRIVAL_DISTANCE, boss, moveX, moveY, backwards))
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -90,16 +108,16 @@ bool ZulAmanSpreadRangedAction::Execute(Event /*event*/)
 
 bool ZulAmanRunAwayFromWhirlwindAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", _bossName);
+    Unit* boss = GetZaBoss(bot, _boss);
     if (!boss)
         return false;
 
     float const currentDistance = bot->GetExactDist2d(boss);
-    if (currentDistance >= ZA_WHIRLWIND_SAFE_DISTANCE)
+    if (currentDistance >= ZA_WHIRLWIND_CLEARANCE)
         return false;
 
-    bot->CastStop();
-    return MoveAway(boss, ZA_WHIRLWIND_SAFE_DISTANCE - currentDistance);
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+    return MoveAway(boss, ZA_WHIRLWIND_CLEARANCE - currentDistance);
 }
 
 // Trash
@@ -124,39 +142,49 @@ bool AkilzonMoveToEyeOfTheStormAction::Execute(Event /*event*/)
     if (!target && !PlayerbotAI::IsMainTank(bot))
         target = GetGroupMainTank(bot);
 
-    constexpr float arrivalDist = 3.0f;
-    if (!target || bot->GetExactDist2d(target) <= arrivalDist)
+    if (!target || bot->GetExactDist2d(target) <= ZA_ARRIVAL_DISTANCE)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        ZA_MAP_ID, target->GetPositionX(), target->GetPositionY(), bot->GetPositionZ(),
+        MAP_ZUL_AMAN, target->GetPositionX(), target->GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool AkilzonStartElectricalStormTimerAction::Execute(Event /*event*/)
 {
-    return akilzonStormTimer.try_emplace(bot->GetInstanceId(), getMSTime()).second;
+    return EmplaceIfUnset(ZaState(bot->GetInstanceId()).akilzonStormCycleStartMs, getMSTime());
 }
 
 // Nalorakk <Bear Avatar>
 
+// Nalorakk is in troll form on the pull, so the first assist tank has him.
+bool NalorakkMisdirectBossToFirstAssistTankAction::Execute(Event /*event*/)
+{
+    Unit* nalorakk = GetZaBoss(bot, ZaBosses::DATA_NALORAKK);
+    if (!nalorakk || IsNalorakkInBearForm(nalorakk))
+        return false;
+
+    Player* firstAssistTank = GetGroupAssistTank(bot, 0);
+    return firstAssistTank && MisdirectToTank(botAI, nalorakk, firstAssistTank);
+}
+
+// The first assist tank takes Nalorakk in troll form, and the main tank takes him in bear form.
+// They swap because Mangle (troll form) doubles bleed damage taken, and his bleeds are in bear
+// form. They stay together the whole fight to split Brutal Swipe (troll form).
 bool NalorakkTanksPositionBossAction::Execute(Event event)
 {
-    Unit* nalorakk = AI_VALUE2(Unit*, "find target", "nalorakk");
+    Unit* nalorakk = GetZaBoss(bot, ZaBosses::DATA_NALORAKK);
     if (!nalorakk)
         return false;
 
     if (AI_VALUE(Unit*, "current target") != nalorakk)
         return Attack(nalorakk);
 
-    Player* nalorakkTank = nullptr;
-    if (IsNalorakkInBearForm(nalorakk))
-        nalorakkTank = GetGroupMainTank(bot);
-    else
-        nalorakkTank = GetGroupAssistTank(bot, 0);
+    Player* nalorakkTank = IsNalorakkInBearForm(nalorakk) ?
+        GetGroupMainTank(bot) : GetGroupAssistTank(bot, 0);
 
-    if (nalorakkTank && nalorakkTank == bot)
+    if (nalorakkTank == bot)
     {
         if (nalorakk->GetVictim() != bot)
             return botAI->DoSpecificAction("taunt spell", event, true);
@@ -165,20 +193,17 @@ bool NalorakkTanksPositionBossAction::Execute(Event event)
             return false;
     }
 
-    // Both always move to the position but should back to it only when holding Nalorakk, so
-    // whether movement is forwards or backwards is determined by GetStepToPosition().
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
     if (!GetStepToPosition(
-            bot, NALORAKK_TANK_POSITION, arrivalDist, nalorakk, moveX, moveY, backwards))
+            bot, NALORAKK_TANK_POSITION, ZA_ARRIVAL_DISTANCE, nalorakk, moveX, moveY, backwards))
     {
         return false;
     }
 
     return MoveTo(
-        ZA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -194,7 +219,7 @@ bool JanalaiSpreadRangedInCircleAction::Execute(Event /*event*/)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != ZA_MAP_ID || !PlayerbotAI::IsRanged(member))
+        if (!member || !bot->IsInMap(member) || !PlayerbotAI::IsRanged(member))
             continue;
 
         rangedMembers.push_back(member);
@@ -215,59 +240,44 @@ bool JanalaiSpreadRangedInCircleAction::Execute(Event /*event*/)
     float targetY =
         JANALAI_TANK_POSITION.GetPositionY() + JANALAI_RANGED_SPREAD_RADIUS * std::sin(angle);
 
-    constexpr float arrivalDist = 2.0f;
-    if (bot->GetExactDist2d(targetX, targetY) <= arrivalDist)
+    if (bot->GetExactDist2d(targetX, targetY) <= ZA_ARRIVAL_DISTANCE)
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 bool JanalaiAvoidFireBombsAction::Execute(Event /*event*/)
 {
-    std::vector<Unit*> const bombs = GetNearbyFireBombs(botAI);
-
-    if (bombs.empty())
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
+    if (IsWaitingForLastMove(priority))
         return false;
 
-    bool inDanger = false;
-    for (Unit* bomb : bombs)
-    {
-        if (bot->GetExactDist2d(bomb) < JANALAI_FIRE_BOMB_SAFE_DISTANCE)
-        {
-            inDanger = true;
-            break;
-        }
-    }
-
-    if (!inDanger)
+    std::vector<Unit*> const bombs = GetFireBombs(bot);
+    if (IsClearOfFireBombs(bombs, bot->GetPositionX(), bot->GetPositionY()))
         return false;
 
     constexpr float maxFloorDeviation = 5.0f;
     if (std::fabs(bot->GetPositionZ() - JANALAI_PLATFORM_Z) > maxFloorDeviation)
         return false;
 
-    constexpr float moveDist = 3.5f;
     float stepX;
     float stepY;
     float stepZ;
-    if (!FindSafeStepInJanalaiZone(
-            bot, bombs, JANALAI_SAFE_ZONE, JANALAI_FIRE_BOMB_SAFE_SPOT_SEARCH_RADIUS,
-            JANALAI_FIRE_BOMB_SAFE_DISTANCE, moveDist, stepX, stepY, stepZ))
-    {
+    if (!FindSafeStepInJanalaiZone(bot, bombs, stepX, stepY, stepZ))
         return false;
-    }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        ZA_MAP_ID, stepX, stepY, stepZ, false, false, false, false,
-        MovementPriority::MOVEMENT_FORCED, true, false);
+        MAP_ZUL_AMAN, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
 }
 
+// Bots kill the Hatcher marked with skull and leave the one marked with moon alone, so eggs do not
+// hatch on both sides at once.
 bool JanalaiMarkAmanishiHatchersAction::Execute(Event /*event*/)
 {
-    auto [hatcherLow, hatcherHigh] = GetAmanishiHatcherPair(botAI);
+    auto [hatcherLow, hatcherHigh] = GetAmanishiHatcherPair(bot);
     if (!hatcherLow || !hatcherHigh || hatcherHigh == hatcherLow)
         return false;
 
@@ -276,9 +286,11 @@ bool JanalaiMarkAmanishiHatchersAction::Execute(Event /*event*/)
 
 // Halazzi <Lynx Avatar>
 
+// The first assist tank takes the Spirit of the Lynx. It stays with the main tank the whole fight
+// to split Halazzi's Saber Lash.
 bool HalazziFirstAssistTankAttackSpiritLynxAction::Execute(Event event)
 {
-    if (Unit* lynx = AI_VALUE2(Unit*, "find target", "spirit of the lynx"))
+    if (Unit* lynx = FindThreatTarget(bot, "spirit of the lynx"))
     {
         if (AI_VALUE(Unit*, "current target") != lynx)
             return Attack(lynx);
@@ -289,21 +301,18 @@ bool HalazziFirstAssistTankAttackSpiritLynxAction::Execute(Event event)
 
     Position const& position = HALAZZI_TANK_POSITION;
     float const distToPosition = bot->GetExactDist2d(position);
-    constexpr float arrivalDist = 2.0f;
-
-    if (distToPosition <= arrivalDist)
+    if (distToPosition <= ZA_ARRIVAL_DISTANCE)
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
+        MAP_ZUL_AMAN, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 bool HalazziDpsAttackTotemAndBossAction::Execute(Event /*event*/)
 {
     // Target priority 1: Corrupted Lightning Totems
-    if (Creature* totem = bot->FindNearestCreature(
-            Id(ZaNpcs::NPC_CORRUPTED_LIGHTNING_TOTEM), ZA_CREATURE_SEARCH_RADIUS))
+    if (Creature* totem = GetNearestCorruptedLightningTotem(bot))
     {
         if (MarkTargetWithSkull(bot, totem))
             return true;
@@ -312,7 +321,7 @@ bool HalazziDpsAttackTotemAndBossAction::Execute(Event /*event*/)
     }
 
     // Target priority 2: Halazzi
-    if (Unit* halazzi = AI_VALUE2(Unit*, "find target", "halazzi"))
+    if (Unit* halazzi = GetZaBoss(bot, ZaBosses::DATA_HALAZZI))
         return AI_VALUE(Unit*, "current target") != halazzi && Attack(halazzi);
 
     // Don't attack the Lynx.
@@ -321,38 +330,26 @@ bool HalazziDpsAttackTotemAndBossAction::Execute(Event /*event*/)
 
 // Hex Lord Malacrass
 
-bool HexLordMalacrassAssignDpsPriorityAction::Execute(Event /*event*/)
+bool HexLordMalacrassMarkTargetAction::Execute(Event /*event*/)
 {
-    static constexpr std::array hexLordAdds = {
-        Id(ZaNpcs::NPC_LORD_RAADAN),
-        Id(ZaNpcs::NPC_ALYSON_ANTILLE),
-        Id(ZaNpcs::NPC_KORAGG),
-        Id(ZaNpcs::NPC_DARKHEART),
-        Id(ZaNpcs::NPC_FENSTALKER),
-        Id(ZaNpcs::NPC_GAZAKROTH),
-        Id(ZaNpcs::NPC_THURG),
-        Id(ZaNpcs::NPC_SLITHER),
-        Id(ZaNpcs::NPC_HEX_LORD_MALACRASS)
-    };
+    GuidVector const& adds = GetInstanceObjectList(
+        ZaState(bot->GetInstanceId()).hexLordAdds, HEX_LORD_ADD_CACHE_INTERVAL_MS, bot,
+        FindHexLordAddGuids);
 
-    Unit* priorityTarget = nullptr;
-    size_t bestRank = hexLordAdds.size();
-    for (auto const& guid : AI_VALUE(GuidVector, "possible targets no los"))
+    for (uint32 entry : HEX_LORD_ADD_ENTRIES)
     {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        auto const it = std::find(hexLordAdds.begin(), hexLordAdds.end(), unit->GetEntry());
-        size_t const rank = std::distance(hexLordAdds.begin(), it);
-        if (rank < bestRank)
+        for (ObjectGuid const& guid : adds)
         {
-            bestRank = rank;
-            priorityTarget = unit;
+            if (guid.GetEntry() != entry)
+                continue;
+
+            Creature* add = ObjectAccessor::GetCreature(*bot, guid);
+            if (add && add->IsAlive())
+                return MarkTargetWithSkull(bot, add);
         }
     }
 
-    return priorityTarget && MarkTargetWithSkull(bot, priorityTarget);
+    return false;
 }
 
 bool HexLordMalacrassMoveAwayFromFreezingTrapAction::Execute(Event /*event*/)
@@ -362,21 +359,32 @@ bool HexLordMalacrassMoveAwayFromFreezingTrapAction::Execute(Event /*event*/)
         return false;
 
     float const currentDistance = bot->GetExactDist2d(trap);
-    if (currentDistance >= ZA_FREEZING_TRAP_SAFE_DISTANCE)
+    if (currentDistance >= HEX_LORD_FREEZING_TRAP_CLEARANCE)
         return false;
 
     constexpr uint32 minInterval = 0;
-    return FleePosition(trap->GetPosition(), ZA_FREEZING_TRAP_SAFE_DISTANCE, minInterval);
+    return FleePosition(trap->GetPosition(), HEX_LORD_FREEZING_TRAP_CLEARANCE, minInterval);
 }
 
 // Zul'jin
 
+bool ZuljinHealGrievousThrowTargetToFullAction::Execute(Event /*event*/)
+{
+    Player* target = GetZuljinGrievousThrowHealTarget(botAI);
+    if (!target)
+        return false;
+
+    uint32 const spellId = GetZuljinGrievousThrowHealSpellId(botAI);
+    return botAI->CanCastSpell(spellId, target) && botAI->CastSpell(spellId, target);
+}
+
 bool ZuljinMassDispelCreepingParalysisAction::Execute(Event /*event*/)
 {
     Player* paralysisTarget = GetZuljinCreepingParalysisDispelTarget(bot);
-    return paralysisTarget &&
-        botAI->CanCastSpell(Id(ZaSpells::SPELL_MASS_DISPEL), paralysisTarget) &&
-        botAI->CastSpell(Id(ZaSpells::SPELL_MASS_DISPEL), paralysisTarget);
+    constexpr uint32 massDispel = Id(ZaSpells::SPELL_MASS_DISPEL);
+    return paralysisTarget && IsInSpellReach(bot, paralysisTarget, massDispel) &&
+        botAI->CanCastSpell(massDispel, paralysisTarget) &&
+        botAI->CastSpell(massDispel, paralysisTarget);
 }
 
 bool ZuljinPositionRangedForCyclonesAction::Execute(Event /*event*/)
@@ -387,14 +395,13 @@ bool ZuljinPositionRangedForCyclonesAction::Execute(Event /*event*/)
 
     Position const& position = ZULJIN_SPREAD_POSITIONS[slotIndex];
 
-    constexpr float arrivalDist = 2.0f;
     float moveX;
     float moveY;
     bool backwards;
-    if (!GetStepToPosition(bot, position, arrivalDist, nullptr, moveX, moveY, backwards))
+    if (!GetStepToPosition(bot, position, ZA_ARRIVAL_DISTANCE, nullptr, moveX, moveY, backwards))
         return false;
 
     return MoveTo(
-        ZA_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_ZUL_AMAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }

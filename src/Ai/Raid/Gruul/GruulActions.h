@@ -9,8 +9,10 @@
 
 #include "Action.h"
 #include "AttackAction.h"
+#include "EncounterHelpers.h"
 #include "MovementActions.h"
 #include "Position.h"
+#include <optional>
 
 // Shared
 
@@ -19,6 +21,14 @@ class GruulsLairResetEncounterStatesAction : public Action
 public:
     GruulsLairResetEncounterStatesAction(PlayerbotAI* botAI)
         : Action(botAI, "gruul's lair reset encounter states") {}
+    bool Execute(Event event) override;
+};
+
+class GruulsLairAssignClassRolesAction : public Action
+{
+public:
+    GruulsLairAssignClassRolesAction(PlayerbotAI* botAI)
+        : Action(botAI, "gruul's lair assign class roles") {}
     bool Execute(Event event) override;
 };
 
@@ -92,6 +102,23 @@ public:
     bool Execute(Event event) override;
 };
 
+class HighKingMaulgarCommandPetTargetAction : public Action
+{
+public:
+    HighKingMaulgarCommandPetTargetAction(PlayerbotAI* botAI)
+        : Action(botAI, "high king maulgar command pet target") {}
+    bool Execute(Event event) override;
+};
+
+class HighKingMaulgarAnnounceClassRolesAction : public Action
+{
+public:
+    HighKingMaulgarAnnounceClassRolesAction(PlayerbotAI* botAI)
+        : Action(botAI, "high king maulgar announce class roles") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
 // Gruul the Dragonkiller
 
 class GruulTheDragonkillerTanksPositionBossAction : public AttackAction
@@ -110,17 +137,12 @@ public:
     bool Execute(Event event) override;
     bool ResetInitialPosition()
     {
-        if (!_hasReachedInitialPosition && !_hasInitialPosition)
-            return false;
-
         _hasReachedInitialPosition = false;
-        _hasInitialPosition = false;
-        return true;
+        return EncounterHelpers::ResetIfSet(_initialPosition);
     }
 
 private:
-    Position _initialPosition;
-    bool _hasInitialPosition = false;
+    std::optional<Position> _initialPosition;
     bool _hasReachedInitialPosition = false;
 };
 

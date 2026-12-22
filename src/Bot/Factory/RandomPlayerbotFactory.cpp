@@ -13,6 +13,7 @@
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "DatabaseEnv.h"
+#include "LocaleColumns.h"
 #include "Log.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -28,11 +29,41 @@
 #include "Timer.h"
 #include "World.h"
 
-std::string RandomPlayerbotFactory::GetLocalizedNameSelector(std::string const& column)
+void RandomPlayerbotFactory::LoadLocalizedNameColumns()
 {
-    LocaleConstant locale = sWorld->GetDefaultDbcLocale();
-    if (locale == LOCALE_enUS || locale >= TOTAL_LOCALES)
+    LocaleConstant const locale = sWorld->GetDefaultDbcLocale();
+    auto hasDefaultLocaleColumn = [locale](std::string const& table)
+    {
+        for (LocaleColumn const& localeColumn : GetLocaleColumns(CharacterDatabase, table,
+                 [](LocaleConstant columnLocale) { return std::string("name_") + localeNames[columnLocale]; }))
+        {
+            if (localeColumn.Locale == locale)
+                return true;
+        }
+
+        return false;
+    };
+
+    _guildNamesLocalized = hasDefaultLocaleColumn("playerbots_guild_names");
+    _arenaTeamNamesLocalized = hasDefaultLocaleColumn("playerbots_arena_team_names");
+}
+
+std::string RandomPlayerbotFactory::GetGuildNameSelector(std::string const& column)
+{
+    return GetLocalizedNameSelector(_guildNamesLocalized, column);
+}
+
+std::string RandomPlayerbotFactory::GetArenaTeamNameSelector(std::string const& column)
+{
+    return GetLocalizedNameSelector(_arenaTeamNamesLocalized, column);
+}
+
+std::string RandomPlayerbotFactory::GetLocalizedNameSelector(bool localized, std::string const& column)
+{
+    if (!localized)
         return column;
+
+    LocaleConstant const locale = sWorld->GetDefaultDbcLocale();
 
     // Fall back to the enUS column when the localized one is NULL or empty
     return Acore::StringFormat("COALESCE(NULLIF({}_{}, ''), {})", column, localeNames[locale], column);
@@ -142,6 +173,12 @@ Player* RandomPlayerbotFactory::CreateRandomBot(WorldSession* session, uint8 cls
         if (charSection->RaceID != race || charSection->SexID != gender)
             continue;
 
+        if (!(charSection->Flags & SECTION_FLAG_PLAYER)) // e.g. NPC-only hair styles
+            continue;
+
+        if ((charSection->Flags & SECTION_FLAG_DEATH_KNIGHT) && cls != CLASS_DEATH_KNIGHT)
+            continue;
+
         switch (charSection->BaseSection)
         {
             case SECTION_TYPE_SKIN:
@@ -159,13 +196,21 @@ Player* RandomPlayerbotFactory::CreateRandomBot(WorldSession* session, uint8 cls
         }
     }
 
+    if (faces.empty() || hairs.empty())
+    {
+        LOG_ERROR("playerbots", "No player-selectable face or hair in CharSections for race {}, gender {}", race,
+                  gender);
+        return nullptr;
+    }
+
     //uint8 skinColor = skinColors[urand(0, skinColors.size() - 1)]; //not used, line marked for removal.
     std::pair<uint8, uint8> face = faces[urand(0, faces.size() - 1)];
     std::pair<uint8, uint8> hair = hairs[urand(0, hairs.size() - 1)];
 
     bool excludeCheck = (race == RACE_TAUREN) || (race == RACE_DRAENEI) ||
                         (gender == GENDER_FEMALE && race != RACE_NIGHTELF && race != RACE_UNDEAD_PLAYER);
-    uint8 facialHair = excludeCheck ? 0 : facialHairTypes[urand(0, facialHairTypes.size() - 1)];
+    uint8 facialHair =
+        (excludeCheck || facialHairTypes.empty()) ? 0 : facialHairTypes[urand(0, facialHairTypes.size() - 1)];
 
     std::unique_ptr<CharacterCreateInfo> characterInfo = std::make_unique<CharacterCreateInfo>(
         name, race, cls, gender, face.second, face.first, hair.first, hair.second, facialHair);
@@ -329,9 +374,8 @@ std::string const RandomPlayerbotFactory::CreateRandomBotName(NameRaceAndGender 
 }
 
 // Calculates the total number of required accounts, either using the specified randomBotAccountCount
-// or determining it dynamically based on MaxRandomBots, EnablePeriodicOnlineOffline and its ratio,
-// and AddClassAccountPoolSize. The system also factors in the types of existing account, as assigned by
-// AssignAccountTypes()
+// or determining it dynamically based on MaxRandomBots and AddClassAccountPoolSize.
+// The system also factors in the types of existing account, as assigned by AssignAccountTypes().
 uint32 RandomPlayerbotFactory::CalculateTotalAccountCount()
 {
     // Reset account types if features are disabled
@@ -394,9 +438,6 @@ uint32 RandomPlayerbotFactory::CalculateTotalAccountCount()
 
     // Calculate max bots
     int maxBots = sPlayerbotAIConfig.MaxRandomBots;
-    // Take periodic online/offline into account
-    if (sPlayerbotAIConfig.EnablePeriodicOnlineOffline)
-        maxBots *= sPlayerbotAIConfig.PeriodicOnlineOfflineRatio;
 
     // Calculate number of accounts needed for RNDbots
     // Result is rounded up for maxBots not cleanly divisible by the divisor
@@ -800,7 +841,7 @@ std::string const RandomPlayerbotFactory::CreateRandomGuildName()
     uint32 maxId = fields[0].Get<uint32>();
 
     uint32 id = urand(0, maxId);
-    std::string nameExpr = GetLocalizedNameSelector("n.name");
+    std::string nameExpr = GetGuildNameSelector("n.name");
     result = CharacterDatabase.Query(
         "SELECT {} FROM playerbots_guild_names n "
         "LEFT OUTER JOIN guild e ON e.name = {} "
@@ -857,7 +898,7 @@ void RandomPlayerbotFactory::LoadArenaTeamData()
     _availableArenaTeamNames.clear();
 
     // Join on the localized name so already-taken localized names are filtered out
-    std::string nameExpr = GetLocalizedNameSelector("n.name");
+    std::string nameExpr = GetArenaTeamNameSelector("n.name");
     QueryResult result = CharacterDatabase.Query(
         "SELECT {} FROM playerbots_arena_team_names n "
         "LEFT OUTER JOIN arena_team e ON e.name = {} "

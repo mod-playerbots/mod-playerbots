@@ -17,7 +17,6 @@ public:
         creators["seal of corruption"] = &seal_of_corruption;
         creators["seal of vengeance"] = &seal_of_vengeance;
         creators["seal of command"] = &seal_of_command;
-        creators["blessing of might"] = &blessing_of_might;
     }
 
 private:
@@ -57,16 +56,6 @@ private:
             "seal of command",
             /*P*/ {},
             /*A*/ { NextAction("seal of righteousness") },
-            /*C*/ {}
-        );
-    }
-
-    static ActionNode* blessing_of_might([[maybe_unused]] PlayerbotAI* botAI)
-    {
-        return new ActionNode(
-            "blessing of might",
-            /*P*/ {},
-            /*A*/ { NextAction("blessing of kings") },
             /*C*/ {}
         );
     }
@@ -153,14 +142,6 @@ void OffhealRetPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers
     );
     triggers.push_back(
         new TriggerNode(
-            "blessing of might",
-            {
-                NextAction("blessing of might", ACTION_NORMAL + 1)
-            }
-        )
-    );
-    triggers.push_back(
-        new TriggerNode(
         "low health",
             {
                 NextAction("holy light", ACTION_CRITICAL_HEAL + 2)
@@ -206,7 +187,7 @@ void OffhealRetPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers
         new TriggerNode(
             "party member to heal out of spell range",
             {
-                NextAction("reach party member to heal", ACTION_EMERGENCY + 3)
+                NextAction("reach party member to heal", ACTION_MOVE + 9)
             }
         )
     );

@@ -19,6 +19,9 @@ public:
         creators["gruul's lair no encounter in progress"] =
             &RaidGruulsLairTriggerContext::gruuls_lair_no_encounter_in_progress;
 
+        creators["gruul's lair class roles should be assigned"] =
+            &RaidGruulsLairTriggerContext::gruuls_lair_class_roles_should_be_assigned;
+
         // High King Maulgar <Lord of the Ogres>
         creators["high king maulgar three ogres need melee tanks"] =
             &RaidGruulsLairTriggerContext::high_king_maulgar_three_ogres_need_melee_tanks;
@@ -44,6 +47,9 @@ public:
         creators["high king maulgar hunter should misdirect"] =
             &RaidGruulsLairTriggerContext::high_king_maulgar_hunter_should_misdirect;
 
+        creators["high king maulgar pet should switch target"] =
+            &RaidGruulsLairTriggerContext::high_king_maulgar_pet_should_switch_target;
+
         // Gruul the Dragonkiller
         creators["gruul the dragonkiller should be tanked"] =
             &RaidGruulsLairTriggerContext::gruul_the_dragonkiller_should_be_tanked;
@@ -63,6 +69,10 @@ private:
     static Trigger* gruuls_lair_no_encounter_in_progress(PlayerbotAI* botAI)
     {
         return new GruulsLairNoEncounterInProgressTrigger(botAI);
+    }
+    static Trigger* gruuls_lair_class_roles_should_be_assigned(PlayerbotAI* botAI)
+    {
+        return new GruulsLairClassRolesShouldBeAssignedTrigger(botAI);
     }
 
     // High King Maulgar <Lord of the Ogres>
@@ -97,6 +107,10 @@ private:
     static Trigger* high_king_maulgar_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new HighKingMaulgarHunterShouldMisdirectTrigger(botAI);
+    }
+    static Trigger* high_king_maulgar_pet_should_switch_target(PlayerbotAI* botAI)
+    {
+        return new HighKingMaulgarPetShouldSwitchTargetTrigger(botAI);
     }
 
     // Gruul the Dragonkiller

@@ -37,16 +37,16 @@ public:
     }
 
 private:
-    // To account for Blast Nova delay caused by Quake's DelayAll.
+    // Quake delays Blast Nova.
     void HandleQuake(Unit* caster)
     {
-        auto it = blastNovaTimer.find(caster->GetInstanceId());
-        if (it != blastNovaTimer.end())
-            it->second += QUAKE_DELAY_MS;
+        MagInstanceState& state = MagState(caster->GetInstanceId());
+        if (state.blastNovaStartMs)
+            state.blastNovaDelayMs += QUAKE_DELAY_MS;
     }
 
-    // Cube clickers are permitted to continue casting while in the waiting position, so a spell
-    // interrupt request is needed to get them to cancel mid-cast when Blast Nova starts.
+    // Cube clickers keep casting while they wait by their cubes, so this makes them cancel any cast
+    // in progress when Blast Nova starts.
     void HandleBlastNova(Unit* caster)
     {
         Map::PlayerList const& players = caster->GetMap()->GetPlayers();
@@ -68,9 +68,8 @@ private:
     }
 };
 
-// Not to be confused with the 30% ceiling collapse, which is also called "Debris." This is for the
-// small patches that fall from time-to-time after the ceiling collapses, which deal 87,500 to
-// 112,500 damage on hit (!!!)
+// Not to be confused with the ceiling collapse at 30% HP, which is also called "Debris." This is
+// for the small patches that fall every 20s after that and deal 87,500-112,500 damage on hit (!!!).
 class MagtheridonDebrisDynamicObjectScript : public DynamicObjectScript
 {
 public:
@@ -79,7 +78,7 @@ public:
 
     void OnUpdate(DynamicObject* debris, uint32 /*diff*/) override
     {
-        if (debris->GetSpellId() != Id(MagSpells::SPELL_DEBRIS_SPAWN))
+        if (debris->GetSpellId() != Id(MagSpells::SPELL_DEBRIS_VISUAL))
             return;
 
         Map::PlayerList const& players = debris->GetMap()->GetPlayers();
@@ -91,7 +90,7 @@ public:
 
             PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
             if (!botAI || !botAI->HasStrategy("magtheridon", BOT_STATE_COMBAT) ||
-                debris->GetExactDist2d(player) > DEBRIS_HAZARD_RADIUS)
+                debris->GetExactDist2d(player) > DEBRIS_CLEARANCE)
             {
                 continue;
             }

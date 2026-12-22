@@ -13,7 +13,6 @@
 #include "GenericSpellActions.h"
 #include "MovementActions.h"
 #include "OSActions.h"
-#include "OSTriggers.h"
 #include "PaladinActions.h"
 #include "ReachTargetActions.h"
 #include "ScriptedCreature.h"

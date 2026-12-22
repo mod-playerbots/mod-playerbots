@@ -17,6 +17,16 @@ with `clang-format` (`.clang-format` in the module root); `code_format.sh` runs 
 - New source files carry the mod-playerbots GPLv2 header (copy it from any file in `src/`). Ported
   files keep their upstream notice and add an in-file "Ported/adapted from <project>" note.
 
+## Comments
+
+Code comments and `conf/playerbots.conf.dist` comments follow ASD-STE100 Simplified Technical
+English, on top of the `cpp-guidelines.md` rules on when to comment:
+
+- Common words with their one plain meaning; game, engine, and C++ terms are permitted.
+- Sentences of 20 words maximum for an instruction, 25 for a description.
+- Active voice, simple tenses. Instructions start with the verb.
+- No `-ing` forms except in technical names; keep the articles ("the", "a").
+
 ## Module APIs
 
 - Logging category is `playerbots`: `LOG_INFO("playerbots", "msg {}", arg)` and siblings.
@@ -54,4 +64,3 @@ Every action, trigger, and value runs per bot, per tick, across thousands of bot
   search just to return `false`.
 - Loop nesting follows the question being asked; iterating the wrong dimension outermost is the
   usual cause of O(n³) scans. Three levels deep is a restructure signal.
-- Expensive or behaviour-changing features are opt-in via `playerbots.conf.dist`, off by default.

@@ -292,7 +292,6 @@ public:
     ListItemsVisitor() : IterateItemsVisitor() {}
 
     std::map<uint32, uint32> items;
-    std::map<uint32, bool> soulbound;
 
     bool Visit(Item* item) override
     {
@@ -302,7 +301,6 @@ public:
             items[id] = 0;
 
         items[id] += item->GetCount();
-        soulbound[id] = item->IsSoulBound();
         return true;
     }
 };
@@ -435,6 +433,18 @@ public:
         }
         return false;
     }
+};
+
+// Quest-starting items are not always ITEM_CLASS_QUEST (misc, consumable, armor, ... items
+// carry StartQuest too), so match on the field itself instead of on the class.
+class FindStartQuestItemVisitor : public FindUsableItemVisitor
+{
+public:
+    FindStartQuestItemVisitor(Player* bot) : FindUsableItemVisitor(bot) {}
+
+    // Runs on every item the bot receives: the cheap StartQuest check comes before CanUseItem.
+    bool Visit(Item* item) override;
+    bool Accept(ItemTemplate const* proto) override { return proto->StartQuest != 0; }
 };
 
 class FindRecipeVisitor : public FindUsableItemVisitor
