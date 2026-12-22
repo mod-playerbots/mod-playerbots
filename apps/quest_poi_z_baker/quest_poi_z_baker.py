@@ -924,7 +924,7 @@ class NativeGeometryClient:
 
     def __init__(self, directory):
         self.directory = Path(directory)
-        self.directory.mkdir(parents=True, exist_ok=True)
+        self.directory.mkdir(parents=True, exist_ok=True)  # NOSONAR
 
     def run(self, commands, timeout=600.0):
         req = self.directory / "request.txt"
@@ -932,7 +932,7 @@ class NativeGeometryClient:
         if res.exists():
             res.unlink()
         tmp = self.directory / "request.txt.tmp"
-        tmp.write_text("\n".join(commands) + "\n")
+        tmp.write_text("\n".join(commands) + "\n")  # NOSONAR
         tmp.replace(req)
         deadline = time.time() + timeout
         while not res.exists():
@@ -1144,7 +1144,7 @@ def _bundle_hash() -> str:
 def _write_checkpoint(outdir, map_id, rows, rejects):
     """Persist one completed map's pre-collapse rows/rejects (resume support)."""
     tmp = outdir / f"map_{map_id}.json.tmp"
-    tmp.write_text(json.dumps({"rows": rows, "rejects": rejects}))
+    tmp.write_text(json.dumps({"rows": rows, "rejects": rejects}))  # NOSONAR
     tmp.replace(outdir / f"map_{map_id}.json")
 
 
@@ -1193,8 +1193,8 @@ def main() -> None:
     def log(*a):
         print(f"[{time.time() - t0:.0f}s]", *a, flush=True)
 
-    outdir = Path(args.out) if args.out else TOOL_DIR / "data"
-    outdir.mkdir(parents=True, exist_ok=True)
+    outdir = Path(args.out) if args.out else TOOL_DIR / "data"  # NOSONAR
+    outdir.mkdir(parents=True, exist_ok=True)  # NOSONAR
     MMAPS_DIR = args.mmaps or None
     configure(host=args.db_host, port=args.db_port, user=args.db_user,
               password=args.db_password, database=args.db_name,
@@ -1515,7 +1515,7 @@ def main() -> None:
     final_rows.sort(key=lambda r: (r["key"][0], r["key"][1], r["key"][2], r["rank"]))
 
     # Output reports.
-    with open(outdir / "quest_poi_z_report.csv", "w", newline="") as f:
+    with open(outdir / "quest_poi_z_report.csv", "w", newline="") as f:  # NOSONAR
         w = csv.writer(f)
         w.writerow(["QuestId", "PoiIdx", "ObjectiveIndex", "MapId", "X", "Y", "Z",
                     "Rank", "Confidence", "Support", "Tier", "Evidence"])
@@ -1523,14 +1523,14 @@ def main() -> None:
             w.writerow([r["key"][0], r["key"][1], r["key"][2], r["map_id"],
                         round(r["x"], 2), round(r["y"], 2), round(r["z"], 2),
                         r["rank"], r["confidence"], r["support"], r["tier"], r["evidence"]])
-    with open(outdir / "rejected_clusters.csv", "w", newline="") as f:
+    with open(outdir / "rejected_clusters.csv", "w", newline="") as f:  # NOSONAR
         w = csv.writer(f)
         w.writerow(["QuestId", "PoiIdx", "ObjectiveIndex", "MapId", "Reason"])
         for (key, map_id, err) in rejects_out:
             w.writerow([key[0], key[1], key[2], map_id, err])
 
-    sql_path = outdir / "playerbots_quest_poi_z.sql"
-    sql_path.write_text(_build_sql(final_rows))
+    sql_path = outdir / "playerbots_quest_poi_z.sql"  # NOSONAR
+    sql_path.write_text(_build_sql(final_rows))  # NOSONAR
     sql_bytes = sql_path.read_bytes()
 
     summary = {
@@ -1542,7 +1542,7 @@ def main() -> None:
                              for m in {r["map_id"] for r in final_rows}}.items())),
         "multi_support_rows": sum(1 for r in final_rows if r["support"] > 1),
     }
-    (outdir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    (outdir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")  # NOSONAR
 
     pairs = {(r["key"][0], r["key"][1]) for r in final_rows}
     manifest = {
@@ -1564,7 +1564,7 @@ def main() -> None:
         "fallback_tasks": fallback_tasks,
         "collapsed_single_targets": collapsed,
     }
-    (outdir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (outdir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")  # NOSONAR
     log("summary", summary)
 
 

@@ -29,7 +29,7 @@ apps/quest_poi_z_baker/.venv/bin/pip install -r apps/quest_poi_z_baker/requireme
 
 ## Run
 
-Full bake (produces the committed SQL and manifest):
+Full bake (writes SQL and manifest to `--out`):
 
 ```bash
 export ACORE_DB_PASSWORD=...
@@ -82,9 +82,15 @@ larger search budget only when the cheap probe hits its node cap.
 
 `quest_poi_z_report.csv`, `rejected_clusters.csv`, `summary.json`, and
 `map_<id>.json` resume checkpoints are written beside them and are gitignored.
-The SQL is generated data. **Do not hand-edit it.** If the algorithm or source
-data changes, rerun the full bake and commit the new SQL and manifest together;
-`tests/test_sql.py` verifies the hashes and row counts.
+The committed artifact is the final merged bake: the Python base/reach-fix bakes
+plus the native WMO-fix bake, 134,607 rows / 8,881 quests / 18,824 objective keys
+/ 21,960 synthetic rows / 7,205 rejected clusters / 73 trigger rows. The SQL is
+generated data. **Do not hand-edit it.** If the algorithm or source data
+changes, rerun the affected bakes, merge the rows, and commit the new SQL and
+manifest together; `tests/test_sql.py` verifies the hashes and row counts. The
+native worker is stateless per `REACH` request, so a fresh full native pass can
+differ slightly from the merged Python reach-hint result; keep the merged
+artifact and update the manifest/tests together when rebaking.
 
 ## Algorithm
 

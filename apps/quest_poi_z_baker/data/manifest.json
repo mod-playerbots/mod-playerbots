@@ -1,8 +1,8 @@
 {
   "generated_by": "apps/quest_poi_z_baker/quest_poi_z_baker.py",
-  "generated_at_utc": "2026-12-22T13:03:25Z",
-  "script_sha256": "ac2a980503b7165a8a00f585bb06bbbf7cf0b0dca8a966dbe495d1e9d4d2a9ff",
-  "bundle_sha256": "89e98d5347bcc013fd7ca92d9c30eefe18d0844eb1d1c600f9ab5a19eb0912a6",
+  "generated_at_utc": "2026-12-22T13:51:51Z",
+  "script_sha256": "6a0fb00841360d64a811d9e5f41f63dfd8f1e135ffea3c940ff85b60eb7c74b7",
+  "bundle_sha256": "78a1b398181d963be17b6afff399b9ef5bc2bfcae2b23c49dc40cd6e98839005",
   "sql_sha256": "fad81bfeaa557aa90e144879cef476bce2a183854c9ca20ff42ff3b0d754e7e5",
   "world_database": "acore_world",
   "playerbots_database": "acore_playerbots",
@@ -14,6 +14,6 @@
   "synthetic_rows": 21960,
   "trigger_rows": 73,
   "rejected_clusters": 7205,
-  "fallback_tasks": 0,
-  "collapsed_single_targets": 0
+  "fallback_tasks": 3095,
+  "collapsed_single_targets": 2705
 }
