@@ -4517,12 +4517,6 @@ void PlayerbotFactory::InitReagents()
         if (!spellInfo || !ItemUsageValue::IsClassSpell(spellInfo) || bot->CanNoReagentCast(spellInfo))
             continue;
 
-        bool createsItem = false;
-        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
-            createsItem |= spellInfo->Effects[i].Effect == SPELL_EFFECT_CREATE_ITEM;
-        if (createsItem)
-            continue;
-
         // An outgrown rank (Prayer of Fortitude 1 uses Holy Candle) is no longer cast.
         bool outgrown = false;
         for (SpellInfo const* next = spellInfo->GetNextRankSpell(); next && !outgrown; next = next->GetNextRankSpell())
@@ -4539,10 +4533,8 @@ void PlayerbotFactory::InitReagents()
             if (!listed.insert(itemId).second)
                 continue;
 
-            // Most reagents are ITEM_CLASS_MISC / ITEM_SUBCLASS_JUNK_REAGENT, not ITEM_CLASS_REAGENT.
             ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
-            if (!proto || (proto->Class != ITEM_CLASS_REAGENT &&
-                           !(proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK_REAGENT)))
+            if (!proto)
                 continue;
 
             int count = (int)std::max<uint32>(proto->GetMaxStackSize(), spellInfo->ReagentCount[i]) -

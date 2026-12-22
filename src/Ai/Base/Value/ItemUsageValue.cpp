@@ -1077,7 +1077,7 @@ bool ItemUsageValue::IsClassSpell(SpellInfo const* spellInfo)
     for (auto itr = bounds.first; itr != bounds.second; ++itr)
     {
         SkillLineEntry const* skillLine = sSkillLineStore.LookupEntry(itr->second->SkillLine);
-        if (skillLine && skillLine->categoryId == SKILL_CATEGORY_CLASS)
+        if (skillLine && skillLine->categoryId == SKILL_CATEGORY_CLASS && itr->second->ClassMask)
             return true;
     }
 
