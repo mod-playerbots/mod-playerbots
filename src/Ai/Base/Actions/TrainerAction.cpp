@@ -276,7 +276,7 @@ bool MaintenanceAction::Execute(Event /*event*/)
             factory.ApplyEnchantAndGemsNew();
     }
 
-    // After spells and glyphs, so a spell learnt here gets its reagent and a glyph that makes it free stops it.
+    // After the spells and glyphs: outside its fixed list, InitReagents() gives only what a known spell still needs.
     if (!botAI->IsAltBot() || sPlayerbotAIConfig.AltMaintenanceReagents)
         factory.InitReagents();
 

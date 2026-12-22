@@ -1038,7 +1038,7 @@ void PlayerbotFactory::Randomize(bool incremental)
     InitGlyphs();
     // bot->SaveToDB(false, false);
 
-    // After the glyphs: a glyph that makes a spell free of reagents keeps InitReagents() from giving them.
+    // After the glyphs: outside its fixed list, InitReagents() skips a spell that a glyph makes free of reagents.
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reagents");
     LOG_DEBUG("playerbots", "Initializing reagents...");
     InitReagents();
