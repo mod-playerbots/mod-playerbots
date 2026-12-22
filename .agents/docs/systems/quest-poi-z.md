@@ -6,8 +6,9 @@ ItemDrop, `16` explore/event. Objectives without a client POI row use `PoiIdx = 
 
 ## Offline baker
 
-The baker and objective evidence resolver live in `acore-data/scripts/quest_poi_z_baker.py` and
-`quest_poi_z_sources.py`. Outputs are written under `acore-data/data/quest_poi_z_baker/`.
+The baker and objective evidence resolver live in `apps/quest_poi_z_baker/`:
+`quest_poi_z_baker.py` and `quest_poi_z_sources.py`. Outputs are written to
+`apps/quest_poi_z_baker/data/` (`playerbots_quest_poi_z.sql` and `manifest.json`).
 
 - `--quests a,b,c` re-bakes only those quests; `--all` bakes all known quests.
 - `--resume` reuses per-map checkpoints in `--out`.
@@ -41,6 +42,8 @@ query keeps the runtime default, so the worker does not change bot pathfinding m
 
 ## Applying a bake
 
-Re-baked quest rows are merged into `acore_playerbots.playerbots_quest_poi_z`, and the full SQL,
-CSV report, rejected-cluster list and summary under `data/quest_poi_z_baker/xyz_full/` are
-regenerated. Restart the worldserver afterwards so `QuestPoiZStore` reloads the table.
+Import `apps/quest_poi_z_baker/data/playerbots_quest_poi_z.sql` into the `acore_playerbots`
+database, then restart the worldserver so `QuestPoiZStore` reloads the table. The artifact creates
+the final XYZ table if absent; an existing table from the runtime migrations is truncated and
+replaced. Re-baked quest rows can also be merged into the live table and the full SQL, report,
+rejected-cluster list and summary regenerated with the baker.

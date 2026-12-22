@@ -1,4 +1,4 @@
-"""Pure-function tests for the quest POI Z baker (no database or mmaps)."""
+"""Pure-function tests for the quest POI Z baker (no database or game data)."""
 
 from __future__ import annotations
 
@@ -9,87 +9,194 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOL_DIR))
 
-from quest_poi_z_baker import bake_point, cluster_levels, dist2d, spawns_in_radius  # noqa: E402
+from quest_poi_z_baker import (  # noqa: E402
+    PrefetchContext,
+    _build_sql,
+    _fallback_raw_samples,
+    _native_process_map,
+    _process_task,
+    assign_points_to_blobs,
+    cluster_points,
+    filter_synthetic_points,
+    is_collapseable,
+    point_in_poly,
+    polygon_centroid,
+    polygon_distance,
+)
+from quest_poi_z_sources import (  # noqa: E402
+    EvidencePoint,
+    TIER_ITEM_LOOT,
+    TIER_ITEM_QUESTITEM,
+    TIER_SPAWN,
+)
 
 
-class ClusterLevelsTests(unittest.TestCase):
-    def test_empty(self) -> None:
-        self.assertEqual(cluster_levels([], 8.0), [])
+class GeometryTests(unittest.TestCase):
+    def test_point_in_polygon(self) -> None:
+        square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+        self.assertTrue(point_in_poly(5.0, 5.0, square))
+        self.assertFalse(point_in_poly(15.0, 5.0, square))
+        self.assertFalse(point_in_poly(5.0, 5.0, [(0.0, 0.0), (1.0, 0.0)]))
 
-    def test_splits_at_gap(self) -> None:
-        clusters = cluster_levels([(1.0, "a"), (2.0, "b"), (20.0, "c")], 8.0)
-        self.assertEqual(len(clusters), 2)
-        self.assertAlmostEqual(clusters[0]["zmean"], 1.5)
-        self.assertEqual(clusters[0]["items"], ["a", "b"])
-        self.assertAlmostEqual(clusters[1]["zmean"], 20.0)
+    def test_polygon_distance(self) -> None:
+        square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+        self.assertEqual(polygon_distance(5.0, 5.0, square), 0.0)
+        self.assertAlmostEqual(polygon_distance(13.0, 5.0, square), 3.0)
+        self.assertAlmostEqual(polygon_distance(0.0, 0.0, [(3.0, 4.0)]), 5.0)
+        self.assertAlmostEqual(polygon_distance(1.0, 1.0, [(0.0, 0.0), (4.0, 0.0)]), 1.0)
 
-    def test_keeps_single_cluster(self) -> None:
-        clusters = cluster_levels([(1.0, "a"), (4.0, "b"), (7.0, "c")], 8.0)
-        self.assertEqual(len(clusters), 1)
-        self.assertAlmostEqual(clusters[0]["zmean"], 4.0)
-
-
-class SpawnRadiusTests(unittest.TestCase):
-    def test_filters_by_radius(self) -> None:
-        spawns = [(0.0, 0.0, 10.0, 1), (5.0, 0.0, 11.0, 2), (20.0, 0.0, 12.0, 3)]
-        xs = [s[0] for s in spawns]
-        got = spawns_in_radius(xs, spawns, 1.0, 0.0, 6.0)
-        self.assertEqual([s[3] for s in got], [1, 2])
-
-    def test_empty(self) -> None:
-        self.assertEqual(spawns_in_radius([], [], 0.0, 0.0, 10.0), [])
-
-    def test_dist2d(self) -> None:
-        self.assertAlmostEqual(dist2d(0.0, 0.0, 3.0, 4.0), 5.0)
+    def test_polygon_centroid(self) -> None:
+        self.assertEqual(polygon_centroid([(0.0, 0.0), (10.0, 0.0), (2.0, 8.0)]), (4.0, 8.0 / 3.0))
+        self.assertEqual(polygon_centroid([]), (0.0, 0.0))
 
 
-class BakePointTests(unittest.TestCase):
-    def test_empty(self) -> None:
-        self.assertEqual(bake_point(0.0, 0.0, [], [], [], [], []), [])
-
-    def test_ranks_trigger_and_quest_spawn_first(self) -> None:
-        near_polys = [
-            (0.0, 0.0, 10.0, []),
-            (1.0, 0.0, 10.5, []),
-            (0.0, 0.0, 30.0, []),
+class ClusteringTests(unittest.TestCase):
+    def test_clusters_by_3d_distance_and_map(self) -> None:
+        points = [
+            (0, 0.0, 0.0, 10.0),
+            (0, 8.0, 0.0, 10.0),
+            (0, 40.0, 0.0, 10.0),
+            (1, 0.0, 0.0, 10.0),
         ]
-        candidates = bake_point(
-            0.0, 0.0, near_polys, truth_zs=[10.0], trigger_zs=[10.0],
-            cre_near=[(0.0, 0.0, 10.0, 123)], go_near=[],
-        )
-        self.assertTrue(candidates)
-        best = candidates[0]
-        self.assertGreaterEqual(best["confidence"], 90)
-        self.assertTrue(best["quest_spawn"])
-        self.assertTrue(best["trigger"])
-        self.assertTrue(best["nav_ok"])
-        self.assertIn("quest-spawn", best["evidence"])
-        self.assertIn("trigger", best["evidence"])
-        self.assertIn("navmesh=", best["evidence"])
-        self.assertTrue(best["walkable"])
-        self.assertLessEqual(len(best["walkable"]), 6)
-        self.assertLessEqual(len(candidates), 4)
+        clusters = cluster_points(points, 15.0)
+        self.assertEqual(len(clusters), 3)
+        sizes = sorted(len(c) for c in clusters)
+        self.assertEqual(sizes, [1, 1, 2])
 
-    def test_navmesh_only_is_lower_confidence(self) -> None:
-        candidates = bake_point(
-            0.0, 0.0, [(0.0, 0.0, 42.0, [])], truth_zs=[], trigger_zs=[],
-            cre_near=[], go_near=[],
-        )
-        self.assertEqual(len(candidates), 1)
-        self.assertTrue(candidates[0]["nav_ok"])
-        self.assertGreaterEqual(candidates[0]["confidence"], 45)
-        self.assertLess(candidates[0]["confidence"], 90)
-        self.assertIn("navmesh=1", candidates[0]["evidence"])
+    def test_collapseable_single_target(self) -> None:
+        point = EvidencePoint(0, 10.0, 20.0, 30.0, ("creature", 123, 456), TIER_SPAWN, "spawn")
+        self.assertTrue(is_collapseable({"type": "npcgo", "count": 1}, [point]))
+        self.assertFalse(is_collapseable({"type": "npcgo", "count": 2}, [point]))
+        other = EvidencePoint(0, 11.0, 20.0, 30.0, ("creature", 124, 457), TIER_SPAWN, "spawn")
+        self.assertFalse(is_collapseable({"type": "npcgo", "count": 1}, [point, other]))
+        self.assertTrue(is_collapseable({"type": "item", "count": 1}, [
+            EvidencePoint(0, 10.0, 20.0, 30.0, ("item", 999), TIER_ITEM_QUESTITEM, "questitem"),
+        ]))
 
-    def test_quest_spawn_requires_matching_spawn(self) -> None:
-        candidates = bake_point(
-            0.0, 0.0, [], truth_zs=[0.0], trigger_zs=[],
-            cre_near=[(0.0, 0.0, 0.0, 123), (0.0, 0.0, 30.0, 456)], go_near=[],
+    def test_assign_points_to_blobs(self) -> None:
+        square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+        blobs = [(7, 0, square), (8, 1, square)]
+        inside = EvidencePoint(0, 5.0, 5.0, 10.0, ("go", 1, 2), TIER_SPAWN, "go-spawn")
+        outside = EvidencePoint(0, 100.0, 100.0, 10.0, ("go", 1, 3), TIER_SPAWN, "go-spawn")
+        other_map = EvidencePoint(1, 5.0, 5.0, 10.0, ("go", 1, 4), TIER_SPAWN, "go-spawn")
+        assigned, unassigned = assign_points_to_blobs([inside, outside, other_map], blobs)
+        self.assertEqual([p.source_id[2] for p in assigned[7]], [2])
+        self.assertEqual([p.source_id[2] for p in assigned[8]], [4])
+        self.assertEqual([p.source_id[2] for p in unassigned], [3])
+
+    def test_filter_synthetic_points(self) -> None:
+        low = EvidencePoint(0, 1.0, 1.0, 1.0, ("item", 1), TIER_ITEM_LOOT, "loot")
+        high = EvidencePoint(0, 2.0, 2.0, 2.0, ("item", 1), TIER_ITEM_QUESTITEM, "questitem")
+        self.assertEqual(filter_synthetic_points({"type": "item"}, [low, high]), [high])
+        self.assertEqual(filter_synthetic_points({"type": "item"}, [low]), [])
+        self.assertEqual(filter_synthetic_points({"type": "npcgo"}, [low]), [low])
+
+    def test_fallback_raw_samples(self) -> None:
+        self.assertEqual(_fallback_raw_samples([]), [])
+        self.assertEqual(_fallback_raw_samples([(3.0, 4.0)]), [(3.0, 4.0, "poi-point")])
+        square = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]
+        samples = _fallback_raw_samples(square)
+        tags = {tag for _x, _y, tag in samples}
+        self.assertIn("poi-vertex", tags)
+        self.assertIn("poi-centroid", tags)
+        self.assertIn("poi-grid", tags)
+        self.assertIn((50.0, 50.0, "poi-centroid"), samples)
+
+    def test_process_task_with_prefetch_context(self) -> None:
+        task = (
+            "clusters",
+            (62, 0, 16),
+            0,
+            [[(0, 10.0, 20.0, 30.0, ("trigger", 88), 100, "trigger", "areatrigger:88")]],
+            None,
+            False,
         )
-        by_z = {c["z"]: c for c in candidates}
-        self.assertTrue(by_z[0.0]["quest_spawn"])
-        self.assertFalse(by_z[30.0]["quest_spawn"])
-        self.assertEqual(by_z[30.0]["confidence"], 30)
+        snaps = {PrefetchContext._k3(10.0, 20.0, 30.0): (10.0, 20.0, 30.0, 50.0, 1.0, 0.5)}
+        ctx = PrefetchContext(snaps, {}, reach={PrefetchContext._k3(10.0, 20.0, 30.0): (True, "terrain-near")})
+        rows, rejects = _process_task(task, ctx)
+        self.assertEqual(rejects, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["key"], (62, 0, 16))
+        self.assertEqual(rows[0]["evidence"], "support=1;tier=100;trigger;areatrigger:88")
+        self.assertEqual(rows[0]["walkable"], [(10.0, 20.0, 30.0)])
+
+
+class NativeBatchTests(unittest.TestCase):
+    class FakeClient:
+        def __init__(self, reach_ok=True) -> None:
+            self.calls = []
+            self.reach_ok = reach_ok
+
+        def run(self, commands):
+            self.calls.append(list(commands))
+            out = []
+            for command in commands[1:]:
+                if command.startswith("SNAP "):
+                    out.append("OK 10.00 20.00 30.00 50.00 1.00 0.50")
+                elif command.startswith("REACH "):
+                    out.append("OK terrain-near" if self.reach_ok else "NO unreachable")
+                else:
+                    out.append("NO")
+            return out
+
+    def test_native_batch_protocol(self) -> None:
+        client = self.FakeClient()
+        task = (
+            "clusters",
+            (62, 0, 16),
+            0,
+            [[(0, 10.0, 20.0, 30.0, ("trigger", 88), 100, "trigger", "areatrigger:88")]],
+            None,
+            False,
+        )
+        rows, rejects = _native_process_map(0, [task], client, lambda *_args: None)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rejects, [])
+        self.assertEqual(rows[0]["z"], 30.0)
+        self.assertEqual(client.calls[0][0], "MAP 0")
+        self.assertEqual(client.calls[0][1], "SNAP 10.0000 20.0000 30.0000")
+        self.assertEqual(client.calls[1][0], "MAP 0")
+        self.assertEqual(client.calls[1][1], "REACH 10.00 20.00 30.00")
+
+    def test_native_reject_unreachable(self) -> None:
+        client = self.FakeClient(reach_ok=False)
+        task = (
+            "clusters",
+            (62, 0, 16),
+            0,
+            [[(0, 10.0, 20.0, 30.0, ("trigger", 88), 100, "trigger", "areatrigger:88")]],
+            None,
+            False,
+        )
+        rows, rejects = _native_process_map(0, [task], client, lambda *_args: None)
+        self.assertEqual(rows, [])
+        self.assertEqual(rejects, [((62, 0, 16), 0, "unreachable:unreachable")])
+
+
+class SqlBuildTests(unittest.TestCase):
+    def test_schema_and_rows(self) -> None:
+        row = {
+            "key": (62, 0, 16),
+            "map_id": 0,
+            "x": -9843.54,
+            "y": 127.53,
+            "z": 5.37,
+            "rank": 1,
+            "confidence": 100,
+            "evidence": "support=1;tier=100;trigger;it's",
+            "walkable": [(-9843.54, 127.53, 5.37)],
+        }
+        sql = _build_sql([row])
+        self.assertIn("CREATE TABLE IF NOT EXISTS `playerbots_quest_poi_z`", sql)
+        self.assertIn("`ObjectiveIndex` SMALLINT NOT NULL DEFAULT -1", sql)
+        self.assertIn("`X` FLOAT NULL", sql)
+        self.assertIn("`Rank` SMALLINT UNSIGNED NOT NULL DEFAULT 1", sql)
+        self.assertIn("TRUNCATE TABLE `playerbots_quest_poi_z`;", sql)
+        self.assertIn(
+            "(62,0,0,16,0,-9843.54,127.53,5.37,1,100,"
+            "'support=1;tier=100;trigger;it''s',1,'-9843.54,127.53,5.37')",
+            sql,
+        )
 
 
 if __name__ == "__main__":

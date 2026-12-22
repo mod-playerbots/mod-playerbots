@@ -9,7 +9,7 @@ import struct
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
-from .coords import mmap_main_filename, mmap_tile_filename
+from terrain.coords import mmap_main_filename, mmap_tile_filename
 
 
 MMAP_MAGIC = 0x4D4D4150  # "MMAP"

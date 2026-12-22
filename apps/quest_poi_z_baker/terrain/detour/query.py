@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Optional, Tuple
 
-from .mathutil import (
+from terrain.detour.mathutil import (
     distance_pt_seg_sqr_2d,
     intersect_segment_poly_2d,
     point_in_polygon,
@@ -21,7 +21,7 @@ from .mathutil import (
     v_lerp,
     v_mad,
 )
-from .navmesh import (
+from terrain.detour.navmesh import (
     DT_EXT_LINK,
     NavMesh,
     Tile,
@@ -183,7 +183,7 @@ class NavMeshQuery:
             if nei & DT_EXT_LINK:
                 needed.add(nei & 0xFF)
         for side in needed:
-            from .navmesh import _NEIGHBOUR_OFFSETS
+            from terrain.detour.navmesh import _NEIGHBOUR_OFFSETS
             dx, dy = _NEIGHBOUR_OFFSETS[side]
             nx, ny = tile.tx + dx, tile.ty + dy
             if (nx, ny) not in self.nav.tiles and self.nav.tile_file(nx, ny) is not None:

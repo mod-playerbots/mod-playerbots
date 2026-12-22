@@ -10,23 +10,24 @@ from __future__ import annotations
 
 import math
 import struct
+from collections import OrderedDict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .mathutil import (
+from terrain.detour.mathutil import (
     closest_height_point_triangle,
     distance_pt_poly_edges_sqr,
     distance_pt_seg_sqr_2d,
     point_in_polygon,
     v_lerp,
 )
-from ..detour_parser import (
+from terrain.detour_parser import (
     DT_OFFMESH_CON_BIDIR,
     DetourOffMeshConnection,
     DetourParser,
     DetourTileData,
 )
-from ..mmap_reader import NavMeshParams, parse_navmesh_params
+from terrain.mmap_reader import NavMeshParams, parse_navmesh_params
 
 DT_EXT_LINK = 0x8000
 MMAP_TILE_HEADER_SIZE = 56
@@ -147,15 +148,34 @@ class Tile:
 class NavMesh:
     """Lazy multi-tile navmesh with server-equivalent link construction."""
 
-    def __init__(self, map_id: int, mmaps_dir):
+    def __init__(self, map_id: int, mmaps_dir, max_tiles: int = 0):
         self.map_id = map_id
         self.dir = Path(mmaps_dir)
         self.params: Optional[NavMeshParams] = parse_navmesh_params(
             self.dir / f"{map_id:03d}.mmap"
         )
         self.tiles: Dict[Tuple[int, int], Tile] = {}
+        # LRU order for optional eviction; max_tiles=0 keeps every tile
+        # loaded (historical behaviour). Parsed tiles cost ~12 MB each on
+        # dense maps, so batch tools cap this and reload on demand.
+        self.max_tiles = max_tiles
+        self._tile_order: "OrderedDict[Tuple[int, int], None]" = OrderedDict()
         self._file_index: Optional[Dict[Tuple[int, int], Path]] = None
         self._parser = DetourParser()
+
+    def _evict_tiles(self, keep: Tuple[int, int]) -> None:
+        if self.max_tiles <= 0 or len(self.tiles) <= self.max_tiles:
+            return
+        protected = {keep}
+        for dx, dy in _NEIGHBOUR_OFFSETS.values():
+            protected.add((keep[0] + dx, keep[1] + dy))
+        for key in list(self._tile_order):
+            if len(self.tiles) <= self.max_tiles:
+                return
+            if key in protected or key not in self.tiles:
+                continue
+            del self.tiles[key]
+            self._tile_order.pop(key, None)
 
     @property
     def has_navmesh(self) -> bool:
@@ -205,6 +225,7 @@ class NavMesh:
     def ensure_tile(self, tx: int, ty: int) -> Optional[Tile]:
         key = (tx, ty)
         if key in self.tiles:
+            self._tile_order.move_to_end(key)
             return self.tiles[key]
         path = self.tile_file(tx, ty)
         if path is None:
@@ -219,11 +240,13 @@ class NavMesh:
             return None
         tile = Tile(tx, ty, data)
         self.tiles[key] = tile
+        self._tile_order[key] = None
         self.build_links(tile)
         for side in range(8):
             neighbour = self._neighbour(tx, ty, side)
             if neighbour is not None:
                 self.build_links(neighbour)
+        self._evict_tiles(key)
         return tile
 
     def ensure_tile_at(self, pos) -> Optional[Tile]:

@@ -1,6 +1,6 @@
 """Detour navmesh port: tiles, links, query filters and algorithms."""
 
-from .filter import (
+from terrain.detour.filter import (
     NAV_EMPTY,
     NAV_GROUND,
     NAV_GROUND_STEEP,
@@ -11,14 +11,14 @@ from .filter import (
     creature_filter,
     player_filter,
 )
-from .navmesh import (
+from terrain.detour.navmesh import (
     NavMesh,
     Tile,
     make_ref,
     ref_poly,
     ref_tile,
 )
-from .query import (
+from terrain.detour.query import (
     DT_BUFFER_TOO_SMALL,
     DT_FAILURE,
     DT_INVALID_PARAM,
