@@ -21,7 +21,7 @@ public:
     float GetValue(Action* action) final
     {
         bool const inProgress = EncounterHelpers::IsBossInProgress(
-            bot, MagHelpers::MAG_MAP_ID, MagHelpers::Id(MagHelpers::MagBosses::DATA_MAGTHERIDON));
+            bot, MAP_MAGTHERIDONS_LAIR, MagHelpers::Id(MagHelpers::MagBosses::DATA_MAGTHERIDON));
         return inProgress ? GetValueInEncounter(action) : 1.0f;
     }
 

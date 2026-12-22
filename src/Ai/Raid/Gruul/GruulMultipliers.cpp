@@ -25,7 +25,7 @@ float GruulsLairDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, GRUUL_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_GRUULS_LAIR);
     if (!bossId)
         return 1.0f;
 
@@ -229,10 +229,8 @@ float GruulTheDragonkillerControlAvoidanceMultiplier::GetValueInEncounter(Action
     return IsNearCaveIn(botAI, CAVE_IN_CONTROL_RADIUS) ? 0.0f : 1.0f;
 }
 
-// MoveTo doesn't check speed, so it starts a spline even if the bot is snared by 100%. MoveDelay
-// then calculates distance / speed, which is infinite and gets clamped to MaxWaitForMove (5s by
-// default). IsWaitingForLastMove blocks any move that isn't a higher priority for that long, even
-// after the snare ends.
+// MoveTo does not check speed. With a snare of -100% or more, MoveTo starts a spline that does not
+// advance. While that spline is active, CanOverrideMovement blocks all moves of a lower priority.
 float GruulTheDragonkillerHoldWhileSnaredMultiplier::GetValueInEncounter(Action* action)
 {
     return bot->GetSpeed(MOVE_RUN) <= 0.0f && dynamic_cast<MovementAction*>(action) ? 0.0f : 1.0f;
