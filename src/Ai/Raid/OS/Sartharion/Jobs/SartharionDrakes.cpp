@@ -14,8 +14,10 @@
 #include "PlayerbotAI.h"
 #include "RaidCombatHelpers.h"
 #include "SartharionDodges.h"
+#include "SartharionFlank.h"
 #include "SartharionRealm.h"
 #include "SartharionState.h"
+#include "SartharionTanks.h"
 #include "SartharionTsunami.h"
 #include "Timer.h"
 
@@ -178,7 +180,7 @@ bool NearestWaveStand(Player* bot, Unit* drake, TsunamiWave wave, Position& stan
 
 WaveStand ComputeMeleeWaveStand(Player* bot, Position& stand)
 {
-    if (!LoneOffTankRaid(bot) || !OnThePlatform(bot) || !IsRaidDpsBot(bot) || !PlayerbotAI::IsMelee(bot))
+    if (!OnThePlatform(bot) || !IsRaidDpsBot(bot) || !PlayerbotAI::IsMelee(bot))
         return WaveStand::None;
 
     Unit* drake = bot->GetVictim();
@@ -307,6 +309,9 @@ Unit* OffTankChargeFor(Player* bot)
     if (Unit* drake = NewestLandedDrake(bot))
         return drake;
 
+    if (OffTankAtPile(bot))
+        return PileAddFor(bot);
+
     return FindUnitByEntries(bot, OFFTANK_PICKUP_ENTRIES, LAVA_BLAZE_TAUNT_RANGE);
 }
 
@@ -393,6 +398,12 @@ Position OffTankAnchor(Player* bot)
 {
     if (!bot)
         return Position();
+
+    if (OffTankAtPile(bot))
+    {
+        Position pile;
+        return OffTankPileStand(bot, pile) ? pile : bot->GetPosition();
+    }
 
     Unit* inbound = LandingDrake(bot);
     Unit* drake = inbound ? inbound : NewestLandedDrake(bot);

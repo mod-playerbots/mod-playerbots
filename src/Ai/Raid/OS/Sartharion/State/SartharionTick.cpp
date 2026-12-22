@@ -34,6 +34,8 @@ void TickSartharion(PlayerbotAI* botAI)
     if (!state.fightStartMs)
         state.fightStartMs = now;
     state.refreshedMs = now;
+    if (HasTwilightShift(bot))
+        state.shiftedMs[bot->GetGUID()] = now;
 
     if (OnThePlatform(bot))
         UpdateSartharionWindows(state, bot);

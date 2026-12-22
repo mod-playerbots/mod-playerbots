@@ -73,6 +73,7 @@ inline constexpr float SARTHARION_CONE_MARGIN_DEGREES = 16.0f;
 inline constexpr float FLAME_BREATH_RANGE = 60.0f;
 inline constexpr float TAIL_LASH_RANGE = 30.0f;
 inline constexpr float FLANK_STAND_BACK = 2.0f;
+inline constexpr float OFFTANK_PILE_BACK = 1.0f;
 inline constexpr float SARTHARION_ENRAGE_PCT = 30.0f;
 
 inline constexpr float DRAKE_BREATH_RANGE = 15.0f;
@@ -116,6 +117,7 @@ inline constexpr float RAID_LINE_TOLERANCE_X = 8.0f;
 inline constexpr float ROOM_SEARCH_RADIUS = 200.0f;
 
 inline constexpr uint32 PULL_WINDOW_MS = 10000;
+inline constexpr uint32 REALM_REENGAGE_MS = 10000;
 
 inline constexpr float MAIN_TANK_COOLDOWN_PANIC_PCT = 25.0f;
 

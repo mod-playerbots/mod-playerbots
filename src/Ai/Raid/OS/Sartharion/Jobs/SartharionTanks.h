@@ -25,6 +25,8 @@ bool MainTankKeepsTarget(PlayerbotAI* botAI);
 
 bool RaidHasSecondOffTank(Player* bot);
 bool LeavesDrakesToOffTank(Player* bot);
+bool OffTankAtPile(Player* bot);
+Unit* PileAddFor(Player* bot);
 bool DrakeTauntWasted(Player* bot, Unit* drake);
 void AppendSartharionTargetExclusions(PlayerbotAI* botAI, GuidSet& exclusions, TargetValueExclusionType type);
 

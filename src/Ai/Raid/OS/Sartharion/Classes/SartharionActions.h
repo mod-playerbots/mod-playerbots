@@ -244,4 +244,13 @@ public:
     bool Execute(Event event) override;
 };
 
+class SartharionRealmReengageAction : public Action
+{
+public:
+    static constexpr char const* Name = "sartharion realm reengage";
+
+    SartharionRealmReengageAction(PlayerbotAI* botAI) : Action(botAI, Name) {}
+    bool Execute(Event event) override;
+};
+
 #endif

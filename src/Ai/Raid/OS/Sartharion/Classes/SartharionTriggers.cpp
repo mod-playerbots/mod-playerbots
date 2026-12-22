@@ -47,7 +47,7 @@ bool SartharionOffTankCooldownTrigger::IsActive()
 
 bool SartharionMeleePositioningTrigger::IsActive()
 {
-    if (!PlayerbotAI::IsMelee(bot) || PlayerbotAI::IsMainTank(bot) || IsOffTank(bot))
+    if (!PlayerbotAI::IsMelee(bot) || PlayerbotAI::IsMainTank(bot) || IsOffTank(bot) || OffTankAtPile(bot))
         return false;
 
     return SartharionEncounterActive(bot) && bot->IsInCombat();
@@ -78,7 +78,8 @@ bool SartharionDrakeLandingTrigger::IsActive()
 
 bool SartharionOffTankHoldTrigger::IsActive()
 {
-    return IsOffTank(bot) && OnThePlatform(bot) && SartharionEncounterActive(bot) && GetOffTank(bot);
+    return (IsOffTank(bot) || OffTankAtPile(bot)) && OnThePlatform(bot) && SartharionEncounterActive(bot) &&
+           GetOffTank(bot);
 }
 
 bool SartharionRedirectThreatTrigger::IsActive()
@@ -189,6 +190,21 @@ bool SartharionPortalEnterTrigger::IsActive() { return TwilightPortalFor(bot) !=
 bool SartharionRealmExitTrigger::IsActive()
 {
     return HasTwilightShift(bot) && (RetreatsFromRealm(bot) || !TwilightAddsAlive(bot));
+}
+
+bool SartharionRealmReengageTrigger::IsActive()
+{
+    if (!LeftRealmRecently(bot) || !OnThePlatform(bot))
+        return false;
+
+    Unit* pick = GetSartharionTarget(botAI);
+    if (!pick)
+        return false;
+
+    if (botAI->GetState() != BOT_STATE_COMBAT)
+        return true;
+
+    return AI_VALUE(Unit*, "current target") != pick && AI_VALUE2(bool, "invalid target", "current target");
 }
 
 bool SartharionRealmDefensiveTrigger::IsActive()

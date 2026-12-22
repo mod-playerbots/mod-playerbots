@@ -12,7 +12,8 @@
 namespace OsSartharion
 {
 bool OffSartharionFlank(Player* bot);
-bool SartharionFlankStand(Player* bot, Position& stand);
+bool SartharionFlankStand(Player* bot, Position& stand, float back = 0.0f);
+bool OffTankPileStand(Player* bot, Position& stand);
 }
 
 #endif

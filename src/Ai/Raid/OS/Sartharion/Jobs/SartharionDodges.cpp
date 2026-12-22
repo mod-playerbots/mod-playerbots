@@ -42,7 +42,7 @@ bool PortalRunBeatsBlast(Player* bot, uint32 fissureLeftMs)
 
 bool FissureHarmless(Player* bot, Creature* fissure)
 {
-    TempSummon* summon = LoneOffTankRaid(bot) ? fissure->ToTempSummon() : nullptr;
+    TempSummon* summon = fissure->ToTempSummon();
     if (!summon || summon->GetSummonType() != TEMPSUMMON_TIMED_DESPAWN)
         return false;
 

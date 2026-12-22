@@ -22,7 +22,9 @@ bool LooseWhelpNear(Player* bot, Unit* aimed);
 Unit* TranquilizeTargetFor(Player* bot);
 
 Player* RedirectTarget(Player* bot);
+Player* BlazeTankFor(Player* bot);
 Player* RedirectTankFor(Player* bot);
+Unit* RedirectDumpTarget(Player* bot);
 
 void UpdateSartharionThreatBrake(SartharionEncounterState& state, Player* bot);
 bool SartharionThreatBraked(Player* bot);

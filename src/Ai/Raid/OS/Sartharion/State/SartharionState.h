@@ -10,6 +10,8 @@
 #include "ObjectGuid.h"
 #include "SartharionCommon.h"
 
+#include <unordered_map>
+
 class Player;
 class PlayerbotAI;
 
@@ -57,10 +59,13 @@ struct SartharionEncounterState
     TsunamiWave waveSide = TsunamiWave::None;
 
     bool offTankWarned = false;
+
+    std::unordered_map<ObjectGuid, uint32> shiftedMs;
 };
 
 SartharionEncounterState const* SartharionStateOf(Player* bot);
 bool LoneOffTankRaid(Player* bot);
+bool LeftRealmRecently(Player* bot);
 bool DrakesGone(Player* bot);
 bool SquadWaitsForTenebron(Player* bot);
 bool ShadronTripDone(Player* bot);

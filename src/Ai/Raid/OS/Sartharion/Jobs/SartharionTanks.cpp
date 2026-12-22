@@ -6,6 +6,7 @@
 
 #include "SartharionTanks.h"
 
+#include "Creature.h"
 #include "Group.h"
 #include "GroupReference.h"
 #include "Log.h"
@@ -16,6 +17,8 @@
 #include "SartharionWindows.h"
 #include "SharedDefines.h"
 #include "Strategy.h"
+
+#include <list>
 
 namespace OsSartharion
 {
@@ -87,10 +90,59 @@ bool DrakeTauntWasted(Player* bot, Unit* drake)
     return drake->GetVictim() == bot || drake->GetDiminishing(DIMINISHING_TAUNT) >= DIMINISHING_LEVEL_TAUNT_IMMUNE;
 }
 
+bool OffTankAtPile(Player* bot)
+{
+    return bot && PlayerbotAI::IsAssistTank(bot) && OnThePlatform(bot) && DrakesGone(bot);
+}
+
+Unit* PileAddFor(Player* bot)
+{
+    std::list<Creature*> found;
+    bot->GetCreatureListWithEntryInGrid(found, OFFTANK_PICKUP_ENTRIES, LAVA_BLAZE_TAUNT_RANGE);
+
+    Unit* pick = nullptr;
+    bool pickLoose = false;
+    float best = 0.0f;
+    for (Creature* add : found)
+    {
+        if (!add || !add->IsAlive() || add->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) || !InsideRoom(add))
+            continue;
+
+        Unit* victim = add->GetVictim();
+        Player* holder = victim ? victim->ToPlayer() : nullptr;
+        if (holder && holder != bot && PlayerbotAI::IsAssistTank(holder))
+            continue;
+
+        bool const loose = victim != bot;
+        float const distance = bot->GetExactDist2d(add);
+        if (!pick || (loose != pickLoose ? loose : distance < best))
+        {
+            pick = add;
+            pickLoose = loose;
+            best = distance;
+        }
+    }
+    return pick;
+}
+
 void AppendSartharionTargetExclusions(PlayerbotAI* botAI, GuidSet& exclusions, TargetValueExclusionType type)
 {
     Player* bot = botAI->GetBot();
-    if (type != TargetValueExclusionType::TankTarget || !LeavesDrakesToOffTank(bot))
+    if (type != TargetValueExclusionType::TankTarget)
+        return;
+
+    if (OffTankAtPile(bot))
+    {
+        std::list<Creature*> found;
+        bot->GetCreatureListWithEntryInGrid(found, OFFTANK_PICKUP_ENTRIES, ROOM_SEARCH_RADIUS);
+        for (Creature* add : found)
+        {
+            Player* holder = add->GetVictim() ? add->GetVictim()->ToPlayer() : nullptr;
+            if (holder && holder != bot && PlayerbotAI::IsAssistTank(holder))
+                exclusions.insert(add->GetGUID());
+        }
+    }
+    else if (!LeavesDrakesToOffTank(bot))
         return;
 
     for (Unit* drake : LandedDrakes(bot))

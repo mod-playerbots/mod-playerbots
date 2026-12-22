@@ -403,7 +403,8 @@ CorridorGroup CorridorGroupFor(Player* bot)
     if (PlayerbotAI::IsMainTank(bot))
         return CorridorGroup::Tank;
 
-    bool const onBoss = bot->GetVictim() == boss || (DrakesGone(bot) && IsRaidDpsBot(bot));
+    bool const onBoss =
+        bot->GetVictim() == boss || (DrakesGone(bot) && (IsRaidDpsBot(bot) || PlayerbotAI::IsAssistTank(bot)));
     return onBoss ? CorridorGroup::Melee : CorridorGroup::Raid;
 }
 

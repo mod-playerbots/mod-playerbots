@@ -225,4 +225,13 @@ public:
     bool IsActive() override;
 };
 
+class SartharionRealmReengageTrigger : public Trigger
+{
+public:
+    static constexpr char const* Name = "sartharion realm reengage";
+
+    SartharionRealmReengageTrigger(PlayerbotAI* botAI) : Trigger(botAI, Name) {}
+    bool IsActive() override;
+};
+
 #endif

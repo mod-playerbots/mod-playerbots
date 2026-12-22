@@ -44,13 +44,13 @@ bool OffSartharionFlank(Player* bot)
     return InFlankCone(bot, boss, *bot) || bot->GetPositionY() < boss->GetPositionY();
 }
 
-bool SartharionFlankStand(Player* bot, Position& stand)
+bool SartharionFlankStand(Player* bot, Position& stand, float back)
 {
     Unit* boss = GetSartharion(bot);
     if (!boss)
         return false;
 
-    float const reach = std::max(bot->GetMeleeRange(boss) - FLANK_STAND_BACK, 1.0f);
+    float const reach = std::max(bot->GetMeleeRange(boss) - FLANK_STAND_BACK, 1.0f) + back;
 
     float const facing = TurnedByRightWave(bot) ? FacingAtRest(boss) : boss->GetOrientation();
     float const bearing = facing + static_cast<float>(M_PI) / 2.0f;
@@ -82,5 +82,28 @@ bool SartharionFlankStand(Player* bot, Position& stand)
         return true;
     }
     return false;
+}
+
+bool OffTankPileStand(Player* bot, Position& stand)
+{
+    Unit* boss = GetSartharion(bot);
+    if (!boss || !SartharionFlankStand(bot, stand, OFFTANK_PILE_BACK))
+        return false;
+
+    float const reach = std::max(bot->GetMeleeRange(boss) - FLANK_STAND_BACK, 1.0f) + OFFTANK_PILE_BACK;
+    float const dy = stand.GetPositionY() - boss->GetPositionY();
+    if (boss->GetExactDist2d(&stand) >= reach || std::abs(dy) >= reach)
+        return true;
+
+    float const side = stand.GetPositionX() >= boss->GetPositionX() ? 1.0f : -1.0f;
+    float x = boss->GetPositionX() + side * std::sqrt(reach * reach - dy * dy);
+    float y = stand.GetPositionY();
+    ClampDestination(x, y);
+
+    Position const pushed(x, y, stand.GetPositionZ(), 0.0f);
+    if (!InFlankCone(bot, boss, pushed))
+        stand = pushed;
+
+    return true;
 }
 }

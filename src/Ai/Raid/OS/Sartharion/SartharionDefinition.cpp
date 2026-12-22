@@ -43,6 +43,7 @@ std::vector<std::string> const CHASE_NAMES = {"reach melee", "reach spell"};
 bool EncounterActive(PlayerbotAI* botAI) { return SartharionSnapshotFor(botAI).encounterActive; }
 bool DodgeLive(PlayerbotAI* botAI) { return SartharionSnapshotFor(botAI).dodgeLive; }
 bool OffTankInFight(PlayerbotAI* botAI) { return EncounterActive(botAI) && IsOffTank(botAI->GetBot()); }
+bool OffTankHolds(PlayerbotAI* botAI) { return OffTankInFight(botAI) || OffTankAtPile(botAI->GetBot()); }
 bool InRealmWaitingOutWave(PlayerbotAI* botAI) { return TwilightRealmWaveWait(botAI->GetBot()); }
 
 bool MainTankOnBoss(PlayerbotAI* botAI)
@@ -52,7 +53,7 @@ bool MainTankOnBoss(PlayerbotAI* botAI)
            (botAI->GetBot()->IsWithinMeleeRange(state.boss) || !MainTankDragDone(botAI->GetBot()));
 }
 
-bool TankHeldInPlace(PlayerbotAI* botAI) { return OffTankInFight(botAI) || MainTankOnBoss(botAI); }
+bool TankHeldInPlace(PlayerbotAI* botAI) { return OffTankHolds(botAI) || MainTankOnBoss(botAI); }
 
 bool OffPlatformLive(PlayerbotAI* botAI) { return LiveMechanic(botAI) == SartharionMechanic::OffPlatform; }
 bool TsunamiLive(PlayerbotAI* botAI) { return LiveMechanic(botAI) == SartharionMechanic::Tsunami; }
@@ -60,6 +61,7 @@ bool FissureLive(PlayerbotAI* botAI) { return LiveMechanic(botAI) == SartharionM
 
 void DefineSartharion(EncounterBuilder& e)
 {
+    e.Node<SartharionRealmReengageTrigger, SartharionRealmReengageAction>(ACTION_EMERGENCY + 9.5f);
     e.Node<SartharionOffPlatformTrigger, SartharionReturnToPlatformAction>(ACTION_EMERGENCY + 2, EncounterRow::Mover);
     e.Node<SartharionTwilightFissureTrigger, SartharionAvoidTwilightFissureAction>(ACTION_EMERGENCY + 1,
                                                                                    EncounterRow::Mover);
@@ -106,7 +108,7 @@ void DefineSartharion(EncounterBuilder& e)
                                                       Family::AggressiveTarget | Family::AttackAnything);
 
     e.Block("sartharion redirect owner", Role::Any, EncounterActive, 0,
-            {"tricks of the trade on main tank", "misdirection on main tank"});
+            {"tricks of the trade on main tank", "misdirection on main tank", "os opener redirect"});
 
     e.Block("sartharion main tank target keep", Role::MainTank, &MainTankKeepsTarget, Family::DropTarget);
 
@@ -134,7 +136,7 @@ void DefineSartharion(EncounterBuilder& e)
 
     e.Block("sartharion wave leap hold", Role::Dps, &LeapHeldByWave, Family::Charge, {"killing spree"});
 
-    e.OwnMovement("sartharion off-tank movement", Role::Tank, OffTankInFight, Family::Attack);
+    e.OwnMovement("sartharion off-tank movement", Role::Tank, OffTankHolds, Family::Attack);
 
     e.OwnMovement("sartharion main tank movement", Role::MainTank, MainTankOnBoss, Family::Attack);
 
@@ -164,7 +166,8 @@ void DefineSartharion(EncounterBuilder& e)
     e.Exclusive("sartharion off platform first", Role::Any, OffPlatformLive, 0,
                 {SartharionReturnToPlatformAction::Name});
     e.Exclusive("sartharion tsunami first", Role::Any, TsunamiLive, 0, {SartharionTsunamiCorridorAction::Name});
-    e.Exclusive("sartharion fissure first", Role::Any, FissureLive, 0, {SartharionAvoidTwilightFissureAction::Name});
+    e.Exclusive("sartharion fissure first", Role::Any, FissureLive, Family::Melee,
+                {SartharionAvoidTwilightFissureAction::Name, SartharionAttackTargetAction::Name});
 
     e.Tick(TickSartharion);
     e.OnFightEnd(ResetSartharionEncounter);

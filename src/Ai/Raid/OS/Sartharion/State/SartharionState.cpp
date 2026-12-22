@@ -46,6 +46,16 @@ bool LoneOffTankRaid(Player* bot)
     return state && state->loneOffTank;
 }
 
+bool LeftRealmRecently(Player* bot)
+{
+    SartharionEncounterState const* state = SartharionStateOf(bot);
+    if (!state || HasTwilightShift(bot))
+        return false;
+
+    auto const shifted = state->shiftedMs.find(bot->GetGUID());
+    return shifted != state->shiftedMs.end() && getMSTimeDiff(shifted->second, getMSTime()) <= REALM_REENGAGE_MS;
+}
+
 bool DrakesGone(Player* bot)
 {
     SartharionEncounterState const* state = SartharionStateOf(bot);

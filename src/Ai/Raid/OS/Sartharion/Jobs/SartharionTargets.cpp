@@ -22,6 +22,7 @@
 #include "SartharionState.h"
 #include "SartharionWindows.h"
 #include "SharedDefines.h"
+#include "Spell.h"
 #include "Timer.h"
 
 #include <algorithm>
@@ -245,10 +246,57 @@ Player* RedirectTarget(Player* bot)
     if (!offTank)
         return mainTank;
 
+    if (DrakesGone(bot))
+        return BlazeTankFor(bot);
+
     if (!LandedDrakes(bot).empty() || FindUnitByEntries(bot, OFFTANK_PICKUP_ENTRIES, ROOM_SEARCH_RADIUS))
         return offTank;
 
     return mainTank;
+}
+
+Player* BlazeTankFor(Player* bot)
+{
+    Unit* shot = bot->GetVictim();
+    if (!shot || shot->GetEntry() != NpcId::LavaBlaze || !shot->IsAlive())
+        return nullptr;
+
+    Player* holder = shot->GetVictim() ? shot->GetVictim()->ToPlayer() : nullptr;
+    if (holder && holder != bot && PlayerbotAI::IsAssistTank(holder) && OnThePlatform(holder))
+        return holder;
+
+    Group* group = bot->GetGroup();
+    if (!group)
+        return nullptr;
+
+    Player* nearest = nullptr;
+    float best = 0.0f;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == bot || !member->IsAlive() || !PlayerbotAI::IsAssistTank(member) ||
+            member->GetMapId() != bot->GetMapId() || !OnThePlatform(member))
+        {
+            continue;
+        }
+
+        float const distance = member->GetExactDist2d(shot);
+        if (!nearest || distance < best)
+        {
+            nearest = member;
+            best = distance;
+        }
+    }
+    return nearest;
+}
+
+Unit* RedirectDumpTarget(Player* bot)
+{
+    if (!DrakesGone(bot))
+        return PriorityTarget(bot);
+
+    Unit* shot = bot->GetVictim();
+    return shot && shot->GetEntry() == NpcId::LavaBlaze ? shot : nullptr;
 }
 
 Player* RedirectTankFor(Player* bot)
@@ -271,9 +319,10 @@ void UpdateSartharionThreatBrake(SartharionEncounterState& state, Player* bot)
 {
     bool const held = state.threatBrake.count(bot->GetGUID()) != 0;
     bool braked = false;
-    if (IsRaidDpsBot(bot) && OnThePlatform(bot))
+    Unit* boss = nullptr;
+    if ((IsRaidDpsBot(bot) || PlayerbotAI::IsAssistTank(bot)) && OnThePlatform(bot))
     {
-        Unit* boss = GetSartharion(bot);
+        boss = GetSartharion(bot);
         Player* tank = EncounterHelpers::GetGroupMainTank(bot);
         if (boss && boss->IsAlive() && tank && tank != bot && tank->IsAlive())
         {
@@ -288,6 +337,10 @@ void UpdateSartharionThreatBrake(SartharionEncounterState& state, Player* bot)
         state.threatBrake.insert(bot->GetGUID());
     else if (!braked && held)
         state.threatBrake.erase(bot->GetGUID());
+
+    Spell* repeat = braked ? bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL) : nullptr;
+    if (repeat && repeat->m_targets.GetUnitTarget() == boss)
+        bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
 }
 
 bool SartharionThreatBraked(Player* bot)
