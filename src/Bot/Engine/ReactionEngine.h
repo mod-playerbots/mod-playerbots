@@ -41,7 +41,7 @@ public:
     ReactionEngine(PlayerbotAI* botAI, AiObjectContext* factory);
 
     void Init() override;
-    // Applies a strategy change made with init = false. Init() drops the queued chat commands, this keeps them.
+    // Applies a strategy change made with init = false. Unlike Init(), keeps the queued reactions.
     void RefreshStrategies();
     void ResetReactions();
     bool Update(uint32 elapsed, bool minimal, bool canControlSelf, bool& reactionFound);

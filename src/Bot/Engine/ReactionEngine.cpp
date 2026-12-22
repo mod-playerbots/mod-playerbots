@@ -50,7 +50,6 @@ void ReactionEngine::RefreshStrategies()
 
 void ReactionEngine::CollectStrategyData()
 {
-    hasTargetExclusions = false;
     for (auto& pair : strategies)
     {
         Strategy* strategy = pair.second;

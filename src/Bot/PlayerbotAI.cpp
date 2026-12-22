@@ -1867,7 +1867,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
     if (it != instanceStrategies.end())
         reactionEngine->addStrategy(it->second, false);
 
-    // Commands of a "co !" message or of a selfbot that changes map can still be queued here.
+    // Keeps reactions still queued from a "co !" or "nc !" message, or from a selfbot that changes map.
     reactionEngine->RefreshStrategies();
 
     if (it == instanceStrategies.end())
