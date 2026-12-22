@@ -34,7 +34,7 @@ struct QuestPoiZCandidate
 };
 
 // Baked walkable destinations for quest POIs (`playerbots_quest_poi_z`), generated offline by
-// acore-data/scripts/quest_poi_z_baker.py. Loaded once at startup on the world thread; read-only
+// apps/quest_poi_z_baker/quest_poi_z_baker.py. Loaded once at startup on the world thread; read-only
 // afterwards. Absent table/rows or legacy rows without X/Y = destinations keep using the
 // terrain-height fallback.
 class QuestPoiZStore

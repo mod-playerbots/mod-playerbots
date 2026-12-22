@@ -1,5 +1,5 @@
 -- Optional baked walkable Z candidates for quest POIs. The table is populated offline by
--- acore-data/scripts/quest_poi_z_baker.py; its generated rows are not shipped with the module.
+-- apps/quest_poi_z_baker/quest_poi_z_baker.py; its generated rows are shipped in #3035.
 CREATE TABLE IF NOT EXISTS `playerbots_quest_poi_z` (
   `Id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `QuestId` INT UNSIGNED NOT NULL,
