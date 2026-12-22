@@ -14,6 +14,7 @@ from quest_poi_z_baker import (  # noqa: E402
     _build_sql,
     _fallback_raw_samples,
     _native_process_map,
+    _process_fallback,
     _process_task,
     assign_points_to_blobs,
     cluster_points,
@@ -25,6 +26,7 @@ from quest_poi_z_baker import (  # noqa: E402
 )
 from quest_poi_z_sources import (  # noqa: E402
     EvidencePoint,
+    QuestSourceData,
     TIER_ITEM_LOOT,
     TIER_ITEM_QUESTITEM,
     TIER_SPAWN,
@@ -102,6 +104,24 @@ class ClusteringTests(unittest.TestCase):
         self.assertIn("poi-grid", tags)
         self.assertIn((50.0, 50.0, "poi-centroid"), samples)
 
+    def test_fallback_selects_best_headroom_point(self) -> None:
+        class FakeContext:
+            def snap_fallback_point(self, px, py):
+                if px <= 0.0:
+                    return (0.0, 0.0, 20.0, 2.6)
+                if px >= 10.0:
+                    return (1.0, 0.0, 10.0, 50.0)
+                return (2.0, 0.0, 11.0, 40.0)
+
+            def is_reachable(self, x, y, z):
+                return True, "terrain-near"
+
+        rows, rejects = _process_fallback(FakeContext(), (1, 0, 0), 0, [(0.0, 0.0), (10.0, 0.0)])
+        self.assertEqual(rejects, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["z"], 10.0)
+        self.assertEqual(rows[0]["headroom"], 50.0)
+
     def test_process_task_with_prefetch_context(self) -> None:
         task = (
             "clusters",
@@ -119,6 +139,14 @@ class ClusteringTests(unittest.TestCase):
         self.assertEqual(rows[0]["key"], (62, 0, 16))
         self.assertEqual(rows[0]["evidence"], "support=1;tier=100;trigger;areatrigger:88")
         self.assertEqual(rows[0]["walkable"], [(10.0, 20.0, 30.0)])
+
+
+class SpellDbcTests(unittest.TestCase):
+    def test_explicit_missing_spell_dbc_raises(self) -> None:
+        data = object.__new__(QuestSourceData)
+        data.spell_dbc_path = TOOL_DIR / "does-not-exist" / "Spell.dbc"
+        with self.assertRaises(FileNotFoundError):
+            data._find_spell_dbc()
 
 
 class NativeBatchTests(unittest.TestCase):

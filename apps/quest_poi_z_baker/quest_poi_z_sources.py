@@ -304,25 +304,25 @@ class QuestSourceData:
                            for e in set(parent) | set(self.cre_tpl)}
 
     # --------------------------------------------------------------- Spell DBC
-    def _find_spell_dbc(self) -> Path | None:
-        if self.spell_dbc_path and self.spell_dbc_path.exists():
+    def _find_spell_dbc(self) -> Path:
+        if self.spell_dbc_path is not None:
+            if not self.spell_dbc_path.exists():
+                raise FileNotFoundError(f"Spell.dbc not found: {self.spell_dbc_path}")
             return self.spell_dbc_path
         import os
+        from terrain import coords
         candidates = []
         env = os.environ.get("ACORE_DATA_PATH") or os.environ.get("DATA_PATH")
         if env:
             candidates += [Path(env) / "dbc" / "Spell.dbc",
                            Path(env) / "Spell.dbc",
                            Path(env).parent / "bin" / "dbc" / "Spell.dbc"]
-        candidates += [
-            Path("/root/azerothcore-wotlk/env/dist/bin/dbc/Spell.dbc"),
-            Path("/root/azerothcore-wotlk/env/dist/data/dbc/Spell.dbc"),
-            Path("/root/nas/aviroth-testrealm-data/wow-client-data/DBFilesClient/Spell.dbc"),
-        ]
+        data_base = coords.get_data_paths()["maps"].parent
+        candidates += [data_base / "dbc" / "Spell.dbc", data_base / "Spell.dbc"]
         for c in candidates:
             if c.exists():
                 return c
-        raise FileNotFoundError("Spell.dbc not found; pass --spell-dbc")
+        raise FileNotFoundError("Spell.dbc not found; pass --spell-dbc or set ACORE_DATA_PATH")
 
     def _load_spells(self) -> None:
         path = self._find_spell_dbc()

@@ -863,21 +863,17 @@ def _process_fallback(ctx: MapContext, key, map_id, poly):
     if not snapped:
         return [], rejects
     # cluster snapped points at 15 yd 3D
-    by_map_pts = [(map_id, s[0], s[1], s[2], ("poi", s[5]), 30, "fallback", s[4]) for s in snapped]
+    by_map_pts = [(map_id, s[0], s[1], s[2], ("poi", s[5]), 30, "fallback", s[4], s[3]) for s in snapped]
     clusters = cluster_points(by_map_pts, CLUSTER_RADIUS)
     rows = []
     for cl in clusters:
-        # choose valid snapped point with best headroom, tie closest to centroid
+        # Choose the valid snapped point with the most headroom; tie-break by proximity to the centroid.
         cx = sum(float(p[1]) for p in cl) / len(cl)
         cy = sum(float(p[2]) for p in cl) / len(cl)
-        best = min(cl, key=lambda p: (-float(p[3]), math.hypot(float(p[1]) - cx, float(p[2]) - cy)))
-        # recover headroom from original snapped list (by coords)
+        best = min(cl, key=lambda p: (-float(p[8]), math.hypot(float(p[1]) - cx, float(p[2]) - cy),
+                                      float(p[3])))
         x, y, z = float(best[1]), float(best[2]), float(best[3])
-        headroom = 0.0
-        for s in snapped:
-            if abs(s[0] - x) < 0.02 and abs(s[1] - y) < 0.02 and abs(s[2] - z) < 0.02:
-                headroom = s[3]
-                break
+        headroom = float(best[8])
         ok, ref = ctx.is_reachable(x, y, z)
         if not ok:
             rejects.append((key, map_id, f"unreachable:{ref}"))

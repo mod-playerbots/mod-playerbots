@@ -51,8 +51,10 @@ apps/quest_poi_z_baker/.venv/bin/python apps/quest_poi_z_baker/quest_poi_z_baker
 Connection settings also honor `ACORE_DB_HOST`, `ACORE_DB_PORT`,
 `ACORE_DB_USER`, `ACORE_DB_PASSWORD` (or `ACORE_DB_PASS`), `ACORE_DB_NAME` and
 `ACORE_PLAYERBOTS_DB_NAME`; `--playerbots-db-name` sets the travel-node schema.
-`--mmaps` defaults to `ACORE_DATA_PATH/mmaps` (or `DATA_PATH/mmaps`, then the
-core data directory), with `maps`/`vmaps` taken from its parent when present.
+`--mmaps` defaults to `ACORE_DATA_PATH/mmaps` (or `DATA_PATH/mmaps`, else the
+current directory), with `maps`/`vmaps` taken from its parent when present.
+An explicit `--spell-dbc` path must exist; otherwise Spell.dbc is looked up under
+the data directory or `ACORE_DATA_PATH`/`DATA_PATH`.
 Other options: `--workers`, `--resume`, `--max-quests`, `--no-reachability`,
 `--plan-only` and `--native-dir`.
 

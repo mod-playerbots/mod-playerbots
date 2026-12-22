@@ -1003,7 +1003,16 @@ struct QuestPoiZGeometryWorker::Impl
                         promise->set_value();
                     }
 
-                    future.wait();
+                    bool completed = false;
+                    while (running && !completed)
+                    {
+                        completed =
+                            future.wait_for(std::chrono::milliseconds(FILE_POLL_MS)) == std::future_status::ready;
+                    }
+
+                    if (!completed)
+                        continue;
+
                     WriteTextFileAtomic(responsePath, result->response);
                     std::filesystem::remove(requestPath, ec);
                 }

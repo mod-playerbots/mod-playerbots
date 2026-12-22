@@ -1,8 +1,8 @@
 {
   "generated_by": "apps/quest_poi_z_baker/quest_poi_z_baker.py",
   "generated_at_utc": "2026-12-22T13:51:51Z",
-  "script_sha256": "6a0fb00841360d64a811d9e5f41f63dfd8f1e135ffea3c940ff85b60eb7c74b7",
-  "bundle_sha256": "78a1b398181d963be17b6afff399b9ef5bc2bfcae2b23c49dc40cd6e98839005",
+  "script_sha256": "4e3c9350aca2fddf63b38944ceddd4208bcb5e17217d0b657bbf754cd4b8c1a0",
+  "bundle_sha256": "4af74e2214c951c955545f7c04533dbf300c32a6ef25f775653450c9c6831073",
   "sql_sha256": "fad81bfeaa557aa90e144879cef476bce2a183854c9ca20ff42ff3b0d754e7e5",
   "world_database": "acore_world",
   "playerbots_database": "acore_playerbots",

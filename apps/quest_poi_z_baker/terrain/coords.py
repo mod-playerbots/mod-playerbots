@@ -133,11 +133,9 @@ def is_valid_gridcoord(gx: int, gy: int) -> bool:
 
 
 def get_data_paths() -> dict:
-    """Get data directory paths from environment or defaults."""
-    base = Path(os.environ.get(
-        "ACORE_DATA_PATH",
-        os.environ.get("DATA_PATH", "/root/azerothcore-wotlk/env/dist/bin"),
-    ))
+    """Get data directory paths from environment or the current directory."""
+    base_env = os.environ.get("ACORE_DATA_PATH") or os.environ.get("DATA_PATH")
+    base = Path(base_env) if base_env else Path.cwd()
     return {
         "maps": base / "maps",
         "vmaps": base / "vmaps",
