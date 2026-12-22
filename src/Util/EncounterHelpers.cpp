@@ -1055,7 +1055,8 @@ bool IsDpsHoldCandidate(Player* bot, Action* action)
 
 float GetDpsHoldValue(Player* bot, Action* action)
 {
-    if (bot->getClass() == CLASS_SHAMAN && dynamic_cast<CastTotemAction*>(action))
+    if (bot->getClass() == CLASS_SHAMAN && dynamic_cast<CastTotemAction*>(action) &&
+        !dynamic_cast<CastTremorTotemAction*>(action))
         return 0.0f;
 
     bool const castOnRaidSpell = dynamic_cast<CastBuffSpellAction*>(action) ||

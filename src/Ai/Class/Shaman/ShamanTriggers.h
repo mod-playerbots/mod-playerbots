@@ -9,10 +9,12 @@
 
 #include "CureTriggers.h"
 #include "GenericTriggers.h"
+#include "NamedObjectContext.h"
 #include "PlayerbotAI.h"
 #include "SharedDefines.h"
 #include "TotemsShamanStrategy.h"
 #include "Trigger.h"
+#include "Value.h"
 #include <ctime>
 
 class PlayerbotAI;
@@ -316,6 +318,27 @@ class NoAirTotemTrigger : public Trigger
 public:
     NoAirTotemTrigger(PlayerbotAI* botAI) : Trigger(botAI, "no air totem") {}
     bool IsActive() override;
+};
+
+// The totem a shaman places in the qualified summon slot instead of the one from its strategy, or 0.
+class AssignedTotemValue : public Uint32CalculatedValue, public Qualified
+{
+public:
+    AssignedTotemValue(PlayerbotAI* botAI) : Uint32CalculatedValue(botAI, "assigned totem", 500) {}
+    uint32 Calculate() override;
+};
+
+// Fires when the slot has an assigned totem that is not on the bar or is not down.
+class AssignedTotemTrigger : public Trigger
+{
+public:
+    AssignedTotemTrigger(PlayerbotAI* botAI, std::string const name, uint8 slot, bool isTremor = false)
+        : Trigger(botAI, name), slot(slot), isTremor(isTremor) {}
+    bool IsActive() override;
+
+private:
+    uint8 slot;
+    bool isTremor;
 };
 
 class CallOfTheElementsAndEnemyWithinMeleeTrigger : public TwoTriggers
