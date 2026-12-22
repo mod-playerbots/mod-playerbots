@@ -236,13 +236,19 @@ namespace BlackwingLairHelpers
                    std::abs(leader->GetPositionZ() - EBONROC_RAMP_FOOT_Z) < WYRMGUARD_FLOOR_TOLERANCE;
         }
 
+        float ClampToWyrmguardHall(float angle)
+        {
+            float const offset = std::remainder(angle - WYRMGUARD_HALL_ANGLE, 2.0f * static_cast<float>(M_PI));
+            return WYRMGUARD_HALL_ANGLE + std::clamp(offset, -WYRMGUARD_HALL_SECTOR, WYRMGUARD_HALL_SECTOR);
+        }
+
         // The angle from the foot of Ebonroc's ramp to the leader, or to the bot if it has none.
         float GetLeaderPullBackAngle(PlayerbotAI* botAI)
         {
             Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
             Player* leader = GetWyrmguardLeader(botAI);
-            return leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY())
-                          : foot.GetAngle(botAI->GetBot());
+            return ClampToWyrmguardHall(leader ? foot.GetAngle(leader->GetPositionX(), leader->GetPositionY())
+                                               : foot.GetAngle(botAI->GetBot()));
         }
 
         // A pack fight runs while a Wyrmguard was in combat in the last WYRMGUARD_PACK_GAP_MS.
@@ -1301,13 +1307,8 @@ namespace BlackwingLairHelpers
             return true;
         }
 
-        float const towardsLeader = GetWyrmguardPullBackAngle(botAI);
-        float angle = towardsLeader;
-        if (!mainTank)
-        {
-            float const offset = std::remainder(foot.GetAngle(bot) - towardsLeader, 2.0f * static_cast<float>(M_PI));
-            angle += std::clamp(offset, -WYRMGUARD_RAID_WAIT_SECTOR, WYRMGUARD_RAID_WAIT_SECTOR);
-        }
+        float const angle =
+            mainTank ? GetWyrmguardPullBackAngle(botAI) : ClampToWyrmguardHall(foot.GetAngle(bot));
         point.Relocate(foot.GetPositionX() + line * std::cos(angle), foot.GetPositionY() + line * std::sin(angle),
                        bot->GetPositionZ());
         return true;

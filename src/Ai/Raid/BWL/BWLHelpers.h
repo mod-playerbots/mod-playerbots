@@ -124,8 +124,10 @@ namespace BlackwingLairHelpers
     constexpr float WYRMGUARD_WAIT_CLEARANCE = 26.7f;
     // The pull back line (55 yd), plus War Stomp and melee reach of a Wyrmguard on it (23 yd), plus 2 yd.
     constexpr float WYRMGUARD_RAID_WAIT_DISTANCE = 80.0f;
-    // 30 degrees: the raid spreads along the line without a walk round to the side of Ebonroc.
-    constexpr float WYRMGUARD_RAID_WAIT_SECTOR = static_cast<float>(M_PI) / 6.0f;
+    // Seen from the foot, the hall has floor for both stations and the raid's line within 18 degrees of 122 degrees
+    // (navmesh: 102 to 141).
+    constexpr float WYRMGUARD_HALL_ANGLE = 122.0f * static_cast<float>(M_PI) / 180.0f;
+    constexpr float WYRMGUARD_HALL_SECTOR = 18.0f * static_cast<float>(M_PI) / 180.0f;
     // The leader is at the pack within this distance of its middle (a hunter's longest tag, 41 yd, plus the spread).
     constexpr float WYRMGUARD_CALL_LEADER_RANGE = 50.0f;
     // A state holds this long before it is called, calls are this far apart (also two refusals of one command), and a
@@ -169,7 +171,7 @@ namespace BlackwingLairHelpers
     // The first bot tank that is alive in tank order: the main tank, unless that one is a human or dead.
     Player* GetWyrmguardMainTank(PlayerbotAI* botAI);
     // The angle from the foot of Ebonroc's ramp to the leader at the start of the pack fight (to the leader now before
-    // it), or to the bot if it has none.
+    // it), or to the bot if it has none, kept where the hall has floor.
     float GetWyrmguardPullBackAngle(PlayerbotAI* botAI);
     // The station of an off-tank: beside the point where the pull back ends. False for slot 0 and for a bot that is
     // not an owner.
