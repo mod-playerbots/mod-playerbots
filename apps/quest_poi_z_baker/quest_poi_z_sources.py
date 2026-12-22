@@ -107,8 +107,9 @@ def _valid_spawn(s: dict) -> bool:
 class QuestSourceData:
     """All world/spell data needed to resolve quest objective locations."""
 
-    def __init__(self, spell_dbc_path: str | Path | None = None):
+    def __init__(self, spell_dbc_path: str | Path | None = None, data_paths: dict | None = None):
         self.spell_dbc_path = Path(spell_dbc_path) if spell_dbc_path else None
+        self.data_paths = data_paths
         self._load_db()
         self._load_spells()
         self._build_loot_indexes()
@@ -310,15 +311,24 @@ class QuestSourceData:
                 raise FileNotFoundError(f"Spell.dbc not found: {self.spell_dbc_path}")
             return self.spell_dbc_path
         import os
-        from terrain import coords
         candidates = []
         env = os.environ.get("ACORE_DATA_PATH") or os.environ.get("DATA_PATH")
         if env:
             candidates += [Path(env) / "dbc" / "Spell.dbc",
                            Path(env) / "Spell.dbc",
                            Path(env).parent / "bin" / "dbc" / "Spell.dbc"]
-        data_base = coords.get_data_paths()["maps"].parent
-        candidates += [data_base / "dbc" / "Spell.dbc", data_base / "Spell.dbc"]
+        bases = []
+        data_paths = getattr(self, "data_paths", None)
+        if data_paths:
+            if data_paths.get("maps"):
+                bases.append(Path(data_paths["maps"]).parent)
+            if data_paths.get("mmaps"):
+                bases.append(Path(data_paths["mmaps"]).parent)
+        else:
+            from terrain import coords
+            bases.append(coords.get_data_paths()["maps"].parent)
+        for base in bases:
+            candidates += [base / "dbc" / "Spell.dbc", base / "Spell.dbc"]
         for c in candidates:
             if c.exists():
                 return c

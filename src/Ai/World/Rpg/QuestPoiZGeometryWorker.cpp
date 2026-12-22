@@ -17,6 +17,7 @@
 #include <iomanip>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <thread>
@@ -167,12 +168,36 @@ struct QuestPoiZGeometryWorker::Impl
     std::thread workerThread;
     std::atomic<bool> running{false};
     std::string workerDir;
+    std::mutex batchMutex;
+    std::shared_ptr<std::atomic<bool>> currentBatchCancel;
 
     ~Impl()
     {
         running = false;
+        CancelBatch();
         if (workerThread.joinable())
             workerThread.join();
+    }
+
+    std::shared_ptr<std::atomic<bool>> StartBatchCancel()
+    {
+        auto cancel = std::make_shared<std::atomic<bool>>(false);
+        std::lock_guard<std::mutex> lock(batchMutex);
+        currentBatchCancel = cancel;
+        return cancel;
+    }
+
+    void CancelBatch()
+    {
+        std::shared_ptr<std::atomic<bool>> cancel;
+        {
+            std::lock_guard<std::mutex> lock(batchMutex);
+            cancel = currentBatchCancel;
+            currentBatchCancel.reset();
+        }
+
+        if (cancel)
+            cancel->store(true);
     }
 
     void ReleaseMap()
@@ -952,6 +977,7 @@ struct QuestPoiZGeometryWorker::Impl
     void Stop()
     {
         running = false;
+        CancelBatch();
         if (workerThread.joinable())
             workerThread.join();
 
@@ -984,6 +1010,14 @@ struct QuestPoiZGeometryWorker::Impl
                     }
 
                     std::string const request = ReadTextFile(requestPath);
+                    auto cancel = StartBatchCancel();
+                    if (!running)
+                    {
+                        cancel->store(true);
+                        std::filesystem::remove(requestPath, ec);
+                        continue;
+                    }
+
                     struct Result
                     {
                         std::string response;
@@ -992,8 +1026,15 @@ struct QuestPoiZGeometryWorker::Impl
                     auto promise = std::make_shared<std::promise<void>>();
                     auto future = promise->get_future();
                     auto op = std::make_unique<GeometryBatchOperation>(
-                        [this, request, result, promise]()
+                        [this, request, result, promise, cancel]()
                         {
+                            if (cancel->load())
+                            {
+                                result->response = "ERROR worker stopped\n";
+                                promise->set_value();
+                                return;
+                            }
+
                             result->response = ProcessRequest(request);
                             promise->set_value();
                         });
@@ -1004,14 +1045,18 @@ struct QuestPoiZGeometryWorker::Impl
                     }
 
                     bool completed = false;
-                    while (running && !completed)
+                    while (running && !completed && !cancel->load())
                     {
                         completed =
                             future.wait_for(std::chrono::milliseconds(FILE_POLL_MS)) == std::future_status::ready;
                     }
 
                     if (!completed)
+                    {
+                        WriteTextFileAtomic(responsePath, "ERROR worker stopped\n");
+                        std::filesystem::remove(requestPath, ec);
                         continue;
+                    }
 
                     WriteTextFileAtomic(responsePath, result->response);
                     std::filesystem::remove(requestPath, ec);

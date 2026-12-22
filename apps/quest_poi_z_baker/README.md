@@ -54,7 +54,7 @@ Connection settings also honor `ACORE_DB_HOST`, `ACORE_DB_PORT`,
 `--mmaps` defaults to `ACORE_DATA_PATH/mmaps` (or `DATA_PATH/mmaps`, else the
 current directory), with `maps`/`vmaps` taken from its parent when present.
 An explicit `--spell-dbc` path must exist; otherwise Spell.dbc is looked up under
-the data directory or `ACORE_DATA_PATH`/`DATA_PATH`.
+the `--mmaps` parent, the data directory, or `ACORE_DATA_PATH`/`DATA_PATH`.
 Other options: `--workers`, `--resume`, `--max-quests`, `--no-reachability`,
 `--plan-only` and `--native-dir`.
 

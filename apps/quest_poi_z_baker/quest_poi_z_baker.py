@@ -1196,7 +1196,7 @@ def main() -> None:
               password=args.db_password, database=args.db_name,
               playerbots_database=args.playerbots_db_name)
 
-    D = QuestSourceData(args.spell_dbc or None)
+    D = QuestSourceData(args.spell_dbc or None, data_paths())
     log("source data loaded; quests", len(D.quests))
 
     TRAVEL_NODES = {} if args.no_reachability else load_travel_nodes()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -147,6 +148,22 @@ class SpellDbcTests(unittest.TestCase):
         data.spell_dbc_path = TOOL_DIR / "does-not-exist" / "Spell.dbc"
         with self.assertRaises(FileNotFoundError):
             data._find_spell_dbc()
+
+    def test_spell_dbc_found_next_to_mmaps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_root = root / "data"
+            (data_root / "dbc").mkdir(parents=True)
+            spell_dbc = data_root / "dbc" / "Spell.dbc"
+            spell_dbc.write_bytes(b"")
+            data = object.__new__(QuestSourceData)
+            data.spell_dbc_path = None
+            data.data_paths = {
+                "maps": root / "other" / "maps",
+                "vmaps": root / "other" / "vmaps",
+                "mmaps": data_root / "mmaps",
+            }
+            self.assertEqual(data._find_spell_dbc(), spell_dbc)
 
 
 class NativeBatchTests(unittest.TestCase):
