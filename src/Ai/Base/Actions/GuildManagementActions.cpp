@@ -11,16 +11,22 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
-// A random bot of a guild in Playerbots.SharedBotGuilds can be held by a player outside that guild, who must not
-// manage the guild through it. A custom strategy's trigger carries no owner, so the master counts too.
-static bool IsSharedWithOutsider(Player* bot, Player* master, Player* owner = nullptr)
+// Players outside a guild in Playerbots.SharedBotGuilds can hold its random bots.
+static bool IsSharedGuildRandomBot(Player* bot)
 {
-    uint32 const guildId = bot->GetGuildId();
-    if (!sPlayerbotAIConfig.SharedBotGuilds.count(guildId) ||
-        !sPlayerbotAIConfig.IsInRandomAccountList(bot->GetSession()->GetAccountId()))
+    return sPlayerbotAIConfig.SharedBotGuilds.count(bot->GetGuildId()) &&
+           sPlayerbotAIConfig.IsInRandomAccountList(bot->GetSession()->GetAccountId());
+}
+
+// Such a bot manages its guild only on the direct command of a member. An outsider can save a custom strategy
+// on the bot, and that strategy can run later without an owner or on a different command of a member.
+static bool IsRefusedForSharedBot(Player* bot, Event& event, std::string const& command)
+{
+    if (!IsSharedGuildRandomBot(bot))
         return false;
 
-    return (owner && owner->GetGuildId() != guildId) || (master && master->GetGuildId() != guildId);
+    Player* owner = event.getOwner();
+    return !owner || owner->GetGuildId() != bot->GetGuildId() || event.GetSource() != command;
 }
 
 Player* GuidManageAction::GetPlayer(Event event)
@@ -80,7 +86,8 @@ void GuidManageAction::SendPacket(WorldPacket const& packet)
 
 bool GuidManageAction::Execute(Event event)
 {
-    if (IsSharedWithOutsider(bot, GetMaster(), event.getOwner()))
+    // The chat command of "guild invite" has a different name.
+    if (IsRefusedForSharedBot(bot, event, opcode == CMSG_GUILD_INVITE ? "ginvite" : getName()))
         return false;
 
     Player* player = GetPlayer(event);
@@ -299,7 +306,7 @@ bool GuildManageNearbyAction::Execute(Event /*event*/)
 
 bool GuildManageNearbyAction::isUseful()
 {
-    if (!bot->GetGuildId() || IsSharedWithOutsider(bot, GetMaster()))
+    if (!bot->GetGuildId() || IsSharedGuildRandomBot(bot))
         return false;
 
     Guild* guild = sGuildMgr->GetGuildById(bot->GetGuildId());
@@ -311,7 +318,7 @@ bool GuildManageNearbyAction::isUseful()
 bool GuildLeaveAction::Execute(Event event)
 {
     Player* owner = event.getOwner();
-    if (IsSharedWithOutsider(bot, GetMaster(), owner) ||
+    if (IsRefusedForSharedBot(bot, event, getName()) ||
         (owner && !botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, owner, true)))
     {
         botAI->TellError("Sorry, I am happy in my guild :)");

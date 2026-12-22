@@ -177,10 +177,10 @@ Playerbots.AllowGuildBots = 1
 # Allow linking accounts for shared altbot control
 Playerbots.AllowTrustedAccountBots = 1
 
-# Comma-separated guild ids (guild.guildid) whose random bots any real player of the
-# same faction may add as altbots with ".playerbots bot add" while the bot is offline,
-# without being in the guild. Bots whose guild rank may invite, remove, promote or
-# demote members are not shared.
+# Comma-separated guild ids (guild.guildid). Any real player of the same faction may add
+# the offline random bots of these guilds with ".playerbots bot add". The player does not
+# have to be in the guild. A bot is not shared if its guild rank may invite, remove,
+# promote or demote members. A shared bot obeys guild commands only from guild members.
 # Default: "" (none)
 Playerbots.SharedBotGuilds = ""
 
