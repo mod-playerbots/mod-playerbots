@@ -76,9 +76,9 @@ change, confirm:
   instance strategies are added and removed in balance by `ApplyInstanceStrategies()` in the
   combat, non-combat and reaction engines. The reaction engine takes most chat commands first and
   resets the shared chat trigger, so an instance strategy that answers a chat command adds its
-  nodes in `InitReactionTriggers` as well as `InitTriggers`. `co` and `nc` change only the combat
-  and non-combat engines, so an instance strategy stays in the reaction engine until the next map
-  change or reset.
+  nodes in `InitReactionTriggers` as well as `InitTriggers`. The reaction engine has an instance
+  strategy as long as the combat or non-combat engine has it, so a player removes it with both `co`
+  and `nc`. If those two have different raid (or dungeon) strategies, it has only one of them.
 - A strategy that overrides `InitTriggers()` chains the parent's, or intentionally replaces it and
   says so.
 - Removed features leave no orphaned `creators[]` entries behind, and a new primitive is not added
