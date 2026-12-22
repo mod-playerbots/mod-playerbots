@@ -1014,6 +1014,7 @@ struct QuestPoiZGeometryWorker::Impl
                     if (!running)
                     {
                         cancel->store(true);
+                        WriteTextFileAtomic(responsePath, "ERROR worker stopped\n");
                         std::filesystem::remove(requestPath, ec);
                         continue;
                     }
