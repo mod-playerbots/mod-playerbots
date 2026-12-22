@@ -83,6 +83,7 @@ void AutoMaintenanceOnLevelupAction::LearnTrainerSpells(std::ostringstream* /*ou
     factory.InitSkills();
     factory.InitClassSpells();
     factory.InitAvailableSpells();
+    factory.InitSpecialSpells();
     factory.InitPet();
 }
 

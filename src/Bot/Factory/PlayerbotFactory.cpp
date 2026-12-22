@@ -44,6 +44,8 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -3691,12 +3693,46 @@ void PlayerbotFactory::InitClassSpells()
     }
 }
 
+// The item with the lowest level, then the lowest skill rank, that teaches a spell. Returns nullptr if no item does.
+static ItemTemplate const* GetItemTeachingSpell(uint32 spellId)
+{
+    static std::unordered_map<uint32, ItemTemplate const*> const teachers = []
+    {
+        std::unordered_map<uint32, ItemTemplate const*> found;
+        for (auto const& [entry, proto] : *sObjectMgr->GetItemTemplateStore())
+        {
+            for (auto const& itemSpell : proto.Spells)
+            {
+                if (itemSpell.SpellTrigger != ITEM_SPELLTRIGGER_LEARN_SPELL_ID || itemSpell.SpellId <= 0)
+                    continue;
+
+                auto [itr, inserted] = found.try_emplace(uint32(itemSpell.SpellId), &proto);
+                if (!inserted && std::tie(proto.RequiredLevel, proto.RequiredSkillRank) <
+                                     std::tie(itr->second->RequiredLevel, itr->second->RequiredSkillRank))
+                    itr->second = &proto;
+            }
+        }
+        return found;
+    }();
+
+    auto itr = teachers.find(spellId);
+    return itr != teachers.end() ? itr->second : nullptr;
+}
+
 void PlayerbotFactory::InitSpecialSpells()
 {
-    for (std::vector<uint32>::iterator i = sPlayerbotAIConfig.RandomBotSpellIds.begin();
-         i != sPlayerbotAIConfig.RandomBotSpellIds.end(); ++i)
+    for (uint32 spellId : sPlayerbotAIConfig.RandomBotSpellIds)
     {
-        uint32 spellId = *i;
+        // A spell that an item teaches (Cold Weather Flying) needs the level and the skill of that item.
+        if (ItemTemplate const* teacher = GetItemTeachingSpell(spellId))
+        {
+            if (bot->GetLevel() < teacher->RequiredLevel)
+                continue;
+
+            if (teacher->RequiredSkill && bot->GetSkillValue(teacher->RequiredSkill) < teacher->RequiredSkillRank)
+                continue;
+        }
+
         bot->learnSpell(spellId);
     }
     // to leave DK starting area

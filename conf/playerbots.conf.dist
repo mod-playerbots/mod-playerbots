@@ -1379,6 +1379,7 @@ Playerbots.AutoPickTalents = 1
 Playerbots.AutoPickTalentsForPlayerControlledBots = 0
 
 # Spells every randombot will learn automatically and every altbot will learn with maintenance
+# If an item teaches the spell, the bot needs the level and the skill of that item
 # Default: 54197 (Cold Weather Flying)
 Playerbots.RandomBotSpellIds = "54197"
 
