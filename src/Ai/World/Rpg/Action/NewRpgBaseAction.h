@@ -65,6 +65,7 @@ protected:
     bool MoveRandomNear(float moveStep = 50.0f, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, WorldObject* center = nullptr);
 
     /* QUEST RELATED CHECK */
+    bool IsQuestAcceptableFromMenu(uint32 questId, Quest const* quest);
     bool InteractWithNpcOrGameObjectForQuest(ObjectGuid guid);
     bool IsWithinInteractionDist(Object* object);
     uint32 BestRewardIndex(Quest const* quest);

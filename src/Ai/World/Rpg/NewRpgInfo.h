@@ -120,6 +120,8 @@ struct NewRpgInfo
     uint32 stuckTs{0};
     uint32 stuckAttempts{0};
     WorldPosition moveFarPos;
+    // Hash of the quest log at the last log-pressure scan.
+    uint64 pressureLogKey{0};
     // END MOVE_FAR
 
     // QUEST GIVER
@@ -169,8 +171,6 @@ enum class QuestDropReason : uint8
     NotWorth,
     NotCapable,
     Failed,
-    OtherZone,
-    ClassOrHoliday,
     LogFull,
     Count
 };
@@ -194,10 +194,6 @@ inline char const* QuestDropReasonName(QuestDropReason reason)
             return "not_capable";
         case QuestDropReason::Failed:
             return "failed";
-        case QuestDropReason::OtherZone:
-            return "other_zone";
-        case QuestDropReason::ClassOrHoliday:
-            return "class_or_holiday";
         case QuestDropReason::LogFull:
             return "log_full";
         default:

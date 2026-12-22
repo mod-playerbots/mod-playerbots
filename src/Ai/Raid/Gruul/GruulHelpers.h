@@ -138,8 +138,8 @@ inline constexpr float CAVE_IN_RADIUS = 10.0f;
 // Distance for the multiplier. As usual, it's wider than the avoidance so bots don't run back in.
 inline constexpr float CAVE_IN_CONTROL_RADIUS = CAVE_IN_RADIUS + 5.0f;
 inline constexpr float CAVE_IN_SEARCH_RADIUS = CAVE_IN_CONTROL_RADIUS + 2.0f;
-// Shatter hits everybody within 20 yd of each player, center to center. The closer they are,
-// the more damage they take.
+// Shatter hits everybody within 20 yd of each player, center to center. The closer they are, the
+// more damage they take.
 inline constexpr float GRUUL_SHATTER_HAZARD_RADIUS = 20.0f;
 // Other players are still landing from Ground Slam and moving when a bot starts to spread. That's
 // why bots try to get well past the hazard radius.
@@ -149,9 +149,15 @@ inline constexpr float GRUUL_SHATTER_STEP_TOLERANCE = 0.5f;
 // The portcullis (at x = 170.2) closes during the fight, but bots can path through it because it's
 // a gameobject. This line keeps them from spreading past it.
 inline constexpr float GRUUL_ROOM_MIN_X = 172.0f;
-// The tank stops moving once Gruul is within this distance of the center. Gruul follows a moving
-// tank more closely than a standing one, so he can end up to 4 yd past the center. If this were any
-// smaller than that, the tank could keep dragging him back and forth across the center.
+// The tank drags Gruul by backing out this far past the distance at which he stops chasing (12 yd,
+// center to center, plus 1 yd per Growth stack). That's still in melee range, where he runs at the
+// tank itself until he is back in range and the tank has stopped. He checks for that every 400ms,
+// so at 18 yd/s, he moves up to about 7 yd each time.
+inline constexpr float GRUUL_DRAG_MARGIN = 0.1f;
+// This must be smaller than the margin, or the tank could stop before Gruul follows.
+inline constexpr float GRUUL_DRAG_ARRIVAL_DISTANCE = 0.05f;
+// The tank stops dragging once Gruul is this close to the center. If this were much smaller, he
+// could run past the center and out the other side, and the tank would drag him back and forth.
 inline constexpr float GRUUL_BOSS_ARRIVAL_DISTANCE = 5.0f;
 
 // Where the tank holds Gruul: the center of his room, with the most open floor (42 yd to the

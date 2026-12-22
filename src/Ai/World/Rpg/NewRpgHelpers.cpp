@@ -177,6 +177,10 @@ bool HasQuestToAcceptOrReward(Player* bot, WorldObject* object)
         if (!quest)
             continue;
 
+        // The accept menu refuses low-priority quests, so this giver has no offer.
+        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot); botAI && botAI->lowPriorityQuest.count(item.QuestId))
+            continue;
+
         QuestStatus const& status = bot->GetQuestStatus(item.QuestId);
         if (status == QUEST_STATUS_NONE && bot->CanTakeQuest(quest, false) && bot->CanAddQuest(quest, false) &&
             IsQuestWorthDoing(bot, quest) && IsQuestCapableDoing(bot, quest))
