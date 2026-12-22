@@ -9,8 +9,11 @@
 
 bool BloodlordMandokirStopCausingThreatAction::Execute(Event /*event*/)
 {
-    // Auto-attack, Auto Shot and a cast under way; the multiplier blocks new ones.
+    // False when nothing runs, so the bot can still move. The multiplier blocks new attacks and casts.
+    if (!bot->GetVictim() && !bot->IsNonMeleeSpellCast(false))
+        return false;
+
     bot->AttackStop();
-    bot->InterruptNonMeleeSpells(false);
+    bot->CastStop();
     return true;
 }

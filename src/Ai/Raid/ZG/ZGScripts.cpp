@@ -26,7 +26,7 @@ public:
 
         Unit* target = spell->m_targets.GetUnitTarget();
         Player* player = target ? target->ToPlayer() : nullptr;
-        if (!player)
+        if (!player || !player->IsNonMeleeSpellCast(false))
             return;
 
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);

@@ -8,6 +8,7 @@
 #include "Player.h"
 #include "Spell.h"
 #include "SpellInfo.h"
+#include "ThreatHelpers.h"
 
 namespace ZulGurubHelpers
 {
@@ -17,16 +18,8 @@ bool IsGazedByMandokir(Player* bot)
     if (bot->HasAura(gaze))
         return true;
 
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
-    {
-        Unit* unit = ref->GetOwner();
-        if (!unit || unit->GetEntry() != static_cast<uint32>(ZulGurubNpcs::NPC_BLOODLORD_MANDOKIR))
-            continue;
-
-        Spell const* spell = unit->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-        return spell && spell->GetSpellInfo()->Id == gaze && spell->m_targets.GetUnitTargetGUID() == bot->GetGUID();
-    }
-
-    return false;
+    Unit* mandokir = FindThreatTarget(bot, "bloodlord mandokir");
+    Spell const* spell = mandokir ? mandokir->GetCurrentSpell(CURRENT_GENERIC_SPELL) : nullptr;
+    return spell && spell->GetSpellInfo()->Id == gaze && spell->m_targets.GetUnitTargetGUID() == bot->GetGUID();
 }
 }  // namespace ZulGurubHelpers

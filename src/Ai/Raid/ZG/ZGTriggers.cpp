@@ -12,5 +12,5 @@ using namespace ZulGurubHelpers;
 
 bool BloodlordMandokirThreateningGazeTrigger::IsActiveInEncounter()
 {
-    return (bot->GetVictim() || bot->IsNonMeleeSpellCast(false)) && IsGazedByMandokir(bot);
+    return IsGazedByMandokir(bot);
 }
