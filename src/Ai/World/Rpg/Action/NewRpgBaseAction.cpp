@@ -135,7 +135,6 @@ bool NewRpgBaseAction::MoveWorldObjectTo(ObjectGuid guid, float distance)
     float x = object->GetPositionX();
     float y = object->GetPositionY();
     float z = object->GetPositionZ();
-    float mapId = object->GetMapId();
     float angle = 0.f;
 
     if (!object->ToUnit() || !object->ToUnit()->isMoving())
@@ -154,7 +153,7 @@ bool NewRpgBaseAction::MoveWorldObjectTo(ObjectGuid guid, float distance)
         y = object->GetPositionY();
         z = object->GetPositionZ();
     }
-    return MoveTo(mapId, x, y, z, false, false, false, true);
+    return MoveTo2(WorldPosition(object->GetMapId(), x, y, z));
 }
 
 bool NewRpgBaseAction::MoveRandomNear(float moveStep, MovementPriority priority, WorldObject*)
@@ -194,7 +193,7 @@ bool NewRpgBaseAction::MoveRandomNear(float moveStep, MovementPriority priority,
         if (map->IsInWater(bot->GetPhaseMask(), dx, dy, dz, bot->GetCollisionHeight()))
             continue;
 
-        bool moved = MoveTo(bot->GetMapId(), dx, dy, dz, false, false, false, true, priority);
+        bool moved = MoveTo2(WorldPosition(bot->GetMapId(), dx, dy, dz), false, false, false, priority);
         if (moved)
             return true;
     }
@@ -606,6 +605,27 @@ static std::vector<float> GenerateRandomWeights(int n)
     return weights;
 }
 
+bool NewRpgBaseAction::HasQuestDestination(uint32 questId)
+{
+    std::unordered_set<uint64> const noneTried;
+    QuestStatus const status = bot->GetQuestStatus(questId);
+    if (status == QUEST_STATUS_COMPLETE)
+    {
+        if (sTravelMgr.SelectQuestEnderSpawn(bot, questId, noneTried))
+            return true;
+    }
+    else if (status == QUEST_STATUS_INCOMPLETE)
+    {
+        if (sTravelMgr.SelectQuestObjectiveSpawn(bot, questId, noneTried).spawn)
+            return true;
+    }
+    else
+        return false;
+
+    std::vector<POIInfo> poiInfo;
+    return GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true);
+}
+
 bool NewRpgBaseAction::AddQuestPoi(QuestPOI const& qPoi, std::vector<POIInfo>& poiInfo)
 {
     if (qPoi.points.empty())
@@ -620,14 +640,23 @@ bool NewRpgBaseAction::AddQuestPoi(QuestPOI const& qPoi, std::vector<POIInfo>& p
         dy += point.y * weights[i];
     }
 
-    if (bot->GetDistance2d(dx, dy) >= 1500.0f)
+    if (bot->GetDistance2d(dx, dy) >= TravelMgr::GetQuestTravelRange(bot))
         return false;
 
-    float const dz = std::max(bot->GetMap()->GetHeight(dx, dy, MAX_HEIGHT), bot->GetMap()->GetWaterLevel(dx, dy));
+    float dz = std::max(bot->GetMap()->GetHeight(dx, dy, MAX_HEIGHT), bot->GetMap()->GetWaterLevel(dx, dy));
     if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
+    {
+        // An indoor quest ender can stand above a terrain hole. Use the height of the bot there.
+        if (qPoi.ObjectiveIndex != -1)
+            return false;
+
+        dz = bot->GetPositionZ();
+    }
+
+    if (!sTravelMgr.IsQuestAreaAllowed(bot, bot->GetMap()->GetAreaId(bot->GetPhaseMask(), dx, dy, dz)))
         return false;
 
-    poiInfo.push_back({{dx, dy}, qPoi.ObjectiveIndex});
+    poiInfo.push_back({{dx, dy}, qPoi.ObjectiveIndex, dz});
     return true;
 }
 
@@ -643,7 +672,11 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         return false;
     }
 
-    QuestStatusData const& q_status = bot->getQuestStatusMap().at(questId);
+    auto const statusItr = bot->getQuestStatusMap().find(questId);
+    if (statusItr == bot->getQuestStatusMap().end())
+        return false;
+
+    QuestStatusData const& q_status = statusItr->second;
 
     if (toComplete && q_status.Status == QUEST_STATUS_COMPLETE)
     {
@@ -913,11 +946,8 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
                 if (botAI->lowPriorityQuest.find(questId) != botAI->lowPriorityQuest.end())
                     continue;
 
-                std::vector<POIInfo> poiInfo;
-                if (GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
-                {
+                if (HasQuestDestination(questId))
                     availableQuests.push_back(questId);
-                }
             }
             if (availableQuests.size())
             {
@@ -1003,18 +1033,14 @@ bool NewRpgBaseAction::CheckRpgStatusAvailable(NewRpgStatus status)
         }
         case RPG_DO_QUEST:
         {
-            std::vector<uint32> availableQuests;
             for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
             {
                 uint32 questId = bot->GetQuestSlotQuestId(slot);
                 if (botAI->lowPriorityQuest.find(questId) != botAI->lowPriorityQuest.end())
                     continue;
 
-                std::vector<POIInfo> poiInfo;
-                if (GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
-                {
+                if (HasQuestDestination(questId))
                     return true;
-                }
             }
             return false;
         }

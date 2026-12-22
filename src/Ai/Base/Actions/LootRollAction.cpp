@@ -156,6 +156,10 @@ RollVote LootRollAction::CalculateRollVote(ItemTemplate const* proto, ItemUsage 
         case ITEM_USAGE_VENDOR:
             needVote = GREED;
             break;
+        case ITEM_USAGE_QUEST:
+            if (proto->Bonding == NO_BIND && !proto->StartQuest)
+                needVote = GREED;
+            break;
         case ITEM_USAGE_DISENCHANT:
             needVote = sPlayerbotAIConfig.LootRollDisenchant ? DISENCHANT : GREED;
             break;

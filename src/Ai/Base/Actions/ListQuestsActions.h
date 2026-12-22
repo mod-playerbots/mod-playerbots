@@ -19,13 +19,6 @@ enum QuestListFilter
     QUEST_LIST_FILTER_ALL = QUEST_LIST_FILTER_COMPLETED | QUEST_LIST_FILTER_INCOMPLETED
 };
 
-enum QuestTravelDetail
-{
-    QUEST_TRAVEL_DETAIL_NONE = 0,
-    QUEST_TRAVEL_DETAIL_SUMMARY = 1,
-    QUEST_TRAVEL_DETAIL_FULL = 2
-};
-
 class ListQuestsAction : public Action
 {
 public:
@@ -34,8 +27,8 @@ public:
     bool Execute(Event event) override;
 
 private:
-    void ListQuests(QuestListFilter filter, QuestTravelDetail travelDetail = QUEST_TRAVEL_DETAIL_NONE);
-    uint32 ListQuests(bool completed, bool silent, QuestTravelDetail travelDetail);
+    void ListQuests(QuestListFilter filter);
+    uint32 ListQuests(bool completed, bool silent);
 };
 
 #endif

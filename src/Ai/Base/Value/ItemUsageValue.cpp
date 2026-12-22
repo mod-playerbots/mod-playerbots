@@ -17,8 +17,12 @@
 #include "RandomItemMgr.h"
 #include "ServerFacade.h"
 #include "StatsWeightCalculator.h"
+#include "TravelMgr.h"
 
+#include <optional>
 #include <unordered_set>
+
+static constexpr uint32 REAGENT_STOCK_CASTS = 5;
 
 static bool IsRoguePoison(ItemTemplate const* proto);
 
@@ -178,6 +182,10 @@ ItemUsage ItemUsageValue::Calculate()
                 return ITEM_USAGE_KEEP;  // Have exact amount needed, keep it
         }
     }
+
+    uint32 const questStock = GetQuestExtraItemStock(bot, proto);
+    if (questStock && bot->GetItemCount(itemId, false) == questStock)
+        return ITEM_USAGE_KEEP;
 
     if (proto->Class == ITEM_CLASS_PROJECTILE && bot->CanUseItem(proto) == EQUIP_ERR_OK)
     {
@@ -631,6 +639,9 @@ bool ItemUsageValue::IsItemUsefulForQuest(Player* player, ItemTemplate const* pr
     if (player->HasQuestForItem(proto->ItemId))
         return true;
 
+    if (player->GetItemCount(proto->ItemId, false) < GetQuestExtraItemStock(player, proto))
+        return true;
+
     for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
     {
         uint32 entry = player->GetQuestSlotQuestId(slot);
@@ -684,6 +695,48 @@ bool ItemUsageValue::IsItemUsefulForQuest(Player* player, ItemTemplate const* pr
     }
 
     return false; // Item is not useful for any active quests
+}
+
+static std::optional<uint32> GetQuestExtraItemLimit(Quest const* quest, uint32 itemId)
+{
+    for (uint8 i = 0; i < QUEST_SOURCE_ITEM_IDS_COUNT; ++i)
+        if (quest->ItemDrop[i] == itemId)
+            return quest->ItemDropQuantity[i];
+
+    for (QuestCraftReagent const& reagent : sTravelMgr.GetQuestItemReagents(quest->GetQuestId()))
+        if (reagent.item == itemId)
+            return reagent.count * REAGENT_STOCK_CASTS;
+
+    return std::nullopt;
+}
+
+bool ItemUsageValue::IsQuestExtraItemWanted(Player* bot, Quest const* quest, uint32 itemId)
+{
+    if (!bot || !quest || !itemId)
+        return false;
+
+    std::optional<uint32> const limit = GetQuestExtraItemLimit(quest, itemId);
+    return limit && (!*limit || bot->GetItemCount(itemId, false) < *limit);
+}
+
+uint32 ItemUsageValue::GetQuestExtraItemStock(Player* bot, ItemTemplate const* proto)
+{
+    uint32 stock = 0;
+    for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+    {
+        uint32 const questId = bot->GetQuestSlotQuestId(slot);
+        if (!questId || bot->GetQuestStatus(questId) != QUEST_STATUS_INCOMPLETE)
+            continue;
+
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
+            continue;
+
+        if (std::optional<uint32> const limit = GetQuestExtraItemLimit(quest, proto->ItemId))
+            stock = std::max(stock, *limit ? *limit : proto->GetMaxStackSize());
+    }
+
+    return stock;
 }
 
 bool ItemUsageValue::IsStartQuestItemUsefulFor(Player* player, ItemTemplate const* proto)

@@ -57,6 +57,26 @@ struct NewRpgInfo
         int32 objectiveIdx{0};
         WorldPosition pos{};
         uint32 lastReachPOI{0};
+        uint32 spawnSince{0};
+        uint32 travelTime{0};
+        uint32 longestTravelTime{0};
+        ObjectGuid targetGuid{};
+        WorldPosition targetPos{};
+        uint32 lastScan{0};
+        uint32 targetSince{0};
+        // Combat stops this engine. After a long gap, targetSince starts again and the target stays valid.
+        uint32 lastEngage{0};
+        std::unordered_map<ObjectGuid, uint32> visited;
+        uint32 lootHoldSince{0};
+        // The raw value of a GuidPosition. 0 = no spawn selected.
+        uint64 spawnGuid{0};
+        std::unordered_set<uint64> triedSpawns;
+        // All item uses share this time, so the bot does not use an item again during a cast.
+        uint32 lastItemUse{0};
+        ObjectGuid lastSummonAnchor{};
+        // True when no objective has a spawn in reach. The grind stays on, so the bot kills at the POI.
+        bool poiFallback{false};
+        bool ordered{false};
     };
     // RPG_TRAVEL_FLIGHT
     struct TravelFlight
@@ -130,7 +150,7 @@ struct NewRpgInfo
     void ChangeToGoCamp(WorldPosition pos);
     void ChangeToWanderNpc();
     void ChangeToWanderRandom();
-    void ChangeToDoQuest(uint32 questId, Quest const* quest);
+    void ChangeToDoQuest(uint32 questId, Quest const* quest, bool ordered = false);
     void ChangeToTravelFlight(uint32 flightMasterEntry, WorldPosition flightMasterPos, std::vector<uint32> path);
     void ChangeToOutdoorPvp(ObjectGuid::LowType capturePointSpawnId = 0);
     void ChangeToDoGather();

@@ -22,6 +22,7 @@ struct POIInfo
 {
     G3D::Vector2 pos;
     int32 objectiveIdx;
+    float z{0.0f};
 };
 
 /// A base (composition) class for all new rpg actions
@@ -54,6 +55,7 @@ protected:
     bool OrganizeQuestLog();
 
 protected:
+    bool HasQuestDestination(uint32 questId);
     bool GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector<POIInfo>& poiInfo, bool toComplete = false);
     bool AddQuestPoi(QuestPOI const& poi, std::vector<POIInfo>& poiInfo);
     static WorldPosition SelectRandomGrindPos(Player* bot);

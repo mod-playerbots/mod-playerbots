@@ -14,6 +14,7 @@ class Bag;
 class Item;
 class Player;
 class PlayerbotAI;
+class Quest;
 
 struct ItemTemplate;
 struct ParsedItemUsage
@@ -75,6 +76,8 @@ public:
     bool IsBestPoison(ItemTemplate const* proto);
 
     static Bag* GetEquippedQuiver(Player* bot);
+    static bool IsQuestExtraItemWanted(Player* bot, Quest const* quest, uint32 itemId);
+    static uint32 GetQuestExtraItemStock(Player* bot, ItemTemplate const* proto);
     static std::vector<uint32> SpellsUsingItem(uint32 itemId, Player* bot);
     static bool SpellGivesSkillUp(uint32 spellId, Player* bot);
 

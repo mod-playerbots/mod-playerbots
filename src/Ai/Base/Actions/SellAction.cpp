@@ -169,6 +169,9 @@ uint32 SellAction::GetQuestItemRequirement(uint32 itemId)
         }
     }
 
+    if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId))
+        maxRequirement = std::max(maxRequirement, ItemUsageValue::GetQuestExtraItemStock(bot, proto));
+
     return maxRequirement;
 }
 

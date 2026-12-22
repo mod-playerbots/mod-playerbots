@@ -661,7 +661,11 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
         if (!quest)
             continue;
 
-        for (uint8 i = 0; i < 4; i++)
+        // The quest needs its ItemDrop items and reagents, but no RequiredItemId names them.
+        if (ItemUsageValue::IsQuestExtraItemWanted(botAI->GetBot(), quest, itemid))
+            return true;
+
+        for (uint8 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; i++)
         {
             if (quest->RequiredItemId[i] == itemid)
             {

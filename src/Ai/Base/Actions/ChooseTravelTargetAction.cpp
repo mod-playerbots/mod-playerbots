@@ -35,8 +35,7 @@ bool ChooseTravelTargetAction::Execute(Event /*event*/)
 }
 
 // Select a new travel target.
-// Currently this selectes mostly based on priority (current quest > new quest).
-// This works fine because destinations can be full (max 15 bots per quest giver, max 1 bot per quest mob).
+// Currently this selects mostly by priority.
 //
 // Eventually we want to rewrite this to be more intelligent.
 void ChooseTravelTargetAction::getNewTarget(TravelTarget* newTarget, TravelTarget* oldTarget)
@@ -94,30 +93,9 @@ void ChooseTravelTargetAction::getNewTarget(TravelTarget* newTarget, TravelTarge
         //    foundTarget = SetGOTypeTarget(requester, newTarget, GAMEOBJECT_TYPE_MAILBOX, "", false);  //Find a mailbox
         //}
 
-        if (!foundTarget)
-        {
-            // 50% Focus on active quests for money.
-            if (urand(1, 100) > 50)
-            {
-                // 50% Focus on active quests for money.
-                if (urand(1, 100) > 50)
-                {
-                    // Turn in quests for money.
-                    foundTarget = SetQuestTarget(newTarget, true, false, true, true);
-                }
-
-                if (!foundTarget)
-                {
-                    // Find new (low) level quests
-                    foundTarget = SetQuestTarget(newTarget, false, true, false, false);
-                }
-            }
-            else
-            {
-                // Go grind mobs for money
-                foundTarget = SetGrindTarget(newTarget);
-            }
-        }
+        // Go grind mobs for money. 50% chance
+        if (!foundTarget && urand(1, 100) <= 50)
+            foundTarget = SetGrindTarget(newTarget);
     }
 
     //Continue current target. 90% chance
@@ -144,13 +122,6 @@ void ChooseTravelTargetAction::getNewTarget(TravelTarget* newTarget, TravelTarge
             // Go fight a (dungeon boss)
             foundTarget = SetBossTarget(newTarget);
         }
-    }
-
-    //Do quests (start, do, end) 95% chance
-    if (!foundTarget && urand(1, 100) > 5)
-    {
-        // Do any nearby
-        foundTarget = SetQuestTarget(newTarget, false, true, true, true);
     }
 
     //Explore a nearby unexplored area.
@@ -226,30 +197,7 @@ void ChooseTravelTargetAction::ReportTravelTarget(TravelTarget* newTarget, Trave
     if (newTarget->isForced())
         out << "(Forced) ";
 
-    if (destination->getName() == "QuestRelationTravelDestination" ||
-        destination->getName() == "QuestObjectiveTravelDestination")
-    {
-        QuestTravelDestination* QuestDestination = (QuestTravelDestination*)destination;
-        Quest const* quest = QuestDestination->GetQuestTemplate();
-        WorldPosition botLocation(bot);
-        std::string Sub;
-
-        if (newTarget->isGroupCopy())
-            out << "Following group ";
-        else if (oldDestination && oldDestination == destination)
-            out << "Continuing ";
-        else
-            out << "Traveling ";
-
-        out << round(newTarget->getDestination()->distanceTo(&botLocation)) << "y";
-
-        out << " for " << chat->FormatQuest(quest);
-
-        out << " to " << QuestDestination->getTitle();
-
-        botAI->TellMaster(out);
-    }
-    else if (destination->getName() == "RpgTravelDestination")
+    if (destination->getName() == "RpgTravelDestination")
     {
         RpgTravelDestination* RpgDestination = (RpgTravelDestination*)destination;
 
@@ -465,95 +413,6 @@ bool ChooseTravelTargetAction::SetCurrentTarget(TravelTarget* target, TravelTarg
     target->setTarget(oldTarget->getDestination(), availablePoints.front());
     target->setStatus(TRAVEL_STATUS_TRAVEL);
     target->setRetry(false, oldTarget->getRetryCount(false) + 1);
-
-    return target->isActive();
-}
-
-bool ChooseTravelTargetAction::SetQuestTarget(TravelTarget* target, bool /*onlyCompleted*/, bool newQuests, bool activeQuests, bool completedQuests)
-{
-    std::vector<TravelDestination*> activeDestinations;
-    std::vector<WorldPosition*> activePoints;
-    WorldPosition botLocation(bot);
-    bool onlyClassQuest = !urand(0, 10);
-
-    if (newQuests)
-    {
-        // Prefer new quests near the player at lower levels.
-        activeDestinations = TravelMgr::instance().getQuestTravelDestinations(bot, -1, true, false, 400 + bot->GetLevel() * 10);
-    }
-    if (activeQuests || completedQuests)
-    {
-        QuestStatusMap& questMap = bot->getQuestStatusMap();
-        //Find destinations related to the active quests.
-        for (auto& quest : questMap)
-        {
-            if (bot->IsQuestRewarded(quest.first))
-                continue;
-
-            uint32 questId = quest.first;
-            // QuestStatusData* questStatus = &quest.second; //not used, line marked for removal.
-            const auto questTemplate = sObjectMgr->GetQuestTemplate(questId);
-
-            if (!activeQuests && !bot->CanRewardQuest(questTemplate, false))
-                continue;
-
-            if (!completedQuests && bot->CanRewardQuest(questTemplate, false))
-                continue;
-
-            //Find quest takers or objectives
-            std::vector<TravelDestination*> questDestinations = TravelMgr::instance().getQuestTravelDestinations(bot, questId, true, false, 0);
-
-            if (onlyClassQuest && activeDestinations.size() && questDestinations.size()) //Only do class quests if we have any.
-            {
-                if (activeDestinations.front()->GetQuestTemplate()->GetRequiredClasses() && !questTemplate->GetRequiredClasses())
-                    continue;
-
-                if (!activeDestinations.front()->GetQuestTemplate()->GetRequiredClasses() && questTemplate->GetRequiredClasses())
-                    activeDestinations.clear();
-            }
-
-            activeDestinations.insert(activeDestinations.end(), questDestinations.begin(), questDestinations.end());
-        }
-    }
-    if (newQuests && activeDestinations.empty())
-        activeDestinations = TravelMgr::instance().getQuestTravelDestinations(bot, -1, true, false); //If we really don't find any new quests look futher away.
-
-    if (botAI->HasStrategy("debug travel", BotState::BOT_STATE_NON_COMBAT))
-        botAI->TellMasterNoFacing(std::to_string(activeDestinations.size()) + " quest destinations found.");
-
-    if (!getBestDestination(&activeDestinations, &activePoints))
-        return false;
-
-    target->setTarget(activeDestinations.front(), activePoints.front());
-
-    return target->isActive();
-}
-
-bool ChooseTravelTargetAction::SetNewQuestTarget(TravelTarget* target)
-{
-    std::vector<TravelDestination*> activeDestinations;
-    std::vector<WorldPosition*> activePoints;
-
-    WorldPosition botLocation(bot);
-
-    // Find quest givers.
-    std::vector<TravelDestination*> TravelDestinations =
-        TravelMgr::instance().getQuestTravelDestinations(bot, -1, botAI->HasGameClientMaster());
-
-    activeDestinations.insert(activeDestinations.end(), TravelDestinations.begin(), TravelDestinations.end());
-
-    // Pick one good point per destination.
-    for (auto& activeTarget : activeDestinations)
-    {
-        std::vector<WorldPosition*> points = activeTarget->nextPoint(&botLocation);
-        if (!points.empty())
-            activePoints.push_back(points.front());
-    }
-
-    if (!getBestDestination(&activeDestinations, &activePoints))
-        return false;
-
-    target->setTarget(activeDestinations.front(), activePoints.front());
 
     return target->isActive();
 }
@@ -812,19 +671,9 @@ bool ChooseTravelTargetAction::SetNullTarget(TravelTarget* target)
 std::vector<std::string> split(std::string const s, char delim);
 char* strstri(char const* haystack, char const* needle);
 
-TravelDestination* ChooseTravelTargetAction::FindDestination(Player* bot, std::string const name, bool zones, bool npcs, bool quests, bool mobs, bool bosses)
+TravelDestination* ChooseTravelTargetAction::FindDestination(Player* bot, std::string const name, bool zones, bool npcs, bool mobs, bool bosses)
 {
     std::vector<TravelDestination*> dests;
-
-    //Quests
-    if (quests)
-    {
-        for (auto& d : TravelMgr::instance().getQuestTravelDestinations(bot, 0, true, true))
-        {
-            if (strstri(d->getTitle().c_str(), name.c_str()))
-                dests.push_back(d);
-        }
-    }
 
     //Zones
     if (zones)

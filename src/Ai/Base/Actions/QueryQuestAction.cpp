@@ -17,16 +17,7 @@ void QueryQuestAction::TellObjective(std::string const name, uint32 available, u
 bool QueryQuestAction::Execute(Event event)
 {
     Player* bot = botAI->GetBot();
-    WorldPosition botPos(bot);
-    WorldPosition* ptr_botpos = &botPos;
     std::string text = event.getParam();
-    bool travel = false;
-
-    if (text.find("travel") != std::string::npos)
-    {
-        travel = true;
-        chat->eraseAllSubStr(text, " travel");
-    }
 
     PlayerbotChatHandler ch(bot);
     uint32 questId = ch.extractQuestId(text);
@@ -66,41 +57,6 @@ bool QueryQuestAction::Execute(Event event)
             out << "|c00FF0000not completed|r ---";
             botAI->TellMaster(out);
             TellObjectives(questId);
-        }
-
-        if (travel)
-        {
-            uint32 limit = 0;
-            std::vector<TravelDestination*> allDestinations =
-                TravelMgr::instance().getQuestTravelDestinations(bot, questId, true, true, -1);
-
-            std::sort(allDestinations.begin(), allDestinations.end(), [ptr_botpos](TravelDestination* i, TravelDestination* j) {return i->distanceTo(ptr_botpos) < j->distanceTo(ptr_botpos); });
-            for (auto dest : allDestinations)
-            {
-                if (limit > 50)
-                    continue;
-
-                std::ostringstream out;
-
-                uint32 tpoints = dest->getPoints(true).size();
-                uint32 apoints = dest->getPoints().size();
-
-                out << round(dest->distanceTo(&botPos));
-                out << " to " << dest->getTitle();
-                out << " " << apoints;
-
-                if (apoints < tpoints)
-                    out << "/" << tpoints;
-
-                out << " points.";
-
-                if (!dest->isActive(bot))
-                    out << " not active";
-
-                botAI->TellMaster(out);
-
-                limit++;
-            }
         }
 
         return true;

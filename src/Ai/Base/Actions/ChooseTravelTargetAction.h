@@ -27,7 +27,7 @@ public:
     bool Execute(Event event) override;
     bool isUseful() override;
 
-    static TravelDestination* FindDestination(Player* bot, std::string const name, bool zones = true, bool npcs = true, bool quests = true, bool mobs = true, bool bosses = true);
+    static TravelDestination* FindDestination(Player* bot, std::string const name, bool zones = true, bool npcs = true, bool mobs = true, bool bosses = true);
 
 protected:
     void getNewTarget(TravelTarget* newTarget, TravelTarget* oldTarget);
@@ -37,8 +37,6 @@ protected:
     bool getBestDestination(std::vector<TravelDestination*>* activeDestinations, std::vector<WorldPosition*>* activePoints);
     bool SetGroupTarget(TravelTarget* target);
     bool SetCurrentTarget(TravelTarget* target, TravelTarget* oldTarget);
-    bool SetQuestTarget(TravelTarget* target, bool onlyCompleted = false, bool newQuests = true, bool activeQuests = true, bool completedQuests = true);
-    bool SetNewQuestTarget(TravelTarget* target);
     bool SetRpgTarget(TravelTarget* target);
     bool SetGrindTarget(TravelTarget* target);
     bool SetBossTarget(TravelTarget* target);

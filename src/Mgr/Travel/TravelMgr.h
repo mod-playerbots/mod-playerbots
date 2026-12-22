@@ -12,9 +12,12 @@
 #include "GameObject.h"
 #include "GridDefines.h"
 #include "PlayerbotAIConfig.h"
+#include "QuestDef.h"
+#include <array>
 #include <boost/functional/hash.hpp>
 #include <map>
 #include <random>
+#include <unordered_set>
 
 // This include must come after the core headers. On MSVC, <math.h> gives M_PI only when
 // _USE_MATH_DEFINES is set before it. Define.h (included through AiObject.h) sets it.
@@ -27,8 +30,6 @@ class ObjectGuid;
 class Quest;
 class Player;
 class PlayerbotAI;
-
-struct QuestStatusData;
 
 namespace G3D
 {
@@ -67,14 +68,8 @@ enum WorldPositionConst
 enum TravelState
 {
     TRAVEL_STATE_IDLE = 0,
-    TRAVEL_STATE_TRAVEL_PICK_UP_QUEST = 1,
-    TRAVEL_STATE_WORK_PICK_UP_QUEST = 2,
-    TRAVEL_STATE_TRAVEL_DO_QUEST = 3,
-    TRAVEL_STATE_WORK_DO_QUEST = 4,
-    TRAVEL_STATE_TRAVEL_HAND_IN_QUEST = 5,
-    TRAVEL_STATE_WORK_HAND_IN_QUEST = 6,
-    TRAVEL_STATE_TRAVEL_RPG = 7,
-    TRAVEL_STATE_TRAVEL_EXPLORE = 8,
+    TRAVEL_STATE_TRAVEL_RPG = 1,
+    TRAVEL_STATE_TRAVEL_EXPLORE = 2,
     MAX_TRAVEL_STATE
 };
 
@@ -87,16 +82,6 @@ enum TravelStatus
     TRAVEL_STATUS_COOLDOWN = 4,
     TRAVEL_STATUS_EXPIRED = 5,
     MAX_TRAVEL_STATUS
-};
-
-class QuestTravelDestination;
-
-// A quest destination container for quick lookup of all destinations related to a quest.
-struct QuestContainer
-{
-    std::vector<QuestTravelDestination*> questGivers;
-    std::vector<QuestTravelDestination*> questTakers;
-    std::vector<QuestTravelDestination*> questObjectives;
 };
 
 // Extension of WorldLocation with distance functions.
@@ -576,7 +561,6 @@ public:
 
     uint32 getVisitors() { return visitors; }
 
-    virtual Quest const* GetQuestTemplate() { return nullptr; }
     virtual bool isActive([[maybe_unused]] Player* bot) { return false; }
 
     bool isFull(bool ignoreFull = false);
@@ -624,8 +608,6 @@ public:
         cooldownDelay = cooldownDelay1;
     }
 
-    Quest const* GetQuestTemplate() override { return nullptr; }
-
     bool isActive([[maybe_unused]] Player* bot) override { return false; }
 
     std::string const getName() override { return "NullTravelDestination"; }
@@ -633,77 +615,6 @@ public:
 
     bool isIn([[maybe_unused]] WorldPosition* pos, [[maybe_unused]] float radius = 0.f) override { return true; }
     bool isOut([[maybe_unused]] WorldPosition* pos, [[maybe_unused]] float radius = 0.f) override { return false; }
-};
-
-// A travel target specifically related to a quest.
-class QuestTravelDestination : public TravelDestination
-{
-public:
-    QuestTravelDestination(uint32 questId1, float radiusMin1, float radiusMax1);
-
-    Quest const* GetQuestTemplate() override { return questTemplate; }
-
-    bool isActive(Player* bot) override;
-
-    std::string const getName() override { return "QuestTravelDestination"; }
-    int32 getEntry() override { return 0; }
-    std::string const getTitle() override;
-
-protected:
-    uint32 questId;
-    Quest const* questTemplate;
-};
-
-// A quest giver or taker.
-class QuestRelationTravelDestination : public QuestTravelDestination
-{
-public:
-    QuestRelationTravelDestination(uint32 quest_id1, uint32 entry1, uint32 relation1, float radiusMin1,
-                                   float radiusMax1)
-        : QuestTravelDestination(quest_id1, radiusMin1, radiusMax1)
-    {
-        entry = entry1;
-        relation = relation1;
-    }
-
-    bool isActive(Player* bot) override;
-    std::string const getName() override { return "QuestRelationTravelDestination"; }
-    int32 getEntry() override { return entry; }
-    std::string const getTitle() override;
-    virtual uint32 getRelation() { return relation; }
-
-private:
-    uint32 relation;
-    int32 entry;
-};
-
-// A quest objective (creature/gameobject to grind/loot)
-class QuestObjectiveTravelDestination : public QuestTravelDestination
-{
-public:
-    QuestObjectiveTravelDestination(uint32 quest_id1, uint32 entry1, uint32 objective1, float radiusMin1,
-                                    float radiusMax1, uint32 itemId1 = 0)
-        : QuestTravelDestination(quest_id1, radiusMin1, radiusMax1)
-    {
-        objective = objective1;
-        entry = entry1;
-        itemId = itemId1;
-    }
-
-    bool isCreature();
-    uint32 ReqCreature();
-    uint32 ReqGOId();
-    uint32 ReqCount();
-
-    bool isActive(Player* bot) override;
-    std::string const getName() override { return "QuestObjectiveTravelDestination"; }
-    int32 getEntry() override { return entry; }
-    std::string const getTitle() override;
-
-private:
-    uint32 objective;
-    uint32 entry;
-    uint32 itemId = 0;
 };
 
 // A location with rpg target(s) based on race and level
@@ -887,6 +798,27 @@ protected:
     WorldPosition* wPosition = nullptr;
 };
 
+struct QuestSummonAnchor
+{
+    uint32 focusId{0};
+    uint32 creature{0};
+    bool killAnchor{false};
+    // False: the objective is a normal spawned mob, so its presence does not stop a second item use.
+    bool summonsObjective{false};
+};
+
+struct QuestSpawnChoice
+{
+    GuidPosition const* spawn{nullptr};
+    int32 objectiveIdx{0};
+};
+
+struct QuestCraftReagent
+{
+    uint32 item{0};
+    uint32 count{0};
+};
+
 // General container for all travel destinations.
 class TravelMgr
 {
@@ -932,6 +864,32 @@ public:
     bool SelectAuctioneerByMap(Player* bot, NpcLocation& outAuctioneer);
     std::vector<WorldLocation> const& GetLocsPerLevelCache(uint8 level) { return locsPerLevelCache[level]; }
 
+    // The quest objective index. PrepareQuestObjectiveIndex builds it at startup.
+    // A negative entry is a gameobject.
+    std::vector<GuidPosition> const& GetEntrySpawns(int32 entry, uint32 mapId) const;
+    // objectiveFlag is 1 << idx. Item objective i has idx QUEST_OBJECTIVES_COUNT + i.
+    std::vector<int32> const& GetQuestObjectiveEntries(uint32 questId, uint32 objectiveFlag) const;
+    std::vector<int32> const& GetQuestEnderEntries(uint32 questId) const;
+    std::unordered_set<uint32> const& GetQuestTransformSources(uint32 questId) const;
+    QuestSummonAnchor GetQuestSummonAnchor(uint32 questId, uint32 objectiveIdx) const;
+    std::vector<uint32> const& GetQuestKillSources(uint32 questId, uint32 objectiveIdx) const;
+    std::vector<QuestCraftReagent> const& GetQuestCraftReagents(uint32 questId, uint32 itemObjectiveIdx) const;
+    uint32 GetQuestCraftItem(uint32 questId, uint32 itemObjectiveIdx) const;
+    std::vector<QuestCraftReagent> const& GetQuestItemReagents(uint32 questId) const;
+    // Reads the raw quest_template_addon.SpecialFlags & 0x20. The runtime flag is not reliable:
+    // ObjectMgr sets KILL|CAST|SPEAKTO on each quest that has a creature objective.
+    bool IsCastQuest(uint32 questId) const;
+    uint32 GetQuestAreaTrigger(uint32 questId) const;
+
+    QuestSpawnChoice SelectQuestObjectiveSpawn(Player* bot, uint32 questId,
+                                               std::unordered_set<uint64> const& triedSpawns,
+                                               bool ordered = false) const;
+    GuidPosition const* SelectQuestEnderSpawn(Player* bot, uint32 questId,
+                                              std::unordered_set<uint64> const& triedSpawns,
+                                              bool ordered = false) const;
+    static float GetQuestTravelRange(Player* bot);
+    bool IsQuestAreaAllowed(Player* bot, uint32 areaId) const;
+
     template <class D, class W, class URBG>
     void weighted_shuffle(D first, D last, W first_weight, W last_weight, URBG&& g)
     {
@@ -953,12 +911,6 @@ public:
     std::vector<WorldPosition*> getNextPoint(WorldPosition* center, std::vector<WorldPosition*> points,
                                              uint32 amount = 1);
     std::vector<WorldPosition> getNextPoint(WorldPosition center, std::vector<WorldPosition> points, uint32 amount = 1);
-    QuestStatusData* getQuestStatus(Player* bot, uint32 questId);
-    bool getObjectiveStatus(Player* bot, Quest const* pQuest, uint32 objective);
-    uint32 getDialogStatus(Player* pPlayer, int32 questgiver, Quest const* pQuest);
-    std::vector<TravelDestination*> getQuestTravelDestinations(Player* bot, int32 questId = -1, bool ignoreFull = false,
-                                                               bool ignoreInactive = false, float maxDistance = 5000,
-                                                               bool ignoreObjectives = false);
     std::vector<TravelDestination*> getRpgTravelDestinations(Player* bot, bool ignoreFull = false,
                                                              bool ignoreInactive = false, float maxDistance = 5000);
     std::vector<TravelDestination*> getExploreTravelDestinations(Player* bot, bool ignoreFull = false,
@@ -986,13 +938,11 @@ public:
 
     std::vector<uint32> avoidLoaded;
 
-    std::vector<QuestTravelDestination*> questGivers;
     std::vector<RpgTravelDestination*> rpgNpcs;
     std::vector<GrindTravelDestination*> grindMobs;
     std::vector<BossTravelDestination*> bossMobs;
 
     std::unordered_map<uint32, ExploreTravelDestination*> exploreLocs;
-    std::unordered_map<uint32, QuestContainer*> quests;
 
     std::unordered_map<std::pair<uint32, uint32>, std::vector<mapTransfer>, boost::hash<std::pair<uint32, uint32>>>
         mapTransfersMap;
@@ -1011,6 +961,15 @@ private:
     void PrepareZone2LevelBracket();
     void PrepareDestinationCache();
     void PrepareQuestGiverTeleportIndex();
+    void PrepareQuestObjectiveIndex();
+    void FileSpawnPositions(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap);
+    void FileObjectiveEntries(std::unordered_map<int32, std::vector<std::pair<uint32, uint32>>> const& entryMap);
+    size_t GetEntrySpawnCount(int32 entry) const;
+    GuidPosition const* FindNearestSpawn(Player* bot, std::vector<int32> const& entries,
+                                         std::unordered_set<uint64> const& triedSpawns, bool ordered,
+                                         float& nearestDist) const;
+    uint32 GetAreaLevel(uint32 areaId) const;
+    void FileSpawnAreaLevel(GuidPosition const& spawn);
     bool destinationCachesReady = false;
     std::unordered_map<uint32, Creature*> pathingCreatures;
 
@@ -1042,11 +1001,25 @@ private:
     std::map<uint8, std::vector<NpcLocation>> bankerLocsPerLevelCache;
     std::unordered_map<uint32, WorldLocation> bankerEntryToLocation;
     std::map<uint8, std::vector<WorldLocation>> locsPerLevelCache;
-    std::unordered_map<uint32, std::vector<WorldLocation>> creatureSpawnsByTemplate;
     std::map<uint32, LevelBracket> zone2LevelBracket;
     // Quest-giver teleport index, built once at startup by PrepareQuestGiverTeleportIndex.
     // Keyed by (level -> team -> candidates) so the hot path is an O(1) bucket lookup.
     std::map<uint32, std::map<TeamId, std::vector<QuestGiverTeleportCandidate>>> questGiverTeleportIndex;
+
+    // The quest objective index. PrepareQuestObjectiveIndex builds it at startup.
+    std::unordered_map<int32, std::unordered_map<uint32, std::vector<GuidPosition>>> entrySpawns;
+    std::unordered_map<uint64, uint32> spawnAreaLevels;
+    std::unordered_map<uint32, std::unordered_map<uint32, std::vector<int32>>> questObjectiveEntries;
+    std::unordered_map<uint32, std::vector<int32>> questEnderEntries;
+    std::unordered_map<uint32, std::unordered_set<uint32>> questTransformSources;
+    std::unordered_map<uint32, std::array<QuestSummonAnchor, QUEST_OBJECTIVES_COUNT>> questSummonAnchors;
+    std::unordered_map<uint32, std::array<std::vector<uint32>, QUEST_OBJECTIVES_COUNT>> questKillSources;
+    std::unordered_map<uint32, std::vector<QuestCraftReagent>> questItemReagents;
+    std::unordered_map<uint32, std::array<std::vector<QuestCraftReagent>, QUEST_ITEM_OBJECTIVES_COUNT>>
+        questCraftReagents;
+    std::unordered_map<uint32, std::array<uint32, QUEST_ITEM_OBJECTIVES_COUNT>> questCraftItems;
+    std::unordered_set<uint32> castQuests;
+    std::unordered_map<uint32, uint32> questAreaTriggers;
 };
 
 #define sTravelMgr TravelMgr::instance()

@@ -5,6 +5,8 @@
  */
 
 #include "LootObjectStack.h"
+
+#include "ItemUsageValue.h"
 #include "LootMgr.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
@@ -282,6 +284,10 @@ bool LootObject::IsNeededForQuest(Player* bot, uint32 itemId)
 
             return true;
         }
+
+        // The quest needs its ItemDrop items and reagents, but no RequiredItemId names them.
+        if (ItemUsageValue::IsQuestExtraItemWanted(bot, qInfo, itemId))
+            return true;
     }
 
     return false;
