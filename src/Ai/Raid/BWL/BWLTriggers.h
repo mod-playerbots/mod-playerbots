@@ -66,6 +66,13 @@ private:
     const std::string bossName;
 };
 
+class BwlEbonrocShadowTankSwapTrigger : public Trigger
+{
+public:
+    BwlEbonrocShadowTankSwapTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl ebonroc shadow tank swap") {}
+    bool IsActive() override;
+};
+
 // Chromaggus
 
 class BwlAfflictionBronzeTrigger : public Trigger
@@ -88,6 +95,16 @@ class BwlNefarianWildMagicTrigger : public Trigger
 {
 public:
     BwlNefarianWildMagicTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl nefarian wild magic") {}
+    bool IsActive() override;
+};
+
+class BwlNefarianCorruptedTotemTrigger : public Trigger
+{
+public:
+    BwlNefarianCorruptedTotemTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl nefarian corrupted totem", 1 * IN_MILLISECONDS)
+    {
+    }
     bool IsActive() override;
 };
 

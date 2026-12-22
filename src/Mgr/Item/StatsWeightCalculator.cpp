@@ -34,6 +34,20 @@ constexpr uint32 SPELL_POLEAXE_SPECIALIZATION = 12785;
 constexpr uint32 SPELL_NERVES_OF_COLD_STEEL = 50138;
 constexpr uint32 SPELL_SHADOW_FOCUS = 15835;
 constexpr uint32 SPELL_ARCANE_FOCUS = 12840;
+
+// Racial weapon specializations, expertise in points, ranged crit in percent
+constexpr float RACIAL_EXPERTISE_ORC_AXE_FIST = 5.0f;
+constexpr float RACIAL_EXPERTISE_HUMAN_SWORD_MACE = 3.0f;
+constexpr float RACIAL_EXPERTISE_DWARF_MACE = 5.0f;
+constexpr float RACIAL_CRIT_PCT_DWARF_GUN = 1.0f;
+constexpr float RACIAL_CRIT_PCT_TROLL_BOW = 1.0f;
+
+// Threat reduction per percent and magic resistance per point, by role
+constexpr float HEALER_THREAT_REDUCTION_WEIGHT = 2.0f;
+constexpr float HEALER_RESISTANCE_WEIGHT = 1.0f;
+constexpr float CASTER_THREAT_REDUCTION_WEIGHT = 4.0f;
+constexpr float CASTER_RESISTANCE_WEIGHT = 0.5f;
+constexpr float TANK_THREAT_REDUCTION_WEIGHT = -4.0f;
 }
 
 template <size_t Size>
@@ -63,7 +77,10 @@ StatsWeightCalculator::StatsWeightCalculator(Player* player) : player_(player)
     cls = player->getClass();
     lvl = player->GetLevel();
     tab = AiFactory::GetPlayerSpecTab(player);
-    collector_ = std::make_unique<StatsCollector>(type_, cls, lvl);
+    collector_ = std::make_unique<StatsCollector>(type_, cls, lvl, player);
+    // By talent spec, like the weights in GenerateBasicWeights(); type_ follows the strategies
+    healSpec_ = PlayerbotAI::IsHeal(player, true);
+    casterSpec_ = !healSpec_ && PlayerbotAI::IsCaster(player, true);
 
     if (cls == CLASS_DEATH_KNIGHT && tab == DEATH_KNIGHT_TAB_UNHOLY)
         hitOverflowType_ = CollectorType::SPELL;
@@ -101,6 +118,8 @@ float StatsWeightCalculator::CalculateItem(uint32 itemId, int32 randomPropertyId
 
     if (randomPropertyIds != 0)
         CalculateRandomProperty(randomPropertyIds, itemId);
+
+    ApplyRacialWeaponBonus(proto);
 
     bool const checkSetBonus = enable_item_set_bonus_;
     std::array<float, STATS_TYPE_MAX> setBonusStats{};
@@ -575,6 +594,21 @@ void StatsWeightCalculator::GenerateAdditionalWeights(Player* player)
         if (!HasAnySpell(player, SPELL_FEL_ARMOR_RANKS))
             stats_weights_[STATS_TYPE_SPIRIT] -= 0.4f;
     }
+
+    // Healers would rather survive the hits (Greater Resistance), casters shed threat (Enchant Cloak - Subtlety),
+    // tanks want more threat (Enchant Gloves - Threat). Melee and hunters weigh neither.
+    if (healSpec_)
+    {
+        stats_weights_[STATS_TYPE_THREAT_REDUCTION] += HEALER_THREAT_REDUCTION_WEIGHT;
+        stats_weights_[STATS_TYPE_RESISTANCE] += HEALER_RESISTANCE_WEIGHT;
+    }
+    else if (casterSpec_)
+    {
+        stats_weights_[STATS_TYPE_THREAT_REDUCTION] += CASTER_THREAT_REDUCTION_WEIGHT;
+        stats_weights_[STATS_TYPE_RESISTANCE] += CASTER_RESISTANCE_WEIGHT;
+    }
+    else if (type_ == CollectorType::MELEE_TANK)
+        stats_weights_[STATS_TYPE_THREAT_REDUCTION] += TANK_THREAT_REDUCTION_WEIGHT;
 
     if (pvpSpec_ && !exclude_resilience_)
         stats_weights_[STATS_TYPE_RESILIENCE] += 7.0f;
@@ -1081,4 +1115,46 @@ float StatsWeightCalculator::ApplyPreferredSpecWeapons(ItemTemplate const* proto
     }
 
     return 1.0f;
+}
+
+void StatsWeightCalculator::ApplyRacialWeaponBonus(ItemTemplate const* proto)
+{
+    if (proto->Class != ITEM_CLASS_WEAPON)
+        return;
+
+    uint32 const subClass = proto->SubClass;
+    float expertisePoints = 0.0f;
+    float critPct = 0.0f;
+
+    switch (player_->getRace(true))
+    {
+        case RACE_ORC:  // Orc Axe Specialization
+            if (subClass == ITEM_SUBCLASS_WEAPON_AXE || subClass == ITEM_SUBCLASS_WEAPON_AXE2 ||
+                subClass == ITEM_SUBCLASS_WEAPON_FIST)
+                expertisePoints = RACIAL_EXPERTISE_ORC_AXE_FIST;
+            break;
+        case RACE_HUMAN:  // Human Sword & Mace Specialization
+            if (subClass == ITEM_SUBCLASS_WEAPON_SWORD || subClass == ITEM_SUBCLASS_WEAPON_SWORD2 ||
+                subClass == ITEM_SUBCLASS_WEAPON_MACE || subClass == ITEM_SUBCLASS_WEAPON_MACE2)
+                expertisePoints = RACIAL_EXPERTISE_HUMAN_SWORD_MACE;
+            break;
+        case RACE_DWARF:  // Dwarf Mace Specialization + Gun Specialization
+            if (subClass == ITEM_SUBCLASS_WEAPON_MACE || subClass == ITEM_SUBCLASS_WEAPON_MACE2)
+                expertisePoints = RACIAL_EXPERTISE_DWARF_MACE;
+            else if (subClass == ITEM_SUBCLASS_WEAPON_GUN)
+                critPct = RACIAL_CRIT_PCT_DWARF_GUN;
+            break;
+        case RACE_TROLL:  // Troll Bow Specialization
+            if (subClass == ITEM_SUBCLASS_WEAPON_BOW)
+                critPct = RACIAL_CRIT_PCT_TROLL_BOW;
+            break;
+        default:
+            return;
+    }
+
+    if (expertisePoints > 0.0f && (type_ & CollectorType::MELEE))
+        collector_->stats[STATS_TYPE_EXPERTISE] += expertisePoints / player_->GetRatingMultiplier(CR_EXPERTISE);
+
+    if (critPct > 0.0f && (type_ & CollectorType::RANGED))
+        collector_->stats[STATS_TYPE_CRIT] += critPct / player_->GetRatingMultiplier(CR_CRIT_RANGED);
 }

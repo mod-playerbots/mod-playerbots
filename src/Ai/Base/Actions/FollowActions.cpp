@@ -10,102 +10,159 @@
 #include "LastMovementValue.h"
 #include "Map.h"
 #include "MotionMaster.h"
-#include "PathGenerator.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "Transport.h"
+#include "TransportMgr.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 namespace
 {
-    // Without a real path the core moves a unit on a straight spline, through walls and out over drops. A real path
-    // has a point about every 4 yd, so two points over a longer distance are such a spline too.
-    bool WouldMoveInStraightLine(Player* bot, float x, float y, float z)
+constexpr float LIFT_MIN_TRAVEL = 8.0f;
+constexpr float LIFT_LEVEL_HEIGHT = 8.0f;
+constexpr float LIFT_FOLLOW_RANGE = 40.0f;
+constexpr float LIFT_WAIT_DISTANCE = 10.0f;
+constexpr float LANDING_MIN_OFFSET = 0.5f;
+constexpr float LANDING_MAX_REACH = 20.0f;
+
+// Returns false when the master is at the centre, so no direction is known.
+bool LandingTowardMaster(Player* master, WorldPosition const& centre, WorldPosition& landing)
+{
+    float const dx = master->GetPositionX() - centre.GetPositionX();
+    float const dy = master->GetPositionY() - centre.GetPositionY();
+    float const len = std::sqrt(dx * dx + dy * dy);
+    if (len < LANDING_MIN_OFFSET)
+        return false;
+
+    float const reach = std::min(len, LANDING_MAX_REACH);
+    landing = WorldPosition(master->GetMapId(), centre.GetPositionX() + dx / len * reach,
+                            centre.GetPositionY() + dy / len * reach, master->GetPositionZ());
+    return true;
+}
+
+bool IsLift(Transport* transport)
+{
+    if (!transport || !transport->IsStaticTransport())
+        return false;
+
+    TransportAnimation const* animation = sTransportMgr->GetTransportAnimInfo(transport->GetEntry());
+    if (!animation || animation->Path.empty())
+        return false;
+
+    float low = animation->Path.begin()->second->Z;
+    float high = low;
+    for (auto const& [time, node] : animation->Path)
     {
-        constexpr float maxDirectDistance = 8.0f;
-        PathGenerator path(bot);
-        path.CalculatePath(x, y, z);
-        return (path.GetPathType() & PATHFIND_NOPATH) ||
-               (path.GetPath().size() <= 2 && bot->GetExactDist(x, y, z) > maxDirectDistance);
+        low = std::min(low, node->Z);
+        high = std::max(high, node->Z);
     }
 
-    Transport* GetTransportForPosTolerant(Map* map, WorldObject* ref, uint32 phaseMask, float x, float y, float z)
+    return high - low >= LIFT_MIN_TRAVEL;
+}
+}  // namespace
+
+bool FollowAction::FollowOnLift(Player* master)
+{
+    Transport* const masterRide = master->GetTransport();
+    Transport* const botRide = bot->GetTransport();
+
+    if (IsLift(botRide))
     {
-        if (!map || !ref)
-            return nullptr;
+        if (masterRide == botRide)
+            return true;
 
-        std::array<float, 4> const probes = { z, z + 0.5f, z + 1.5f, z - 0.5f };
-        for (float const pz : probes)
-        {
-            if (Transport* t = map->GetTransportForPos(phaseMask, x, y, pz, ref))
-                return t;
-        }
+        WorldPosition const liftFloor = GetLiftFloor(botRide);
+        if (master->GetExactDist2d(liftFloor) < LIFT_FOLLOW_RANGE &&
+            std::fabs(master->GetPositionZ() - bot->GetPositionZ()) > LIFT_LEVEL_HEIGHT)
+            return true;
 
-        return nullptr;
-    }
+        WorldPosition landing(master);
+        LandingTowardMaster(master, liftFloor, landing);
 
-    // Attempts to find a point on the leader's transport that is closer to the bot,
-    // by probing along the segment from master -> bot and returning the last point
-    // that is still detected as being on the expected transport.
-    bool FindBoardingPointOnTransport(Map* map, Transport* expectedTransport, WorldObject* ref,
-        float masterX, float masterY, float masterZ,
-        float botX, float botY, float botZ,
-        float& outX, float& outY, float& outZ)
-    {
-        if (!map || !expectedTransport || !ref)
-            return false;
+        if (LeaveTransport(botRide, landing) == TransportStep::Done)
+            ClearRideState();
 
-        uint32 const phaseMask = ref->GetPhaseMask();
-
-        // Ensure master is actually detected on that transport (tolerant).
-        if (GetTransportForPosTolerant(map, ref, phaseMask, masterX, masterY, masterZ) != expectedTransport)
-            return false;
-
-        // The raycast in GetTransportForPos starts at (z + 2). Probe with a safe Z.
-        float const probeZ = std::max(masterZ, botZ);
-
-        // Adaptive step count: small platforms need tighter sampling.
-        float const dx2 = botX - masterX;
-        float const dy2 = botY - masterY;
-        float const dist2d = std::sqrt(dx2 * dx2 + dy2 * dy2);
-        int32 const steps = std::clamp(static_cast<int32>(dist2d / 0.75f), 10, 28);
-
-        float const dx = (botX - masterX) / static_cast<float>(steps);
-        float const dy = (botY - masterY) / static_cast<float>(steps);
-
-        // Master must actually be on the expected transport for this to work.
-        if (map->GetTransportForPos(ref->GetPhaseMask(), masterX, masterY, probeZ, ref) != expectedTransport)
-            return false;
-
-        float lastX = masterX;
-        float lastY = masterY;
-        bool found = false;
-
-        for (int32 i = 1; i <= steps; ++i)
-        {
-            float const px = masterX + dx * i;
-            float const py = masterY + dy * i;
-
-            Transport* const t = GetTransportForPosTolerant(map, ref, phaseMask, px, py, probeZ);
-            if (t != expectedTransport)
-                break;
-
-            lastX = px;
-            lastY = py;
-            found = true;
-        }
-
-        if (!found)
-            return false;
-
-        outX = lastX;
-        outY = lastY;
-        outZ = masterZ; // keep deck-level Z to encourage stepping onto the platform/boat
         return true;
     }
+
+    Transport* lift = nullptr;
+    if (IsLift(masterRide))
+    {
+        if (bot->GetExactDist2d(GetLiftFloor(masterRide)) < LIFT_FOLLOW_RANGE)
+            lift = masterRide;
+    }
+    else if (std::fabs(master->GetPositionZ() - bot->GetPositionZ()) > LIFT_LEVEL_HEIGHT)
+    {
+        float best = LIFT_FOLLOW_RANGE;
+        for (Transport* transport : bot->GetMap()->GetAllTransports())
+        {
+            if (!transport->IsStaticTransport())
+                continue;
+
+            WorldPosition const liftFloor = GetLiftFloor(transport);
+            if (master->GetExactDist2d(liftFloor) > LIFT_FOLLOW_RANGE)
+                continue;
+
+            float const dist = bot->GetExactDist2d(liftFloor);
+            if (dist >= best || !bot->InSamePhase(transport) || !IsLift(transport))
+                continue;
+
+            best = dist;
+            lift = transport;
+        }
+    }
+
+    if (!lift)
+        return false;
+
+    WorldPosition const liftFloor = GetLiftFloor(lift);
+    float const toLift = bot->GetExactDist2d(liftFloor);
+    if (toLift > LIFT_WAIT_DISTANCE)
+    {
+        float const k = LIFT_WAIT_DISTANCE * 0.8f / toLift;
+        MoveTo(bot->GetMapId(), liftFloor.GetPositionX() + (bot->GetPositionX() - liftFloor.GetPositionX()) * k,
+               liftFloor.GetPositionY() + (bot->GetPositionY() - liftFloor.GetPositionY()) * k, bot->GetPositionZ());
+        return true;
+    }
+
+    switch (BoardLift(lift->GetEntry()))
+    {
+        case TransportStep::Done:
+            AI_VALUE(LastMovement&, "last movement").lastTransportEntry = lift->GetEntry();
+            break;
+        case TransportStep::NotReady:
+            if (bot->isMoving())
+                bot->StopMoving();
+            break;
+        default:
+            break;
+    }
+
+    return true;
+}
+
+bool FollowAction::IsRouteRide(Transport* ride)
+{
+    return AI_VALUE(LastMovement&, "last movement").lastTransportEntry == ride->GetEntry();
+}
+
+bool FollowAction::LeaveMovingTransport(Player* master, Transport* ride)
+{
+    if (!IsTransportStopped(ride))
+        return false;
+
+    WorldPosition landing = GetStopDock(ride);
+    if (landing.GetMapId() == MAPID_INVALID && !LandingTowardMaster(master, GetLiftFloor(ride), landing))
+        return false;
+
+    TransportStep const step = LeaveTransport(ride, landing);
+    if (step == TransportStep::Done)
+        ClearRideState();
+
+    return step != TransportStep::NotReady;
 }
 
 bool FollowAction::Execute(Event /*event*/)
@@ -134,21 +191,31 @@ bool FollowAction::Execute(Event /*event*/)
             masterOnTransport = (transport != nullptr);
         }
 
+        Transport* const botRide = bot->GetTransport();
+        if (botRide && !botRide->IsStaticTransport() && master->GetTransport() != botRide && !IsRouteRide(botRide))
+            return LeaveMovingTransport(master, botRide);
+
+        if (FollowOnLift(master))
+            return true;
+
         // Ignore static transports (elevators/trams): only keep boats/zeppelins here.
         if (transport && transport->IsStaticTransport())
             transport = nullptr;
 
         if (transport && map && bot->GetTransport() != transport)
         {
-            float const botProbeZ = std::max(bot->GetPositionZ(), transport->GetPositionZ());
-            Transport* botSurfaceTransport = GetTransportForPosTolerant(map, bot, bot->GetPhaseMask(),
-                bot->GetPositionX(), bot->GetPositionY(), botProbeZ);
-
-            if (botSurfaceTransport == transport)
+            if (IsStandingOnTransport(transport, bot))
             {
                 transport->AddPassenger(bot, true);
                 bot->StopMovingOnCurrentPos();
                 return true;
+            }
+
+            if (IsMovingAllowed())
+            {
+                TransportStep const step = BoardTransport(transport);
+                if (step == TransportStep::Done || step == TransportStep::Walking)
+                    return true;
             }
 
             float const boardingAssistDistance = 60.0f;
@@ -179,39 +246,34 @@ bool FollowAction::Execute(Event /*event*/)
                     ? MovementPriority::MOVEMENT_COMBAT
                     : MovementPriority::MOVEMENT_NORMAL;
 
-                bool const movingAllowed = IsMovingAllowed();
-                bool const dupMove = IsDuplicateMove(destX, destY, destZ);
-                bool const waiting = IsWaitingForLastMove(priority);
+                if (!IsMovingAllowed())
+                    return false;
 
-                if (movingAllowed && !dupMove && !waiting)
-                {
-                    if (bot->IsSitState())
-                        bot->SetStandState(UNIT_STAND_STATE_STAND);
+                if (!IsMoveAccepted(destX, destY, destZ, priority))
+                    return bot->isMoving();
 
-                    bot->CastStop();
+                if (bot->IsSitState())
+                    bot->SetStandState(UNIT_STAND_STATE_STAND);
 
-                    if (MotionMaster* mm = bot->GetMotionMaster())
-                    {
-                        mm->MovePoint(
-                            /*id*/ 0,
-                            /*coords*/ destX, destY, destZ,
-                            /*forcedMovement*/ FORCED_MOVEMENT_NONE,
-                            /*speed*/ 0.0f,
-                            /*orientation*/ 0.0f,
-                            /*generatePath*/ false,
-                            /*forceDestination*/ false);
-                    }
-                    else
-                        return false;
+                bot->CastStop();
 
-                    float delay = IN_MILLISECONDS * MoveDelay(bot->GetExactDist(destX, destY, destZ));
-                    delay = std::clamp(delay, 0.0f, static_cast<float>(sPlayerbotAIConfig.MaxWaitForMove));
+                MotionMaster* mm = bot->GetMotionMaster();
+                if (!mm)
+                    return false;
 
-                    AI_VALUE(LastMovement&, "last movement")
-                        .Set(mapId, destX, destY, destZ, bot->GetOrientation(), delay, priority);
-                    ClearIdleState();
-                    return true;
-                }
+                mm->MovePoint(
+                    /*id*/ 0,
+                    /*coords*/ destX, destY, destZ,
+                    /*forcedMovement*/ FORCED_MOVEMENT_NONE,
+                    /*speed*/ 0.0f,
+                    /*orientation*/ 0.0f,
+                    /*generatePath*/ false,
+                    /*forceDestination*/ false);
+
+                AI_VALUE(LastMovement&, "last movement")
+                    .Set(mapId, destX, destY, destZ, bot->GetOrientation(), priority);
+                ClearIdleState();
+                return true;
             }
         }
     }
@@ -229,43 +291,25 @@ bool FollowAction::Execute(Event /*event*/)
             return false;
 
         MovementPriority priority = botAI->GetState() == BOT_STATE_COMBAT ? MovementPriority::MOVEMENT_COMBAT : MovementPriority::MOVEMENT_NORMAL;
-        float x = loc.GetPositionX();
-        float y = loc.GetPositionY();
-        float z = loc.GetPositionZ();
-        // Other players see a straight spline in a battleground, so cut it to one step. The route is searched again
-        // from there, and a step usually has one.
-        if (bot->InBattleground() && IsMovingAllowed() && !IsDuplicateMove(x, y, z) &&
-            !IsWaitingForLastMove(priority))
-        {
-            float const distance = bot->GetExactDist(x, y, z);
-            if (distance > sPlayerbotAIConfig.SpellDistance && WouldMoveInStraightLine(bot, x, y, z))
-            {
-                float const fraction = sPlayerbotAIConfig.SpellDistance / distance;
-                x = bot->GetPositionX() + (x - bot->GetPositionX()) * fraction;
-                y = bot->GetPositionY() + (y - bot->GetPositionY()) * fraction;
-                z = bot->GetPositionZ() + (z - bot->GetPositionZ()) * fraction;
-                float ground = INVALID_HEIGHT;
-                bot->UpdateAllowedPositionZ(x, y, z, &ground);
-                // There is no floor below a point inside a hill.
-                if (ground <= INVALID_HEIGHT)
-                    z = std::max(z, bot->GetMap()->GetGridHeight(x, y));
+        float const x = loc.GetPositionX();
+        float const y = loc.GetPositionY();
+        float const z = loc.GetPositionZ();
 
-                // Not taken: a step over 45 degrees (a cliff hop) or under a yard, except in water. The formation spot
-                // is recorded as the last move, so the search repeats after it changes or MaxWaitForMove.
-                constexpr float minRun = 1.0f;
-                constexpr float maxSlope = 1.0f;
-                float const run = bot->GetExactDist2d(x, y);
-                if (!bot->IsInWater() && (run < minRun || std::abs(z - bot->GetPositionZ()) > run * maxSlope))
-                {
-                    AI_VALUE(LastMovement&, "last movement")
-                        .Set(loc.GetMapId(), loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ(),
-                             bot->GetOrientation(), 0.0f, priority);
-                    return false;
-                }
-            }
-        }
+        // A far spot uses MoveTo and the travel graph. A near spot with no mesh path is refused, because the
+        // engine then moves the bot in a straight line through the terrain.
+        bool const walking = loc.GetMapId() == bot->GetMapId() && !bot->IsFlying() && !bot->isSwimming() &&
+                             !bot->GetVehicle() && !bot->GetTransport();
+        if (walking && bot->GetExactDist(x, y, z) > sPlayerbotAIConfig.SightDistance)
+            moved = MoveTo(loc.GetMapId(), x, y, z, false, false, false, false, priority, true);
+        else if (!IsMoveAccepted(x, y, z, priority))
+            moved = false;
+        else if (walking && !HasGroundPath("formation", x, y, z))
+            moved = false;
+        else
+            moved = MoveTo(loc.GetMapId(), x, y, z, false, false, false, true, priority, true);
 
-        moved = MoveTo(loc.GetMapId(), x, y, z, false, false, false, true, priority, true);
+        if (moved)
+            LogMoveSpline("formation", botAI->GetMaster());
     }
 
     // This section has been commented out because it was forcing the pet to
@@ -316,6 +360,24 @@ bool FollowAction::isUseful()
 
         if (fTarget->GetGUID() == bot->GetGUID())
             return false;
+    }
+
+    Player* master = botAI->GetMaster();
+    if (master && master->IsInWorld() && master->GetMapId() == bot->GetMapId())
+    {
+        Transport* const masterRide = master->GetTransport();
+        Transport* const botRide = bot->GetTransport();
+        if (masterRide != botRide)
+        {
+            if (IsLift(botRide))
+                return true;
+
+            if (botRide && !botRide->IsStaticTransport() && !IsRouteRide(botRide))
+                return true;
+
+            if (IsLift(masterRide) && bot->GetExactDist2d(GetLiftFloor(masterRide)) < LIFT_FOLLOW_RANGE)
+                return true;
+        }
     }
 
     float distance = 0.f;

@@ -22,6 +22,7 @@
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
 #include "SpellAuras.h"
+#include "SpellHistory.h"
 #include "Util.h"
 #include "WorldPacket.h"
 #include <stack>
@@ -418,6 +419,7 @@ public:
     void HandleMasterIncomingPacket(WorldPacket const& packet);
     void HandleMasterOutgoingPacket(WorldPacket const& packet);
     void HandleTeleportAck();
+    void TeleportTo(WorldLocation loc, bool resetAI = false);
     void ChangeEngine(BotState type);
     void ChangeEngineOnCombat();
     void ChangeEngineOnNonCombat();
@@ -510,10 +512,13 @@ public:
     Item* FindAmmo() const;
     Item* FindBandage() const;
     Item* FindOpenableItem() const;
+    Item* FindOpenJunkItem() const;
     Item* FindLockedItem() const;
     Item* FindConsumable(uint32 itemId) const;
     Item* FindStoneFor(Item* weapon) const;
     Item* FindOilFor(Item* weapon) const;
+    Item* FindDeadlyPoison() const { return FindHighestRankPoison(true); }
+    Item* FindInstantPoison() const { return FindHighestRankPoison(false); }
     void ImbueItem(Item* item, uint32 targetFlag, ObjectGuid targetGUID);
     void ImbueItem(Item* item, uint8 targetInventorySlot);
     void ImbueItem(Item* item, Unit* target);
@@ -609,6 +614,14 @@ public:
     std::vector<Item*> GetInventoryAndEquippedItems();
     std::vector<Item*> GetInventoryItems();
     uint32 GetInventoryItemsCountWithId(uint32 itemId);
+
+    /**
+     * Consolidate all stackable items in the bot's bags: merge partial stacks of the same
+     * entry into the fullest stacks until at most one partial stack remains per entry
+     * (the client's "Consolidate" button; WotLK has no server-side equivalent). Uses the
+     * core's SwapItem merge path, so no quest/progress hooks fire for moved stacks.
+     */
+    void ConsolidateItems();
     bool HasItemInInventory(uint32 itemId);
     std::vector<std::pair<Quest const*, uint32>> GetCurrentQuestsRequiringItemId(uint32 itemId);
     uint32 GetReactDelay();
@@ -642,6 +655,8 @@ private:
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
     void UpdateAIGroupMaster();
     Item* FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const;
+    void ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const;
+    Item* FindHighestRankPoison(bool deadly) const;
     void HandleCommands();
     void HandleCommand(uint32 type, std::string const& text, Player& fromPlayer, const uint32 lang = LANG_UNIVERSAL);
     inline bool IsValidUnit(Unit const* unit) const

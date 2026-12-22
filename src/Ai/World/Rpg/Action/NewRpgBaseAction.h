@@ -32,31 +32,30 @@ class NewRpgBaseAction : public MovementAction
 public:
     NewRpgBaseAction(PlayerbotAI* botAI, std::string name) : MovementAction(botAI, name) {}
 
+    bool isUseful() override;
+
 protected:
     /* MOVEMENT RELATED */
     bool MoveFarTo(WorldPosition dest);
     bool MoveWorldObjectTo(ObjectGuid guid, float distance = INTERACTION_DISTANCE);
     bool MoveRandomNear(float moveStep = 50.0f, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, WorldObject* center = nullptr);
-    bool ForceToWait(uint32 duration, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
 
     /* QUEST RELATED CHECK */
-    ObjectGuid ChooseNpcOrGameObjectToInteract(bool questgiverOnly = false, float distanceLimit = 0.0f);
-    bool HasQuestToAcceptOrReward(WorldObject* object);
+    bool IsQuestAcceptableFromMenu(uint32 questId, Quest const* quest);
     bool InteractWithNpcOrGameObjectForQuest(ObjectGuid guid);
-    bool CanInteractWithQuestGiver(Object* questGiver);
     bool IsWithinInteractionDist(Object* object);
     uint32 BestRewardIndex(Quest const* quest);
-    bool IsQuestWorthDoing(Quest const* quest);
-    bool IsQuestCapableDoing(Quest const* quest);
 
     /* QUEST RELATED ACTION */
     bool SearchQuestGiverAndAcceptOrReward();
+    static constexpr uint32 questGiverStayTime = 5 * 1000;
     bool AcceptQuest(Quest const* quest, ObjectGuid guid);
     bool TurnInQuest(Quest const* quest, ObjectGuid guid);
     bool OrganizeQuestLog();
 
 protected:
     bool GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector<POIInfo>& poiInfo, bool toComplete = false);
+    bool AddQuestPoi(QuestPOI const& poi, std::vector<POIInfo>& poiInfo);
     static WorldPosition SelectRandomGrindPos(Player* bot);
     static WorldPosition SelectRandomCampPos(Player* bot);
     bool SelectRandomFlightTaxiNode(uint32& flightMasterEntry, WorldPosition& flightMasterPos, std::vector<uint32>& path);
@@ -74,6 +73,12 @@ protected:
     // the teleport fires, but long enough that a genuine long
     // walk that is slowly making progress never triggers it.
     const uint32 stuckTime = 90 * IN_MILLISECONDS;
+
+    /* FOR QUEST GIVER */
+    // Time on one giver, walking and interacting, after which it is skipped until the next IDLE.
+    const uint32 questGiverGiveUpTime = 60 * IN_MILLISECONDS;
+    // A longer pause (combat, eating) starts the timer over.
+    const uint32 questGiverRetryGap = 5 * IN_MILLISECONDS;
 };
 
 #endif

@@ -51,6 +51,13 @@ reviews:
         strategy/action/trigger names that cannot be managed through chat; and gameplay changes such as
         fleeing, item evaluation, selfbot behavior, or core-hook alignment.
 
+    - label: "Added translation"
+      instructions: |
+        Apply this label when the PR adds or changes rows in the ai_playerbot_texts table:
+        an INSERT INTO ai_playerbot_texts, or an UPDATE that sets text_loc1 to text_loc8,
+        in a SQL file under data/sql/playerbots/updates/.
+        Do not apply it when the PR changes only C++ code or SQL for other tables.
+
   pre_merge_checks:
     docstrings:
       mode: "off"
@@ -173,8 +180,6 @@ reviews:
           arbitrary decision; collect candidates and choose by the real criterion.
         - Anything a bot says in chat goes through GetBotTextOrDefault with an English
           fallback and a translation SQL update under data/sql/playerbots/updates/.
-        - Expensive or behavior-changing features are opt-in via playerbots.conf.dist; flag
-          shared-code changes that ship ungated alongside a gated feature.
 
         AI wiring (unregistered names compile but silently never run; check these first):
         - Every new action name is registered in src/Ai/Base/ActionContext.h (creators["name"])

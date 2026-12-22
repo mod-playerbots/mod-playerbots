@@ -50,7 +50,7 @@ void HealPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode(
             "party member to heal out of spell range",
             {
-                NextAction("reach party member to heal", ACTION_EMERGENCY + 3)
+                NextAction("reach party member to heal", ACTION_MOVE + 9)
             }
         )
     );

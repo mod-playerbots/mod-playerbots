@@ -109,7 +109,7 @@ public:
     bool EnableICCBuffs;
     bool AllowAccountBots, AllowGuildBots, AllowTrustedAccountBots;
     bool RandomBotGuildNearby, RandomBotInvitePlayer, InviteChat;
-    uint32 GlobalCoolDown, ReactDelay, MaxWaitForMove, DisableMoveSplinePath, MaxMovementSearchTime, ExpireActionTime,
+    uint32 GlobalCoolDown, ReactDelay, MaxWaitForMove, DisableMoveSplinePath, ExpireActionTime,
         DispelAuraDuration, PassiveDelay, RepeatDelay, ErrorDelay, RpgDelay, SitDelay, ReturnDelay, LootDelay;
     bool DynamicReactDelay;
     float SightDistance, SpellDistance, ReactDistance, GrindDistance, LootDistance, ShootDistance, FleeDistance,
@@ -120,6 +120,7 @@ public:
     bool AutoSaveMana;
     uint32 SaveManaThreshold;
     AutoPartyBuffMode AutoGreaterBlessings;
+    uint32 BlessingRefreshThresholdSeconds;
     AutoPartyBuffMode AutoPartyBuffs;
     bool TellWhenMissingBuffReagents;
     uint32 MissingBuffReagentMessageCooldown;
@@ -159,18 +160,19 @@ public:
     float RandomGearLoweringChance;
     int32 RandomGearQualityLimit;
     int32 RandomGearScoreLimit;
+    float RandomGearScoreRatio;
     bool PreferClassArmorType;
     bool PreferredSpecWeapons;
     float RandomBotMinLevelChance, RandomBotMaxLevelChance;
     float RandomBotRpgChance;
     uint32 MinRandomBots, MaxRandomBots;
+    uint32 RandomBotCountMode;
     uint32 RandomBotUpdateInterval, RandomBotCountChangeMinInterval, RandomBotCountChangeMaxInterval;
-    uint32 MinRandomBotInWorldTime, MaxRandomBotInWorldTime;
+    uint32 RandomBotCountMinTime, RandomBotCountMaxTime;
     uint32 MinRandomBotRandomizeTime, MaxRandomBotRandomizeTime;
     uint32 MinRandomBotChangeStrategyTime, MaxRandomBotChangeStrategyTime;
     uint32 MinRandomBotReviveTime, MaxRandomBotReviveTime;
     uint32 MinRandomBotTeleportInterval, MaxRandomBotTeleportInterval;
-    uint32 PermanentlyInWorldTime;
     uint32 MinRandomBotPvpTime, MaxRandomBotPvpTime;
     uint32 RandomBotsPerInterval;
     uint32 RandomBotPrintStatsInterval;
@@ -314,8 +316,6 @@ public:
     uint32 LimitEnchantExpansion;
     uint32 LimitGearExpansion;
     uint32 RandomBotStartingLevel;
-    bool EnablePeriodicOnlineOffline;
-    float PeriodicOnlineOfflineRatio;
     bool GearScoreCheck;
     bool RandomBotPreQuests;
     bool BotSendMailEnabled;
@@ -399,6 +399,9 @@ public:
     bool EnableNewRpgStrategy;
     float RpgTargetSearchDistance;
     bool CollectDetailedQuestStats;
+    bool EnableTravelNodes;
+    uint32 TravelNodeProbeSteps;
+    float TravelNodeDirectDistance;
     std::unordered_map<NewRpgStatus, uint32> RpgStatusProbWeight;
     bool SyncLevelWithPlayers;
     bool RandomBotConcentrateInPlayerZone;

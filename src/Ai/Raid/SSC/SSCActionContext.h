@@ -19,6 +19,8 @@ public:
         creators["ssc reset encounter states"] =
             &RaidSscActionContext::ssc_reset_encounter_states;
 
+        creators["ssc assign class roles"] = &RaidSscActionContext::ssc_assign_class_roles;
+
         // Trash
         creators["underbog colossus escape toxic pool"] =
             &RaidSscActionContext::underbog_colossus_escape_toxic_pool;
@@ -39,11 +41,17 @@ public:
         creators["hydross the unstable misdirect to tank"] =
             &RaidSscActionContext::hydross_the_unstable_misdirect_to_tank;
 
-        creators["hydross the unstable stop attacking upon phase change"] =
-            &RaidSscActionContext::hydross_the_unstable_stop_attacking_upon_phase_change;
+        creators["hydross the unstable stop attacking"] =
+            &RaidSscActionContext::hydross_the_unstable_stop_attacking;
+
+        creators["hydross the unstable select target for hold"] =
+            &RaidSscActionContext::hydross_the_unstable_select_target_for_hold;
 
         creators["hydross the unstable manage phase timers"] =
             &RaidSscActionContext::hydross_the_unstable_manage_phase_timers;
+
+        creators["hydross the unstable set pet stance"] =
+            &RaidSscActionContext::hydross_the_unstable_set_pet_stance;
 
         // The Lurker Below
         creators["the lurker below run around behind boss"] =
@@ -71,9 +79,6 @@ public:
         creators["leotheras the blind warlock tank attack demon form"] =
             &RaidSscActionContext::leotheras_the_blind_warlock_tank_attack_demon_form;
 
-        creators["leotheras the blind tanks build rage on demon form"] =
-            &RaidSscActionContext::leotheras_the_blind_tanks_build_rage_on_demon_form;
-
         creators["leotheras the blind ranged keep distance"] =
             &RaidSscActionContext::leotheras_the_blind_ranged_keep_distance;
 
@@ -95,11 +100,23 @@ public:
         creators["leotheras the blind misdirect demon form to tank"] =
             &RaidSscActionContext::leotheras_the_blind_misdirect_demon_form_to_tank;
 
-        creators["leotheras the blind melee stop attacking"] =
-            &RaidSscActionContext::leotheras_the_blind_melee_stop_attacking;
+        creators["leotheras the blind stop attacking"] =
+            &RaidSscActionContext::leotheras_the_blind_stop_attacking;
 
-        creators["leotheras the blind manage dps wait timers"] =
-            &RaidSscActionContext::leotheras_the_blind_manage_dps_wait_timers;
+        creators["leotheras the blind select target for hold"] =
+            &RaidSscActionContext::leotheras_the_blind_select_target_for_hold;
+
+        creators["leotheras the blind manage dps hold timers"] =
+            &RaidSscActionContext::leotheras_the_blind_manage_dps_hold_timers;
+
+        creators["leotheras the blind set pet stance"] =
+            &RaidSscActionContext::leotheras_the_blind_set_pet_stance;
+
+        creators["leotheras the blind command pet target"] =
+            &RaidSscActionContext::leotheras_the_blind_command_pet_target;
+
+        creators["leotheras the blind announce class roles"] =
+            &RaidSscActionContext::leotheras_the_blind_announce_class_roles;
 
         // Fathom-Lord Karathress
         creators["fathom-lord karathress tanks position targets"] =
@@ -108,14 +125,26 @@ public:
         creators["fathom-lord karathress position caribdis tank healer"] =
             &RaidSscActionContext::fathom_lord_karathress_position_caribdis_tank_healer;
 
+        creators["fathom-lord karathress heal caribdis tank"] =
+            &RaidSscActionContext::fathom_lord_karathress_heal_caribdis_tank;
+
         creators["fathom-lord karathress misdirect to tanks"] =
             &RaidSscActionContext::fathom_lord_karathress_misdirect_to_tanks;
 
         creators["fathom-lord karathress assign dps priority"] =
             &RaidSscActionContext::fathom_lord_karathress_assign_dps_priority;
 
+        creators["fathom-lord karathress select target for hold"] =
+            &RaidSscActionContext::fathom_lord_karathress_select_target_for_hold;
+
         creators["fathom-lord karathress manage dps timer"] =
             &RaidSscActionContext::fathom_lord_karathress_manage_dps_timer;
+
+        creators["fathom-lord karathress set pet stance"] =
+            &RaidSscActionContext::fathom_lord_karathress_set_pet_stance;
+
+        creators["fathom-lord karathress command pet target"] =
+            &RaidSscActionContext::fathom_lord_karathress_command_pet_target;
 
         creators["fathom-lord karathress spread ranged"] =
             &RaidSscActionContext::fathom_lord_karathress_spread_ranged;
@@ -197,6 +226,9 @@ public:
         creators["lady vashj destroy tainted core"] =
             &RaidSscActionContext::lady_vashj_destroy_tainted_core;
 
+        creators["lady vashj set pet stance"] =
+            &RaidSscActionContext::lady_vashj_set_pet_stance;
+
         creators["lady vashj command pet target"] =
             &RaidSscActionContext::lady_vashj_command_pet_target;
 
@@ -224,6 +256,10 @@ private:
     static Action* ssc_reset_encounter_states(PlayerbotAI* botAI)
     {
         return new SscResetEncounterStatesAction(botAI);
+    }
+    static Action* ssc_assign_class_roles(PlayerbotAI* botAI)
+    {
+        return new SscAssignClassRolesAction(botAI);
     }
 
     // Trash
@@ -257,14 +293,21 @@ private:
     {
         return new HydrossTheUnstableMisdirectToTankAction(botAI);
     }
-    static Action* hydross_the_unstable_stop_attacking_upon_phase_change(PlayerbotAI* botAI)
+    static Action* hydross_the_unstable_stop_attacking(PlayerbotAI* botAI)
     {
-        return new SscStopAttackingAction(
-            botAI, "hydross the unstable stop attacking upon phase change");
+        return new HydrossTheUnstableStopAttackingAction(botAI);
+    }
+    static Action* hydross_the_unstable_select_target_for_hold(PlayerbotAI* botAI)
+    {
+        return new HydrossTheUnstableSelectTargetForHoldAction(botAI);
     }
     static Action* hydross_the_unstable_manage_phase_timers(PlayerbotAI* botAI)
     {
         return new HydrossTheUnstableManagePhaseTimersAction(botAI);
+    }
+    static Action* hydross_the_unstable_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new HydrossTheUnstableSetPetStanceAction(botAI);
     }
 
     // The Lurker Below
@@ -304,10 +347,6 @@ private:
     {
         return new LeotherasTheBlindWarlockTankAttackDemonFormAction(botAI);
     }
-    static Action* leotheras_the_blind_tanks_build_rage_on_demon_form(PlayerbotAI* botAI)
-    {
-        return new LeotherasTheBlindTanksBuildRageOnDemonFormAction(botAI);
-    }
     static Action* leotheras_the_blind_ranged_keep_distance(PlayerbotAI* botAI)
     {
         return new LeotherasTheBlindRangedKeepDistanceAction(botAI);
@@ -336,13 +375,29 @@ private:
     {
         return new LeotherasTheBlindMisdirectDemonFormToTankAction(botAI);
     }
-    static Action* leotheras_the_blind_melee_stop_attacking(PlayerbotAI* botAI)
+    static Action* leotheras_the_blind_stop_attacking(PlayerbotAI* botAI)
     {
-        return new SscStopAttackingAction(botAI, "leotheras the blind melee stop attacking");
+        return new SscStopAttackingAction(botAI, "leotheras the blind stop attacking");
     }
-    static Action* leotheras_the_blind_manage_dps_wait_timers(PlayerbotAI* botAI)
+    static Action* leotheras_the_blind_select_target_for_hold(PlayerbotAI* botAI)
     {
-        return new LeotherasTheBlindManageDpsWaitTimersAction(botAI);
+        return new LeotherasTheBlindSelectTargetForHoldAction(botAI);
+    }
+    static Action* leotheras_the_blind_manage_dps_hold_timers(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindManageDpsHoldTimersAction(botAI);
+    }
+    static Action* leotheras_the_blind_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindSetPetStanceAction(botAI);
+    }
+    static Action* leotheras_the_blind_command_pet_target(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindCommandPetTargetAction(botAI);
+    }
+    static Action* leotheras_the_blind_announce_class_roles(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindAnnounceClassRolesAction(botAI);
     }
 
     // Fathom-Lord Karathress
@@ -354,6 +409,10 @@ private:
     {
         return new FathomLordKarathressPositionCaribdisTankHealerAction(botAI);
     }
+    static Action* fathom_lord_karathress_heal_caribdis_tank(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressHealCaribdisTankAction(botAI);
+    }
     static Action* fathom_lord_karathress_misdirect_to_tanks(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressMisdirectToTanksAction(botAI);
@@ -362,9 +421,22 @@ private:
     {
         return new FathomLordKarathressAssignDpsPriorityAction(botAI);
     }
+    static Action* fathom_lord_karathress_select_target_for_hold(PlayerbotAI* botAI)
+    {
+        return new SscSelectTargetForHoldAction(
+            botAI, "fathom-lord karathress select target for hold");
+    }
     static Action* fathom_lord_karathress_manage_dps_timer(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressManageDpsTimerAction(botAI);
+    }
+    static Action* fathom_lord_karathress_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressSetPetStanceAction(botAI);
+    }
+    static Action* fathom_lord_karathress_command_pet_target(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressCommandPetTargetAction(botAI);
     }
     static Action* fathom_lord_karathress_spread_ranged(PlayerbotAI* botAI)
     {
@@ -393,7 +465,8 @@ private:
     static Action* morogrim_tidewalker_misdirect_to_main_tank(PlayerbotAI* botAI)
     {
         return new SscMisdirectToMainTankAction(
-            botAI, "morogrim tidewalker misdirect to main tank", "morogrim tidewalker");
+            botAI, "morogrim tidewalker misdirect to main tank",
+            SscHelpers::SscBosses::DATA_MOROGRIM_TIDEWALKER);
     }
 
     // Lady Vashj <Coilfang Matron>
@@ -436,7 +509,8 @@ private:
     static Action* lady_vashj_misdirect_to_main_tank(PlayerbotAI* botAI)
     {
         return new SscMisdirectToMainTankAction(
-            botAI, "lady vashj misdirect to main tank", "lady vashj");
+            botAI, "lady vashj misdirect to main tank",
+            SscHelpers::SscBosses::DATA_LADY_VASHJ);
     }
     static Action* lady_vashj_assign_target_priority(PlayerbotAI* botAI)
     {
@@ -477,6 +551,10 @@ private:
     static Action* lady_vashj_destroy_tainted_core(PlayerbotAI* botAI)
     {
         return new LadyVashjDestroyTaintedCoreAction(botAI);
+    }
+    static Action* lady_vashj_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new LadyVashjSetPetStanceAction(botAI);
     }
     static Action* lady_vashj_command_pet_target(PlayerbotAI* botAI)
     {

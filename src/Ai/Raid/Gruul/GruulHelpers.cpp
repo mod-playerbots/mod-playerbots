@@ -5,30 +5,55 @@
  */
 
 #include "GruulHelpers.h"
-#include "AiFactory.h"
+#include "Map.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 #include <algorithm>
+#include <cmath>
 #include <limits>
-#include <list>
+#include <mutex>
+#include <unordered_map>
+
+using namespace EncounterHelpers;
 
 namespace GruulHelpers
 {
+
+// Shared
+
+namespace
+{
+
+std::mutex gruulStateMutex;
+std::unordered_map<uint32, GruulInstanceState> gruulStates;
+
+} // end anonymous namespace (Shared)
+
+Unit* GetGruulsLairBoss(Player* bot, GruulBosses boss)
+{
+    if (boss == GruulBosses::DATA_HIGH_KING_MAULGAR)
+        return GetMaulgarCouncilMember(bot, GruulNpcs::NPC_HIGH_KING_MAULGAR);
+
+    if (!IsBossInProgress(bot, MAP_GRUULS_LAIR, Id(boss)))
+        return nullptr;
+
+    return FindThreatTarget(bot, "gruul the dragonkiller");
+}
 
 // High King Maulgar
 
 bool IsMaulgarTank(Player* bot)
 {
-    // Note: IsMainTank() is not necessarily a tank (by either strategy or spec). It can be anybody
-    // with the main tank flag. Raid strategies will have problems with non-tank main tanks so this
-    // assumes you are using a real tank for your main tank.
+    // IsMainTank() is true for anybody with the main tank flag, even a non-tank. Raid strategies
+    // will have problems with that, so this assumes you are using a real tank for your main tank.
     return PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot);
 }
 
 bool IsOlmTank(Player* bot)
 {
-    // Although passing true for indexLivingOnly means a death will swap the Blindeye tank to Olm,
-    // this is intended since Blindeye dies first and Olm is more important to control anyway.
+    // If the Olm tank dies, the Blindeye tank takes over Olm. This is intended because Blindeye
+    // dies first and Olm is more important to control.
     return PlayerbotAI::IsAssistTankOfIndex(bot, 0, true);
 }
 
@@ -37,149 +62,146 @@ bool IsBlindeyeTank(Player* bot)
     return PlayerbotAI::IsAssistTankOfIndex(bot, 1, true);
 }
 
-ObjectGuid FindKroshMageTankGuid(Player* bot)
+bool UpdateGruulClassRoles(PlayerbotAI* botAI)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return ObjectGuid::Empty;
+    GruulInstanceState& state = GruulState(botAI->GetBot()->GetInstanceId());
+    return UpdateClassRoleAssignments(botAI, MAP_GRUULS_LAIR, {
+        { KROSH_MAGE_TANK_ROLE, state.kroshMageTank },
+        { KIGGLER_MOONKIN_TANK_ROLE, state.kigglerMoonkinTank },
+    });
+}
 
-    // If an assistant Mage (player or bot) is found, return immediately.
-    // Otherwise, return the bot Mage with the highest HP as fallback.
-    Player* highestHpBotMage = nullptr;
-    uint32 highestHp = 0;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != GRUUL_MAP_ID ||
-            member->getClass() != CLASS_MAGE)
-        {
-            continue;
-        }
-
-        if (group->IsAssistant(member->GetGUID()))
-            return member->GetGUID();
-
-        if (!GET_PLAYERBOT_AI(member))
-            continue;
-
-        uint32 const hp = member->GetMaxHealth();
-        if (!highestHpBotMage || hp > highestHp)
-        {
-            highestHpBotMage = member;
-            highestHp = hp;
-        }
-    }
-
-    return highestHpBotMage ? highestHpBotMage->GetGUID() : ObjectGuid::Empty;
+bool UpdateMaulgarClassRoleAnnouncement(PlayerbotAI* botAI)
+{
+    GruulInstanceState& state = GruulState(botAI->GetBot()->GetInstanceId());
+    return UpdateClassRoleAnnouncement(
+        botAI, Id(GruulNpcs::NPC_HIGH_KING_MAULGAR), MAULGAR_SPAWN_POSITION,
+        MAULGAR_CLASS_ROLE_ANNOUNCE_DISTANCE, MAULGAR_CLASS_ROLE_REARM_DISTANCE, {
+            { KROSH_MAGE_TANK_ROLE, state.kroshMageTank },
+            { KIGGLER_MOONKIN_TANK_ROLE, state.kigglerMoonkinTank },
+        });
 }
 
 Player* GetKroshMageTank(PlayerbotAI* botAI)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    ObjectGuid const guid = AI_VALUE(ObjectGuid, "high king maulgar krosh mage tank");
-
-    return guid.IsEmpty() ? nullptr : ObjectAccessor::FindPlayer(guid);
+    Player* bot = botAI->GetBot();
+    GruulInstanceState const* state = FindGruulState(bot->GetInstanceId());
+    return state ? GetClassRolePlayer(bot, state->kroshMageTank) : nullptr;
 }
 
 bool IsKroshMageTank(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    return bot->getClass() == CLASS_MAGE && GetKroshMageTank(botAI) == bot;
-}
+    if (bot->getClass() != CLASS_MAGE)
+        return false;
 
-ObjectGuid FindKigglerMoonkinTankGuid(Player* bot)
-{
-    Group* group = bot->GetGroup();
-    if (!group)
-        return ObjectGuid::Empty;
-
-    // If an assistant Balance Druid (player or bot) is found, return immediately.
-    // Otherwise, return the bot Balance Druid with the highest HP as fallback.
-    Player* highestHpBotMoonkin = nullptr;
-    uint32 highestHp = 0;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != GRUUL_MAP_ID ||
-            member->getClass() != CLASS_DRUID ||
-            AiFactory::GetPlayerSpecTab(member) != DRUID_TAB_BALANCE)
-        {
-            continue;
-        }
-
-        if (group->IsAssistant(member->GetGUID()))
-            return member->GetGUID();
-
-        if (!GET_PLAYERBOT_AI(member))
-            continue;
-
-        uint32 const hp = member->GetMaxHealth();
-        if (!highestHpBotMoonkin || hp > highestHp)
-        {
-            highestHpBotMoonkin = member;
-            highestHp = hp;
-        }
-    }
-
-    return highestHpBotMoonkin ? highestHpBotMoonkin->GetGUID() : ObjectGuid::Empty;
+    GruulInstanceState const* state = FindGruulState(bot->GetInstanceId());
+    return state && IsClassRolePlayer(bot, state->kroshMageTank);
 }
 
 Player* GetKigglerMoonkinTank(PlayerbotAI* botAI)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    ObjectGuid const guid = AI_VALUE(ObjectGuid, "high king maulgar kiggler moonkin tank");
-
-    return guid.IsEmpty() ? nullptr : ObjectAccessor::FindPlayer(guid);
+    Player* bot = botAI->GetBot();
+    GruulInstanceState const* state = FindGruulState(bot->GetInstanceId());
+    return state ? GetClassRolePlayer(bot, state->kigglerMoonkinTank) : nullptr;
 }
 
 bool IsKigglerMoonkinTank(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    return bot->getClass() == CLASS_DRUID && GetKigglerMoonkinTank(botAI) == bot;
+    if (bot->getClass() != CLASS_DRUID)
+        return false;
+
+    GruulInstanceState const* state = FindGruulState(bot->GetInstanceId());
+    return state && IsClassRolePlayer(bot, state->kigglerMoonkinTank);
 }
 
-GuidVector FindNearbyWildFelStalkerGuids(Player* bot)
+// Sorted by GUID so every warlock indexes the same Fel Stalker.
+GuidVector FindWildFelStalkerGuids(Player* bot)
 {
-    if (bot->GetMapId() != GRUUL_MAP_ID)
+    if (bot->GetMapId() != MAP_GRUULS_LAIR)
         return {};
 
-    std::list<Creature*> creatureList;
-    bot->GetCreatureListWithEntryInGrid(
-        creatureList, Id(GruulNpcs::NPC_WILD_FEL_STALKER), WILD_FEL_STALKER_SEARCH_RADIUS);
+    GuidVector guids = FindCreatureGuidsAround(
+        bot, MAULGAR_SPAWN_POSITION, WILD_FEL_STALKER_SEARCH_RADIUS,
+        { Id(GruulNpcs::NPC_WILD_FEL_STALKER) });
 
-    GuidVector guids;
-    guids.reserve(creatureList.size());
-    for (Creature* creature : creatureList)
-    {
-        if (creature && creature->IsAlive())
-            guids.push_back(creature->GetGUID());
-    }
-
-    std::sort(guids.begin(), guids.end(), [](ObjectGuid const& lhs, ObjectGuid const& rhs)
-    {
-        return lhs.GetCounter() < rhs.GetCounter();
-    });
-
+    std::sort(guids.begin(), guids.end());
     return guids;
 }
 
-std::vector<Unit*> GetNearbyWildFelStalkers(PlayerbotAI* botAI)
+std::vector<Unit*> GetWildFelStalkers(Player* bot)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    auto const& guids = AI_VALUE_REF(GuidVector, "high king maulgar wild fel stalkers");
+    GuidVector const& guids = GetInstanceObjectList(
+        GruulState(bot->GetInstanceId()).wildFelStalkers, WILD_FEL_STALKER_CACHE_INTERVAL_MS, bot,
+        FindWildFelStalkerGuids);
 
     std::vector<Unit*> felStalkers;
     felStalkers.reserve(guids.size());
     for (ObjectGuid const& guid : guids)
     {
-        Unit* felStalker = botAI->GetUnit(guid);
+        Creature* felStalker = ObjectAccessor::GetCreature(*bot, guid);
         if (felStalker && felStalker->IsAlive())
             felStalkers.push_back(felStalker);
     }
 
     return felStalkers;
+}
+
+GuidVector FindMaulgarCouncilGuids(Player* bot)
+{
+    std::vector<uint32> const entries = {
+        Id(GruulNpcs::NPC_HIGH_KING_MAULGAR),
+        Id(GruulNpcs::NPC_KROSH_FIREHAND),
+        Id(GruulNpcs::NPC_OLM_THE_SUMMONER),
+        Id(GruulNpcs::NPC_KIGGLER_THE_CRAZED),
+        Id(GruulNpcs::NPC_BLINDEYE_THE_SEER),
+    };
+
+    return FindCreatureGuidsAround(
+        bot, MAULGAR_SPAWN_POSITION, MAULGAR_COUNCIL_SEARCH_RADIUS, entries);
+}
+
+Unit* GetMaulgarCouncilMember(Player* bot, GruulNpcs npc)
+{
+    if (!IsBossInProgress(bot, MAP_GRUULS_LAIR, Id(GruulBosses::DATA_HIGH_KING_MAULGAR)))
+        return nullptr;
+
+    GuidVector const& guids = GetInstanceObjectList(
+        GruulState(bot->GetInstanceId()).maulgarCouncil, MAULGAR_COUNCIL_CACHE_INTERVAL_MS, bot,
+        FindMaulgarCouncilGuids);
+    for (ObjectGuid const& guid : guids)
+    {
+        if (guid.GetEntry() != Id(npc))
+            continue;
+
+        Creature* member = ObjectAccessor::GetCreature(*bot, guid);
+        return member && member->IsAlive() && member->IsInWorld() ? member : nullptr;
+    }
+
+    return nullptr;
+}
+
+// Pets follow the ranged kill order, which includes Krosh. He casts Blast Wave only when a player
+// is close to him, so pets are usually safe.
+Unit* GetMaulgarPetTarget(Player* bot, Creature* pet)
+{
+    if (!pet)
+        return nullptr;
+
+    Unit* target = nullptr;
+    if (Unit* blindeye = GetMaulgarCouncilMember(bot, GruulNpcs::NPC_BLINDEYE_THE_SEER))
+        target = blindeye;
+    else if (Unit* olm = GetMaulgarCouncilMember(bot, GruulNpcs::NPC_OLM_THE_SUMMONER))
+        target = olm;
+    else if (Unit* krosh = GetMaulgarCouncilMember(bot, GruulNpcs::NPC_KROSH_FIREHAND))
+        target = krosh;
+    else if (Unit* kiggler = GetMaulgarCouncilMember(bot, GruulNpcs::NPC_KIGGLER_THE_CRAZED))
+        target = kiggler;
+    else if (Unit* maulgar = GetGruulsLairBoss(bot, GruulBosses::DATA_HIGH_KING_MAULGAR))
+        target = maulgar;
+
+    return target && pet->IsValidAttackTarget(target) ? target : nullptr;
 }
 
 // Gruul the Dragonkiller
@@ -191,7 +213,7 @@ std::vector<Position> const& GetCaveInPositions(PlayerbotAI* botAI)
     return botAI->GetAiObjectContext()
         ->GetValue<std::vector<Position>>("gruul the dragonkiller cave in")->RefGet();
 }
-}
+} // end anonymous namespace (Gruul the Dragonkiller)
 
 bool GetNearestCaveInPosition(PlayerbotAI* botAI, Position& pool)
 {
@@ -233,6 +255,50 @@ bool HasGroundSlam(Player* bot)
 {
     return bot->HasAura(Id(GruulSpells::SPELL_GROUND_SLAM_1)) ||
         bot->HasAura(Id(GruulSpells::SPELL_GROUND_SLAM_2));
+}
+
+// Bots can path through gameobjects, such as the portcullis to Gruul's room, because the navmesh
+// doesn't include them. The core's collision check does, so it is used here.
+bool CanMoveStraightTo(Player* bot, Position const& destination)
+{
+    float x = destination.GetPositionX();
+    float y = destination.GetPositionY();
+    float z = bot->GetMapWaterOrGroundLevel(x, y, bot->GetPositionZ());
+    if (z <= INVALID_HEIGHT)
+        z = bot->GetPositionZ();
+
+    if (!bot->GetMap()->CanReachPositionAndGetValidCoords(bot, x, y, z, true, false))
+        return false;
+
+    // If the path is incomplete, the check still passes but moves the point short of the
+    // destination, so make sure it stayed close.
+    return std::hypot(x - destination.GetPositionX(), y - destination.GetPositionY()) <=
+        GRUUL_SHATTER_STEP_TOLERANCE;
+}
+
+// Shared encounter state
+
+GruulInstanceState& GruulState(uint32 instanceId)
+{
+    std::lock_guard lock(gruulStateMutex);
+    return gruulStates[instanceId];
+}
+
+GruulInstanceState* FindGruulState(uint32 instanceId)
+{
+    std::lock_guard lock(gruulStateMutex);
+    auto it = gruulStates.find(instanceId);
+    return it != gruulStates.end() ? &it->second : nullptr;
+}
+
+void GruulResetInstance(uint32 instanceId)
+{
+    GruulInstanceState* state = FindGruulState(instanceId);
+    if (!state)
+        return;
+
+    ResetInstanceObjectList(state->maulgarCouncil);
+    ResetInstanceObjectList(state->wildFelStalkers);
 }
 
 }

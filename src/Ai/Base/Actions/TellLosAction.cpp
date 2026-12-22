@@ -10,6 +10,7 @@
 #include "ItemTemplate.h"
 #include "ObjectMgr.h"
 #include "Playerbots.h"
+#include "RandomItemMgr.h"
 #include "StatsWeightCalculator.h"
 #include "World.h"
 #include <charconv>
@@ -172,10 +173,30 @@ bool TellCalculateItemAction::Execute(Event event)
     if (!proto)
         return false;
 
-    float score = calculator.CalculateItem(item.itemId, item.randomPropertyId);
+    // A token has no stats, so score the best item that the bot can get from the token
+    ItemTemplate const* scoredProto = proto;
+    float bestScore = 0.0f;
+    for (uint32 rewardId : sRandomItemMgr.GetTokenRewardsFor(proto->ItemId, bot))
+    {
+        ItemTemplate const* rewardProto = sObjectMgr->GetItemTemplate(rewardId);
+        if (!rewardProto || bot->CanUseItem(rewardProto) != EQUIP_ERR_OK)
+            continue;
+
+        float const rewardScore = calculator.CalculateItem(rewardId);
+        if (rewardScore > bestScore)
+        {
+            bestScore = rewardScore;
+            scoredProto = rewardProto;
+        }
+    }
+
+    // Score the chosen item last because the stat breakdown below uses the stats of the last calculation
+    float score = calculator.CalculateItem(scoredProto->ItemId, item.randomPropertyId);
 
     std::ostringstream out;
     out << "Calculated score of " << chat->FormatItem(proto) << " : " << score;
+    if (scoredProto != proto)
+        out << " (as " << chat->FormatItem(scoredProto) << ")";
     botAI->TellMasterNoFacing(out.str());
 
     // Per-stat breakdown (value * weight = contribution) so score tuning is verifiable.
@@ -187,7 +208,7 @@ bool TellCalculateItemAction::Execute(Event event)
         "dodge",     "parry",      "block_value",   "block_rating",    "resilience",
         "health_regen", "spell_power", "spell_penetration", "heal_power", "mana_regen",
         "attack_power", "armor_penetration", "expertise", "melee_dps", "ranged_dps",
-        "bonus"
+        "threat_reduction", "resistance", "bonus"
     };
     // clang-format on
     static_assert(std::size(statNames) == STATS_TYPE_MAX, "statNames must stay in sync with StatsType");

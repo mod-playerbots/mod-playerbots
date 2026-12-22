@@ -22,7 +22,7 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, TkHelpers::TK_MAP_ID) &&
+        return EncounterHelpers::IsEncounterInProgress(bot, MAP_TEMPEST_KEEP) &&
             IsActiveInEncounter();
     }
 
@@ -44,6 +44,14 @@ public:
     // This is to address a fringe wipe scenario during Kael'thas.
     TempestKeepStuckFallingTrigger(PlayerbotAI* botAI)
         : Trigger(botAI, "tempest keep stuck falling", 1000) {}
+    bool IsActive() override;
+};
+
+class TempestKeepClassRolesShouldBeAssignedTrigger : public Trigger
+{
+public:
+    TempestKeepClassRolesShouldBeAssignedTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "tempest keep class roles should be assigned", 1000) {}
     bool IsActive() override;
 };
 
