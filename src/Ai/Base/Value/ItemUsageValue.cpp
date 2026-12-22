@@ -1072,7 +1072,7 @@ bool ItemUsageValue::IsClassSpell(SpellInfo const* spellInfo)
     if (spellInfo->SpellFamilyName != SPELLFAMILY_GENERIC)
         return true;
 
-    // Inferno has no spell family; a class skill line, which no profession spell has, marks it.
+    // Inferno has no spell family, so fall back to its class skill line.
     SkillLineAbilityMapBounds bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spellInfo->Id);
     for (auto itr = bounds.first; itr != bounds.second; ++itr)
     {

@@ -276,7 +276,7 @@ bool MaintenanceAction::Execute(Event /*event*/)
             factory.ApplyEnchantAndGemsNew();
     }
 
-    // After the spells and glyphs: outside its fixed list, InitReagents() gives only what a known spell still needs.
+    // After the spells and glyphs, because InitReagents reads them.
     if (!botAI->IsAltBot() || sPlayerbotAIConfig.AltMaintenanceReagents)
         factory.InitReagents();
 

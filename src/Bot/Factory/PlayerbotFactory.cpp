@@ -1038,7 +1038,7 @@ void PlayerbotFactory::Randomize(bool incremental)
     InitGlyphs();
     // bot->SaveToDB(false, false);
 
-    // After the glyphs: outside its fixed list, InitReagents() skips a spell that a glyph makes free of reagents.
+    // After InitGlyphs, because InitReagents reads the glyphs.
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reagents");
     LOG_DEBUG("playerbots", "Initializing reagents...");
     InitReagents();
@@ -4506,8 +4506,8 @@ void PlayerbotFactory::InitReagents()
             StoreItem(item.first, count);
     }
 
-    // One stack of every other reagent a known class spell uses (Fish Oil, Light Feather), picked like
-    // ItemUsageValue::SpellsUsingItem so SellAction keeps it. The walk skips spells that create an item.
+    // One stack of each other reagent a known class spell uses (Fish Oil, Light Feather).
+    // SellAction keeps these, because ItemUsageValue::SpellsUsingItem counts their spells too.
     for (auto const& [spellId, playerSpell] : bot->GetSpellMap())
     {
         if (playerSpell->State == PLAYERSPELL_REMOVED || !playerSpell->Active)
@@ -4517,10 +4517,11 @@ void PlayerbotFactory::InitReagents()
         if (!spellInfo || !ItemUsageValue::IsClassSpell(spellInfo) || bot->CanNoReagentCast(spellInfo))
             continue;
 
-        // An outgrown rank (Prayer of Fortitude 1 uses Holy Candle) is no longer cast.
+        // Lower ranks stay active and some use an older reagent, so skip ones the bot has outgrown.
         bool outgrown = false;
         for (SpellInfo const* next = spellInfo->GetNextRankSpell(); next && !outgrown; next = next->GetNextRankSpell())
             outgrown = bot->HasSpell(next->Id);
+
         if (outgrown)
             continue;
 
