@@ -56,4 +56,40 @@ public:
     float GetValue(Action* action) override;
 };
 
+// DPS on a Wyrmguard waits until tanks hold all of them 23 yd apart, for 20 s at most: a tank that cannot spread them
+// must not leave the raid idle.
+class DeathTalonWyrmguardDpsHoldMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardDpsHoldMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard dps hold") {}
+    float GetValue(Action* action) override;
+};
+
+// No bot opens on the pack or on Krixix while Ebonroc can reach it. It also sees the chat commands: both engines pass
+// them. It only scales; the chat actions whisper the refusal and note the release (follow, stay, go, summon).
+class DeathTalonWyrmguardEbonrocHoldMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardEbonrocHoldMultiplier(PlayerbotAI* botAI)
+        : Multiplier(botAI, "death talon wyrmguard ebonroc hold")
+    {
+    }
+    float GetValue(Action* action) override;
+};
+
+class DeathTalonWyrmguardTankMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardTankMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard tank") {}
+    float GetValue(Action* action) override;
+};
+
+// The raid does not follow the leader past its wait line while the leader walks up to the pack.
+class DeathTalonWyrmguardRaidWaitMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardRaidWaitMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard raid wait") {}
+    float GetValue(Action* action) override;
+};
+
 #endif

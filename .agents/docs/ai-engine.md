@@ -73,7 +73,12 @@ change, confirm:
   `ChatTriggerContext.h` and handled in `ChatCommandHandlerStrategy.cpp`.
 - Every `NextAction("...")`, `TriggerNode("...")`, and `engine->addStrategy("...")` matches a
   registered creator exactly. Default strategy sets live in `src/Bot/Factory/AiFactory.cpp`;
-  instance strategies are added and removed in balance by `ApplyInstanceStrategies()`.
+  instance strategies are added and removed in balance by `ApplyInstanceStrategies()` in the
+  combat, non-combat and reaction engines. The reaction engine takes most chat commands first and
+  resets the shared chat trigger, so an instance strategy that answers a chat command adds its
+  nodes in `InitReactionTriggers` as well as `InitTriggers`. `co` and `nc` change only the combat
+  and non-combat engines, so an instance strategy stays in the reaction engine until the next map
+  change or reset.
 - A strategy that overrides `InitTriggers()` chains the parent's, or intentionally replaces it and
   says so.
 - Removed features leave no orphaned `creators[]` entries behind, and a new primitive is not added

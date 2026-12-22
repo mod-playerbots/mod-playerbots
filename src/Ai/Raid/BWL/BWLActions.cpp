@@ -7,6 +7,9 @@
 #include "BWLActions.h"
 #include "BWLHelpers.h"
 #include "EncounterHelpers.h"
+#include "LastMovementValue.h"
+#include "MotionMaster.h"
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
 
@@ -14,6 +17,8 @@ using namespace BlackwingLairHelpers;
 using namespace EncounterHelpers;
 
 static constexpr float INCREMENTAL_MOVE_STEP_DISTANCE = 3.0f;
+// Straight on, then 45 and 90 degrees to each side: a step slides around a drake.
+static constexpr float STEP_ANGLE_OFFSETS[] = {0.0f, M_PI_4, -M_PI_4, M_PI_2, -M_PI_2};
 
 static constexpr float RAZORGORE_CONE_RADIUS = 15.0f;
 static constexpr float RAZORGORE_CONE_ARC = M_PI;
@@ -307,83 +312,288 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 
 // Trash
 
-static constexpr float WYRMGUARD_SAFE_DISTANCE = 16.0f;
+// The spread walks this far past the gap to the distance, because the Wyrmguard follows a step behind.
+static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
 
-Unit* BwlDeathTalonWyrmguardTankMoveAwayAction::GetTarget()
+bool BwlDeathTalonWyrmguardStartHoldAction::Execute(Event /*event*/)
 {
-    // Find a nearby wyrmguard within 16 yards being tanked by someone else
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
-    {
-        Unit* unit = ref->GetOwner();
-        if (!unit || !unit->IsAlive() || unit->GetEntry() != static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD))
-            continue;
-        if (bot->GetDistance2d(unit) > WYRMGUARD_SAFE_DISTANCE)
-            continue;
-        Unit* victim = unit->GetVictim();
-        if (victim && victim != bot && victim->IsPlayer() && PlayerbotAI::IsTank(victim->ToPlayer()))
-            return unit;
-    }
-    return nullptr;
+    return StartWyrmguardHold(botAI);
 }
 
-bool BwlDeathTalonWyrmguardTankMoveAwayAction::isUseful()
+bool BwlDeathTalonWyrmguardResetAction::Execute(Event /*event*/)
 {
-    if (!GetTarget())
+    return ResetWyrmguardInstance(botAI);
+}
+
+bool BwlDeathTalonWyrmguardMarkAction::Execute(Event /*event*/)
+{
+    return MarkWyrmguards(botAI);
+}
+
+bool BwlDeathTalonWyrmguardHoldSelectAction::Execute(Event /*event*/)
+{
+    bool acted = SelectTarget(botAI, GetWyrmguardKillTarget(GetWyrmguardAttackers(botAI)));
+    for (Unit* wyrmguard : GetEngagedPackWyrmguards(bot))
+    {
+        if (IsAttackingTarget(bot, wyrmguard))
+            acted |= StopAttackingTarget(bot, wyrmguard);
+    }
+    return acted;
+}
+
+bool BwlDeathTalonWyrmguardTakeAction::Execute(Event event)
+{
+    Unit* wyrmguard = GetAssignedWyrmguard(botAI);
+    if (!wyrmguard)
         return false;
 
-    // Must be actively tanking a wyrmguard before moving away from another tank's
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
+    if (AI_VALUE(Unit*, "current target") != wyrmguard && !Attack(wyrmguard))
+        return false;
+
+    return wyrmguard->GetVictim() == bot || botAI->DoSpecificAction("taunt spell", event, true);
+}
+
+// The point the collision check returns decides whether a step goes towards a drake, not the point aimed at.
+static bool GetStepEndAwayFromDrakes(Player* bot, std::vector<Unit*> const& drakes, float& x, float& y, float& z)
+{
+    return bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                                                          bot->GetPositionZ(), x, y, z) &&
+           !IsStepTowardsDrake(bot, drakes, x, y);
+}
+
+bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
+{
+    Unit* wyrmguard = GetAssignedWyrmguard(botAI);
+    Unit const* other = wyrmguard ? FindWyrmguardToSpreadFrom(botAI, wyrmguard) : nullptr;
+    if (!other || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
+        return false;
+
+    // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the distance. An off-tank
+    // walks out to its own side, the others away from the nearest Wyrmguard.
+    float angle = other->GetAngle(bot);
+    float side = 0.0f;
+    bool const offTank = GetWyrmguardSideAngle(botAI, angle, &side);
+    float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + WYRMGUARD_SPREAD_MARGIN;
+
+    // An off-tank tries straight out and 45 degrees to each side, in mirrored order for slot 1 and 2. 90 degrees
+    // would take it back towards the foot or the raid.
+    float const diagonal = M_PI_4;
+    std::vector<float> const offsets =
+        offTank ? std::vector<float>{0.0f, side * diagonal, -side * diagonal}
+                : std::vector<float>(std::begin(STEP_ANGLE_OFFSETS), std::end(STEP_ANGLE_OFFSETS));
+
+    std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
+    for (float offset : offsets)
     {
-        Unit* unit = ref->GetOwner();
-        if (unit && unit->IsAlive() && unit->GetEntry() == static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD) &&
-            unit->GetVictim() == bot)
+        Position const destination(bot->GetPositionX() + distance * cos(angle + offset),
+                                   bot->GetPositionY() + distance * sin(angle + offset), bot->GetPositionZ());
+        float x;
+        float y;
+        bool backwards;
+        float z = bot->GetPositionZ();
+        if (!GetStepToPosition(bot, destination, 0.0f, wyrmguard, x, y, backwards) ||
+            !GetStepEndAwayFromDrakes(bot, drakes, x, y, z))
+            continue;
+
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
+                   backwards))
             return true;
     }
     return false;
 }
 
-bool BwlDeathTalonWyrmguardTankMoveAwayAction::Execute(Event /*event*/)
+bool BwlDeathTalonWyrmguardRangedMoveAwayAction::MoveAwayFromWyrmguard(Unit* wyrmguard, float distance)
 {
-    Unit* target = GetTarget();
-    if (!target)
+    if (!IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
         return false;
 
-    float distToTravel = WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target);
-    if (distToTravel <= 0.0f)
-        return false;
+    std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
+    float const baseAngle = wyrmguard->GetAngle(bot);
 
-    return MoveAway(target, distToTravel);
+    for (float offset : STEP_ANGLE_OFFSETS)
+    {
+        float const angle = baseAngle + offset;
+        float x = bot->GetPositionX() + distance * cos(angle);
+        float y = bot->GetPositionY() + distance * sin(angle);
+        float z = bot->GetPositionZ();
+        if (!GetStepEndAwayFromDrakes(bot, drakes, x, y, z))
+            continue;
+
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, true, MovementPriority::MOVEMENT_FORCED, true))
+            return true;
+    }
+    return false;
 }
 
 Unit* BwlDeathTalonWyrmguardRangedMoveAwayAction::GetTarget()
 {
-    // Find the closest wyrmguard within 16 yards
-    Unit* closest = nullptr;
-    float closestDist = WYRMGUARD_SAFE_DISTANCE;
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
-    {
-        Unit* unit = ref->GetOwner();
-        if (!unit || !unit->IsAlive() || unit->GetEntry() != static_cast<uint32>(BlackwingLairNPCs::NPC_DEATH_TALON_WYRMGUARD))
-            continue;
-        float dist = bot->GetDistance2d(unit);
-        if (dist < closestDist)
-        {
-            closestDist = dist;
-            closest = unit;
-        }
-    }
-    return closest;
+    return FindWyrmguardToMoveAwayFrom(botAI);
 }
 
 bool BwlDeathTalonWyrmguardRangedMoveAwayAction::Execute(Event /*event*/)
 {
     Unit* target = GetTarget();
-    if (!target || target->GetVictim() == bot)
+    return target && MoveAwayFromWyrmguard(target, WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target));
+}
+
+// A tank with a Wyrmguard on it near the foot runs towards the raid. It runs forward while the pack is far behind and
+// backs up when the pack is close, until the Wyrmguards it holds are far enough from the foot of Ebonroc's ramp.
+bool BwlDeathTalonWyrmguardPullBackAction::Execute(Event /*event*/)
+{
+    Unit* wyrmguard = FindWyrmguardToPullBack(botAI);
+    if (!wyrmguard || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
         return false;
 
-    float distToTravel = WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target);
-    if (distToTravel <= 0.0f)
+    Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
+    float const angle = GetWyrmguardPullBackAngle(botAI);
+    float const distance = WYRMGUARD_PULL_BACK_DISTANCE + WYRMGUARD_PULL_BACK_REACH;
+
+    std::vector<Unit*> const drakes = GetUnengagedDrakes(bot);
+    for (float offset : STEP_ANGLE_OFFSETS)
+    {
+        Position const destination(foot.GetPositionX() + distance * cos(angle + offset),
+                                   foot.GetPositionY() + distance * sin(angle + offset), bot->GetPositionZ());
+        float x;
+        float y;
+        bool backwards;
+        float z = bot->GetPositionZ();
+        if (!GetStepToPosition(bot, destination, 0.0f, wyrmguard, x, y, backwards) ||
+            !GetStepEndAwayFromDrakes(bot, drakes, x, y, z))
+            continue;
+
+        if (MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
+                   backwards))
+            return true;
+    }
+    return false;
+}
+
+bool BwlDeathTalonWyrmguardEbonrocCallAction::Execute(Event /*event*/)
+{
+    WyrmguardEbonrocCall const call = GetDueWyrmguardEbonrocCall(botAI);
+    std::string text;
+    switch (call)
+    {
+        case WyrmguardEbonrocCall::Wait:
+            text = PlayerbotTextMgr::instance().GetBotTextOrDefault("bwl_wyrmguard_ebonroc_wait",
+                                                                    "Wait, Ebonroc is close to the pack.", {});
+            break;
+        case WyrmguardEbonrocCall::Position:
+            text = PlayerbotTextMgr::instance().GetBotTextOrDefault("bwl_wyrmguard_tanks_position",
+                                                                    "Wait, the tanks are getting into position.", {});
+            break;
+        case WyrmguardEbonrocCall::Clear:
+            text = PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                "bwl_wyrmguard_ebonroc_clear", "Clear, Ebonroc is walking away. Pull them back to the tanks.", {});
+            break;
+        default:
+            return false;
+    }
+
+    Group* group = bot->GetGroup();
+    if (!group || !(group->isRaidGroup() ? botAI->SayToRaid(text) : botAI->SayToParty(text)))
         return false;
 
-    return MoveAway(target, distToTravel);
+    NoteWyrmguardEbonrocCall(botAI, call);
+    return true;
+}
+
+// A follow movement or another move runs on after the follow action is stopped: end it, unless it goes to the target.
+static void StopStrayMovement(Player* bot, LastMovement& lastMove, Position const& target)
+{
+    bool const follows = bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE;
+    bool const goesThere =
+        lastMove.lastMoveShort.GetExactDist2d(target.GetPositionX(), target.GetPositionY()) < WYRMGUARD_STATION_RADIUS;
+    if (!follows && (!bot->isMoving() || goesThere))
+        return;
+
+    bot->GetMotionMaster()->Clear();
+    bot->StopMoving();
+    lastMove.msTime = 0;
+}
+
+bool BwlDeathTalonWyrmguardWaitFollowAction::isUseful()
+{
+    Position point;
+    return GetWyrmguardWaitPoint(botAI, point);
+}
+
+bool BwlDeathTalonWyrmguardWaitFollowAction::Execute(Event /*event*/)
+{
+    Position point;
+    if (!GetWyrmguardWaitPoint(botAI, point))
+        return false;
+
+    // A follow movement that runs on would carry the bot past the point.
+    if (bot->GetExactDist2d(point) < WYRMGUARD_STATION_RADIUS)
+    {
+        if (!bot->isMoving())
+            return false;
+
+        bot->GetMotionMaster()->Clear();
+        bot->StopMoving();
+        return true;
+    }
+
+    if (!IsMovingAllowed())
+        return false;
+
+    StopStrayMovement(bot, AI_VALUE(LastMovement&, "last movement"), point);
+    return MoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false, false,
+                  false, false, MovementPriority::MOVEMENT_NORMAL, true);
+}
+
+bool BwlDeathTalonWyrmguardReleaseAction::isUseful()
+{
+    Position point;
+    return bot->GetMapId() == BWL_MAP_ID && (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point));
+}
+
+bool BwlDeathTalonWyrmguardReleaseAction::Execute(Event /*event*/)
+{
+    NoteWyrmguardRelease(botAI);
+    return false;
+}
+
+bool BwlDeathTalonWyrmguardCommandHeldAction::isUseful()
+{
+    // The base action of a pull or tank attack command acts on tanks only.
+    return bot->GetMapId() == BWL_MAP_ID && (commandedAction == "attack my target" || PlayerbotAI::IsTank(bot)) &&
+           !IsEbonrocClearForPull(bot);
+}
+
+bool BwlDeathTalonWyrmguardCommandHeldAction::Execute(Event event)
+{
+    Player* requester = event.getOwner() ? event.getOwner() : GetMaster();
+    bool const pullMyTarget = commandedAction == "pull my target";
+    Unit* target = pullMyTarget ? (requester ? requester->GetSelectedUnit() : nullptr)
+                                : GetWyrmguardCommandTarget(botAI, commandedAction);
+    if (!IsWyrmguardTagHeld(botAI, target))
+        return false;
+
+    if (pullMyTarget)
+        NoteWyrmguardHeldPull(botAI, target);
+
+    // One answer per player and command: the other bots take the same command in the same moment.
+    if (requester && NoteWyrmguardRefusal(botAI, requester, commandedAction))
+        botAI->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                           "bwl_wyrmguard_command_held",
+                           "Not yet, Ebonroc is close to the pack. Wait until he walks back up his ramp.", {}),
+                       requester->GetName());
+
+    return true;
+}
+
+// The two other owners wait on each side of the point where the pull back ends, so that the Wyrmguards
+// arrive within taunt reach of them and far from the healers and the DPS.
+bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)
+{
+    Position station;
+    if (!IsMovingAllowed() || !GetWyrmguardStation(botAI, station) ||
+        bot->GetExactDist2d(station) < WYRMGUARD_STATION_RADIUS)
+        return false;
+
+    StopStrayMovement(bot, AI_VALUE(LastMovement&, "last movement"), station);
+    return MoveTo(bot->GetMapId(), station.GetPositionX(), station.GetPositionY(), station.GetPositionZ(), false,
+                  false, false, false, MovementPriority::MOVEMENT_NORMAL, true);
 }
