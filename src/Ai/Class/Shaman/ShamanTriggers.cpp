@@ -437,9 +437,9 @@ static bool IsOnTremorDuty(PlayerbotAI* botAI)
         if (!shaman->HasSpell(SPELL_TREMOR_TOTEM_RANK_1) || !HasEarthTotemStrategy(shamanAI))
             continue;
 
-        // A shaman out of combat counts only if it is near and the bot has no Tremor down, because the pull can be new.
-        float const distance = shaman->GetDistance(bot);
-        if (distance > dutyRange || ((isTremorDown || distance > TOTEM_RANGE) && !shaman->IsInCombat()))
+        // A shaman that is not in combat or on its way into it places no totems.
+        bool const isFighting = shaman->IsInCombat() || shamanAI->GetState() == BOT_STATE_COMBAT;
+        if (!isFighting || shaman->GetDistance(bot) > dutyRange)
             continue;
 
         uint8 const rank = GetTremorRank(shaman, shamanAI);
