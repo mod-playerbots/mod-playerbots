@@ -9,17 +9,11 @@
 
 #include "MovementActions.h"
 
-class GameObject;
-class Player;
 class PlayerbotAI;
 struct LockpickTarget;
 
-static constexpr float LOCKPICK_RANGE = 30.0f;
-// The bot drops its target farther away than this, for example after a summon.
-static constexpr float LOCKPICK_DROP_RANGE = 35.0f;
-
-// "lockpick": a rogue picks the nearest locked door or chest within 30 yards. The walk and the cast take
-// several AI ticks, so the command only stores the target and "pick lock target" does the rest.
+// "lockpick": a rogue picks the locked door or chest nearest to the player who gave the command. The walk and
+// the cast take several AI ticks, so the command only stores the target and "pick lock target" does the rest.
 class LockpickAction : public Action
 {
 public:
@@ -34,15 +28,10 @@ public:
     PickLockTargetAction(PlayerbotAI* botAI) : MovementAction(botAI, "pick lock target") {}
 
     bool Execute(Event event) override;
+
+private:
+    // Clears the target and tells the player. Always returns false, for Execute().
+    bool GiveUp(LockpickTarget& target);
 };
-
-// A spawned, closed door or unopened chest with a Pick Lock slot in its lock, and the skill that slot needs.
-bool IsClosedPickLock(GameObject const* go, Player* bot, uint32& requiredSkill);
-
-// The object of the target while the bot may still pick it, else nullptr.
-GameObject* FindLockpickTarget(PlayerbotAI* botAI, LockpickTarget const& target);
-
-// Clears the bot's lockpick target and its claim on the object.
-void DropLockpickTarget(Player* bot, LockpickTarget& target);
 
 #endif

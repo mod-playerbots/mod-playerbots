@@ -145,4 +145,13 @@ public:
     TricksOfTheTradeOnMainTankTrigger(PlayerbotAI* botAI) : BuffOnMainTankTrigger(botAI, "tricks of the trade", true) {}
 };
 
+// Active while the bot has a target from the "lockpick" command.
+class LockpickTargetTrigger : public Trigger
+{
+public:
+    LockpickTargetTrigger(PlayerbotAI* botAI) : Trigger(botAI, "lockpick target") {}
+
+    bool IsActive() override;
+};
+
 #endif

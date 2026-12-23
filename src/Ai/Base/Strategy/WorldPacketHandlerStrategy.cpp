@@ -71,9 +71,6 @@ void WorldPacketHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
 
     // loot roll
     triggers.push_back(new TriggerNode("very often", { NextAction("loot roll", relevance) }));
-
-    // In the combat and dead engines too, so the trigger can drop a "lockpick" target there.
-    triggers.push_back(new TriggerNode("lockpick target", { NextAction("pick lock target", ACTION_MOVE + 1) }));
 }
 
 WorldPacketHandlerStrategy::WorldPacketHandlerStrategy(PlayerbotAI* botAI) : PassThroughStrategy(botAI)

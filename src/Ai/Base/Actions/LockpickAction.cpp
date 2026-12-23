@@ -6,11 +6,10 @@
 
 #include "LockpickAction.h"
 
+#include <algorithm>
 #include <list>
-#include <map>
-#include <mutex>
 #include <string>
-#include <tuple>
+#include <vector>
 
 #include "CellImpl.h"
 #include "DBCStores.h"
@@ -19,65 +18,24 @@
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "LockpickTargetValue.h"
+#include "LootObjectStack.h"
 #include "NearestGameObjects.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
-static constexpr uint32 SPELL_PICK_LOCK = 1804;
-static constexpr time_t LOCKPICK_SECONDS = 60;
-
 namespace
 {
-// One rogue per object.
-using ClaimKey = std::tuple<uint32, uint32, ObjectGuid>;
+constexpr uint32 SPELL_PICK_LOCK = 1804;
+constexpr time_t LOCKPICK_SECONDS = 60;
+constexpr float LOCKPICK_RANGE = 30.0f;
+// The bot gives up farther away than this, for example after a summon.
+constexpr float LOCKPICK_DROP_RANGE = 35.0f;
 
-std::mutex claimsLock;
-std::map<ClaimKey, std::pair<ObjectGuid, time_t>> claims;
-
-ClaimKey MakeKey(Player* bot, ObjectGuid object) { return {bot->GetMapId(), bot->GetInstanceId(), object}; }
-
-bool IsClaimedByOther(Player* bot, ObjectGuid object)
-{
-    std::lock_guard<std::mutex> guard(claimsLock);
-    auto const claim = claims.find(MakeKey(bot, object));
-    return claim != claims.end() && claim->second.first != bot->GetGUID() && claim->second.second >= time(nullptr);
-}
-
-bool Claim(Player* bot, ObjectGuid object, time_t until)
-{
-    std::lock_guard<std::mutex> guard(claimsLock);
-    time_t const now = time(nullptr);
-    for (auto claim = claims.begin(); claim != claims.end();)
-    {
-        if (claim->second.second < now)
-            claim = claims.erase(claim);
-        else
-            ++claim;
-    }
-
-    ClaimKey const key = MakeKey(bot, object);
-    auto const claim = claims.find(key);
-    if (claim != claims.end() && claim->second.first != bot->GetGUID())
-        return false;
-
-    claims[key] = {bot->GetGUID(), until};
-    return true;
-}
-
-// The key comes from the target, because the bot may have changed map since it took the claim.
-void Release(Player* bot, LockpickTarget const& target)
-{
-    std::lock_guard<std::mutex> guard(claimsLock);
-    auto const claim = claims.find({target.MapId, target.InstanceId, target.Guid});
-    if (claim != claims.end() && claim->second.first == bot->GetGUID())
-        claims.erase(claim);
-}
-}  // namespace
-
+// A spawned, closed door or unopened chest with a Pick Lock slot in its lock, and the skill that slot needs.
 bool IsClosedPickLock(GameObject const* go, Player* bot, uint32& requiredSkill)
 {
-    if (!go || !go->isSpawned() || go->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE))
+    if (!go->isSpawned() || go->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE))
         return false;
 
     // The quest state gates a conditional object. ActivateToQuest checks it, as in LootAction.
@@ -116,40 +74,30 @@ bool IsClosedPickLock(GameObject const* go, Player* bot, uint32& requiredSkill)
     return false;
 }
 
-GameObject* FindLockpickTarget(PlayerbotAI* botAI, LockpickTarget const& target)
+// Bots leave a quest chest to the real players when quests are synced, as in LootObject::Refresh.
+bool IsQuestObjectOf(GameObject const* go, Player* bot, std::vector<Player*> const& questLootReceivers)
 {
-    Player* bot = botAI->GetBot();
-    if (!target.Guid || time(nullptr) > target.Until || bot->GetMapId() != target.MapId ||
-        bot->GetInstanceId() != target.InstanceId)
-        return nullptr;
+    if (questLootReceivers.empty())
+        return false;
 
-    if (botAI->GetState() != BOT_STATE_NON_COMBAT || !bot->IsAlive() || bot->IsInCombat())
-        return nullptr;
-
-    uint32 requiredSkill = 0;
-    GameObject* go = botAI->GetGameObject(target.Guid);
-    if (!IsClosedPickLock(go, bot, requiredSkill) || !bot->IsWithinDistInMap(go, LOCKPICK_DROP_RANGE))
-        return nullptr;
-
-    return go;
+    return go->ActivateToQuest(bot) || std::any_of(questLootReceivers.begin(), questLootReceivers.end(),
+                                                   [go](Player* receiver) { return go->ActivateToQuest(receiver); });
 }
+}  // namespace
 
-void DropLockpickTarget(Player* bot, LockpickTarget& target)
-{
-    if (target.Guid)
-        Release(bot, target);
-
-    target.Clear();
-}
-
-bool LockpickAction::Execute(Event /*event*/)
+bool LockpickAction::Execute(Event event)
 {
     // Only rogues out of combat answer, so "lockpick" in party chat is not answered by the whole group.
     if (!bot->HasSpell(SPELL_PICK_LOCK) || !bot->IsAlive() || bot->IsInCombat())
         return false;
 
     LockpickTarget& target = AI_VALUE(LockpickTarget&, "lockpick target");
-    DropLockpickTarget(bot, target);
+    target.Clear();
+
+    // The player stands at the lock that they want open.
+    WorldObject* origin = event.getOwner();
+    if (!origin || !origin->IsInMap(bot))
+        origin = bot;
 
     // Not "nearest game objects": its range is SightDistance, which can be set below LOCKPICK_RANGE.
     std::list<GameObject*> objects;
@@ -157,22 +105,17 @@ bool LockpickAction::Execute(Event /*event*/)
     Acore::GameObjectListSearcher<AnyGameObjectInObjectRangeCheck> searcher(bot, objects, check);
     Cell::VisitObjects(bot, searcher, LOCKPICK_RANGE);
 
+    std::vector<Player*> const questLootReceivers = LootObject::GetQuestLootReceivers(bot);
     GameObject* nearest = nullptr;
     uint32 requiredSkill = 0;
-    bool claimedByOther = false;
     for (GameObject* go : objects)
     {
         uint32 skill = 0;
-        if (!IsClosedPickLock(go, bot, skill))
+        if (sPlayerbotAIConfig.DisallowedGameObjects.contains(go->GetEntry()) || !IsClosedPickLock(go, bot, skill) ||
+            IsQuestObjectOf(go, bot, questLootReceivers))
             continue;
 
-        if (IsClaimedByOther(bot, go->GetGUID()))
-        {
-            claimedByOther = true;
-            continue;
-        }
-
-        if (!nearest || bot->GetDistance(go) < bot->GetDistance(nearest))
+        if (!nearest || origin->GetExactDist(go) < origin->GetExactDist(nearest))
         {
             nearest = go;
             requiredSkill = skill;
@@ -181,11 +124,8 @@ bool LockpickAction::Execute(Event /*event*/)
 
     if (!nearest)
     {
-        // Another rogue is already on its way to the only lock here.
-        if (!claimedByOther)
-            botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault("lockpick_nothing_to_pick",
-                                                                                       "Nothing here I can pick.", {}));
-
+        botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault("lockpick_nothing_to_pick",
+                                                                                   "Nothing here I can pick.", {}));
         return false;
     }
 
@@ -193,32 +133,41 @@ bool LockpickAction::Execute(Event /*event*/)
     if (skill < requiredSkill)
     {
         botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-            "lockpick_skill_too_low", "My Lockpicking is %skill, this needs %required.",
-            {{"%skill", std::to_string(skill)}, {"%required", std::to_string(requiredSkill)}}));
+            "lockpick_skill_too_low", "My Lockpicking is %skill, %object needs %required.",
+            {{"%skill", std::to_string(skill)},
+             {"%object", chat->FormatGameobject(nearest)},
+             {"%required", std::to_string(requiredSkill)}}));
         return false;
     }
-
-    time_t const until = time(nullptr) + LOCKPICK_SECONDS;
-    if (!Claim(bot, nearest->GetGUID(), until))
-        return false;
 
     target.Guid = nearest->GetGUID();
     target.MapId = bot->GetMapId();
     target.InstanceId = bot->GetInstanceId();
-    target.Until = until;
+    target.Until = time(nullptr) + LOCKPICK_SECONDS;
     return true;
 }
 
 bool PickLockTargetAction::Execute(Event /*event*/)
 {
     LockpickTarget& target = AI_VALUE(LockpickTarget&, "lockpick target");
-    GameObject* go = FindLockpickTarget(botAI, target);
-    SpellInfo const* spellInfo = SpellMgr::instance()->GetSpellInfo(SPELL_PICK_LOCK);
-    if (!go || !spellInfo)
+    if (!target.Guid || bot->IsInCombat())
+        return false;
+
+    if (bot->GetMapId() != target.MapId || bot->GetInstanceId() != target.InstanceId)
+        return GiveUp(target);
+
+    // The lock is open, by this bot or by another player, or the object is gone.
+    GameObject* go = botAI->GetGameObject(target.Guid);
+    uint32 requiredSkill = 0;
+    if (!go || !IsClosedPickLock(go, bot, requiredSkill))
     {
-        DropLockpickTarget(bot, target);
+        target.Clear();
         return false;
     }
+
+    SpellInfo const* spellInfo = SpellMgr::instance()->GetSpellInfo(SPELL_PICK_LOCK);
+    if (!spellInfo || time(nullptr) > target.Until || !bot->IsWithinDistInMap(go, LOCKPICK_DROP_RANGE))
+        return GiveUp(target);
 
     // The range Spell::CheckRange uses for a gameobject target.
     if (!go->IsAtInteractDistance(bot, spellInfo))
@@ -228,8 +177,7 @@ bool PickLockTargetAction::Execute(Event /*event*/)
             IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
             return true;
 
-        DropLockpickTarget(bot, target);
-        return false;
+        return GiveUp(target);
     }
 
     // A follow generator moves the bot again after StopMoving(), and a move cancels the cast.
@@ -261,6 +209,13 @@ bool PickLockTargetAction::Execute(Event /*event*/)
         result == SPELL_FAILED_SPELL_IN_PROGRESS)
         return true;
 
-    DropLockpickTarget(bot, target);
+    return GiveUp(target);
+}
+
+bool PickLockTargetAction::GiveUp(LockpickTarget& target)
+{
+    target.Clear();
+    botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault("lockpick_failed",
+                                                                               "I could not pick the lock.", {}));
     return false;
 }
