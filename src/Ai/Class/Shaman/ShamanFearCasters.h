@@ -52,7 +52,7 @@ inline std::unordered_set<uint32> const FEAR_CASTERS = {
     // The Burning Crusade raids
     16180, 16461, 16473,                       // Karazhan: Shadikith, Concubine, Spectral Performer
     18831, 21350, 17256,                       // Gruul: Maulgar, Gronn-Priest; Magtheridon: Hellfire Channeler
-    21218, 18805, 20060,                       // Serpentshrine: Vashj'ir Honor Guard; The Eye: Solarian, Sanguinar
+    21218,                                     // Serpentshrine: Vashj'ir Honor Guard
     22847, 22855, 22959,                       // Black Temple: Primalist, Nightlord, Spellbound Attendant
     23774, 24239, 25370,                       // Zul'Aman: Trainer, Malacrass; Sunwell: Dusk Priest
     // Wrath of the Lich King dungeons
