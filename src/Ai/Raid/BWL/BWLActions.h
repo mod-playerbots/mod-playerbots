@@ -199,7 +199,7 @@ public:
     bool isUseful() override;
 };
 
-// A direct command releases the bot from its station and wait point. It fails on purpose, so the command still runs.
+// A direct command releases the bot from its station, wait point and follow hold. It fails on purpose, so the command still runs.
 class BwlDeathTalonWyrmguardReleaseAction : public Action
 {
 public:

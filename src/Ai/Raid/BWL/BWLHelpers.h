@@ -94,7 +94,7 @@ namespace BlackwingLairHelpers
     constexpr float WYRMGUARD_SAFE_DISTANCE = 16.0f;
     // How often a bot refreshes the Wyrmguard tanks and owners (ms).
     constexpr uint32 WYRMGUARD_OWNERS_INTERVAL_MS = 500;
-    // The foot of Ebonroc's ramp: the last point of his route (waypoints 857800).
+    // The foot of Ebonroc's ramp: the turning point of his route (waypoints 857800).
     constexpr float EBONROC_RAMP_FOOT_X = -7414.41f;
     constexpr float EBONROC_RAMP_FOOT_Y = -963.30f;
     constexpr float EBONROC_RAMP_FOOT_Z = 466.54f;

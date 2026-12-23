@@ -572,11 +572,12 @@ bool BwlDeathTalonWyrmguardCommandHeldAction::Execute(Event event)
     bool const pullMyTarget = commandedAction == "pull my target";
     Unit* target = pullMyTarget ? (requester ? requester->GetSelectedUnit() : nullptr)
                                 : GetWyrmguardCommandTarget(botAI, commandedAction);
-    if (!IsWyrmguardTagHeld(botAI, target))
-        return false;
-
+    bool const held = IsWyrmguardTagHeld(botAI, target);
     if (pullMyTarget)
-        NoteWyrmguardHeldPull(botAI, target);
+        NoteWyrmguardHeldPull(botAI, held ? target : nullptr);
+
+    if (!held)
+        return false;
 
     // One answer per player and command: the other bots take the same command in the same moment.
     if (requester && NoteWyrmguardRefusal(botAI, requester, commandedAction))

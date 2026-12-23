@@ -66,7 +66,7 @@ public:
 };
 
 // No bot opens on the pack or on Krixix while Ebonroc can reach it. It also sees the chat commands: both engines pass
-// them. It only scales; the chat actions whisper the refusal and note the release (follow, go, summon).
+// them. It only scales; the chat actions whisper the refusal and note the release (follow, go, summon, flee).
 class DeathTalonWyrmguardEbonrocHoldMultiplier : public Multiplier
 {
 public:

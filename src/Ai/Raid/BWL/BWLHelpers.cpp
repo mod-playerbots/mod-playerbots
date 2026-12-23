@@ -76,7 +76,7 @@ namespace BlackwingLairHelpers
             uint32 lastNearMs = 0;
             // When the leader went into combat, 0 while he is out of it.
             uint32 leaderCombatMs = 0;
-            // The bots that a direct command released from their station or wait point, until the pack fight ends.
+            // The bots that a direct command released (see NoteWyrmguardRelease), until the pack fight ends.
             std::set<ObjectGuid> released;
             // When a bot told a player that a command is held, by player and commanded action.
             std::map<std::pair<ObjectGuid, std::string>, uint32> refusals;
@@ -1057,10 +1057,10 @@ namespace BlackwingLairHelpers
         std::vector<Player*> const tanks = GetWyrmguardTanks(botAI);
         for (uint8 slot = 1; slot < WYRMGUARD_PACK_SIZE && slot < tanks.size(); ++slot)
         {
-            Player const* tank = tanks[slot];
+            Player* tank = tanks[slot];
+            PlayerbotAI* tankAI = tank ? GET_PLAYERBOT_AI(tank) : nullptr;
             Position station;
-            if (tank && tank->IsAlive() && !tank->IsInCombat() &&
-                !IsWyrmguardGuidReleased(botAI->GetBot(), tank->GetGUID()) &&
+            if (tankAI && tank->IsAlive() && !tank->IsInCombat() && !IsWyrmguardReleased(tankAI) &&
                 GetWyrmguardStationOfSlot(botAI, slot, tank->GetPositionZ(), station) &&
                 tank->GetExactDist2d(station) >= WYRMGUARD_STATION_RADIUS)
                 return false;
@@ -1151,12 +1151,15 @@ namespace BlackwingLairHelpers
 
     void NoteWyrmguardHeldPull(PlayerbotAI* botAI, Unit const* target)
     {
-        if (!target)
+        Player* bot = botAI->GetBot();
+        WyrmguardInstanceState* state = FindWyrmguardState(bot);
+        if (!state)
             return;
 
-        Player* bot = botAI->GetBot();
-        if (WyrmguardInstanceState* state = FindWyrmguardState(bot))
+        if (target)
             state->heldPulls[bot->GetGUID()] = {target->GetGUID(), getMSTime()};
+        else
+            state->heldPulls.erase(bot->GetGUID());
     }
 
     bool HasWyrmguardHeldPull(PlayerbotAI* botAI)
@@ -1347,13 +1350,13 @@ namespace BlackwingLairHelpers
                !IsWyrmguardReleased(botAI) && GetWyrmguardWaitLine(botAI) > 0.0f;
     }
 
-    // The bot tank tagged a pack Wyrmguard on a pull command. The pull keeps every other action of the bot from running
+    // The bot tank tagged the pack or Krixix on a pull command. The pull keeps every other action of the bot from running
     // until the bot is back where it got the command, so it must end here.
     bool IsWyrmguardPullTagged(PlayerbotAI* botAI)
     {
         PullStrategy const* pull = PlayerbotAI::IsTank(botAI->GetBot()) ? PullStrategy::Get(botAI) : nullptr;
         Unit const* target = pull && pull->HasPullStarted() ? pull->GetTarget() : nullptr;
-        return IsPackWyrmguard(target) && target->IsInCombat();
+        return target && (IsPackWyrmguard(target) || IsWyrmguardPackKrixix(target)) && target->IsInCombat();
     }
 
     // The nearest Wyrmguard that is on the bot and within WYRMGUARD_PULL_BACK_DISTANCE of the foot.
