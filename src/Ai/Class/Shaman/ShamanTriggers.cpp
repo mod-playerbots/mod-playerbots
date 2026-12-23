@@ -428,9 +428,9 @@ static bool KeepsEarthBuff(Player* shaman, PlayerbotAI* shamanAI)
            !isCovered(STONESKIN_TOTEM, STONESKIN_TOTEM_COUNT);
 }
 
-// Tremor Totem only reaches its party, so one bot shaman per party places it: by rank, then the lowest GUID. A real
-// player's Tremor Totem relieves the bots. If the fear is not wide, a shaman for which KeepsEarthBuff is true does not
-// take part.
+// Tremor Totem only reaches its party, so one bot shaman per party places it: by rank, then the lowest GUID. The
+// Tremor Totem of a real player or a held bot relieves the others. If the fear is not wide, a shaman for which
+// KeepsEarthBuff is true does not take part.
 static bool IsOnTremorDuty(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
@@ -467,7 +467,14 @@ static bool IsOnTremorDuty(PlayerbotAI* botAI)
     for (Player* shaman : shamans)
     {
         PlayerbotAI* shamanAI = GET_PLAYERBOT_AI(shaman);
-        if (!shamanAI)
+        // These strategies stop a bot from placing totems or, out of combat, from starting to fight. So only a Tremor
+        // Totem that already stands counts.
+        auto isHeldIn = [shamanAI](BotState state)
+        { return shamanAI->HasStrategy("passive", state) || shamanAI->HasStrategy("move from group", state); };
+        bool const isHeld =
+            shamanAI && (isHeldIn(BOT_STATE_COMBAT) ||
+                         (shamanAI->GetState() == BOT_STATE_NON_COMBAT && isHeldIn(BOT_STATE_NON_COMBAT)));
+        if (!shamanAI || isHeld)
         {
             if (GetStandingTotem(shaman, SUMMON_SLOT_TOTEM_EARTH, bot, TOTEM_RANGE) == SPELL_TREMOR_TOTEM_RANK_1)
                 return false;
