@@ -66,6 +66,7 @@ namespace
     {
         TravelMgr::FlightMasterInfo const* info;
         float walkLength = 0.0f;
+        std::vector<TravelNodeMap::TaxiRoute> routes;
     };
 
     struct ScoredFlightRoute
@@ -999,7 +1000,7 @@ bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, Wor
         return false;
 
     std::vector<ScoredFlightRoute> scoredRoutes;
-    if (questAware)
+    if (questAware && sTravelNodeMap.HasTaxiRouteCosts())
     {
         std::vector<QuestPoint> const questPoints = CollectQuestPoints(bot, botAI);
         if (!questPoints.empty())
@@ -1011,38 +1012,36 @@ bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, Wor
                  sTravelMgr.GetFlightMastersWithin(bot, FlightMasterSearchDistance,
                                                    MaxFlightMasterCandidates, bot->GetZoneId()))
             {
+                std::vector<TravelNodeMap::TaxiRoute> routes =
+                    sTravelNodeMap.GetTaxiRoutesToMap(candidate->taxiNodeId, bot->GetMapId());
+                if (routes.empty())
+                    continue;
+
                 float walkLength = 0.0f;
                 GetWalkPathLength(bot, candidate->pos, walkLength);
-                origins.push_back({candidate, walkLength});
+                origins.push_back({candidate, walkLength, std::move(routes)});
             }
 
             float const runSpeed = std::max(bot->GetSpeed(MOVE_RUN), 1.0f);
             float const flightSpeed = std::max(sWorld->getFloatConfig(CONFIG_TAXI_FLIGHT_SPEED), runSpeed);
-            uint32 const mountSlot = bot->GetTeamId() == TEAM_ALLIANCE ? 1 : 0;
+            uint32 const mountSlot = bot->GetTeamId(true) == TEAM_ALLIANCE ? 1 : 0;
             for (ReachableFlightMaster const& origin : origins)
             {
                 // Unknown taxi nodes remain eligible so the bot can discover new flight points.
-                for (TravelNodeMap::TaxiRoute const& flightRoute :
-                     sTravelNodeMap.GetTaxiRoutesToMap(origin.info->taxiNodeId, bot->GetMapId()))
+                for (TravelNodeMap::TaxiRoute const& flightRoute : origin.routes)
                 {
                     if (flightRoute.path.size() < 2)
                         continue;
 
                     TaxiNodesEntry const* destination = sTaxiNodesStore.LookupEntry(flightRoute.path.back());
-                    if (!destination || destination->map_id != bot->GetMapId() ||
-                        !destination->MountCreatureID[mountSlot])
+                    bool const hasMount = destination && destination->map_id == bot->GetMapId() &&
+                        (destination->MountCreatureID[mountSlot] ||
+                         (destination->ID == 315 && bot->IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_TAXI)));
+                    if (!hasMount)
                         continue;
 
-                    float flightLength = flightRoute.length;
-                    float flightTime = 0.0f;
-                    if (flightLength > 0.0f)
-                        flightTime = flightLength / flightSpeed;
-                    else if (flightRoute.time > 0.0f)
-                    {
-                        flightTime = flightRoute.time;
-                        flightLength = flightTime * flightSpeed;
-                    }
-                    else
+                    float const flightLength = flightRoute.length;
+                    if (flightLength <= 0.0f)
                         continue;
 
                     float const remainingLength = DistanceToQuestPoints(destination, questPoints);
@@ -1055,7 +1054,7 @@ bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, Wor
                     route.walkLength = origin.walkLength;
                     route.flightLength = flightLength;
                     route.remainingLength = remainingLength;
-                    route.score = route.walkLength / runSpeed + flightTime +
+                    route.score = route.walkLength / runSpeed + flightLength / flightSpeed +
                                   route.remainingLength / runSpeed;
                     scoredRoutes.push_back(std::move(route));
                 }

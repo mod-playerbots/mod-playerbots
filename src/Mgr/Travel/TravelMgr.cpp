@@ -2489,11 +2489,24 @@ namespace
         if (data->phaseMask && !(data->phaseMask & bot->GetPhaseMask()))
             return false;
 
-        // Positive event-only spawns live in the upper half of GameEventCreatureGuids. The spawn
-        // is available when any event that owns it is active. Negative remove-during-event tags
-        // are not stored in that range; stock flight-master spawns have none.
         auto const& eventCreatures = sGameEventMgr->GameEventCreatureGuids;
         size_t const normalCount = sGameEventMgr->GetEventMap().size();
+
+        // Negative (remove-during-event) spawns live in the lower half; they are unavailable
+        // while the event that removes them is active.
+        for (size_t i = 0; i + 1 < normalCount && i < eventCreatures.size(); ++i)
+        {
+            auto const& guids = eventCreatures[i];
+            if (std::find(guids.begin(), guids.end(), info.dbGuid) == guids.end())
+                continue;
+
+            uint16 const eventId = uint16(normalCount - i - 1);
+            if (sGameEventMgr->IsActiveEvent(eventId))
+                return false;
+        }
+
+        // Positive event-only spawns live in the upper half. The spawn is available when
+        // any event that owns it is active.
         bool eventOnly = false;
         for (size_t i = normalCount; i < eventCreatures.size(); ++i)
         {
