@@ -38,6 +38,7 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include <algorithm>
@@ -871,7 +872,7 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
     if (!PlayerbotAI::IsDps(bot))
         return false;
 
-    if (dynamic_cast<UseTrinketAction*>(action))
+    if (dynamic_cast<UseTrinketAction*>(action) || dynamic_cast<UseOffensivePotion*>(action))
         return true;
 
     bool isClassCooldown = false;

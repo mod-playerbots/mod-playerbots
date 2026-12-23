@@ -65,6 +65,10 @@ float BlackTempleDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action
             if (illidan->GetHealthPct() <= ILLIDAN_DPS_COOLDOWN_RELEASE_HEALTH_PCT)
                 return 1.0f;
 
+            // A bot can use only one potion per fight, so save it for phase 3 like Bloodlust.
+            if (dynamic_cast<UseOffensivePotion*>(action))
+                return 0.0f;
+
             if (bot->getClass() == CLASS_SHAMAN &&
                 (dynamic_cast<CastHeroismAction*>(action) ||
                  dynamic_cast<CastBloodlustAction*>(action)))
@@ -72,7 +76,7 @@ float BlackTempleDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action
                 return 0.0f;
             }
 
-            // Above 95%, cooldowns other than Bloodlust can be used, then disable them until 62%
+            // Above 95%, other cooldowns can be used, then disable them until 62%
             // (i.e., get one use in and then save until phase 3, when cooldowns should be back up).
             return illidan->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT ? 1.0f : 0.0f;
         }

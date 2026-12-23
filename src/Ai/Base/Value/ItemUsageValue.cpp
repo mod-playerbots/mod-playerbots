@@ -19,6 +19,7 @@
 #include "ServerFacade.h"
 #include "StatsWeightCalculator.h"
 
+#include <algorithm>
 #include <unordered_set>
 
 static bool IsRoguePoison(ItemTemplate const* proto);
@@ -100,6 +101,13 @@ ItemUsage ItemUsageValue::Calculate()
                     return ITEM_USAGE_KEEP;
             }
         }
+    }
+
+    if (proto->IsPotion() && sPlayerbotAIConfig.OffensivePotions && PlayerbotAI::IsDps(bot))
+    {
+        std::vector<uint32> const& ladder = GetOffensivePotionLadder(bot);
+        if (std::find(ladder.begin(), ladder.end(), itemId) != ladder.end())
+            return ITEM_USAGE_KEEP;
     }
 
     if (bot->GetGuildId() && GuildTaskMgr::instance().IsGuildTaskItem(itemId, bot->GetGuildId()))
