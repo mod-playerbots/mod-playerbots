@@ -29,10 +29,11 @@ class KarazhanSetTremorTotemAction : public Action
 {
 public:
     KarazhanSetTremorTotemAction(PlayerbotAI* botAI) : Action(botAI, "karazhan set tremor totem") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 };
 
-// Trash
+// Trash (Mana Warps)
 
 class ManaWarpCastStunSpellAction : public Action
 {
@@ -148,6 +149,7 @@ class MaidenOfVirtueSetGroundingTotemAction : public Action
 public:
     MaidenOfVirtueSetGroundingTotemAction(PlayerbotAI* botAI)
         : Action(botAI, "maiden of virtue set grounding totem") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 };
 
@@ -179,15 +181,12 @@ public:
     bool ResetRun()
     {
         _run = {};
-        if (!_lastRunStepTime)
-            return false;
-        _lastRunStepTime = 0;
-        return true;
+        return EncounterHelpers::ResetIfSet(_lastRunStepMs);
     }
 
 private:
     KaraHelpers::BigBadWolfRunPlan _run;
-    uint32 _lastRunStepTime = 0;
+    std::optional<uint32> _lastRunStepMs;
 };
 
 class BigBadWolfProtectRedHoodAction : public Action
@@ -198,7 +197,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool CastOnTarget(char const* spell, Player* target, float range);
+    bool CastOnTarget(uint32 spellId, Player* target);
 };
 
 // Romulo and Julianne
@@ -324,17 +323,13 @@ public:
     bool Execute(Event event) override;
     bool ResetRedBeamState()
     {
-        bool const wasSet = _redBeamTimerWasSet || _lastBeamMoveSideways;
-        _redBeamMoveTimer = 0;
         _lastBeamMoveSideways = false;
-        _redBeamTimerWasSet = false;
-        return wasSet;
+        return EncounterHelpers::ResetIfSet(_lastBeamMoveMs);
     }
 
 private:
-    uint32 _redBeamMoveTimer = 0;
+    std::optional<uint32> _lastBeamMoveMs;
     bool _lastBeamMoveSideways = false;
-    bool _redBeamTimerWasSet = false;
 };
 
 class NetherspiteBlockBlueOrGreenBeamAction : public MovementAction
@@ -361,9 +356,7 @@ public:
     bool Execute(Event event) override;
     bool ResetDestination()
     {
-        bool const wasSet = _destination.has_value();
-        _destination.reset();
-        return wasSet;
+        return EncounterHelpers::ResetIfSet(_destination);
     }
 
 private:
@@ -454,11 +447,9 @@ public:
     }
     bool ResetDestination()
     {
-        bool const wasSet = _destination.has_value();
-        _destination.reset();
         _enfeebleApplyTime = 0;
         _forShadowNova = false;
-        return wasSet;
+        return EncounterHelpers::ResetIfSet(_destination);
     }
 
 private:
@@ -476,9 +467,7 @@ public:
     bool HasDestination() const { return _destination.has_value(); }
     bool ResetDestination()
     {
-        bool const wasSet = _destination.has_value();
-        _destination.reset();
-        return wasSet;
+        return EncounterHelpers::ResetIfSet(_destination);
     }
 
 private:

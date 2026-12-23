@@ -39,7 +39,7 @@ bool AvoidUnstableSphereAction::Execute(Event /*event*/)
     return false;
 }
 
-bool MountDrakeAction::isPossible() { return bot->GetMapId() == OCULUS_MAP_ID; }
+bool MountDrakeAction::isPossible() { return bot->GetMapId() == MAP_THE_OCULUS; }
 bool MountDrakeAction::Execute(Event /*event*/)
 {
     std::map<int32, int32> drakeAssignments;
