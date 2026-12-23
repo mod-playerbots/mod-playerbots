@@ -1712,6 +1712,14 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
         idleBot = true;
     }
 
+    // The new RPG strategy does not set the travel target, so the test above always finds the bot idle.
+    if (sPlayerbotAIConfig.EnableNewRpgStrategy)
+    {
+        NewRpgStatus const status = botAI->rpgInfo.GetStatus();
+        idleBot = !bot->GetTransport() &&
+                  (status == RPG_IDLE || status == RPG_REST || status == RPG_WANDER_RANDOM || status == RPG_WANDER_NPC);
+    }
+
     if (idleBot)
     {
         // randomize
