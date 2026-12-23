@@ -712,7 +712,7 @@ static std::optional<uint32> GetQuestExtraItemLimit(Quest const* quest, uint32 i
 
 bool ItemUsageValue::IsQuestExtraItemWanted(Player* bot, Quest const* quest, uint32 itemId)
 {
-    if (!bot || !quest || !itemId)
+    if (!bot || !quest || !itemId || bot->GetQuestStatus(quest->GetQuestId()) != QUEST_STATUS_INCOMPLETE)
         return false;
 
     std::optional<uint32> const limit = GetQuestExtraItemLimit(quest, itemId);
