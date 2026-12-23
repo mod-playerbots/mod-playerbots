@@ -96,7 +96,11 @@ bool ReactionEngine::FindReaction(bool minimal, bool canControlSelf)
                     {
                         reaction->setRelevance(reactionRelevance);
 
-                        if (reaction->isUseful() && (canControlSelf || reaction->isUsefulWithoutControl()))
+                        if (!reaction->isUseful())
+                            NotifyActionSkipped(reactionNode, ActionSkipReason::NotUseful);
+                        else if (!canControlSelf && !reaction->isUsefulWithoutControl())
+                            NotifyActionSkipped(reactionNode, ActionSkipReason::NoControl);
+                        else
                         {
                             for (Multiplier* multiplier : multipliers)
                             {
@@ -115,6 +119,7 @@ bool ReactionEngine::FindReaction(bool minimal, bool canControlSelf)
                                     MultiplyAndPush(reactionNode->getPrerequisites(), reactionRelevance + 0.02f,
                                                     false, reactionEvent, "prereq"))
                                 {
+                                    NotifyActionSkipped(reactionNode, ActionSkipReason::Prerequisite);
                                     PushAgain(reactionNode, reactionRelevance + 0.01f, reactionEvent);
                                     continue;
                                 }
@@ -126,11 +131,16 @@ bool ReactionEngine::FindReaction(bool minimal, bool canControlSelf)
                             }
                             else
                             {
+                                NotifyActionSkipped(reactionNode, reactionRelevance > 0.0f
+                                                                      ? ActionSkipReason::Impossible
+                                                                      : ActionSkipReason::NoRelevance);
                                 MultiplyAndPush(reactionNode->getAlternatives(), reactionRelevance + 0.03f,
                                                 false, reactionEvent, "alt");
                             }
                         }
                     }
+                    else
+                        NotifyActionSkipped(reactionNode, ActionSkipReason::UnknownAction);
 
                     delete reactionNode;
                 }
