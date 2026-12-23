@@ -9,6 +9,7 @@
 
 #include "Action.h"
 #include "AttackAction.h"
+#include "EncounterHelpers.h"
 #include "MovementActions.h"
 #include "Position.h"
 #include "SSCHelpers.h"
@@ -41,12 +42,12 @@ class SscMisdirectToMainTankAction : public Action
 {
 public:
     SscMisdirectToMainTankAction(
-        PlayerbotAI* botAI, std::string const& name, std::string const& bossName)
-        : Action(botAI, name), _bossName(bossName) {}
+        PlayerbotAI* botAI, std::string const& name, SscHelpers::SscBosses boss)
+        : Action(botAI, name), _boss(boss) {}
     bool Execute(Event event) override;
 
 private:
-    std::string const _bossName;
+    SscHelpers::SscBosses const _boss;
 };
 
 // Used for Hydross the Unstable and Leotheras the Blind.
@@ -58,41 +59,12 @@ public:
     bool Execute(Event event) override;
 };
 
-// Add tanks stop attacking Hydross only, so they keep tanking adds.
-class HydrossTheUnstableStopAttackingAction : public SscStopAttackingAction
-{
-public:
-    HydrossTheUnstableStopAttackingAction(PlayerbotAI* botAI)
-        : SscStopAttackingAction(botAI, "hydross the unstable stop attacking") {}
-    bool Execute(Event event) override;
-};
-
-// Select the target that dps assist would select, without attacking it. Used for Hydross the
-// Unstable and Leotheras the Blind.
 class SscSelectTargetForHoldAction : public Action
 {
 public:
     SscSelectTargetForHoldAction(PlayerbotAI* botAI, std::string const& name)
         : Action(botAI, name) {}
-    bool isUseful() override;
     bool Execute(Event event) override;
-};
-
-// Add tanks select the target tank assist would, which is Hydross if no adds are up.
-class HydrossTheUnstableSelectTargetForHoldAction : public SscSelectTargetForHoldAction
-{
-public:
-    HydrossTheUnstableSelectTargetForHoldAction(PlayerbotAI* botAI)
-        : SscSelectTargetForHoldAction(botAI, "hydross the unstable select target for hold") {}
-    bool Execute(Event event) override;
-};
-
-// For bots with no target. Tanks pick up Leotheras themselves.
-class LeotherasTheBlindSelectTargetForHoldAction : public SscSelectTargetForHoldAction
-{
-public:
-    LeotherasTheBlindSelectTargetForHoldAction(PlayerbotAI* botAI)
-        : SscSelectTargetForHoldAction(botAI, "leotheras the blind select target for hold") {}
     bool isUseful() override;
 };
 
@@ -149,12 +121,40 @@ public:
     bool Execute(Event event) override;
 };
 
+class HydrossTheUnstableStopAttackingAction : public SscStopAttackingAction
+{
+public:
+    HydrossTheUnstableStopAttackingAction(PlayerbotAI* botAI)
+        : SscStopAttackingAction(botAI, "hydross the unstable stop attacking") {}
+    bool Execute(Event event) override;
+};
+
+class HydrossTheUnstableSelectTargetForHoldAction : public SscSelectTargetForHoldAction
+{
+public:
+    HydrossTheUnstableSelectTargetForHoldAction(PlayerbotAI* botAI)
+        : SscSelectTargetForHoldAction(botAI, "hydross the unstable select target for hold") {}
+    bool Execute(Event event) override;
+};
+
 class HydrossTheUnstableManagePhaseTimersAction : public Action
 {
 public:
     HydrossTheUnstableManagePhaseTimersAction(PlayerbotAI* botAI)
         : Action(botAI, "hydross the unstable manage phase timers") {}
     bool Execute(Event event) override;
+};
+
+class HydrossTheUnstableSetPetStanceAction : public Action
+{
+public:
+    HydrossTheUnstableSetPetStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "hydross the unstable set pet stance") {}
+    bool Execute(Event event) override;
+    bool ResetPetStance();
+
+private:
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
 };
 
 // The Lurker Below
@@ -183,16 +183,11 @@ public:
     bool Execute(Event event) override;
     bool ResetRangedPosition()
     {
-        if (!_hasRangedPosition)
-            return false;
-
-        _hasRangedPosition = false;
-        return true;
+        return EncounterHelpers::ResetIfSet(_rangedPosition);
     }
 
 private:
-    Position _rangedPosition;
-    bool _hasRangedPosition = false;
+    std::optional<Position> _rangedPosition;
 };
 
 class TheLurkerBelowTanksPickUpGuardiansAction : public AttackAction
@@ -264,6 +259,8 @@ public:
     bool Execute(Event event) override;
 
 private:
+    bool CastOnInnerDemon(Unit* innerDemon, uint32 spellId);
+    bool CastOnInnerDemon(Unit* innerDemon, char const* spell);
     bool HandleFeralTankStrategy(Unit* innerDemon);
     bool HandleHealerStrategy(Unit* innerDemon);
     bool HandleHunterStrategy(Unit* innerDemon);
@@ -293,6 +290,15 @@ public:
     bool Execute(Event event) override;
 };
 
+// For bots with no target. Tanks pick up Leotheras themselves.
+class LeotherasTheBlindSelectTargetForHoldAction : public SscSelectTargetForHoldAction
+{
+public:
+    LeotherasTheBlindSelectTargetForHoldAction(PlayerbotAI* botAI)
+        : SscSelectTargetForHoldAction(botAI, "leotheras the blind select target for hold") {}
+    bool isUseful() override;
+};
+
 class LeotherasTheBlindManageDpsHoldTimersAction : public Action
 {
 public:
@@ -301,7 +307,27 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool TrackWhirlwindEnd(Unit* leotheras, std::optional<uint32>& whirlwindEnd, uint32 now);
+    bool TrackWhirlwindEnd(Unit* leotheras, SscHelpers::SscInstanceState& state, uint32 now);
+};
+
+class LeotherasTheBlindSetPetStanceAction : public Action
+{
+public:
+    LeotherasTheBlindSetPetStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "leotheras the blind set pet stance") {}
+    bool Execute(Event event) override;
+    bool ResetPetStance();
+
+private:
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
+};
+
+class LeotherasTheBlindCommandPetTargetAction : public Action
+{
+public:
+    LeotherasTheBlindCommandPetTargetAction(PlayerbotAI* botAI)
+        : Action(botAI, "leotheras the blind command pet target") {}
+    bool Execute(Event event) override;
 };
 
 class LeotherasTheBlindAnnounceClassRolesAction : public Action
@@ -327,6 +353,14 @@ class FathomLordKarathressPositionCaribdisTankHealerAction : public MovementActi
 public:
     FathomLordKarathressPositionCaribdisTankHealerAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "fathom-lord karathress position caribdis tank healer") {}
+    bool Execute(Event event) override;
+};
+
+class FathomLordKarathressHealCaribdisTankAction : public Action
+{
+public:
+    FathomLordKarathressHealCaribdisTankAction(PlayerbotAI* botAI)
+        : Action(botAI, "fathom-lord karathress heal caribdis tank") {}
     bool Execute(Event event) override;
 };
 
@@ -357,16 +391,24 @@ public:
     bool Execute(Event event) override;
 };
 
-class FathomLordKarathressControlPetAggressionAction : public Action
+class FathomLordKarathressSetPetStanceAction : public Action
 {
 public:
-    FathomLordKarathressControlPetAggressionAction(PlayerbotAI* botAI)
-        : Action(botAI, "fathom-lord karathress control pet aggression") {}
+    FathomLordKarathressSetPetStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "fathom-lord karathress set pet stance") {}
     bool Execute(Event event) override;
+    bool ResetPetStance();
 
 private:
-    ReactStates _previousReactState = REACT_DEFENSIVE;
-    bool _setPassive = false;
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
+};
+
+class FathomLordKarathressCommandPetTargetAction : public Action
+{
+public:
+    FathomLordKarathressCommandPetTargetAction(PlayerbotAI* botAI)
+        : Action(botAI, "fathom-lord karathress command pet target") {}
+    bool Execute(Event event) override;
 };
 
 class FathomLordKarathressDropToGroundAfterCycloneAction : public MovementAction
@@ -375,6 +417,9 @@ public:
     FathomLordKarathressDropToGroundAfterCycloneAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "fathom-lord karathress drop to ground after cyclone") {}
     bool Execute(Event event) override;
+
+private:
+    bool StepOffPillarLedge(Position const& pillar);
 };
 
 // Morogrim Tidewalker
@@ -385,10 +430,6 @@ public:
     MorogrimTidewalkerPositionMainTankAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "morogrim tidewalker position main tank") {}
     bool Execute(Event event) override;
-
-private:
-    bool MoveToPhase1TankPosition(Unit* tidewalker);
-    bool MoveToPhase2TankPosition(Unit* tidewalker);
 };
 
 class MorogrimTidewalkerStackRangedBehindBossAction : public MovementAction
@@ -430,17 +471,12 @@ public:
     bool HasReachedRangedPosition() const { return _reachedRangedPosition; }
     bool ResetRangedPosition()
     {
-        if (!_hasRangedPosition)
-            return false;
-
-        _hasRangedPosition = false;
         _reachedRangedPosition = false;
-        return true;
+        return EncounterHelpers::ResetIfSet(_rangedPosition);
     }
 
 private:
-    Position _rangedPosition;
-    bool _hasRangedPosition = false;
+    std::optional<Position> _rangedPosition;
     bool _reachedRangedPosition = false;
 };
 
@@ -506,6 +542,16 @@ public:
     LadyVashjAssignTargetPriorityAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "lady vashj assign target priority") {}
     bool Execute(Event event) override;
+
+private:
+    bool IsTargetAllowed(
+        SscHelpers::VashjTargetFacts const& facts, SscHelpers::VashjTargetTier const& tier,
+        Unit* unit);
+    bool IsBetterTarget(Unit* vashj, SscHelpers::VashjTarget target, Unit* a, Unit* b);
+    Unit* GetBestTarget(
+        SscHelpers::VashjTargetFacts const& facts, GuidVector const& adds,
+        SscHelpers::VashjTargetTier const& tier);
+    bool IsOwnAdd(Unit* target);
 };
 
 class LadyVashjTankApplyFearWardAction : public Action
@@ -576,7 +622,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool MoveToCoreSpot(SscHelpers::VashjCorePassingChain& chain, int8 index);
+    bool MoveToCorePosition(SscHelpers::VashjCorePassingChain& chain, int8 index);
     bool ThrowCore(
         SscHelpers::VashjCorePassingChain& chain, size_t next, Item* core, GameObject* generator);
     bool UseCoreOnGenerator(Item* core, GameObject* generator);
@@ -588,6 +634,18 @@ public:
     LadyVashjDestroyTaintedCoreAction(PlayerbotAI* botAI)
         : Action(botAI, "lady vashj destroy tainted core") {}
     bool Execute(Event event) override;
+};
+
+class LadyVashjSetPetStanceAction : public Action
+{
+public:
+    LadyVashjSetPetStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "lady vashj set pet stance") {}
+    bool Execute(Event event) override;
+    bool ResetPetStance();
+
+private:
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
 };
 
 class LadyVashjCommandPetTargetAction : public Action
@@ -613,12 +671,15 @@ public:
         PlayerbotAI* botAI, std::string const& name = "lady vashj avoid toxic spores")
         : MovementAction(botAI, name) {}
     bool Execute(Event event) override;
+    bool ResetBreakoutPosition()
+    {
+        return EncounterHelpers::ResetIfSet(_breakoutPosition);
+    }
 
 private:
-    bool StepTowardBreakoutSpot(Unit* vashj);
-    Position _breakoutSpot;
-    bool _hasBreakoutSpot = false;
-    uint32 _breakoutStartTime = 0;
+    bool StepTowardBreakoutPosition(Unit* vashj);
+    std::optional<Position> _breakoutPosition;
+    uint32 _breakoutStartMs = 0;
 };
 
 class LadyVashjMeleeMoveAroundToxicSporesAction : public LadyVashjAvoidToxicSporesAction

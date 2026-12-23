@@ -50,7 +50,8 @@ void FrostMageStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode(
             "new pet",
             {
-                NextAction("set pet stance", 60.0f)
+                NextAction("set pet stance", 60.0f),
+                NextAction("toggle pet spell", 60.0f)
             }
         )
     );

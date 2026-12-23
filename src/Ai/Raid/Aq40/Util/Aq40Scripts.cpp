@@ -23,7 +23,7 @@ public:
         if (!spellInfo ||
             (spellInfo->Id != Id(Aq40Spells::SPELL_TWIN_TELEPORT) &&
              spellInfo->Id != Id(Aq40Spells::SPELL_TWIN_TELEPORT_VISUAL)) ||
-            !caster || caster->GetMapId() != AQ40_MAP_ID || !IsTwinEmperor(caster))
+            !caster || caster->GetMapId() != MAP_AHN_QIRAJ_TEMPLE || !IsTwinEmperor(caster))
             return;
         for (auto const& ref : caster->GetMap()->GetPlayers())
         {

@@ -44,8 +44,6 @@ enum EyeOfEternityIDs
     SPELL_BLAZING_SPEED                 = 57092,
 };
 
-const uint32 EOE_MAP_ID = 616;
-
 class MalygosTrigger : public Trigger
 {
 public:

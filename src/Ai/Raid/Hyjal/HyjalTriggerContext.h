@@ -20,6 +20,12 @@ public:
         creators["hyjal no encounter in progress"] =
             &RaidHyjalTriggerContext::hyjal_no_encounter_in_progress;
 
+        creators["hyjal should record boss pull"] =
+            &RaidHyjalTriggerContext::hyjal_should_record_boss_pull;
+
+        creators["hyjal assist tank pull hold is active"] =
+            &RaidHyjalTriggerContext::hyjal_assist_tank_pull_hold_is_active;
+
         // Rage Winterchill
         creators["rage winterchill hunter should misdirect"] =
             &RaidHyjalTriggerContext::rage_winterchill_hunter_should_misdirect;
@@ -110,6 +116,9 @@ public:
 
         creators["azgalor should divide dps"] = &RaidHyjalTriggerContext::azgalor_should_divide_dps;
 
+        creators["azgalor pet should switch target"] =
+            &RaidHyjalTriggerContext::azgalor_pet_should_switch_target;
+
         // Archimonde
         creators["archimonde hunter should misdirect"] =
             &RaidHyjalTriggerContext::archimonde_hunter_should_misdirect;
@@ -138,17 +147,27 @@ private:
     {
         return new HyjalNoEncounterInProgressTrigger(botAI);
     }
+    static Trigger* hyjal_should_record_boss_pull(PlayerbotAI* botAI)
+    {
+        return new HyjalShouldRecordBossPullTrigger(botAI);
+    }
+    static Trigger* hyjal_assist_tank_pull_hold_is_active(PlayerbotAI* botAI)
+    {
+        return new HyjalAssistTankPullHoldIsActiveTrigger(botAI);
+    }
 
     // Rage Winterchill
     static Trigger* rage_winterchill_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new HyjalHunterShouldMisdirectTrigger(
-            botAI, "rage winterchill hunter should misdirect", "rage winterchill");
+            botAI, "rage winterchill hunter should misdirect",
+            HyjalHelpers::HyjalBosses::DATA_RAGE_WINTERCHILL);
     }
     static Trigger* rage_winterchill_should_be_tanked(PlayerbotAI* botAI)
     {
         return new HyjalBossShouldBeTankedTrigger(
-            botAI, "rage winterchill should be tanked", "rage winterchill", 0.0f, false);
+            botAI, "rage winterchill should be tanked",
+            HyjalHelpers::HyjalBosses::DATA_RAGE_WINTERCHILL, 0.0f, false);
     }
     static Trigger* rage_winterchill_ranged_should_spread(PlayerbotAI* botAI)
     {
@@ -171,7 +190,8 @@ private:
     static Trigger* anetheron_should_be_tanked(PlayerbotAI* botAI)
     {
         return new HyjalBossShouldBeTankedTrigger(
-            botAI, "anetheron should be tanked", "anetheron");
+            botAI, "anetheron should be tanked",
+            HyjalHelpers::HyjalBosses::DATA_ANETHERON);
     }
     static Trigger* anetheron_ranged_should_spread(PlayerbotAI* botAI)
     {
@@ -202,12 +222,14 @@ private:
     static Trigger* kazrogal_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new HyjalHunterShouldMisdirectTrigger(
-            botAI, "kaz'rogal hunter should misdirect", "kaz'rogal");
+            botAI, "kaz'rogal hunter should misdirect",
+            HyjalHelpers::HyjalBosses::DATA_KAZROGAL);
     }
     static Trigger* kazrogal_should_be_tanked(PlayerbotAI* botAI)
     {
         return new HyjalBossShouldBeTankedTrigger(
-            botAI, "kaz'rogal should be tanked", "kaz'rogal");
+            botAI, "kaz'rogal should be tanked",
+            HyjalHelpers::HyjalBosses::DATA_KAZROGAL);
     }
     static Trigger* kazrogal_can_split_malevolent_cleave_damage(PlayerbotAI* botAI)
     {
@@ -242,12 +264,14 @@ private:
     static Trigger* azgalor_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new HyjalHunterShouldMisdirectTrigger(
-            botAI, "azgalor hunter should misdirect", "azgalor");
+            botAI, "azgalor hunter should misdirect",
+            HyjalHelpers::HyjalBosses::DATA_AZGALOR);
     }
     static Trigger* azgalor_should_be_tanked(PlayerbotAI* botAI)
     {
         return new HyjalBossShouldBeTankedTrigger(
-            botAI, "azgalor should be tanked", "azgalor");
+            botAI, "azgalor should be tanked",
+            HyjalHelpers::HyjalBosses::DATA_AZGALOR);
     }
     static Trigger* azgalor_ranged_should_spread(PlayerbotAI* botAI)
     {
@@ -273,17 +297,23 @@ private:
     {
         return new AzgalorShouldDivideDpsTrigger(botAI);
     }
+    static Trigger* azgalor_pet_should_switch_target(PlayerbotAI* botAI)
+    {
+        return new AzgalorPetShouldSwitchTargetTrigger(botAI);
+    }
 
     // Archimonde
     static Trigger* archimonde_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new HyjalHunterShouldMisdirectTrigger(
-            botAI, "archimonde hunter should misdirect", "archimonde");
+            botAI, "archimonde hunter should misdirect",
+            HyjalHelpers::HyjalBosses::DATA_ARCHIMONDE);
     }
     static Trigger* archimonde_should_be_tanked(PlayerbotAI* botAI)
     {
         return new HyjalBossShouldBeTankedTrigger(
-            botAI, "archimonde should be tanked", "archimonde",
+            botAI, "archimonde should be tanked",
+            HyjalHelpers::HyjalBosses::DATA_ARCHIMONDE,
             EncounterHelpers::BOSS_ENGAGED_HEALTH_PCT, false);
     }
     static Trigger* archimonde_shaman_should_protect_against_fear(PlayerbotAI* botAI)
