@@ -495,7 +495,7 @@ uint32 AssignedTotemValue::Calculate()
 
 bool AssignedTotemTrigger::IsActive()
 {
-    uint32 const assigned = AI_VALUE2(uint32, "assigned totem", slot);
+    uint32 const assigned = assignedTotem->Get();
     if (!assigned || (assigned == SPELL_TREMOR_TOTEM_RANK_1) != isTremor)
         return false;
 
@@ -513,7 +513,7 @@ bool NoEarthTotemTrigger::IsActive()
         return false;
 
     // AssignedTotemTrigger handles the slot
-    if (AI_VALUE2(uint32, "assigned totem", SUMMON_SLOT_TOTEM_EARTH))
+    if (assignedTotem->Get())
         return false;
 
     ObjectGuid guid = bot->m_SummonSlot[SUMMON_SLOT_TOTEM_EARTH];
@@ -600,7 +600,7 @@ bool NoWaterTotemTrigger::IsActive()
         return false;
 
     // AssignedTotemTrigger handles the slot
-    if (AI_VALUE2(uint32, "assigned totem", SUMMON_SLOT_TOTEM_WATER))
+    if (assignedTotem->Get())
         return false;
 
     ObjectGuid guid = bot->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
@@ -647,7 +647,7 @@ bool NoAirTotemTrigger::IsActive()
         return false;
 
     // AssignedTotemTrigger handles the slot
-    if (AI_VALUE2(uint32, "assigned totem", SUMMON_SLOT_TOTEM_AIR))
+    if (assignedTotem->Get())
         return false;
 
     ObjectGuid guid = bot->m_SummonSlot[SUMMON_SLOT_TOTEM_AIR];
@@ -683,7 +683,7 @@ bool NoAirTotemTrigger::IsActive()
 bool SetTotemTrigger::IsActive()
 {
    // AssignedTotemTrigger handles the slot
-   if (AI_VALUE2(uint32, "assigned totem", SUMMON_SLOT_TOTEM_FIRE + actionButtonId - TOTEM_BAR_SLOT_FIRE))
+   if (assignedTotem && assignedTotem->Get())
        return false;
 
    uint32 highestKnownSpell = 0;
