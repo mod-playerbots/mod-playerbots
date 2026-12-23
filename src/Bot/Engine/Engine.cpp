@@ -148,6 +148,16 @@ void Engine::Init()
     }
 }
 
+void Engine::InitKeepCommands()
+{
+    std::list<ActionBasket*> const commands = queue.TakeCommands();
+
+    Init();
+
+    for (ActionBasket* command : commands)
+        queue.Push(command);
+}
+
 bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
 {
     LogAction("--- AI Tick ---");
@@ -381,7 +391,7 @@ void Engine::addStrategy(std::string const name, bool init)
         strategies[strategy->getName()] = strategy;
     }
     if (init)
-        Init();
+        InitKeepCommands();
 }
 
 void Engine::addStrategies(std::string first, ...)
@@ -399,7 +409,7 @@ void Engine::addStrategies(std::string first, ...)
             addStrategy(cur, false);
     } while (cur);
 
-    Init();
+    InitKeepCommands();
 
     va_end(vl);
 }
@@ -431,7 +441,7 @@ bool Engine::removeStrategy(std::string const name, bool init)
     LogAction("S:-%s", name.c_str());
     strategies.erase(i);
     if (init)
-        Init();
+        InitKeepCommands();
 
     return true;
 }
@@ -439,7 +449,7 @@ bool Engine::removeStrategy(std::string const name, bool init)
 void Engine::removeAllStrategies()
 {
     strategies.clear();
-    Init();
+    InitKeepCommands();
 }
 
 void Engine::toggleStrategy(std::string const name)

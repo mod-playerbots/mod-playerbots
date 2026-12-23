@@ -1002,6 +1002,10 @@ void PlayerbotAI::Reset(bool full)
             "logout_cancel", "Logout cancelled!", {}));
     }
 
+    // Like ChangeEngine(): actions that waited in the non-combat engine since before the fight must not run now.
+    if (currentEngine != engines[BOT_STATE_NON_COMBAT])
+        engines[BOT_STATE_NON_COMBAT]->Init();
+
     currentEngine = engines[BOT_STATE_NON_COMBAT];
     currentState = BOT_STATE_NON_COMBAT;
     nextAICheckDelay = 0;
@@ -1778,7 +1782,7 @@ void PlayerbotAI::ClearStrategies(BotState type)
 }
 
 // Resets only the combat or non-combat engine: wipe strategies, repopulate with class/spec defaults,
-// re-apply current map's instance strategy (if any), and call Init() to rebuild trigger/action lists.
+// re-apply current map's instance strategy (if any), and rebuild trigger/action lists. Queued chat commands stay.
 void PlayerbotAI::SelectiveResetStrategies(BotState type)
 {
     Engine* e = engines[type];
@@ -1797,7 +1801,7 @@ void PlayerbotAI::SelectiveResetStrategies(BotState type)
     else
         SyncReactionInstanceStrategies();
 
-    e->Init();
+    e->InitKeepCommands();
 }
 
 std::vector<std::string> PlayerbotAI::GetStrategies(BotState type)

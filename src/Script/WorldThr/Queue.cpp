@@ -60,6 +60,25 @@ void Queue::RemoveExpired()
     removeAndDeleteBaskets(expiredBaskets);
 }
 
+std::list<ActionBasket*> Queue::TakeCommands()
+{
+    std::list<ActionBasket*> commands;
+    for (auto it = actions.begin(); it != actions.end();)
+    {
+        ActionBasket* basket = *it;
+        if (!basket->getEvent().getOwner())
+        {
+            ++it;
+            continue;
+        }
+
+        commands.push_back(basket);
+        it = actions.erase(it);
+    }
+
+    return commands;
+}
+
 // Private helper methods
 void Queue::updateExistingBasket(ActionBasket* existing, ActionBasket* newBasket)
 {
