@@ -572,6 +572,11 @@ bool NewRpgDoQuestAction::EngageTarget(NewRpgInfo::DoQuest& data)
 
 bool NewRpgDoQuestAction::EngageCreature(NewRpgInfo::DoQuest& data, Creature* creature)
 {
+    // The talk and item handlers must get near the creature, so follow a creature that moves more closely.
+    if (creature->GetExactDist(data.targetPos) > (creature->isMoving() ? 2.0f : 10.0f))
+        data.targetPos = WorldPosition(bot->GetMapId(), creature->GetPositionX(), creature->GetPositionY(),
+                                       creature->GetPositionZ());
+
     if (IsIncompleteObjectiveEntry(data, creature->GetEntry()))
         if (Item* castItem = GetCastQuestItem(data))
             return EngageCastTarget(data, creature, castItem);
@@ -595,10 +600,6 @@ bool NewRpgDoQuestAction::EngageCreature(NewRpgInfo::DoQuest& data, Creature* cr
         WriteOffTarget(data);
         return true;
     }
-
-    if (creature->GetExactDist(data.targetPos) > 10.0f)
-        data.targetPos = WorldPosition(bot->GetMapId(), creature->GetPositionX(), creature->GetPositionY(),
-                                       creature->GetPositionZ());
 
     float const dist = bot->GetDistance(creature);
 
