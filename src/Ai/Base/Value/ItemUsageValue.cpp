@@ -707,6 +707,11 @@ static std::optional<uint32> GetQuestExtraItemLimit(Quest const* quest, uint32 i
         if (reagent.item == itemId)
             return reagent.count * REAGENT_STOCK_CASTS;
 
+    for (uint32 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
+        for (QuestCraftReagent const& reagent : sTravelMgr.GetQuestCraftReagents(quest->GetQuestId(), i))
+            if (reagent.item == itemId)
+                return reagent.count * REAGENT_STOCK_CASTS;
+
     return std::nullopt;
 }
 
