@@ -314,6 +314,8 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 
 // The spread walks this far past the gap to the distance, because the Wyrmguard follows a step behind.
 static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
+// The next step starts this close to the end of the last one, so that the walk does not stop between them.
+static constexpr float WYRMGUARD_STEP_RENEW_DISTANCE = 0.8f;
 
 bool BwlDeathTalonWyrmguardTrackAction::Execute(Event /*event*/)
 {
@@ -362,11 +364,19 @@ static bool GetStepEndAwayFromDrakes(Player* bot, std::vector<Unit*> const& drak
            !IsStepTowardsDrake(bot, drakes, x, y);
 }
 
+// A step takes several ticks. The tank attacks in the ticks between two steps, or a healer takes the Wyrmguard from it.
+static bool IsWalkingWyrmguardStep(Player* bot, LastMovement const& lastMove)
+{
+    return bot->isMoving() && lastMove.priority == MovementPriority::MOVEMENT_FORCED &&
+           lastMove.lastMoveShort.GetExactDist2d(bot) > WYRMGUARD_STEP_RENEW_DISTANCE;
+}
+
 bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
 {
     Unit* wyrmguard = GetAssignedWyrmguard(botAI);
     Unit const* other = wyrmguard ? FindWyrmguardToSpreadFrom(botAI, wyrmguard) : nullptr;
-    if (!other || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
+    if (!other || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED) ||
+        IsWalkingWyrmguardStep(bot, AI_VALUE(LastMovement&, "last movement")))
         return false;
 
     // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the distance. An off-tank
@@ -442,7 +452,8 @@ bool BwlDeathTalonWyrmguardRangedMoveAwayAction::Execute(Event /*event*/)
 bool BwlDeathTalonWyrmguardPullBackAction::Execute(Event /*event*/)
 {
     Unit* wyrmguard = FindWyrmguardToPullBack(botAI);
-    if (!wyrmguard || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED))
+    if (!wyrmguard || !IsMovingAllowed() || IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED) ||
+        IsWalkingWyrmguardStep(bot, AI_VALUE(LastMovement&, "last movement")))
         return false;
 
     Position const foot(EBONROC_RAMP_FOOT_X, EBONROC_RAMP_FOOT_Y, EBONROC_RAMP_FOOT_Z);
