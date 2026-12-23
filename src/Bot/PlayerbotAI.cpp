@@ -6,6 +6,7 @@
 
 #include "PlayerbotAI.h"
 #include "AiFactory.h"
+#include "AreaDefines.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
 #include "CharacterPackets.h"
@@ -64,6 +65,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 
 namespace
 {
@@ -436,21 +438,36 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     if (!nextTransportCheck)
     {
         nextTransportCheck = 1000;
-        Transport* newTransport = bot->GetMap()->GetTransportForPos(bot->GetPhaseMask(), bot->GetPositionX(),
-                                                                    bot->GetPositionY(), bot->GetPositionZ(), bot);
 
-        if (newTransport != bot->GetTransport())
+        // On a ship that moves, the raycast from the old world position can miss the hull for a short time.
+        // Then RemovePassenger drops the bot into the sea.
+        LastMovement& lastMove = aiObjectContext->GetValue<LastMovement&>("last movement")->Get();
+        Transport* const transport = bot->GetTransport();
+        bool const intentionalRide =
+            transport && lastMove.lastTransportEntry && transport->GetEntry() == lastMove.lastTransportEntry;
+        bool const shipPassenger = transport && transport->IsMotionTransport() && transport->GetPassengers().count(bot);
+        if (!intentionalRide && !shipPassenger)
         {
-            LOG_DEBUG("playerbots", "Bot {} is on a transport", bot->GetName());
+            Transport* newTransport = bot->GetMap()->GetTransportForPos(bot->GetPhaseMask(), bot->GetPositionX(),
+                                                                        bot->GetPositionY(), bot->GetPositionZ(), bot);
 
-            if (bot->GetTransport())
-                bot->GetTransport()->RemovePassenger(bot, true);
+            if (newTransport && newTransport->IsMotionTransport() && !bot->GetMap()->Instanceable())
+                newTransport = nullptr;
 
-            if (newTransport)
-                newTransport->AddPassenger(bot, true);
+            if (newTransport != bot->GetTransport())
+            {
+                if (bot->GetTransport())
+                    bot->GetTransport()->RemovePassenger(bot, true);
 
-            bot->StopMovingOnCurrentPos();
+                if (newTransport)
+                    newTransport->AddPassenger(bot, true);
+
+                bot->StopMovingOnCurrentPos();
+            }
         }
+
+        if (!bot->GetTransport() && bot->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING))
+            bot->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
     }
 
     // Update the bot's group status (moved to helper function)
@@ -873,6 +890,21 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fr
     }
 }
 
+void PlayerbotAI::TeleportTo(WorldLocation loc, bool resetAI)
+{
+    if (!bot || bot->IsBeingTeleported() || !bot->IsInWorld())
+        return;
+
+    bot->GetMotionMaster()->Clear();
+    if (resetAI)
+        Reset(true);
+    else
+        bot->CastStop();
+    bot->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED | AURA_INTERRUPT_FLAG_CHANGE_MAP);
+    bot->TeleportTo(loc.GetMapId(), loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ(), loc.GetOrientation());
+    bot->SendMovementFlagUpdate();
+}
+
 void PlayerbotAI::HandleTeleportAck()
 {
     if (!bot || !bot->GetSession())
@@ -915,7 +947,7 @@ void PlayerbotAI::HandleTeleportAck()
             bot->StopMoving();
         }
 
-        // simulate far teleport latency (cmangos-style)
+        // Simulate the far teleport latency.
         SetNextCheckDelay(urand(2000, 5000));
         return;
     }
@@ -1430,6 +1462,30 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
                 horizontalSpeed = 0.11f;
             verticalSpeed = -verticalSpeed;
 
+            // A client stops at a ceiling, a bot's spline has no collision. Keep the rise under the first model
+            // straight above the bot's head.
+            if (verticalSpeed > 0.0f)
+            {
+                constexpr float minRise = 0.3f;
+                float const botX = bot->GetPositionX();
+                float const botY = bot->GetPositionY();
+                float const headZ = bot->GetPositionZ() + bot->GetCollisionHeight();
+                float const rise = verticalSpeed * verticalSpeed / (2.0f * Movement::gravity);
+                float ceilingZ = headZ + rise;
+                float hitX, hitY, hitZ;
+                auto const& collision = bot->GetMap()->GetMapCollisionData();
+                if (collision.GetStaticTree().GetObjectHitPos(botX, botY, headZ, botX, botY, headZ + rise, hitX, hitY,
+                                                              hitZ, 0.0f))
+                    ceilingZ = std::min(ceilingZ, hitZ);
+
+                if (collision.GetDynamicTree().GetObjectHitPos(bot->GetPhaseMask(), botX, botY, headZ, botX, botY,
+                                                               headZ + rise, hitX, hitY, hitZ, 0.0f))
+                    ceilingZ = std::min(ceilingZ, hitZ);
+
+                if (ceilingZ < headZ + rise)
+                    verticalSpeed = std::sqrt(2.0f * Movement::gravity * std::max(ceilingZ - headZ, minRise));
+            }
+
             bot->CastStop();
             bot->StopMoving();
             bot->GetMotionMaster()->Clear();
@@ -1594,7 +1650,9 @@ void PlayerbotAI::ChangeEngineOnNonCombat()
 
 void PlayerbotAI::DoNextAction(bool min)
 {
-    if (!bot->IsInWorld() || bot->IsBeingTeleported() || (GetMaster() && GetMaster()->IsBeingTeleported()))
+    // Only far teleports of the master pause its bots. Blink, Killing Spree, and similar spells cause near teleports,
+    // which must not pause them.
+    if (!bot->IsInWorld() || bot->IsBeingTeleported() || (GetMaster() && GetMaster()->IsBeingTeleportedFar()))
     {
         SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
         return;
@@ -1617,6 +1675,7 @@ void PlayerbotAI::DoNextAction(bool min)
         aiObjectContext->GetValue<ObjectGuid>("pull target")->Set(ObjectGuid::Empty);
         aiObjectContext->GetValue<ObjectGuid>("pull strategy target")->Set(ObjectGuid::Empty);
         aiObjectContext->GetValue<LootObject>("loot target")->Set(LootObject());
+        aiObjectContext->GetValue<LastMovement&>("last movement")->Get().Set(nullptr);
 
         // The dead engine has no battleground strategy, so its "dead" trigger cannot reset this route.
         if (Battleground* bg = bot->GetBattleground())
@@ -1747,162 +1806,73 @@ std::vector<std::string> PlayerbotAI::GetStrategies(BotState type)
 
 void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 {
-    static const std::vector<std::string> allInstanceStrategies =
-    {
-        "aq20", "aq40", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
-        "moltencore", "naxx", "onyxia", "rs", "ssc", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
-        "tbc-seth", "tbc-ub", "tempestkeep", "ulduar", "voa", "wotlk-an", "wotlk-cos", "wotlk-dtk",
-        "wotlk-eoe", "wotlk-fos", "wotlk-gd", "wotlk-hol", "wotlk-hos", "wotlk-nex", "wotlk-occ",
-        "wotlk-ok", "wotlk-os", "wotlk-pos", "wotlk-toc", "wotlk-uk", "wotlk-up", "wotlk-vh",
-        "zulaman", "zulgurub"
+    static std::unordered_map<uint32, std::string> const instanceStrategies = {
+        // Vanilla
+        {MAP_RUINS_OF_AHN_QIRAJ, "aq20"},
+        {MAP_AHN_QIRAJ_TEMPLE, "aq40"},
+        {MAP_BLACKWING_LAIR, "bwl"},
+        {MAP_MARAUDON, "maraudon"},
+        {MAP_MOLTEN_CORE, "moltencore"},
+        {MAP_ZUL_GURUB, "zulgurub"},
+
+        // The Burning Crusade
+        {MAP_BLACK_TEMPLE, "blacktemple"},
+        {MAP_GRUULS_LAIR, "gruulslair"},
+        {MAP_THE_BATTLE_FOR_MOUNT_HYJAL, "hyjal"},
+        {MAP_KARAZHAN, "karazhan"},
+        {MAP_MAGTHERIDONS_LAIR, "magtheridon"},
+        {MAP_COILFANG_SERPENTSHRINE_CAVERN, "ssc"},
+        {MAP_THE_SUNWELL, "sunwell"},
+        {MAP_AUCHINDOUN_AUCHENAI_CRYPTS, "tbc-ac"},
+        {MAP_TEMPEST_KEEP_THE_MECHANAR, "tbc-mech"},
+        {MAP_MAGISTERS_TERRACE, "tbc-mgt"},
+        {MAP_HELLFIRE_CITADEL_RAMPARTS, "tbc-ramp"},
+        {MAP_AUCHINDOUN_SETHEKK_HALLS, "tbc-seth"},
+        {MAP_COILFANG_THE_UNDERBOG, "tbc-ub"},
+        {MAP_TEMPEST_KEEP, "tempestkeep"},  // Tempest Keep: The Eye
+        {MAP_ZUL_AMAN, "zulaman"},
+
+        // Wrath of the Lich King
+        {MAP_ICECROWN_CITADEL, "icc"},
+        {MAP_NAXXRAMAS, "naxx"},
+        {MAP_ONYXIAS_LAIR, "onyxia"},
+        {MAP_THE_RUBY_SANCTUM, "rs"},
+        {MAP_ULDUAR, "ulduar"},
+        {MAP_VAULT_OF_ARCHAVON, "voa"},
+        {MAP_AZJOL_NERUB, "wotlk-an"},
+        {MAP_THE_CULLING_OF_STRATHOLME, "wotlk-cos"},
+        {MAP_DRAK_THARON_KEEP, "wotlk-dtk"},
+        {MAP_THE_EYE_OF_ETERNITY, "wotlk-eoe"},
+        {MAP_THE_FORGE_OF_SOULS, "wotlk-fos"},
+        {MAP_GUNDRAK, "wotlk-gd"},
+        {MAP_HALLS_OF_LIGHTNING, "wotlk-hol"},
+        {MAP_HALLS_OF_STONE, "wotlk-hos"},
+        {MAP_THE_NEXUS, "wotlk-nex"},
+        {MAP_THE_OCULUS, "wotlk-occ"},
+        {MAP_AHN_KAHET_THE_OLD_KINGDOM, "wotlk-ok"},
+        {MAP_THE_OBSIDIAN_SANCTUM, "wotlk-os"},
+        {MAP_PIT_OF_SARON, "wotlk-pos"},
+        {MAP_TRIAL_OF_THE_CHAMPION, "wotlk-toc"},
+        {MAP_UTGARDE_KEEP, "wotlk-uk"},
+        {MAP_UTGARDE_PINNACLE, "wotlk-up"},
+        {MAP_VIOLET_HOLD, "wotlk-vh"},
     };
 
-    for (std::string const& strat : allInstanceStrategies)
+    for (auto const& entry : instanceStrategies)
     {
-        engines[BOT_STATE_COMBAT]->removeStrategy(strat);
-        engines[BOT_STATE_NON_COMBAT]->removeStrategy(strat);
+        engines[BOT_STATE_COMBAT]->removeStrategy(entry.second);
+        engines[BOT_STATE_NON_COMBAT]->removeStrategy(entry.second);
     }
 
-    std::string strategyName;
-    switch (mapId)
-    {
-        case 249:
-            strategyName = "onyxia";  // Onyxia's Lair
-            break;
-        case 309:
-            strategyName = "zulgurub";  // Zul'Gurub
-            break;
-        case 409:
-            strategyName = "moltencore";  // Molten Core
-            break;
-        case 469:
-            strategyName = "bwl";  // Blackwing Lair
-            break;
-        case 509:
-            strategyName = "aq20";  // Ruins of Ahn'Qiraj
-            break;
-        case 531:
-            strategyName = "aq40";  // Temple of Ahn'Qiraj
-            break;
-        case 532:
-            strategyName = "karazhan";  // Karazhan
-            break;
-        case 533:
-            strategyName = "naxx";  // Naxxramas
-            break;
-        case 534:
-            strategyName = "hyjal";  // The Battle for Mount Hyjal (Hyjal Summit)
-            break;
-        case 543:
-            strategyName = "tbc-ramp";  // Hellfire Citadel: Hellfire Ramparts
-            break;
-        case 544:
-            strategyName = "magtheridon";  // Magtheridon's Lair
-            break;
-        case 546:
-            strategyName = "tbc-ub";  // Coilfang Reservoir: The Underbog
-            break;
-        case 548:
-            strategyName = "ssc";  // Serpentshrine Cavern
-            break;
-        case 550:
-            strategyName = "tempestkeep";  // Tempest Keep: The Eye
-            break;
-        case 556:
-            strategyName = "tbc-seth";  // Auchindoun: Sethekk Halls
-            break;
-        case 554:
-            strategyName = "tbc-mech";  // Tempest Keep: The Mechanar
-            break;
-        case 558:
-            strategyName = "tbc-ac";  // Auchindoun: Auchenai Crypts
-            break;
-        case 564:
-            strategyName = "blacktemple";  // Black Temple
-            break;
-        case 565:
-            strategyName = "gruulslair";  // Gruul's Lair
-            break;
-        case 568:
-            strategyName = "zulaman";  // Zul'Aman
-            break;
-        case 574:
-            strategyName = "wotlk-uk";  // Utgarde Keep
-            break;
-        case 575:
-            strategyName = "wotlk-up";  // Utgarde Pinnacle
-            break;
-        case 576:
-            strategyName = "wotlk-nex";  // The Nexus
-            break;
-        case 578:
-            strategyName = "wotlk-occ";  // The Oculus
-            break;
-        case 585:
-            strategyName = "tbc-mgt";  // Magisters' Terrace
-            break;
-        case 595:
-            strategyName = "wotlk-cos";  // The Culling of Stratholme
-            break;
-        case 599:
-            strategyName = "wotlk-hos";  // Halls of Stone
-            break;
-        case 600:
-            strategyName = "wotlk-dtk";  // Drak'Tharon Keep
-            break;
-        case 601:
-            strategyName = "wotlk-an";  // Azjol-Nerub
-            break;
-        case 602:
-            strategyName = "wotlk-hol";  // Halls of Lightning
-            break;
-        case 603:
-            strategyName = "ulduar";  // Ulduar
-            break;
-        case 604:
-            strategyName = "wotlk-gd";  // Gundrak
-            break;
-        case 608:
-            strategyName = "wotlk-vh";  // Violet Hold
-            break;
-        case 615:
-            strategyName = "wotlk-os";  // Obsidian Sanctum
-            break;
-        case 616:
-            strategyName = "wotlk-eoe";  // Eye Of Eternity
-            break;
-        case 619:
-            strategyName = "wotlk-ok";  // Ahn'kahet: The Old Kingdom
-            break;
-        case 624:
-            strategyName = "voa";  // Vault of Archavon
-            break;
-        case 631:
-            strategyName = "icc";  // Icecrown Citadel
-            break;
-        case 632:
-            strategyName = "wotlk-fos";  // The Forge of Souls
-            break;
-        case 650:
-            strategyName = "wotlk-toc";  // Trial of the Champion
-            break;
-        case 658:
-            strategyName = "wotlk-pos";  // Pit of Saron
-            break;
-        case 724:
-            strategyName = "rs";  // Ruby Sanctum
-            break;
-        default:
-            break;
-    }
-
-    if (strategyName.empty())
+    auto const it = instanceStrategies.find(mapId);
+    if (it == instanceStrategies.end())
         return;
 
+    std::string const& strategyName = it->second;
     engines[BOT_STATE_COMBAT]->addStrategy(strategyName);
     engines[BOT_STATE_NON_COMBAT]->addStrategy(strategyName);
 
-    if (tellMaster && !strategyName.empty())
+    if (tellMaster)
     {
         std::ostringstream out;
         out << "Added " << strategyName << " instance strategy";
@@ -5581,6 +5551,15 @@ float PlayerbotAI::GetRange(std::string const type)
     if (type == "melee")
         return sPlayerbotAIConfig.MeleeDistance;
 
+    if (type == "follow")
+        return sPlayerbotAIConfig.FollowDistance;
+
+    if (type == "guard")
+        return sPlayerbotAIConfig.SightDistance;
+
+    if (type == "attack")
+        return 0;
+
     return 0;
 }
 
@@ -5602,7 +5581,7 @@ void PlayerbotAI::Ping(float x, float y)
 }
 
 // Helper function to iterate through items in the inventory and bags
-Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const
+void PlayerbotAI::ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const
 {
     // List out items in the main backpack
     for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
@@ -5610,8 +5589,8 @@ Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> 
         if (Item* const pItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
         {
             ItemTemplate const* pItemProto = pItem->GetTemplate();
-            if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && checkItem(pItemProto))
-                return pItem;
+            if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && visit(pItem, pItemProto))
+                return;
         }
     }
 
@@ -5625,14 +5604,25 @@ Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> 
                 if (Item* const pItem = bot->GetItemByPos(bag, slot))
                 {
                     ItemTemplate const* pItemProto = pItem->GetTemplate();
-                    if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && checkItem(pItemProto))
-                        return pItem;
+                    if (pItemProto && bot->CanUseItem(pItemProto) == EQUIP_ERR_OK && visit(pItem, pItemProto))
+                        return;
                 }
             }
         }
     }
+}
 
-    return nullptr;
+Item* PlayerbotAI::FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const
+{
+    Item* found = nullptr;
+    ForEachItemInInventory([&](Item* item, ItemTemplate const* proto) -> bool
+    {
+        if (!checkItem(proto))
+            return false;
+        found = item;
+        return true;
+    });
+    return found;
 }
 
 // Find Poison
@@ -5683,6 +5673,35 @@ Item* PlayerbotAI::FindConsumable(uint32 itemId) const
             return (pItemProto->Class == ITEM_CLASS_CONSUMABLE || pItemProto->Class == ITEM_CLASS_TRADE_GOODS) &&
                    pItemProto->ItemId == itemId;
         });
+}
+
+Item* PlayerbotAI::FindHighestRankPoison(bool deadly) const
+{
+    static std::vector<uint32> const deadlyPoisonIds = {
+        DEADLY_POISON_IX, DEADLY_POISON_VIII, DEADLY_POISON_VII, DEADLY_POISON_VI, DEADLY_POISON_V,
+        DEADLY_POISON_IV, DEADLY_POISON_III, DEADLY_POISON_II, DEADLY_POISON};
+    static std::vector<uint32> const instantPoisonIds = {
+        INSTANT_POISON_IX, INSTANT_POISON_VIII, INSTANT_POISON_VII, INSTANT_POISON_VI, INSTANT_POISON_V,
+        INSTANT_POISON_IV, INSTANT_POISON_III, INSTANT_POISON_II, INSTANT_POISON};
+
+    std::vector<uint32> const& ids = deadly ? deadlyPoisonIds : instantPoisonIds;
+    Item* best = nullptr;
+    std::size_t bestRank = ids.size();
+
+    ForEachItemInInventory([&](Item* item, ItemTemplate const* proto) -> bool {
+        for (std::size_t rank = 0; rank < ids.size(); ++rank)
+        {
+            if (proto->ItemId == ids[rank] && rank < bestRank)
+            {
+                best = item;
+                bestRank = rank;
+                break;
+            }
+        }
+        return false;
+    });
+
+    return best;
 }
 
 // Find Bandage
