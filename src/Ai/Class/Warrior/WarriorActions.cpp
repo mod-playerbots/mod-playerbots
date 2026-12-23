@@ -16,12 +16,6 @@ constexpr uint32 SPELL_ICE_BLOCK = 45438;
 constexpr uint32 SPELL_BLESSING_OF_PROTECTION = 41450;
 constexpr uint32 SPELL_VIGILANCE = 50720;
 constexpr uint32 SPELL_SHATTERING_THROW = 64382;
-constexpr uint32 SPELL_HYSTERIA = 49016;
-}
-
-bool CastDeathWishAction::isUseful()
-{
-    return !bot->HasAura(SPELL_HYSTERIA) && CastBuffSpellAction::isUseful();
 }
 
 bool CastBerserkerRageAction::isPossible()

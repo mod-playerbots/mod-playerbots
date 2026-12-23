@@ -15,9 +15,13 @@ constexpr uint32 SPELL_HYSTERIA = 49016;
 constexpr uint32 SPELL_DEATH_WISH = 12292;
 constexpr uint32 SPELL_AVENGING_WRATH = 31884;
 constexpr uint32 SPELL_THE_BEAST_WITHIN = 34471;
+constexpr float MIN_HEALTH_PCT = 50.0f;
 
-bool CanReceiveHysteria(Unit const* target)
+bool CanReceiveHysteria(Player const* bot, Unit const* target)
 {
+    if (target != bot && target->GetHealthPct() < MIN_HEALTH_PCT)
+        return false;
+
     return target->IsAlive() && !target->HasAura(SPELL_HYSTERIA) && !target->HasAura(SPELL_DEATH_WISH) &&
            !target->HasAura(SPELL_AVENGING_WRATH) && !target->HasAura(SPELL_THE_BEAST_WITHIN);
 }
@@ -56,8 +60,7 @@ ObjectGuid HysteriaTargetGuidValue::Calculate()
         if (!PlayerbotAI::IsDps(member) || PlayerbotAI::IsTank(member) || PlayerbotAI::IsCaster(member))
             continue;
 
-        if (bot->GetDistance(member) > sPlayerbotAIConfig.SpellDistance || !CanReceiveHysteria(member) ||
-            member->GetHealthPct() < MIN_HEALTH_PCT)
+        if (bot->GetDistance(member) > sPlayerbotAIConfig.SpellDistance || !CanReceiveHysteria(bot, member))
             continue;
 
         uint8 const tier = PhysicalTier(member);
@@ -77,5 +80,5 @@ ObjectGuid HysteriaTargetGuidValue::Calculate()
 Unit* HysteriaTargetValue::Calculate()
 {
     Unit* target = botAI->GetUnit(AI_VALUE(ObjectGuid, "hysteria target guid"));
-    return target && CanReceiveHysteria(target) ? target : nullptr;
+    return target && CanReceiveHysteria(bot, target) ? target : nullptr;
 }

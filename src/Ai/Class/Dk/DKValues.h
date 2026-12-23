@@ -25,8 +25,6 @@ protected:
     ObjectGuid Calculate() override;
 
 private:
-    static constexpr float MIN_HEALTH_PCT = 50.0f;
-
     static uint8 PhysicalTier(Player* member);
 };
 
