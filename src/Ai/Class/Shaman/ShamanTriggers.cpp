@@ -6,13 +6,18 @@
 
 #include "ShamanTriggers.h"
 #include "Creature.h"
+#include "Group.h"
 #include "InstanceScript.h"
 #include "ItemTemplate.h"
+#include "Map.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "ShamanFearCasters.h"
 #include "TotemsShamanStrategy.h"
 #include "Unit.h"
+#include <algorithm>
 #include <ctime>
 
 bool MainHandWeaponNoImbueTrigger::IsActive()
@@ -284,10 +289,279 @@ static uint32 GetRequiredTotemSpellId(PlayerbotAI* botAI, char const* strategies
     return 0;  // No relevant strategy active, or bot doesn't know any rank
 }
 
+constexpr float TOTEM_RANGE = 30.0f;
+// A shaman that changed its totem keeps the change up to this distance, so that totems do not swap back and forth.
+constexpr float TOTEM_SHARE_KEEP_RANGE = 45.0f;
+// If its own totem is still a duplicate, a changed shaman gives up the other only to a source this close.
+constexpr float TOTEM_SHARE_YIELD_RANGE = 15.0f;
+// A ranged shaman that buffs another party goes over to Tremor Totem when the main tank is farther than this.
+constexpr float TOTEM_BUFF_KEEP_RANGE = 35.0f;
+
+// Raid-wide totem buffs do not stack: when an earlier shaman has "own" covered, this shaman places "other".
+struct SharedTotem
+{
+    uint8 slot;
+    char const* strategy;
+    uint32 const* own;
+    size_t ownCount;
+    uint32 const* other;
+    size_t otherCount;
+    bool isOtherRaidWide;
+};
+
+static SharedTotem const SHARED_TOTEMS[] = {
+    {SUMMON_SLOT_TOTEM_EARTH, "strength of earth", STRENGTH_OF_EARTH_TOTEM, STRENGTH_OF_EARTH_TOTEM_COUNT,
+     STONESKIN_TOTEM, STONESKIN_TOTEM_COUNT, true},
+    {SUMMON_SLOT_TOTEM_EARTH, "stoneskin", STONESKIN_TOTEM, STONESKIN_TOTEM_COUNT,
+     STRENGTH_OF_EARTH_TOTEM, STRENGTH_OF_EARTH_TOTEM_COUNT, true},
+    {SUMMON_SLOT_TOTEM_WATER, "mana spring", MANA_SPRING_TOTEM, MANA_SPRING_TOTEM_COUNT,
+     HEALING_STREAM_TOTEM, HEALING_STREAM_TOTEM_COUNT, false},
+    {SUMMON_SLOT_TOTEM_AIR, "windfury", WINDFURY_TOTEM, WINDFURY_TOTEM_COUNT,
+     WRATH_OF_AIR_TOTEM, WRATH_OF_AIR_TOTEM_COUNT, true},
+    {SUMMON_SLOT_TOTEM_AIR, "wrath of air", WRATH_OF_AIR_TOTEM, WRATH_OF_AIR_TOTEM_COUNT,
+     WINDFURY_TOTEM, WINDFURY_TOTEM_COUNT, true},
+};
+
+// The index of the highest rank that the bot knows, or count. The arrays start with the highest rank.
+static size_t GetHighestKnownIndex(Player* bot, uint32 const* spells, size_t count)
+{
+    size_t index = 0;
+    while (index < count && !bot->HasSpell(spells[index]))
+        ++index;
+
+    return index;
+}
+
+static uint32 GetTotemOnBar(Player* player, uint8 slot)
+{
+    ActionButton const* button = player->GetActionButton(TOTEM_BAR_SLOT_FIRE + slot - SUMMON_SLOT_TOTEM_FIRE);
+    return button && button->GetType() == ACTION_BUTTON_SPELL ? button->GetAction() : 0;
+}
+
+// The spell of the owner's totem in the slot, if it stands within range of the bot.
+static uint32 GetStandingTotem(Player* owner, uint8 slot, Player* bot, float range)
+{
+    Creature* totem = bot->GetMap()->GetCreature(owner->m_SummonSlot[slot]);
+    return totem && totem->GetDistance(bot) <= range ? totem->GetUInt32Value(UNIT_CREATED_BY_SPELL) : 0;
+}
+
+// An earlier shaman is a real player with that totem down, or a bot with a lower GUID and that totem on its bar.
+static bool IsCoveredByEarlierShaman(Player* bot, uint8 slot, uint32 const* spells, size_t count, float range)
+{
+    for (GroupReference* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == bot || member->getClass() != CLASS_SHAMAN || !member->IsInMap(bot) ||
+            !member->IsAlive())
+            continue;
+
+        uint32 spell = 0;
+        if (!GET_PLAYERBOT_AI(member))
+            spell = GetStandingTotem(member, slot, bot, range);
+        else if (member->GetGUID() < bot->GetGUID() && member->GetDistance(bot) <= range)
+            spell = GetTotemOnBar(member, slot);
+
+        if (spell && std::find(spells, spells + count, spell) != spells + count)
+            return true;
+    }
+
+    return false;
+}
+
+static void FindFearCasters(Player* player, bool& isFearFight, bool& isWideFear)
+{
+    for (auto const& [guid, ref] : player->GetThreatMgr().GetThreatenedByMeList())
+    {
+        Unit* enemy = ref->GetOwner();
+        if (!enemy || !FEAR_CASTERS.contains(enemy->GetEntry()))
+            continue;
+
+        isFearFight = true;
+        isWideFear = isWideFear || WIDE_FEAR_CASTERS.contains(enemy->GetEntry());
+    }
+}
+
+static bool HasEarthTotemStrategy(PlayerbotAI* botAI)
+{
+    return botAI->HasStrategy("strength of earth", BOT_STATE_COMBAT) ||
+           botAI->HasStrategy("stoneskin", BOT_STATE_COMBAT) || botAI->HasStrategy("tremor", BOT_STATE_COMBAT) ||
+           botAI->HasStrategy("earthbind", BOT_STATE_COMBAT);
+}
+
+constexpr uint8 TREMOR_RANK_RANGED = 2;
+
+// A player's choice of "tremor" goes first, then enhancement, because it stands with the tank and melee.
+static uint8 GetTremorRank(Player* shaman, PlayerbotAI* shamanAI)
+{
+    if (shamanAI->HasStrategy("tremor", BOT_STATE_COMBAT))
+        return 0;
+
+    return PlayerbotAI::IsMelee(shaman, true) ? 1 : TREMOR_RANK_RANGED;
+}
+
+// Strength of Earth and Stoneskin reach the whole raid. If a fear is not wide, a ranged shaman near a living main
+// tank of another party keeps the one that no earlier shaman covers.
+static bool KeepsEarthBuff(Player* shaman, PlayerbotAI* shamanAI)
+{
+    if (GetTremorRank(shaman, shamanAI) != TREMOR_RANK_RANGED ||
+        (!shamanAI->HasStrategy("strength of earth", BOT_STATE_COMBAT) &&
+         !shamanAI->HasStrategy("stoneskin", BOT_STATE_COMBAT)))
+        return false;
+
+    Group* group = shaman->GetGroup();
+    Player* mainTank = ObjectAccessor::GetPlayer(*shaman, PlayerbotAI::GetMainTankGuid(group));
+    if (!mainTank || !mainTank->IsAlive() || group->SameSubGroup(shaman, mainTank))
+        return false;
+
+    bool const isTremorOnBar = GetTotemOnBar(shaman, SUMMON_SLOT_TOTEM_EARTH) == SPELL_TREMOR_TOTEM_RANK_1;
+    if (shaman->GetDistance(mainTank) > (isTremorOnBar ? TOTEM_RANGE : TOTEM_BUFF_KEEP_RANGE))
+        return false;
+
+    float const coverRange = isTremorOnBar ? TOTEM_SHARE_KEEP_RANGE : TOTEM_RANGE;
+    auto isCovered = [&](uint32 const* spells, size_t count)
+    {
+        size_t const index = GetHighestKnownIndex(shaman, spells, count);
+        return index == count ||
+               IsCoveredByEarlierShaman(shaman, SUMMON_SLOT_TOTEM_EARTH, spells, index + 1, coverRange);
+    };
+    return !isCovered(STRENGTH_OF_EARTH_TOTEM, STRENGTH_OF_EARTH_TOTEM_COUNT) ||
+           !isCovered(STONESKIN_TOTEM, STONESKIN_TOTEM_COUNT);
+}
+
+// Tremor Totem only reaches its party, so one bot shaman per party places it: by rank, then the lowest GUID. The
+// Tremor Totem of a real player or a held bot relieves the others. If the fear is not wide, a shaman for which
+// KeepsEarthBuff is true does not take part.
+static bool IsOnTremorDuty(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    Group* group = bot->GetGroup();
+    if (!bot->GetMap()->IsDungeon() || !bot->HasSpell(SPELL_TREMOR_TOTEM_RANK_1))
+        return false;
+
+    std::vector<Player*> shamans;
+    bool isFearFight = false;
+    bool isWideFear = false;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || !member->IsInMap(bot) || !group->SameSubGroup(bot, member))
+            continue;
+
+        FindFearCasters(member, isFearFight, isWideFear);
+        if (member != bot && member->getClass() == CLASS_SHAMAN && member->IsAlive())
+            shamans.push_back(member);
+    }
+
+    if (!isFearFight)
+        return false;
+
+    if (!isWideFear && KeepsEarthBuff(bot, botAI))
+        return false;
+
+    // Once its Tremor stands, the bot only gives it up to a fighting shaman within totem range.
+    bool const isTremorDown =
+        GetStandingTotem(bot, SUMMON_SLOT_TOTEM_EARTH, bot, TOTEM_RANGE) == SPELL_TREMOR_TOTEM_RANK_1;
+    float const dutyRange = isTremorDown ? TOTEM_RANGE : TOTEM_SHARE_KEEP_RANGE;
+    uint8 const botRank = GetTremorRank(bot, botAI);
+
+    for (Player* shaman : shamans)
+    {
+        PlayerbotAI* shamanAI = GET_PLAYERBOT_AI(shaman);
+        // These strategies stop a bot from placing totems or, out of combat, from starting to fight. So only a Tremor
+        // Totem that already stands counts.
+        auto isHeldIn = [shamanAI](BotState state)
+        { return shamanAI->HasStrategy("passive", state) || shamanAI->HasStrategy("move from group", state); };
+        bool const isHeld =
+            shamanAI && (isHeldIn(BOT_STATE_COMBAT) ||
+                         (shamanAI->GetState() == BOT_STATE_NON_COMBAT && isHeldIn(BOT_STATE_NON_COMBAT)));
+        if (!shamanAI || isHeld)
+        {
+            if (GetStandingTotem(shaman, SUMMON_SLOT_TOTEM_EARTH, bot, TOTEM_RANGE) == SPELL_TREMOR_TOTEM_RANK_1)
+                return false;
+            continue;
+        }
+
+        if (!shaman->HasSpell(SPELL_TREMOR_TOTEM_RANK_1) || !HasEarthTotemStrategy(shamanAI))
+            continue;
+
+        // A shaman that is not in combat or on its way into it places no totems.
+        bool const isFighting = shaman->IsInCombat() || shamanAI->GetState() == BOT_STATE_COMBAT;
+        if (!isFighting || shaman->GetDistance(bot) > dutyRange ||
+            (!isWideFear && KeepsEarthBuff(shaman, shamanAI)))
+            continue;
+
+        uint8 const rank = GetTremorRank(shaman, shamanAI);
+        if (rank < botRank || (rank == botRank && shaman->GetGUID() < bot->GetGUID()))
+            return false;
+    }
+
+    return true;
+}
+
+uint32 AssignedTotemValue::Calculate()
+{
+    Map* map = bot->GetMap();
+    if (!map || map->IsBattlegroundOrArena() || !bot->GetGroup())
+        return 0;
+
+    uint8 const slot = static_cast<uint8>(std::stoi(getQualifier()));
+    if (slot == SUMMON_SLOT_TOTEM_EARTH && IsOnTremorDuty(botAI))
+        return SPELL_TREMOR_TOTEM_RANK_1;
+
+    for (SharedTotem const& shared : SHARED_TOTEMS)
+    {
+        if (shared.slot != slot || !botAI->HasStrategy(shared.strategy, BOT_STATE_COMBAT))
+            continue;
+
+        size_t const ownIndex = GetHighestKnownIndex(bot, shared.own, shared.ownCount);
+        size_t const otherIndex = GetHighestKnownIndex(bot, shared.other, shared.otherCount);
+        if (ownIndex == shared.ownCount || otherIndex == shared.otherCount)
+            return 0;
+
+        uint32 const other = shared.other[otherIndex];
+        // A lower rank than the bot's own does not cover a totem.
+        size_t const ownCount = ownIndex + 1;
+        size_t const otherCount = otherIndex + 1;
+
+        bool const isSwitched = GetTotemOnBar(bot, slot) == other;
+        float const ownRange = isSwitched ? TOTEM_SHARE_KEEP_RANGE : TOTEM_RANGE;
+        if (!IsCoveredByEarlierShaman(bot, slot, shared.own, ownCount, ownRange))
+            return 0;
+
+        float const otherRange =
+            isSwitched && IsCoveredByEarlierShaman(bot, slot, shared.own, ownCount, TOTEM_RANGE)
+                ? TOTEM_SHARE_YIELD_RANGE
+                : TOTEM_RANGE;
+        if (shared.isOtherRaidWide && IsCoveredByEarlierShaman(bot, slot, shared.other, otherCount, otherRange))
+            return 0;
+
+        return other;
+    }
+
+    return 0;
+}
+
+bool AssignedTotemTrigger::IsActive()
+{
+    uint32 const assigned = assignedTotem->Get();
+    if (!assigned || (assigned == SPELL_TREMOR_TOTEM_RANK_1) != isTremor)
+        return false;
+
+    uint32 const standing = GetStandingTotem(bot, slot, bot, TOTEM_RANGE);
+    if (standing == MANA_TIDE_TOTEM[0])
+        return false;
+
+    return standing != assigned || GetTotemOnBar(bot, slot) != assigned;
+}
+
 bool NoEarthTotemTrigger::IsActive()
 {
     // Check if the bot has Stoneskin Totem (required level 4) and prevents the trigger firing if it doesn't
     if (!bot->HasSpell(SPELL_STONESKIN_TOTEM_RANK_1))
+        return false;
+
+    // AssignedTotemTrigger handles the slot
+    if (assignedTotem->Get())
         return false;
 
     ObjectGuid guid = bot->m_SummonSlot[SUMMON_SLOT_TOTEM_EARTH];
@@ -373,6 +647,10 @@ bool NoWaterTotemTrigger::IsActive()
     if (!bot->HasSpell(SPELL_HEALING_STREAM_TOTEM_RANK_1))
         return false;
 
+    // AssignedTotemTrigger handles the slot
+    if (assignedTotem->Get())
+        return false;
+
     ObjectGuid guid = bot->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
     Creature* totem = nullptr;
     uint32 currentSpell = 0;
@@ -416,6 +694,10 @@ bool NoAirTotemTrigger::IsActive()
     if (!bot->HasSpell(SPELL_NATURE_RESISTANCE_TOTEM_RANK_1))
         return false;
 
+    // AssignedTotemTrigger handles the slot
+    if (assignedTotem->Get())
+        return false;
+
     ObjectGuid guid = bot->m_SummonSlot[SUMMON_SLOT_TOTEM_AIR];
     Creature* totem = nullptr;
     uint32 currentSpell = 0;
@@ -448,6 +730,10 @@ bool NoAirTotemTrigger::IsActive()
 
 bool SetTotemTrigger::IsActive()
 {
+   // AssignedTotemTrigger handles the slot
+   if (assignedTotem && assignedTotem->Get())
+       return false;
+
    uint32 highestKnownSpell = 0;
    for (size_t i = 0; i < totemSpellIdsCount; ++i)
    {

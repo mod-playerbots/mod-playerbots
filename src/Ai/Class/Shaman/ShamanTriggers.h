@@ -7,12 +7,15 @@
 #ifndef PLAYERBOTS_SHAMANTRIGGERS_H
 #define PLAYERBOTS_SHAMANTRIGGERS_H
 
+#include "AiObjectContext.h"
 #include "CureTriggers.h"
 #include "GenericTriggers.h"
+#include "NamedObjectContext.h"
 #include "PlayerbotAI.h"
 #include "SharedDefines.h"
 #include "TotemsShamanStrategy.h"
 #include "Trigger.h"
+#include "Value.h"
 #include <ctime>
 
 class PlayerbotAI;
@@ -293,8 +296,13 @@ public:
 class NoEarthTotemTrigger : public Trigger
 {
 public:
-    NoEarthTotemTrigger(PlayerbotAI* botAI) : Trigger(botAI, "no earth totem") {}
+    NoEarthTotemTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "no earth totem"),
+          assignedTotem(context->GetValue<uint32>("assigned totem", SUMMON_SLOT_TOTEM_EARTH)) {}
     bool IsActive() override;
+
+private:
+    Value<uint32>* assignedTotem;
 };
 
 class NoFireTotemTrigger : public Trigger
@@ -307,15 +315,48 @@ public:
 class NoWaterTotemTrigger : public Trigger
 {
 public:
-    NoWaterTotemTrigger(PlayerbotAI* botAI) : Trigger(botAI, "no water totem") {}
+    NoWaterTotemTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "no water totem"),
+          assignedTotem(context->GetValue<uint32>("assigned totem", SUMMON_SLOT_TOTEM_WATER)) {}
     bool IsActive() override;
+
+private:
+    Value<uint32>* assignedTotem;
 };
 
 class NoAirTotemTrigger : public Trigger
 {
 public:
-    NoAirTotemTrigger(PlayerbotAI* botAI) : Trigger(botAI, "no air totem") {}
+    NoAirTotemTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "no air totem"),
+          assignedTotem(context->GetValue<uint32>("assigned totem", SUMMON_SLOT_TOTEM_AIR)) {}
     bool IsActive() override;
+
+private:
+    Value<uint32>* assignedTotem;
+};
+
+// The totem a shaman places in the qualified summon slot instead of the one from its strategy, or 0.
+class AssignedTotemValue : public Uint32CalculatedValue, public Qualified
+{
+public:
+    AssignedTotemValue(PlayerbotAI* botAI) : Uint32CalculatedValue(botAI, "assigned totem", 500) {}
+    uint32 Calculate() override;
+};
+
+// Fires when the slot has an assigned totem that is not on the bar or is not down.
+class AssignedTotemTrigger : public Trigger
+{
+public:
+    AssignedTotemTrigger(PlayerbotAI* botAI, std::string const name, uint8 slot, bool isTremor = false)
+        : Trigger(botAI, name), assignedTotem(context->GetValue<uint32>("assigned totem", slot)), slot(slot),
+          isTremor(isTremor) {}
+    bool IsActive() override;
+
+private:
+    Value<uint32>* assignedTotem;
+    uint8 slot;
+    bool isTremor;
 };
 
 class CallOfTheElementsAndEnemyWithinMeleeTrigger : public TwoTriggers
@@ -336,6 +377,10 @@ public:
         , totemSpellIds(ids)
         , totemSpellIdsCount(N)
         , actionButtonId(actionButtonId)
+        , assignedTotem(actionButtonId == TOTEM_BAR_SLOT_FIRE
+              ? nullptr
+              : context->GetValue<uint32>("assigned totem",
+                    SUMMON_SLOT_TOTEM_FIRE + actionButtonId - TOTEM_BAR_SLOT_FIRE))
     {}
     bool IsActive() override;
 
@@ -343,6 +388,7 @@ private:
     uint32 const* totemSpellIds;
     size_t totemSpellIdsCount;
     int actionButtonId;
+    Value<uint32>* assignedTotem; // null for fire, which never has an assigned totem
 };
 
 class SetStrengthOfEarthTotemTrigger : public SetTotemTrigger
