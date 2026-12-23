@@ -339,6 +339,16 @@ bool BwlDeathTalonWyrmguardHoldSelectAction::Execute(Event /*event*/)
         if (IsAttackingTarget(bot, wyrmguard))
             acted |= StopAttackingTarget(bot, wyrmguard);
     }
+
+    // The combat engine has no follow, but one from before the fight runs on and takes the bot to a leader at the pack.
+    if (botAI->GetState() == BOT_STATE_COMBAT && !IsWyrmguardReleased(botAI) &&
+        bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+    {
+        bot->GetMotionMaster()->Clear();
+        bot->StopMoving();
+        AI_VALUE(LastMovement&, "last movement").msTime = 0;
+        acted = true;
+    }
     return acted;
 }
 

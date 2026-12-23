@@ -208,6 +208,7 @@ namespace BlackwingLairHelpers
     bool GetWyrmguardWaitPoint(PlayerbotAI* botAI, Position& point, bool ignoreStay = false);
     // A direct command (follow, go, summon) releases the bot from its station and wait point until the fight ends.
     void NoteWyrmguardRelease(PlayerbotAI* botAI);
+    bool IsWyrmguardReleased(PlayerbotAI* botAI);
     // The main tank is out of combat after the tag and its wait line still holds: no follow, assist or reach.
     bool IsWyrmguardMainTankWaiting(PlayerbotAI* botAI);
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI);

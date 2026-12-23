@@ -395,17 +395,6 @@ namespace BlackwingLairHelpers
             return state && state->released.find(guid) != state->released.end();
         }
 
-        // A direct command released the bot. The release ends with the pack fight, when the pack is dead and when the
-        // leader is out of the station range (see TrackWyrmguardPack).
-        bool IsWyrmguardReleased(PlayerbotAI* botAI)
-        {
-            Player* bot = botAI->GetBot();
-            return IsWyrmguardGuidReleased(bot, bot->GetGUID()) &&
-                   IsLeaderNearWyrmguardPack(GetWyrmguardLeader(botAI), WYRMGUARD_FOOT,
-                                             WYRMGUARD_STATION_LEADER_RANGE) &&
-                   IsWyrmguardPackAlive(bot);
-        }
-
         // An icon is free when nothing has it, or a creature that is gone, dead or a Wyrmguard has it. An icon on
         // a player or on another creature that is alive stays, because a player put it there.
         bool IsIconFree(Player* bot, Group* group, uint8 icon)
@@ -1312,6 +1301,17 @@ namespace BlackwingLairHelpers
         point.Relocate(foot.GetPositionX() + line * std::cos(angle), foot.GetPositionY() + line * std::sin(angle),
                        bot->GetPositionZ());
         return true;
+    }
+
+    // A direct command released the bot. The release ends with the pack fight, when the pack is dead and when the
+    // leader is out of the station range (see TrackWyrmguardPack).
+    bool IsWyrmguardReleased(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        return IsWyrmguardGuidReleased(bot, bot->GetGUID()) &&
+               IsLeaderNearWyrmguardPack(GetWyrmguardLeader(botAI), WYRMGUARD_FOOT,
+                                         WYRMGUARD_STATION_LEADER_RANGE) &&
+               IsWyrmguardPackAlive(bot);
     }
 
     void NoteWyrmguardRelease(PlayerbotAI* botAI)
