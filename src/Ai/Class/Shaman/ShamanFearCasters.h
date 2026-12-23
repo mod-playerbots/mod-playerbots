@@ -71,4 +71,13 @@ inline std::unordered_set<uint32> const FEAR_CASTERS = {
     39746                                      // Ruby Sanctum: Zarithrian
 };
 
+// The raid creatures above with a fear of 35 yd or more. Tremor Totem removes nothing wider than 10 yd from the others.
+inline std::unordered_set<uint32> const WIDE_FEAR_CASTERS = {
+    11982, 10184, 11583,                       // Magmadar, Onyxia, Nefarian
+    15311, 15543,                              // Temple of Ahn'Qiraj: Warder, Yauj
+    22855,                                     // Black Temple: Nightlord
+    33515,                                     // Ulduar: Auriaya
+    37534, 37955                               // Icecrown: Spinestalker, Lana'thel
+};
+
 #endif

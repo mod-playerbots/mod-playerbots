@@ -10,6 +10,7 @@
 #include "InstanceScript.h"
 #include "ItemTemplate.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
@@ -293,6 +294,8 @@ constexpr float TOTEM_RANGE = 30.0f;
 constexpr float TOTEM_SHARE_KEEP_RANGE = 45.0f;
 // If its own totem is still a duplicate, a changed shaman gives up the other only to a source this close.
 constexpr float TOTEM_SHARE_YIELD_RANGE = 15.0f;
+// A ranged shaman that buffs another party goes over to Tremor Totem when the main tank is farther than this.
+constexpr float TOTEM_BUFF_KEEP_RANGE = 35.0f;
 
 // Raid-wide totem buffs do not stack: when an earlier shaman has "own" covered, this shaman places "other".
 struct SharedTotem
@@ -365,16 +368,17 @@ static bool IsCoveredByEarlierShaman(Player* bot, uint8 slot, uint32 const* spel
     return false;
 }
 
-static bool IsFightingFearCaster(Player* player)
+static void FindFearCasters(Player* player, bool& isFearFight, bool& isWideFear)
 {
     for (auto const& [guid, ref] : player->GetThreatMgr().GetThreatenedByMeList())
     {
         Unit* enemy = ref->GetOwner();
-        if (enemy && FEAR_CASTERS.contains(enemy->GetEntry()))
-            return true;
-    }
+        if (!enemy || !FEAR_CASTERS.contains(enemy->GetEntry()))
+            continue;
 
-    return false;
+        isFearFight = true;
+        isWideFear = isWideFear || WIDE_FEAR_CASTERS.contains(enemy->GetEntry());
+    }
 }
 
 static bool HasEarthTotemStrategy(PlayerbotAI* botAI)
@@ -384,17 +388,49 @@ static bool HasEarthTotemStrategy(PlayerbotAI* botAI)
            botAI->HasStrategy("earthbind", BOT_STATE_COMBAT);
 }
 
+constexpr uint8 TREMOR_RANK_RANGED = 2;
+
 // A player's choice of "tremor" goes first, then enhancement, because it stands with the tank and melee.
 static uint8 GetTremorRank(Player* shaman, PlayerbotAI* shamanAI)
 {
     if (shamanAI->HasStrategy("tremor", BOT_STATE_COMBAT))
         return 0;
 
-    return PlayerbotAI::IsMelee(shaman, true) ? 1 : 2;
+    return PlayerbotAI::IsMelee(shaman, true) ? 1 : TREMOR_RANK_RANGED;
+}
+
+// Strength of Earth and Stoneskin reach the whole raid. If a fear is not wide, a ranged shaman near a living main
+// tank of another party keeps the one that no earlier shaman covers.
+static bool KeepsEarthBuff(Player* shaman, PlayerbotAI* shamanAI)
+{
+    if (GetTremorRank(shaman, shamanAI) != TREMOR_RANK_RANGED ||
+        (!shamanAI->HasStrategy("strength of earth", BOT_STATE_COMBAT) &&
+         !shamanAI->HasStrategy("stoneskin", BOT_STATE_COMBAT)))
+        return false;
+
+    Group* group = shaman->GetGroup();
+    Player* mainTank = ObjectAccessor::GetPlayer(*shaman, PlayerbotAI::GetMainTankGuid(group));
+    if (!mainTank || !mainTank->IsAlive() || group->SameSubGroup(shaman, mainTank))
+        return false;
+
+    bool const isTremorOnBar = GetTotemOnBar(shaman, SUMMON_SLOT_TOTEM_EARTH) == SPELL_TREMOR_TOTEM_RANK_1;
+    if (shaman->GetDistance(mainTank) > (isTremorOnBar ? TOTEM_RANGE : TOTEM_BUFF_KEEP_RANGE))
+        return false;
+
+    float const coverRange = isTremorOnBar ? TOTEM_SHARE_KEEP_RANGE : TOTEM_RANGE;
+    auto isCovered = [&](uint32 const* spells, size_t count)
+    {
+        size_t const index = GetHighestKnownIndex(shaman, spells, count);
+        return index == count ||
+               IsCoveredByEarlierShaman(shaman, SUMMON_SLOT_TOTEM_EARTH, spells, index + 1, coverRange);
+    };
+    return !isCovered(STRENGTH_OF_EARTH_TOTEM, STRENGTH_OF_EARTH_TOTEM_COUNT) ||
+           !isCovered(STONESKIN_TOTEM, STONESKIN_TOTEM_COUNT);
 }
 
 // Tremor Totem only reaches its party, so one bot shaman per party places it: by rank, then the lowest GUID. A real
-// player's Tremor Totem relieves the bots.
+// player's Tremor Totem relieves the bots. If the fear is not wide, a shaman for which KeepsEarthBuff is true does not
+// take part.
 static bool IsOnTremorDuty(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
@@ -404,18 +440,22 @@ static bool IsOnTremorDuty(PlayerbotAI* botAI)
 
     std::vector<Player*> shamans;
     bool isFearFight = false;
+    bool isWideFear = false;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
         if (!member || !member->IsInMap(bot) || !group->SameSubGroup(bot, member))
             continue;
 
-        isFearFight = isFearFight || IsFightingFearCaster(member);
+        FindFearCasters(member, isFearFight, isWideFear);
         if (member != bot && member->getClass() == CLASS_SHAMAN && member->IsAlive())
             shamans.push_back(member);
     }
 
     if (!isFearFight)
+        return false;
+
+    if (!isWideFear && KeepsEarthBuff(bot, botAI))
         return false;
 
     // Once its Tremor stands, the bot only gives it up to a fighting shaman within totem range.
@@ -439,7 +479,8 @@ static bool IsOnTremorDuty(PlayerbotAI* botAI)
 
         // A shaman that is not in combat or on its way into it places no totems.
         bool const isFighting = shaman->IsInCombat() || shamanAI->GetState() == BOT_STATE_COMBAT;
-        if (!isFighting || shaman->GetDistance(bot) > dutyRange)
+        if (!isFighting || shaman->GetDistance(bot) > dutyRange ||
+            (!isWideFear && KeepsEarthBuff(shaman, shamanAI)))
             continue;
 
         uint8 const rank = GetTremorRank(shaman, shamanAI);
