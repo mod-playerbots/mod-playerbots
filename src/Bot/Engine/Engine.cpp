@@ -592,6 +592,10 @@ bool Engine::ListenAndExecute(Action* action, Event event)
 {
     bool actionExecuted = false;
 
+    // The sender of a chat command can log out while the command waits in the queue.
+    if (event.HasOwner() && !event.getOwner())
+        return false;
+
     if (action == nullptr)
     {
         LOG_ERROR("playerbots", "Action is nullptr");

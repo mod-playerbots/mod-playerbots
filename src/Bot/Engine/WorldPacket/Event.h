@@ -7,9 +7,9 @@
 #ifndef PLAYERBOTS_EVENT_H
 #define PLAYERBOTS_EVENT_H
 
+#include "ObjectGuid.h"
 #include "WorldPacket.h"
 
-class ObjectGuid;
 class Player;
 
 class Event
@@ -19,12 +19,14 @@ public:
     Event& operator=(Event const& other) = default;
     Event() {}
     Event(std::string const source) : source(source) {}
-    Event(std::string const source, std::string const param, Player* owner = nullptr)
-        : source(source), param(param), owner(owner)
+    Event(std::string const source, std::string const param, Player* owner = nullptr);
+    Event(std::string const source, WorldPacket& packet, Player* owner = nullptr);
+    Event(std::string const source, std::string const param, ObjectGuid ownerGuid)
+        : source(source), param(param), ownerGuid(ownerGuid)
     {
     }
-    Event(std::string const source, WorldPacket& packet, Player* owner = nullptr)
-        : source(source), packet(packet), owner(owner)
+    Event(std::string const source, WorldPacket& packet, ObjectGuid ownerGuid)
+        : source(source), packet(packet), ownerGuid(ownerGuid)
     {
     }
     Event(std::string const source, ObjectGuid object, Player* owner = nullptr);
@@ -34,14 +36,16 @@ public:
     std::string const getParam() { return param; }
     WorldPacket& getPacket() { return packet; }
     ObjectGuid getObject();
-    Player* getOwner() { return owner; }
+    bool HasOwner() const { return !ownerGuid.IsEmpty(); }
+    // Null when there is no owner, or when the owner logged out.
+    Player* getOwner() const;
     bool operator!() const { return source.empty(); }
 
 protected:
     std::string source;
     std::string param;
     WorldPacket packet;
-    Player* owner = nullptr;
+    ObjectGuid ownerGuid;
 };
 
 #endif
