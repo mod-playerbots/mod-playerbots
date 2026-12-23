@@ -36,6 +36,10 @@ bool IsClosedPickLock(GameObject const* go, Player* bot, uint32& requiredSkill)
     if (!go->isSpawned() || go->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE))
         return false;
 
+    // The client refuses to use hostile game objects.
+    if (go->IsHostileTo(bot))
+        return false;
+
     // The quest state gates a conditional object. ActivateToQuest checks it, as in LootAction.
     if (go->HasGameObjectFlag(GO_FLAG_INTERACT_COND) && !go->ActivateToQuest(bot))
         return false;
