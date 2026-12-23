@@ -176,6 +176,34 @@ bool MediumThreatTrigger::IsActive()
     return MyAttackerCountTrigger::IsActive();
 }
 
+bool EnemyLookingAtNonTankTrigger::IsActive()
+{
+    if (PlayerbotAI::IsTank(bot))
+        return false;
+
+    GuidVector attackers = AI_VALUE(GuidVector, "attackers");
+    uint32 targetingBot = 0;
+
+    for (ObjectGuid const guid : attackers)
+    {
+        Unit* attacker = botAI->GetUnit(guid);
+        if (!attacker || !attacker->IsAlive())
+            continue;
+
+        if (attacker->GetVictim() != bot)
+            continue;
+
+        if (++targetingBot >= 2)
+            return true;
+
+        Creature* creature = attacker->ToCreature();
+        if (creature && creature->isElite())
+            return true;
+    }
+
+    return false;
+}
+
 bool LowTankThreatTrigger::IsActive()
 {
     Unit* current_target = AI_VALUE(Unit*, "current target");
@@ -711,4 +739,23 @@ bool NewPetTrigger::IsActive()
 bool ForceRebuffPendingTrigger::IsActive()
 {
     return botAI->forceRebuff.IsPending();
+}
+
+bool TankSwapTriggerBase::IsActive()
+{
+    if (!PlayerbotAI::IsTank(bot))
+        return false;
+
+    Unit* boss = AI_VALUE2(Unit*, "find target", bossName);
+    if (!boss || !boss->IsAlive() || !boss->IsInCombat())
+        return false;
+
+    Unit* victim = boss->GetVictim();
+    if (!victim || victim == bot)
+        return false;
+
+    if (Aura* aura = victim->GetAura(spellId))
+        return aura->GetStackAmount() >= minStacks;
+
+    return false;
 }
