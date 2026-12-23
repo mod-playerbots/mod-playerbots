@@ -546,11 +546,12 @@ bool BwlDeathTalonWyrmguardWaitFollowAction::Execute(Event /*event*/)
 
 bool BwlDeathTalonWyrmguardReleaseAction::isUseful()
 {
-    // `follow` and `flee` end `stay` as well, so the wait point that the bot gets then counts.
+    // `follow` and `flee` end `stay` as well, so the wait point that the bot gets then counts. `follow` also ends an
+    // attack order, and the station comes back with that.
     Position point;
     return bot->GetMapId() == BWL_MAP_ID &&
            (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point, true) ||
-            IsWyrmguardFollowHeld(botAI));
+            IsWyrmguardFollowHeld(botAI) || GetWyrmguardAttackOrder(botAI));
 }
 
 bool BwlDeathTalonWyrmguardReleaseAction::Execute(Event /*event*/)

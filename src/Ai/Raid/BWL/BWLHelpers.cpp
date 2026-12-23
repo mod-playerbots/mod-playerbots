@@ -1115,16 +1115,17 @@ namespace BlackwingLairHelpers
         return nullptr;
     }
 
-    // `attack` stores its target as prioritized. The current target goes when the bot dies, and the order with it.
-    static bool HasWyrmguardAttackOrder(PlayerbotAI* botAI)
+    // `attack` stores its target as prioritized and as pull target. `follow` clears the first, death the second.
+    Unit* GetWyrmguardAttackOrder(PlayerbotAI* botAI)
     {
         AiObjectContext* context = botAI->GetAiObjectContext();
-        Unit const* target = context->GetValue<Unit*>("current target")->Get();
-        if (!IsPackWyrmguard(target) && !IsWyrmguardPackKrixix(target))
-            return false;
+        Unit* target = context->GetValue<Unit*>("current target")->Get();
+        if ((!IsPackWyrmguard(target) && !IsWyrmguardPackKrixix(target)) ||
+            context->GetValue<ObjectGuid>("pull target")->Get() != target->GetGUID())
+            return nullptr;
 
         GuidVector const ordered = context->GetValue<GuidVector>("prioritized targets")->Get();
-        return std::find(ordered.begin(), ordered.end(), target->GetGUID()) != ordered.end();
+        return std::find(ordered.begin(), ordered.end(), target->GetGUID()) != ordered.end() ? target : nullptr;
     }
 
     // No bot opens on the pack by itself while Ebonroc can walk into it; Krixix calls the pack. The player's order wins.
@@ -1135,7 +1136,7 @@ namespace BlackwingLairHelpers
             return false;
 
         PullStrategy const* pull = PullStrategy::Get(botAI);
-        return !(pull && pull->GetTarget() == target) && !HasWyrmguardAttackOrder(botAI);
+        return !(pull && pull->GetTarget() == target) && GetWyrmguardAttackOrder(botAI) != target;
     }
 
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI)
@@ -1257,11 +1258,12 @@ namespace BlackwingLairHelpers
         return true;
     }
 
-    // A direct command released the bot. The release ends with the pack fight, when the pack is dead and when the
-    // leader is out of the station range (see TrackWyrmguardPack). A bot that flees takes no part in the pull.
+    // A direct command released the bot, or it has an attack order. The release by command ends with the pack fight, when
+    // the pack is dead and when the leader is out of the station range (see TrackWyrmguardPack). A bot that flees takes
+    // no part in the pull.
     bool IsWyrmguardReleased(PlayerbotAI* botAI)
     {
-        if (botAI->HasStrategy("passive", BOT_STATE_NON_COMBAT) || HasWyrmguardAttackOrder(botAI))
+        if (botAI->HasStrategy("passive", BOT_STATE_NON_COMBAT) || GetWyrmguardAttackOrder(botAI))
             return true;
 
         Player* bot = botAI->GetBot();
