@@ -9,12 +9,17 @@
 
 #include "Define.h"
 
+class Player;
+
 namespace ZulGurubHelpers
 {
 enum class ZulGurubSpells : uint32
 {
     // Hakkar
     SPELL_POISONOUS_BLOOD = 24321,
+
+    // Bloodlord Mandokir
+    SPELL_THREATENING_GAZE = 24314,
 };
 
 enum class ZulGurubNpcs : uint32
@@ -29,6 +34,10 @@ enum class ZulGurubNpcs : uint32
 // all three are down by then.
 // At 15% a member can be finished inside that window.
 constexpr float THEKAL_TRIO_SYNC_HEALTH_PCT = 15.0f;
+
+// Mandokir charges the gazed player if they cause him any threat from the start of his Threatening Gaze cast until
+// the aura ends.
+bool IsGazedByMandokir(Player* bot);
 }  // namespace ZulGurubHelpers
 
 #endif
