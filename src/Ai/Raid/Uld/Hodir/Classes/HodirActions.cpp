@@ -73,7 +73,7 @@ void ReleaseWalkElsewhere(PlayerbotAI* botAI, Position const& dest)
 {
     LastMovement& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
     if (last.msTime && last.priority <= MovementPriority::MOVEMENT_COMBAT &&
-        std::hypot(last.lastMoveToX - dest.GetPositionX(), last.lastMoveToY - dest.GetPositionY()) >
+        std::hypot(last.lastMoveShort.GetPositionX() - dest.GetPositionX(), last.lastMoveShort.GetPositionY() - dest.GetPositionY()) >
             ULDUAR_HODIR_STORM_CLOUD_COLLECT_PARK)
         last.clear();
 }
@@ -192,6 +192,9 @@ bool HodirBitingColdShedAction::Execute(Event /*event*/)
         share.reset();
         _leg = Position();
         ReleaseStalledWalk(botAI, bot);
+
+        if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
+            return false;
 
         float const speedXY = bot->GetExactDist(&hop) * IN_MILLISECONDS / flightMs;
         if (!JumpTo(bot->GetMapId(), hop.GetPositionX(), hop.GetPositionY(), hop.GetPositionZ(),

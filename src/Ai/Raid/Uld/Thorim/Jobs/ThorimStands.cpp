@@ -128,7 +128,7 @@ void ThorimReleaseRetargetedWalk(PlayerbotAI* botAI, Position const& target)
 {
     LastMovement& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
     if (last.msTime && last.priority <= MovementPriority::MOVEMENT_COMBAT &&
-        target.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) > ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE)
+        target.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) > ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE)
         last.clear();
 }
 

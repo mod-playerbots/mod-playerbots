@@ -61,7 +61,7 @@ void DropForeignBooking(PlayerbotAI* botAI, Position const& own, MovementPriorit
 {
     LastMovement& last = Booking(botAI);
     if (last.msTime && last.priority <= upTo &&
-        std::hypot(last.lastMoveToX - own.GetPositionX(), last.lastMoveToY - own.GetPositionY()) > 0.5f)
+        std::hypot(last.lastMoveShort.GetPositionX() - own.GetPositionX(), last.lastMoveShort.GetPositionY() - own.GetPositionY()) > 0.5f)
         last.clear();
 }
 
@@ -276,7 +276,7 @@ bool AlgalonCosmicSmashAction::Execute(Event /*event*/)
     ReleaseStalledWalk(botAI, bot);
     LastMovement const& last = Booking(botAI);
     if (last.msTime && AlgalonHiderInCast(bot) && !AlgalonShouldRunForShelter(bot) &&
-        AlgalonWalkMeetsSmash(bot, Position(last.lastMoveToX, last.lastMoveToY, last.lastMoveToZ)))
+        AlgalonWalkMeetsSmash(bot, Position(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY(), last.lastMoveShort.GetPositionZ())))
         DropForeignBooking(botAI, _walk, MovementPriority::MOVEMENT_FORCED);
 
     if (!MoveTo(bot->GetMapId(), clear.GetPositionX(), clear.GetPositionY(), clear.GetPositionZ(), false, false,
@@ -338,7 +338,7 @@ bool AlgalonTakeBossAction::Execute(Event /*event*/)
 
     bool const soaking = AlgalonBigBangLatched(bot) && GetAlgalonBigBangSoaker(botAI) == bot;
     LastMovement& last = Booking(botAI);
-    if (soaking && last.msTime && AlgalonWalkEntersField(bot, last.lastMoveToX, last.lastMoveToY,
+    if (soaking && last.msTime && AlgalonWalkEntersField(bot, last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY(),
                                                          ULDUAR_ALGALON_SHELTER_RADIUS))
     {
         bot->StopMoving();

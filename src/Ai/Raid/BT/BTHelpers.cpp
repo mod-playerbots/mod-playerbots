@@ -91,8 +91,11 @@ Unit* FindCouncilMember(Player* bot, std::string_view name)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* player = ref->GetSource();
-        if (!player || player == bot || !player->IsAlive() || player->GetMapId() != BT_MAP_ID)
+        if (!player || player == bot || !player->IsAlive() ||
+            player->GetMapId() != MAP_BLACK_TEMPLE)
+        {
             continue;
+        }
 
         if (Unit* member = FindThreatTarget(player, name))
             return member;
@@ -105,7 +108,7 @@ Unit* FindCouncilMember(Player* bot, std::string_view name)
 
 Unit* GetBtBoss(Player* bot, BtBosses boss)
 {
-    if (!IsBossInProgress(bot, BT_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_BLACK_TEMPLE, Id(boss)))
         return nullptr;
 
     // The Council has no single boss unit, and Empyreal Balance shares the members' health, so
@@ -473,13 +476,13 @@ namespace
 bool IsValidSpineRemover(Player* bot, ObjectGuid remover)
 {
     Player* player = ObjectAccessor::GetPlayer(*bot, remover);
-    return player && player->IsAlive() && player->GetMapId() == BT_MAP_ID &&
+    return player && player->IsAlive() && player->GetMapId() == MAP_BLACK_TEMPLE &&
         !IsNajentusImpaled(player);
 }
 
 bool CanThrowNajentusSpine(Player* player)
 {
-    return player && player->IsAlive() && player->GetMapId() == BT_MAP_ID &&
+    return player && player->IsAlive() && player->GetMapId() == MAP_BLACK_TEMPLE &&
         !IsNajentusImpaled(player) && player->HasItemCount(Id(BtItems::ITEM_NAJENTUS_SPINE));
 }
 
@@ -543,8 +546,9 @@ Player* FindNajentusSpineRemover(Player* bot, Player* impaled)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member == impaled || !member->IsAlive() || member->GetMapId() != BT_MAP_ID ||
-            !GET_PLAYERBOT_AI(member) || PlayerbotAI::IsTank(member) || IsNajentusImpaled(member))
+        if (!member || member == impaled || !member->IsAlive() ||
+            member->GetMapId() != MAP_BLACK_TEMPLE || !GET_PLAYERBOT_AI(member) ||
+            PlayerbotAI::IsTank(member) || IsNajentusImpaled(member))
         {
             continue;
         }
@@ -944,7 +948,7 @@ std::vector<std::vector<Player*>> GetGurtoggRangedRotationGroups(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != BT_MAP_ID || !member->IsAlive() ||
+        if (!member || member->GetMapId() != MAP_BLACK_TEMPLE || !member->IsAlive() ||
             !GET_PLAYERBOT_AI(member) || !PlayerbotAI::IsRanged(member) ||
             IsGurtoggFelRageTarget(member))
         {
@@ -1820,7 +1824,7 @@ IllidanPhase GetIllidanPhase(Unit* illidan)
 
 bool IsIllidanSpeechInProgress(Player* bot)
 {
-    if (IsEncounterInProgress(bot, BT_MAP_ID) ||
+    if (IsEncounterInProgress(bot, MAP_BLACK_TEMPLE) ||
         bot->GetExactDist(ILLIDAN_SPEECH_POSITION) > ILLIDAN_SPEECH_SEARCH_RADIUS)
     {
         return false;
@@ -2351,8 +2355,8 @@ GuidVector FindIllidanTrapHunterGuids(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == BT_MAP_ID && member->getClass() == CLASS_HUNTER &&
-            GET_PLAYERBOT_AI(member))
+        if (member && member->GetMapId() == MAP_BLACK_TEMPLE &&
+            member->getClass() == CLASS_HUNTER && GET_PLAYERBOT_AI(member))
         {
             trapHunters.push_back(member->GetGUID());
         }
@@ -2476,7 +2480,7 @@ int32 GetIllidanRangedIndex(Player* player, size_t slotCount, bool inDemonForm)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != BT_MAP_ID || !GET_PLAYERBOT_AI(member))
+        if (!member || member->GetMapId() != MAP_BLACK_TEMPLE || !GET_PLAYERBOT_AI(member))
             continue;
 
         ObjectGuid const guid = member->GetGUID();
@@ -2507,7 +2511,7 @@ int32 GetIllidanHealerIndex(Player* bot, size_t slotCount)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == BT_MAP_ID && GET_PLAYERBOT_AI(member) &&
+        if (member && member->GetMapId() == MAP_BLACK_TEMPLE && GET_PLAYERBOT_AI(member) &&
             PlayerbotAI::IsHeal(member))
         {
             healers.push_back(member->GetGUID());
@@ -2529,7 +2533,7 @@ int32 GetIllidanMeleeIndex(Player* bot, size_t slotCount)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != BT_MAP_ID || !GET_PLAYERBOT_AI(member))
+        if (!member || member->GetMapId() != MAP_BLACK_TEMPLE || !GET_PLAYERBOT_AI(member))
             continue;
 
         ObjectGuid const guid = member->GetGUID();
@@ -2594,7 +2598,7 @@ int32 GetIllidanGrateStackIndex(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == BT_MAP_ID && GET_PLAYERBOT_AI(member) &&
+        if (member && member->GetMapId() == MAP_BLACK_TEMPLE && GET_PLAYERBOT_AI(member) &&
             !IsFlameOfAzzinothTank(member))
         {
             bots.push_back(member->GetGUID());
@@ -2700,7 +2704,7 @@ GuidVector FindInfectedPlayerGuids(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == BT_MAP_ID && member->IsAlive() &&
+        if (member && member->GetMapId() == MAP_BLACK_TEMPLE && member->IsAlive() &&
             HasParasiticShadowfiend(member))
         {
             infected.push_back(member->GetGUID());
@@ -2731,7 +2735,7 @@ std::vector<ShadowDemon> FindShadowDemons(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != BT_MAP_ID || !member->IsAlive())
+        if (!member || member->GetMapId() != MAP_BLACK_TEMPLE || !member->IsAlive())
             continue;
 
         Aura const* paralyze = member->GetAura(Id(BtSpells::SPELL_PARALYZE));
@@ -2959,7 +2963,7 @@ bool IsPathInEyeBlastDangerArea(
 bool UpdateBtClassRoles(PlayerbotAI* botAI)
 {
     BtInstanceState& state = BtState(botAI->GetBot()->GetInstanceId());
-    return UpdateClassRoleAssignments(botAI, BT_MAP_ID, {
+    return UpdateClassRoleAssignments(botAI, MAP_BLACK_TEMPLE, {
         { ZEREVOR_MAGE_TANK_ROLE, state.zerevorMageTank },
         { ILLIDAN_WARLOCK_TANK_ROLE, state.illidanWarlockTank },
     });

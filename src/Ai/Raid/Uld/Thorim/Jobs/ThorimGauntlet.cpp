@@ -603,8 +603,8 @@ bool ThorimGiantSightStep(PlayerbotAI* botAI, Player* bot, Position& out)
 bool ThorimGiantWalkBooked(LastMovement const& booking)
 {
     return booking.priority == MovementPriority::MOVEMENT_COMBAT &&
-           std::hypot(booking.lastMoveToX - THORIM_RUNE_GIANT_SPAWN.GetPositionX(),
-                      booking.lastMoveToY - THORIM_RUNE_GIANT_SPAWN.GetPositionY()) <=
+           std::hypot(booking.lastMoveShort.GetPositionX() - THORIM_RUNE_GIANT_SPAWN.GetPositionX(),
+                      booking.lastMoveShort.GetPositionY() - THORIM_RUNE_GIANT_SPAWN.GetPositionY()) <=
                ULDUAR_THORIM_RUNE_GIANT_HOLD_TOLERANCE;
 }
 

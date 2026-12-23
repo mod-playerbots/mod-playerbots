@@ -263,7 +263,7 @@ bool FreyaTankNatureBombAction::Execute(Event /*event*/)
     LastMovement const& last = AI_VALUE(LastMovement&, "last movement");
 
     if (kiteSpotMs && getMSTimeDiff(kiteSpotMs, now) < ULDUAR_FREYA_TANK_BOMB_LATCH_MS && stillClear(kiteSpot) &&
-        kiteSpot.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= CONTACT_DISTANCE &&
+        kiteSpot.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= CONTACT_DISTANCE &&
         !bot->IsMovementPreventedByCasting() &&
         bot->GetExactDist2d(kiteSpot.GetPositionX(), kiteSpot.GetPositionY()) > CONTACT_DISTANCE)
         return true;
@@ -423,7 +423,7 @@ void FreyaSetDpsPriorityAction::CutWalkAwayFromGift(Unit* gift)
         return;
 
     float const from = bot->GetExactDist2d(gift);
-    float const to = gift->GetExactDist2d(last.lastMoveToX, last.lastMoveToY);
+    float const to = gift->GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY());
     if (to <= from)
         return;
 
@@ -873,7 +873,7 @@ bool FreyaDodgeUnstableSunBeamAction::Execute(Event /*event*/)
     LastMovement const& last = AI_VALUE(LastMovement&, "last movement");
 
     if (dodgeSpotMs && getMSTimeDiff(dodgeSpotMs, now) < ULDUAR_FREYA_SUN_BEAM_LATCH_MS && stillClear(dodgeSpot) &&
-        dodgeSpot.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= CONTACT_DISTANCE &&
+        dodgeSpot.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= CONTACT_DISTANCE &&
         !bot->IsMovementPreventedByCasting() &&
         bot->GetExactDist2d(dodgeSpot.GetPositionX(), dodgeSpot.GetPositionY()) > CONTACT_DISTANCE)
         return true;
@@ -1127,7 +1127,7 @@ bool FreyaLasherBailAction::StepOutOfBlasts(std::vector<Position> const& blasts,
     LastMovement const& last = AI_VALUE(LastMovement&, "last movement");
 
     if (bailSpotMs && getMSTimeDiff(bailSpotMs, now) < ULDUAR_FREYA_LASHER_BAIL_LATCH_MS && stillClear(bailSpot) &&
-        bailSpot.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= CONTACT_DISTANCE &&
+        bailSpot.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= CONTACT_DISTANCE &&
         !bot->IsMovementPreventedByCasting() &&
         bot->GetExactDist2d(bailSpot.GetPositionX(), bailSpot.GetPositionY()) > CONTACT_DISTANCE)
         return true;
@@ -1355,7 +1355,7 @@ bool FreyaReachGiftAction::Execute(Event /*event*/)
     uint32 const now = getMSTime();
     LastMovement const& last = AI_VALUE(LastMovement&, "last movement");
     if (walkSpotMs && getMSTimeDiff(walkSpotMs, now) < ULDUAR_FREYA_GIFT_WALK_LATCH_MS && usable(walkSpot) &&
-        walkSpot.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= CONTACT_DISTANCE &&
+        walkSpot.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= CONTACT_DISTANCE &&
         bot->GetExactDist2d(walkSpot.GetPositionX(), walkSpot.GetPositionY()) > CONTACT_DISTANCE)
         return true;
 
@@ -1412,7 +1412,7 @@ bool FreyaReachLasherTankAction::Execute(Event /*event*/)
     LastMovement const& last = AI_VALUE(LastMovement&, "last movement");
     if (walkSpotMs && getMSTimeDiff(walkSpotMs, now) < ULDUAR_FREYA_TANK_HEAL_LATCH_MS &&
         IsFreyaTankHealSpotUsable(bot, tank, walkSpot, hazards) &&
-        walkSpot.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= CONTACT_DISTANCE &&
+        walkSpot.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= CONTACT_DISTANCE &&
         bot->GetExactDist2d(walkSpot.GetPositionX(), walkSpot.GetPositionY()) > CONTACT_DISTANCE)
         return true;
 
@@ -1479,7 +1479,7 @@ bool FreyaArmyWalkAction::Execute(Event /*event*/)
     LastMovement const& last = AI_VALUE(LastMovement&, "last movement");
     if (walkSpotMs && getMSTimeDiff(walkSpotMs, now) < ULDUAR_FREYA_ARMY_WALK_LATCH_MS &&
         camp.GetExactDist2d(walkSpot.GetPositionX(), walkSpot.GetPositionY()) < ULDUAR_FREYA_ARMY_CAMP_REACH &&
-        walkSpot.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= CONTACT_DISTANCE &&
+        walkSpot.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= CONTACT_DISTANCE &&
         bot->GetExactDist2d(walkSpot.GetPositionX(), walkSpot.GetPositionY()) > CONTACT_DISTANCE)
         return true;
 
@@ -1487,7 +1487,7 @@ bool FreyaArmyWalkAction::Execute(Event /*event*/)
 
     Position const spot = GetFreyaArmyWalkSpot(botAI, camp);
     MoveOutcome const outcome = TryMoveTo(bot->GetMapId(), spot.GetPositionX(), spot.GetPositionY(),
-                                          spot.GetPositionZ(), false, false, false, false,
+                                          spot.GetPositionZ(), false, false, true, false,
                                           MovementPriority::MOVEMENT_COMBAT);
     if (outcome == MoveOutcome::Issued)
     {

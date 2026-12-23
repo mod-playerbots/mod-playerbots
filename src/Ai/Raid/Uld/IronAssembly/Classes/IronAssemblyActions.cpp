@@ -322,7 +322,7 @@ bool IronAssemblyTankBattleRezAction::Execute(Event /*event*/)
     if (bot->isMoving())
     {
         LastMovement& last = AI_VALUE(LastMovement&, "last movement");
-        if (last.priority == MovementPriority::MOVEMENT_FORCED && last.lastdelayTime + last.msTime > getMSTime())
+        if (last.priority == MovementPriority::MOVEMENT_FORCED)
             return false;
 
         bot->StopMoving();

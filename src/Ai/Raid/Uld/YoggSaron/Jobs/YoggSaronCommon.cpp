@@ -415,8 +415,8 @@ bool YoggSaronHoldWalkForDeathRay(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     LastMovement& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
-    if (bot->isMoving() && last.msTime && last.lastMoveToMapId == bot->GetMapId() &&
-        YoggSaronWalkMeetsDeathRay(bot, last.lastMoveToX, last.lastMoveToY))
+    if (bot->isMoving() && last.msTime && last.lastMoveShort.GetMapId() == bot->GetMapId() &&
+        YoggSaronWalkMeetsDeathRay(bot, last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()))
     {
         bot->StopMoving();
         last.clear();

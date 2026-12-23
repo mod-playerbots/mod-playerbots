@@ -19,6 +19,9 @@ public:
         creators["zul'aman no encounter in progress"] =
             &RaidZulAmanTriggerContext::zulaman_no_encounter_in_progress;
 
+        creators["zul'aman strange gong can be rung"] =
+            &RaidZulAmanTriggerContext::zulaman_strange_gong_can_be_rung;
+
         // Trash
         creators["amani'shi medicine man summoned ward"] =
             &RaidZulAmanTriggerContext::amanishi_medicine_man_summoned_ward;
@@ -43,11 +46,11 @@ public:
         creators["nalorakk hunter should misdirect"] =
             &RaidZulAmanTriggerContext::nalorakk_hunter_should_misdirect;
 
-        creators["nalorakk spread for surge"] =
-            &RaidZulAmanTriggerContext::nalorakk_spread_for_surge;
-
         creators["nalorakk both forms should be tanked"] =
             &RaidZulAmanTriggerContext::nalorakk_both_forms_should_be_tanked;
+
+        creators["nalorakk spread for surge"] =
+            &RaidZulAmanTriggerContext::nalorakk_spread_for_surge;
 
         // Jan'alai <Dragonhawk Avatar>
         creators["jan'alai hunter should misdirect"] =
@@ -59,7 +62,7 @@ public:
         creators["jan'alai spread for flame breath"] =
             &RaidZulAmanTriggerContext::janalai_spread_for_flame_breath;
 
-        creators["jan'alai is fire bombing"] = &RaidZulAmanTriggerContext::janalai_is_fire_bombing;
+        creators["jan'alai fire bombing"] = &RaidZulAmanTriggerContext::janalai_fire_bombing;
 
         creators["jan'alai amani'shi hatchers spawned"] =
             &RaidZulAmanTriggerContext::janalai_amanishi_hatchers_spawned;
@@ -73,7 +76,8 @@ public:
         creators["halazzi spirit lynx has appeared"] =
             &RaidZulAmanTriggerContext::halazzi_spirit_lynx_has_appeared;
 
-        creators["halazzi should focus dps"] = &RaidZulAmanTriggerContext::halazzi_should_focus_dps;
+        creators["halazzi should focus attacks"] =
+            &RaidZulAmanTriggerContext::halazzi_should_focus_attacks;
 
         // Hex Lord Malacrass
         creators["hex lord malacrass hunter should misdirect"] =
@@ -97,6 +101,12 @@ public:
         creators["zul'jin channeling whirlwind in troll form"] =
             &RaidZulAmanTriggerContext::zuljin_channeling_whirlwind_in_troll_form;
 
+        creators["zul'jin grievous throw on group member"] =
+            &RaidZulAmanTriggerContext::zuljin_grievous_throw_on_group_member;
+
+        creators["zul'jin grievous throw on bot"] =
+            &RaidZulAmanTriggerContext::zuljin_grievous_throw_on_bot;
+
         creators["zul'jin creeping paralysis in bear form"] =
             &RaidZulAmanTriggerContext::zuljin_creeping_paralysis_in_bear_form;
 
@@ -113,6 +123,10 @@ private:
     {
         return new ZulAmanNoEncounterInProgressTrigger(botAI);
     }
+    static Trigger* zulaman_strange_gong_can_be_rung(PlayerbotAI* botAI)
+    {
+        return new ZulAmanStrangeGongCanBeRungTrigger(botAI);
+    }
 
     // Trash
     static Trigger* amanishi_medicine_man_summoned_ward(PlayerbotAI* botAI)
@@ -124,7 +138,7 @@ private:
     static Trigger* akilzon_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "akil'zon hunter should misdirect", "akil'zon");
+            botAI, "akil'zon hunter should misdirect", ZaHelpers::ZaBosses::DATA_AKILZON);
     }
     static Trigger* akilzon_should_be_tanked(PlayerbotAI* botAI)
     {
@@ -147,22 +161,22 @@ private:
     static Trigger* nalorakk_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "nalorakk hunter should misdirect", "nalorakk");
-    }
-    static Trigger* nalorakk_spread_for_surge(PlayerbotAI* botAI)
-    {
-        return new NalorakkSpreadForSurgeTrigger(botAI);
+            botAI, "nalorakk hunter should misdirect", ZaHelpers::ZaBosses::DATA_NALORAKK);
     }
     static Trigger* nalorakk_both_forms_should_be_tanked(PlayerbotAI* botAI)
     {
         return new NalorakkBothFormsShouldBeTankedTrigger(botAI);
+    }
+    static Trigger* nalorakk_spread_for_surge(PlayerbotAI* botAI)
+    {
+        return new NalorakkSpreadForSurgeTrigger(botAI);
     }
 
     // Jan'alai <Dragonhawk Avatar>
     static Trigger* janalai_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "jan'alai hunter should misdirect", "jan'alai");
+            botAI, "jan'alai hunter should misdirect", ZaHelpers::ZaBosses::DATA_JANALAI);
     }
     static Trigger* janalai_should_be_tanked(PlayerbotAI* botAI)
     {
@@ -172,9 +186,9 @@ private:
     {
         return new JanalaiSpreadForFlameBreathTrigger(botAI);
     }
-    static Trigger* janalai_is_fire_bombing(PlayerbotAI* botAI)
+    static Trigger* janalai_fire_bombing(PlayerbotAI* botAI)
     {
-        return new JanalaiIsFireBombingTrigger(botAI);
+        return new JanalaiFireBombingTrigger(botAI);
     }
     static Trigger* janalai_amanishi_hatchers_spawned(PlayerbotAI* botAI)
     {
@@ -185,7 +199,7 @@ private:
     static Trigger* halazzi_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "halazzi hunter should misdirect", "halazzi");
+            botAI, "halazzi hunter should misdirect", ZaHelpers::ZaBosses::DATA_HALAZZI);
     }
     static Trigger* halazzi_should_be_tanked(PlayerbotAI* botAI)
     {
@@ -195,16 +209,17 @@ private:
     {
         return new HalazziSpiritLynxHasAppearedTrigger(botAI);
     }
-    static Trigger* halazzi_should_focus_dps(PlayerbotAI* botAI)
+    static Trigger* halazzi_should_focus_attacks(PlayerbotAI* botAI)
     {
-        return new HalazziShouldFocusDpsTrigger(botAI);
+        return new HalazziShouldFocusAttacksTrigger(botAI);
     }
 
     // Hex Lord Malacrass
     static Trigger* hex_lord_malacrass_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "hex lord malacrass hunter should misdirect", "hex lord malacrass");
+            botAI, "hex lord malacrass hunter should misdirect",
+            ZaHelpers::ZaBosses::DATA_HEX_LORD_MALACRASS);
     }
     static Trigger* hex_lord_malacrass_should_prioritize_adds(PlayerbotAI* botAI)
     {
@@ -223,7 +238,7 @@ private:
     static Trigger* zuljin_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "zul'jin hunter should misdirect", "zul'jin");
+            botAI, "zul'jin hunter should misdirect", ZaHelpers::ZaBosses::DATA_ZULJIN);
     }
     static Trigger* zuljin_should_be_tanked(PlayerbotAI* botAI)
     {
@@ -232,6 +247,14 @@ private:
     static Trigger* zuljin_channeling_whirlwind_in_troll_form(PlayerbotAI* botAI)
     {
         return new ZuljinChannelingWhirlwindInTrollFormTrigger(botAI);
+    }
+    static Trigger* zuljin_grievous_throw_on_group_member(PlayerbotAI* botAI)
+    {
+        return new ZuljinGrievousThrowOnGroupMemberTrigger(botAI);
+    }
+    static Trigger* zuljin_grievous_throw_on_bot(PlayerbotAI* botAI)
+    {
+        return new ZuljinGrievousThrowOnBotTrigger(botAI);
     }
     static Trigger* zuljin_creeping_paralysis_in_bear_form(PlayerbotAI* botAI)
     {

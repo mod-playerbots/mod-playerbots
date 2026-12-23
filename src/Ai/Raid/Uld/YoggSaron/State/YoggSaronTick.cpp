@@ -90,11 +90,11 @@ void YoggSaronDropWalkBookedOnOtherLevel(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     LastMovement& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
-    if (!last.msTime || last.lastMoveToMapId != bot->GetMapId() || last.lastdelayTime + last.msTime <= getMSTime())
+    if (!last.msTime || last.lastMoveShort.GetMapId() != bot->GetMapId() || (!bot->isMoving() && !last.IsHoldActive()))
         return;
 
     float const axis = ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT;
-    if ((last.lastMoveToZ < axis) == (bot->GetPositionZ() < axis))
+    if ((last.lastMoveShort.GetPositionZ() < axis) == (bot->GetPositionZ() < axis))
         return;
 
     uint32 const phase = YoggSaronPhase(botAI);

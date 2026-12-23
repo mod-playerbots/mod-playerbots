@@ -67,7 +67,7 @@ void StopRunIntoHole(Player* tank, AlgalonEncounterState const& state)
 
     for (AlgalonScanUnit const& hole : state.holes)
     {
-        if (hole.position.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= ULDUAR_ALGALON_SHELTER_RADIUS)
+        if (hole.position.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= ULDUAR_ALGALON_SHELTER_RADIUS)
         {
             tank->StopMoving();
             last.clear();

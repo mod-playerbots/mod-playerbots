@@ -33,7 +33,7 @@ bool XT002MoveClearAction::isPossible() { return bot->CanFreeMove(); }
 
 XT002MoveClearAction::MoveIssue XT002MoveClearAction::IssueMove(float x, float y, float z)
 {
-    switch (TryMoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true))
+    switch (TryMoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT, true))
     {
         case MoveOutcome::NoPath:
             return MoveIssue::NoPath;
@@ -739,7 +739,7 @@ bool XT002RaidPositionAction::WalkXT002Home(Unit* xt002, bool& issued)
     for (Position const& point : GetXT002HomePullPoints(bot, xt002))
     {
         MoveOutcome const outcome = TryMoveTo(bot->GetMapId(), point.GetPositionX(), point.GetPositionY(),
-                                              point.GetPositionZ(), false, false, false, false,
+                                              point.GetPositionZ(), false, false, true, false,
                                               MovementPriority::MOVEMENT_COMBAT, true);
         if (outcome == MoveOutcome::NoPath)
             continue;

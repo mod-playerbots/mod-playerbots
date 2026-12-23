@@ -7,7 +7,6 @@
 #ifndef PLAYERBOTS_MGTTRIGGERS_H
 #define PLAYERBOTS_MGTTRIGGERS_H
 
-#include "MgTShared.h"
 #include "Trigger.h"
 
 class MgTCrystalActiveTrigger : public Trigger
