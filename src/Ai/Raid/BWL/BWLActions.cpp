@@ -339,16 +339,6 @@ bool BwlDeathTalonWyrmguardHoldSelectAction::Execute(Event /*event*/)
         if (IsAttackingTarget(bot, wyrmguard))
             acted |= StopAttackingTarget(bot, wyrmguard);
     }
-
-    // The combat engine has no follow, but one from before the fight runs on and takes the bot to a leader at the pack.
-    if (botAI->GetState() == BOT_STATE_COMBAT && !IsWyrmguardReleased(botAI) &&
-        bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
-    {
-        bot->GetMotionMaster()->Clear();
-        bot->StopMoving();
-        AI_VALUE(LastMovement&, "last movement").msTime = 0;
-        acted = true;
-    }
     return acted;
 }
 
@@ -556,10 +546,11 @@ bool BwlDeathTalonWyrmguardWaitFollowAction::Execute(Event /*event*/)
 
 bool BwlDeathTalonWyrmguardReleaseAction::isUseful()
 {
-    // The command ends `stay` as well, so the wait point that the bot gets then counts.
+    // `follow` and `flee` end `stay` as well, so the wait point that the bot gets then counts.
     Position point;
     return bot->GetMapId() == BWL_MAP_ID &&
-           (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point, true));
+           (IsWyrmguardStationActive(botAI) || GetWyrmguardWaitPoint(botAI, point, true) ||
+            IsWyrmguardFollowHeld(botAI));
 }
 
 bool BwlDeathTalonWyrmguardReleaseAction::Execute(Event /*event*/)

@@ -84,7 +84,7 @@ public:
     float GetValue(Action* action) override;
 };
 
-// The raid does not follow the leader past its wait line while the leader walks up to the pack.
+// The raid does not follow the leader past its wait line while he walks up to the pack and during the DPS hold.
 class DeathTalonWyrmguardRaidWaitMultiplier : public Multiplier
 {
 public:

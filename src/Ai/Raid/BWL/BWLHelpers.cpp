@@ -332,7 +332,7 @@ namespace BlackwingLairHelpers
         }
 
         // What the tracking writes to the state of the instance, as the bot sees it now. What the bot cannot judge, for
-        // lack of a leader or owners, keeps the value of the state, so that two bots never overwrite each other.
+        // lack of the group leader or owners, keeps the value of the state, so that two bots never overwrite each other.
         struct WyrmguardPackView
         {
             bool engaged;
@@ -359,7 +359,9 @@ namespace BlackwingLairHelpers
             else if (!GetWyrmguardOwners(botAI).empty())
                 view.heldApart = AreWyrmguardsHeldAndSpread(botAI, engaged);
 
-            if (Player* leader = GetWyrmguardLeader(botAI))
+            Player* leader = GetWyrmguardLeader(botAI);
+            Group const* group = bot->GetGroup();
+            if (leader && (!group || group->IsLeader(leader->GetGUID())))
             {
                 view.leaderInCombat = leader->IsInCombat();
                 view.pullPending =
@@ -1304,14 +1306,26 @@ namespace BlackwingLairHelpers
     }
 
     // A direct command released the bot. The release ends with the pack fight, when the pack is dead and when the
-    // leader is out of the station range (see TrackWyrmguardPack).
+    // leader is out of the station range (see TrackWyrmguardPack). A bot that flees takes no part in the pull.
     bool IsWyrmguardReleased(PlayerbotAI* botAI)
     {
+        if (botAI->HasStrategy("passive", BOT_STATE_NON_COMBAT))
+            return true;
+
         Player* bot = botAI->GetBot();
         return IsWyrmguardGuidReleased(bot, bot->GetGUID()) &&
                IsLeaderNearWyrmguardPack(GetWyrmguardLeader(botAI), WYRMGUARD_FOOT,
                                          WYRMGUARD_STATION_LEADER_RANGE) &&
                IsWyrmguardPackAlive(bot);
+    }
+
+    // Only where a command of the leader can release the bot.
+    bool IsWyrmguardFollowHeld(PlayerbotAI* botAI)
+    {
+        Player* bot = botAI->GetBot();
+        return bot->GetMapId() == BWL_MAP_ID && !(PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI)) &&
+               IsLeaderNearWyrmguardPack(GetWyrmguardLeader(botAI), WYRMGUARD_FOOT, WYRMGUARD_STATION_LEADER_RANGE) &&
+               !IsWyrmguardReleased(botAI) && IsWyrmguardHoldActive(botAI);
     }
 
     void NoteWyrmguardRelease(PlayerbotAI* botAI)

@@ -101,7 +101,7 @@ void RaidBwlStrategy::InitReactionTriggers(std::vector<TriggerNode*>& triggers)
 // answer before the held command is dropped.
 void RaidBwlStrategy::InitWyrmguardCommandTriggers(std::vector<TriggerNode*>& triggers)
 {
-    for (char const* command : {"follow", "go", "summon"})
+    for (char const* command : {"follow", "go", "summon", "flee"})
         triggers.push_back(
             new TriggerNode(command, {NextAction("bwl death talon wyrmguard release", ACTION_PASSTHROUGH + 1)}));
     triggers.push_back(new TriggerNode(
