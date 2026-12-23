@@ -11,6 +11,24 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
+// Players outside a guild in Playerbots.SharedBotGuilds can hold its random bots.
+static bool IsSharedGuildRandomBot(Player* bot)
+{
+    return sPlayerbotAIConfig.SharedBotGuilds.count(bot->GetGuildId()) &&
+           sPlayerbotAIConfig.IsInRandomAccountList(bot->GetSession()->GetAccountId());
+}
+
+// Such a bot manages its guild only on the direct command of a member. An outsider can save a custom strategy
+// on the bot, and that strategy can run later without an owner or on a different command of a member.
+static bool IsRefusedForSharedBot(Player* bot, Event& event, std::string const& command)
+{
+    if (!IsSharedGuildRandomBot(bot))
+        return false;
+
+    Player* owner = event.getOwner();
+    return !owner || owner->GetGuildId() != bot->GetGuildId() || event.GetSource() != command;
+}
+
 Player* GuidManageAction::GetPlayer(Event event)
 {
     Player* player = nullptr;
@@ -68,6 +86,10 @@ void GuidManageAction::SendPacket(WorldPacket const& packet)
 
 bool GuidManageAction::Execute(Event event)
 {
+    // The chat command of "guild invite" has a different name.
+    if (IsRefusedForSharedBot(bot, event, opcode == CMSG_GUILD_INVITE ? "ginvite" : getName()))
+        return false;
+
     Player* player = GetPlayer(event);
 
     if (!player || !PlayerIsValid(player) || player == bot)
@@ -284,7 +306,7 @@ bool GuildManageNearbyAction::Execute(Event /*event*/)
 
 bool GuildManageNearbyAction::isUseful()
 {
-    if (!bot->GetGuildId())
+    if (!bot->GetGuildId() || IsSharedGuildRandomBot(bot))
         return false;
 
     Guild* guild = sGuildMgr->GetGuildById(bot->GetGuildId());
@@ -296,7 +318,8 @@ bool GuildManageNearbyAction::isUseful()
 bool GuildLeaveAction::Execute(Event event)
 {
     Player* owner = event.getOwner();
-    if (owner && !botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, owner, true))
+    if (IsRefusedForSharedBot(bot, event, getName()) ||
+        (owner && !botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, owner, true)))
     {
         botAI->TellError("Sorry, I am happy in my guild :)");
         return false;
