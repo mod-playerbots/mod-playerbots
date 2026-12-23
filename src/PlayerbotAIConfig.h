@@ -457,6 +457,7 @@ public:
             AltMaintenanceGlyphs,
             AltMaintenanceKeyring,
             AltMaintenanceGemsEnchants;
+    bool OffensivePotions;
     int32 AutoGearCommand, AutoGearCommandAltBots, AutoGearQualityLimit, AutoGearScoreLimit;
     int32 AutoGearBisCommand;
 

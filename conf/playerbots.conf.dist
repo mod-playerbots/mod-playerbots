@@ -586,6 +586,15 @@ Playerbots.AltMaintenanceReputation = 1
 Playerbots.AltMaintenanceAttunementQuests = 1
 Playerbots.AltMaintenanceKeyring = 1
 
+# Enable/Disable offensive potions for DPS bots
+# When a bot gets potions, a DPS bot also gets the best offensive potion for its spec and level.
+# The bot drinks one in each dungeon boss or world boss fight.
+# The core does not flag some dungeon bosses as bosses. The bot does not drink in those fights.
+# The potion is a DPS cooldown: a raid strategy that holds DPS cooldowns also holds the potion.
+# The game permits one potion per fight. Thus the bot cannot drink a mana or healing potion in the same fight.
+# Default: 1 (enabled)
+Playerbots.OffensivePotions = 1
+
 # Enable/Disable autogear command, which automatically upgrades bots' gear
 # The quality is limited by AutoGearQualityLimit and AutoGearScoreLimit
 # In-game syntax (the argument can only request at or below the configured limits):
@@ -1222,6 +1231,7 @@ Playerbots.LimitEnchantExpansion = 1
 
 # Enable expansion limitation for gear
 # If enabled, bots will not equip TBC gear until level 61 or WotLK gear until level 71
+# Bots also do not get WotLK offensive potions until level 71. TBC offensive potions have no such limit.
 # Default: 1 (enabled)
 Playerbots.LimitGearExpansion = 1
 

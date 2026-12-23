@@ -566,6 +566,33 @@ bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self targe
 
 bool UseManaPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
 
+bool UseOffensivePotion::Execute(Event /*event*/)
+{
+    Item* potion = FindPotion();
+    return potion && UseItemAuto(potion);
+}
+
+bool UseOffensivePotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+
+bool UseOffensivePotion::isPossible()
+{
+    Item* potion = FindPotion();
+    return potion &&
+           !bot->GetSpellHistory()->HasCooldown(potion->GetTemplate()->Spells[0].SpellId, potion->GetEntry());
+}
+
+Item* UseOffensivePotion::FindPotion() const
+{
+    for (uint32 itemId : GetOffensivePotionLadder(bot))
+    {
+        Item* potion = bot->GetItemByEntry(itemId);
+        if (potion && bot->CanUseItem(potion) == EQUIP_ERR_OK)
+            return potion;
+    }
+
+    return nullptr;
+}
+
 bool UseHearthStone::Execute(Event event)
 {
     if (bot->isMoving())

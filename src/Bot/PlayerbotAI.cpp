@@ -7201,6 +7201,32 @@ void PlayerbotAI::AddTimedEvent(std::function<void()> callback, uint32 delayMs)
     bot->m_Events.AddEvent(new LambdaEvent(std::move(callback)), bot->m_Events.CalculateTime(delayMs));
 }
 
+std::vector<uint32> const& GetOffensivePotionLadder(Player* bot)
+{
+    static std::vector<uint32> const spellPowerLadder = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
+                                                         ITEM_HASTE_POTION};
+    static std::vector<uint32> const strengthLadder = {ITEM_POTION_OF_SPEED, ITEM_INSANE_STRENGTH_POTION,
+                                                       ITEM_HASTE_POTION};
+    static std::vector<uint32> const hasteLadder = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+
+    uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+        case CLASS_PALADIN:
+        case CLASS_DEATH_KNIGHT:
+            return strengthLadder;
+        case CLASS_MAGE:
+            return spellPowerLadder;
+        case CLASS_WARLOCK:
+            return tab == WARLOCK_TAB_AFFLICTION ? hasteLadder : spellPowerLadder;
+        case CLASS_SHAMAN:
+            return tab == SHAMAN_TAB_ELEMENTAL ? spellPowerLadder : hasteLadder;
+        default:
+            return hasteLadder;
+    }
+}
+
 void PlayerbotAI::EvaluateHealerDpsStrategy()
 {
     if (!IsHeal(bot, true))

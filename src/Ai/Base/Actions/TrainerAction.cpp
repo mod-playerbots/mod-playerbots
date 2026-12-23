@@ -203,8 +203,8 @@ bool MaintenanceAction::Execute(Event /*event*/)
         factory.InitAmmo();
         factory.InitFood();
         factory.InitConsumables();
-        factory.InitPotions();
         factory.InitTalentsTree(true);
+        factory.InitPotions();
         factory.InitPet();
         factory.InitPetTalents();
         factory.InitSkills();
@@ -235,11 +235,11 @@ bool MaintenanceAction::Execute(Event /*event*/)
         if (sPlayerbotAIConfig.AltMaintenanceConsumables)
             factory.InitConsumables();
 
-        if (sPlayerbotAIConfig.AltMaintenancePotions)
-            factory.InitPotions();
-
         if (sPlayerbotAIConfig.AltMaintenanceTalentTree)
             factory.InitTalentsTree(true);
+
+        if (sPlayerbotAIConfig.AltMaintenancePotions)
+            factory.InitPotions();
 
         if (sPlayerbotAIConfig.AltMaintenancePet)
             factory.InitPet();
