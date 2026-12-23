@@ -246,5 +246,12 @@ float DeathTalonWyrmguardRaidWaitMultiplier::GetValue(Action* action)
         return 1.0f;
 
     Position point;
-    return GetWyrmguardWaitPoint(botAI, point) ? 0.0f : 1.0f;
+    if (GetWyrmguardWaitPoint(botAI, point))
+        return 0.0f;
+
+    // The wait point ends with the tag, and the leader is still at the pack then.
+    return dynamic_cast<FollowAction*>(action) && !PlayerbotAI::IsTank(bot) && !IsWyrmguardReleased(botAI) &&
+                   IsWyrmguardHoldActive(botAI)
+               ? 0.0f
+               : 1.0f;
 }
