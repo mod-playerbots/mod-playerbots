@@ -16,6 +16,34 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
+namespace
+{
+bool CanUseOnTheMove(ItemTemplate const* proto)
+{
+    if (proto->Class != ITEM_CLASS_CONSUMABLE)
+        return false;
+
+    constexpr uint32 brokenByMovement =
+        AURA_INTERRUPT_FLAG_MOVE | AURA_INTERRUPT_FLAG_TURNING | AURA_INTERRUPT_FLAG_NOT_SEATED;
+
+    bool hasSpell = false;
+    for (auto const& itemSpell : proto->Spells)
+    {
+        if (itemSpell.SpellId <= 0)
+            continue;
+
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(itemSpell.SpellId);
+        if (!spellInfo || spellInfo->CalcCastTime() || spellInfo->IsChanneled() ||
+            (spellInfo->AuraInterruptFlags & brokenByMovement))
+            return false;
+
+        hasSpell = true;
+    }
+
+    return hasSpell;
+}
+}  // namespace
+
 static constexpr uint32 SPELL_LEARNING_1 = 483;
 static constexpr uint32 SPELL_LEARNING_2 = 55884;
 
@@ -155,7 +183,8 @@ bool UseItemAction::UseItem(Item* item, ObjectGuid goGuid, Item* itemTarget, Uni
     if (bot->CanUseItem(item) != EQUIP_ERR_OK)
         return false;
 
-    if (bot->IsNonMeleeSpellCast(false))
+    // Skip the autorepeat slot: Auto Shot and wand Shoot stay in it between shots.
+    if (bot->IsNonMeleeSpellCast(false, false, true))
         return false;
 
     uint8 bagIndex = item->GetBagSlot();
@@ -307,7 +336,7 @@ bool UseItemAction::UseItem(Item* item, ObjectGuid goGuid, Item* itemTarget, Uni
     bot->ClearUnitState(UNIT_STATE_CHASE);
     bot->ClearUnitState(UNIT_STATE_FOLLOW);
 
-    if (bot->isMoving())
+    if (bot->isMoving() && !CanUseOnTheMove(itemProto))
     {
         bot->StopMoving();
         botAI->SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
