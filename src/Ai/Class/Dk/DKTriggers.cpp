@@ -75,3 +75,5 @@ bool DeathAndDecayCooldownTrigger::IsActive()
 
     return bot->GetSpellHistory()->GetRemainingCooldown(spellId) >= 2000;
 }
+
+bool HysteriaTrigger::IsActive() { return SpellNoCooldownTrigger::IsActive() && GetTarget(); }
