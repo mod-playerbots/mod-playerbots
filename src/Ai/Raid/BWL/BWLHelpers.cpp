@@ -412,7 +412,7 @@ namespace BlackwingLairHelpers
 
     // Ebonroc may stay out of the pull if he is dead or gone. Else he must walk up his route, out of combat, and be
     // at least EBONROC_PULL_CLEARANCE from the foot, so that the pack is back before he walks down again. The 15 s that
-    // he wanders at the top do not count: at their end he is back at the foot 13 s later.
+    // he wanders at the top and his way back to the route do not count: he is at the foot 13 s after them.
     bool IsEbonrocClearForPull(Player* bot)
     {
         Creature const* ebonroc = FindEbonroc(bot);
@@ -421,11 +421,10 @@ namespace BlackwingLairHelpers
 
         float const dx = ebonroc->GetPositionX() - EBONROC_RAMP_FOOT_X;
         float const dy = ebonroc->GetPositionY() - EBONROC_RAMP_FOOT_Y;
-        float const facing = ebonroc->GetOrientation();
-        bool const walksAway = std::cos(facing) * dx + std::sin(facing) * dy > 0.0f;
+        uint32 const lastWaypoint = ebonroc->GetCurrentWaypointID();
         bool const onRoute = ebonroc->GetMotionMaster()->GetCurrentMovementGeneratorType() == WAYPOINT_MOTION_TYPE;
-        return !ebonroc->IsInCombat() && onRoute && ebonroc->isMoving() && walksAway &&
-               std::hypot(dx, dy) >= EBONROC_PULL_CLEARANCE;
+        return !ebonroc->IsInCombat() && onRoute && ebonroc->isMoving() && lastWaypoint >= EBONROC_WAYPOINT_FOOT &&
+               lastWaypoint < EBONROC_WAYPOINT_TOP && std::hypot(dx, dy) >= EBONROC_PULL_CLEARANCE;
     }
 
     bool IsActiveSuppressionDeviceInRange(GameObject const* go, Player const* bot)

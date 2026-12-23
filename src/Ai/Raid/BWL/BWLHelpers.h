@@ -100,6 +100,9 @@ namespace BlackwingLairHelpers
     constexpr float EBONROC_RAMP_FOOT_Z = 466.54f;
     // No bot opens on the pack unless Ebonroc walks up his route at least this far from the foot.
     constexpr float EBONROC_PULL_CLEARANCE = 20.0f;
+    // His route goes from the top down to the foot and back up to the top (waypoint_data).
+    constexpr uint32 EBONROC_WAYPOINT_FOOT = 7;
+    constexpr uint32 EBONROC_WAYPOINT_TOP = 13;
     // A held Wyrmguard is pulled back until it is this far from the foot: aggro 23 yd, reach 7.83 yd and a margin.
     constexpr float WYRMGUARD_PULL_BACK_DISTANCE = 45.0f;
     // An owner taunts its Wyrmguard as soon as it is this close (the taunt reaches 30 yd).
