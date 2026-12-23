@@ -34,6 +34,7 @@ class PlayerbotAI;
 namespace G3D
 {
 class Vector2;
+struct AreaTrigger;
 class Vector3;
 class Vector4;
 }  // namespace G3D
@@ -880,6 +881,8 @@ public:
     // ObjectMgr sets KILL|CAST|SPEAKTO on each quest that has a creature objective.
     bool IsCastQuest(uint32 questId) const;
     uint32 GetQuestAreaTrigger(uint32 questId) const;
+    // The area trigger of an unexplored quest, if the quest travel rules allow it. Ordered skips range and area level.
+    AreaTrigger const* SelectQuestAreaTrigger(Player* bot, uint32 questId, bool ordered = false) const;
 
     QuestSpawnChoice SelectQuestObjectiveSpawn(Player* bot, uint32 questId,
                                                std::unordered_set<uint64> const& triedSpawns,

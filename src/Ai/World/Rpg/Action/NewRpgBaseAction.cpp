@@ -618,6 +618,9 @@ bool NewRpgBaseAction::HasQuestDestination(uint32 questId)
     {
         if (sTravelMgr.SelectQuestObjectiveSpawn(bot, questId, noneTried).spawn)
             return true;
+
+        if (sTravelMgr.SelectQuestAreaTrigger(bot, questId))
+            return true;
     }
     else
         return false;

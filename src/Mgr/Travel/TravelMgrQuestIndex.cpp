@@ -697,6 +697,35 @@ uint32 TravelMgr::GetQuestAreaTrigger(uint32 questId) const
     return it == questAreaTriggers.end() ? 0 : it->second;
 }
 
+AreaTrigger const* TravelMgr::SelectQuestAreaTrigger(Player* bot, uint32 questId, bool ordered) const
+{
+    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+    if (!quest || !quest->HasSpecialFlag(QUEST_SPECIAL_FLAGS_EXPLORATION_OR_EVENT))
+        return nullptr;
+
+    // Explored is not part of the objective counts. When it is set, only a scripted event remains.
+    auto const& statusMap = bot->getQuestStatusMap();
+    auto const status = statusMap.find(questId);
+    if (status == statusMap.end() || status->second.Explored)
+        return nullptr;
+
+    uint32 const triggerId = GetQuestAreaTrigger(questId);
+    AreaTrigger const* at = triggerId ? sObjectMgr->GetAreaTrigger(triggerId) : nullptr;
+    if (!at || at->map != bot->GetMapId())
+        return nullptr;
+
+    if (ordered)
+        return at;
+
+    if (bot->GetDistance(at->x, at->y, at->z) >= GetQuestTravelRange(bot))
+        return nullptr;
+
+    if (!IsQuestAreaAllowed(bot, bot->GetMap()->GetAreaId(bot->GetPhaseMask(), at->x, at->y, at->z)))
+        return nullptr;
+
+    return at;
+}
+
 static bool IsAreaLevelAllowed(Player* bot, uint32 areaLevel)
 {
     uint32 const botLevel = std::max<uint32>(bot->GetLevel(), QUEST_AREA_MIN_BOT_LEVEL);

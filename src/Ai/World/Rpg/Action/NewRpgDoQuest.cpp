@@ -945,31 +945,18 @@ uint32 NewRpgDoQuestAction::QuestItemUseGrace(uint32 spellId)
 
 bool NewRpgDoQuestAction::DoExploreObjective(NewRpgInfo::DoQuest& data)
 {
-    Quest const* quest = data.quest;
-    if (!quest || !quest->HasSpecialFlag(QUEST_SPECIAL_FLAGS_EXPLORATION_OR_EVENT))
-        return false;
-
-    // Explored is not part of the objective counts. When it is set, only a scripted event remains.
-    QuestStatusData const* q_status = GetQuestStatus(data.questId);
-    if (!q_status || q_status->Explored)
-        return false;
-
-    uint32 triggerId = sTravelMgr.GetQuestAreaTrigger(data.questId);
-    if (!triggerId)
-        return false;
-
-    AreaTrigger const* at = sObjectMgr->GetAreaTrigger(triggerId);
-    if (!at || at->map != bot->GetMapId())
+    AreaTrigger const* at = sTravelMgr.SelectQuestAreaTrigger(bot, data.questId, data.ordered);
+    if (!at)
         return false;
 
     // HandleAreaTriggerOpcode checks the radius again and calls AreaExploredOrEventHappens.
     if (bot->IsInAreaTriggerRadius(at, 0.0f))
     {
         WorldPacket p(CMSG_AREATRIGGER);
-        p << triggerId;
+        p << at->entry;
         p.rpos(0);
         bot->GetSession()->HandleAreaTriggerOpcode(p);
-        LOG_DEBUG("playerbots", "[New RPG] {} fired area trigger {} for quest {}", bot->GetName(), triggerId,
+        LOG_DEBUG("playerbots", "[New RPG] {} fired area trigger {} for quest {}", bot->GetName(), at->entry,
                   data.questId);
         return true;
     }
