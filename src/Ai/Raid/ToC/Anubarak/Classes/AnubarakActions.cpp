@@ -80,8 +80,8 @@ void ReleaseStalledWalk(PlayerbotAI* botAI, Player* bot)
 
 bool BookedOn(LastMovement const& last, Position const& spot)
 {
-    return last.msTime && std::fabs(last.lastMoveToX - spot.GetPositionX()) <= ANUBARAK_BOOKED_TOLERANCE &&
-           std::fabs(last.lastMoveToY - spot.GetPositionY()) <= ANUBARAK_BOOKED_TOLERANCE;
+    return last.msTime && std::fabs(last.lastMoveShort.GetPositionX() - spot.GetPositionX()) <= ANUBARAK_BOOKED_TOLERANCE &&
+           std::fabs(last.lastMoveShort.GetPositionY() - spot.GetPositionY()) <= ANUBARAK_BOOKED_TOLERANCE;
 }
 
 void DropForeignBooking(LastMovement& last, Position const& own, MovementPriority upTo)
@@ -230,7 +230,7 @@ bool AnubarakHopEscortAction::Execute(Event /*event*/)
     ReleaseStalledWalk(botAI, bot);
     LastMovement& last = AI_VALUE(LastMovement&, "last movement");
     if (bot->isMoving() && last.msTime &&
-        walk.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= ANUBARAK_ESCORT_REAIM)
+        walk.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= ANUBARAK_ESCORT_REAIM)
         return true;
 
     BreakChannelPinningTheFeet(bot);
@@ -567,7 +567,7 @@ bool AnubarakGatherAction::Execute(Event /*event*/)
         ReleaseStalledWalk(botAI, bot);
         LastMovement& last = AI_VALUE(LastMovement&, "last movement");
         if (bot->isMoving() && last.msTime &&
-            walk.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= ANUBARAK_LEAD_REAIM)
+            walk.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= ANUBARAK_LEAD_REAIM)
             return true;
 
         return MoveTo(bot->GetMapId(), walk.GetPositionX(), walk.GetPositionY(), walk.GetPositionZ(), false, false,
@@ -691,7 +691,7 @@ bool AnubarakBurrowerLeadAction::Execute(Event /*event*/)
     ReleaseStalledWalk(botAI, bot);
     LastMovement& last = AI_VALUE(LastMovement&, "last movement");
     if (bot->isMoving() && last.msTime &&
-        walk.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= ANUBARAK_LEAD_REAIM)
+        walk.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= ANUBARAK_LEAD_REAIM)
         return true;
 
     BreakChannelPinningTheFeet(bot);
@@ -708,7 +708,7 @@ bool AnubarakKiteScarabAction::Execute(Event /*event*/)
     ReleaseStalledWalk(botAI, bot);
     LastMovement& last = AI_VALUE(LastMovement&, "last movement");
     if (bot->isMoving() && last.msTime &&
-        step.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= ANUBARAK_LEAD_REAIM)
+        step.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= ANUBARAK_LEAD_REAIM)
         return true;
 
     BreakChannelPinningTheFeet(bot);

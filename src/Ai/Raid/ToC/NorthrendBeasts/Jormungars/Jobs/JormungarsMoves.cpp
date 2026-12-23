@@ -927,7 +927,7 @@ bool IsWormWalkInFlight(PlayerbotAI* botAI)
         return false;
 
     LastMovement& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
-    return view.spot.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) <= WALK_SPOT_TOLERANCE;
+    return view.spot.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= WALK_SPOT_TOLERANCE;
 }
 
 bool WormReachCrossesPool(PlayerbotAI* botAI)

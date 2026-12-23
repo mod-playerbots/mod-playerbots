@@ -63,8 +63,8 @@ private:
     bool BookedOnWalkSpot()
     {
         LastMovement& last = AI_VALUE(LastMovement&, "last movement");
-        return std::fabs(last.lastMoveToX - _walkSpot.GetPositionX()) <= WALK_SPOT_TOLERANCE &&
-               std::fabs(last.lastMoveToY - _walkSpot.GetPositionY()) <= WALK_SPOT_TOLERANCE;
+        return std::fabs(last.lastMoveShort.GetPositionX() - _walkSpot.GetPositionX()) <= WALK_SPOT_TOLERANCE &&
+               std::fabs(last.lastMoveShort.GetPositionY() - _walkSpot.GetPositionY()) <= WALK_SPOT_TOLERANCE;
     }
 
     Position _walkSpot;

@@ -75,7 +75,7 @@ bool FactionChampionsIceReachAction::Execute(Event /*event*/)
         return true;
 
     LastMovement& last = AI_VALUE(LastMovement&, "last movement");
-    if (bot->isMoving() && stand.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) < ICE_REPLAN)
+    if (bot->isMoving() && stand.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) < ICE_REPLAN)
         return true;
 
     MovementPriority const held = last.priority;
@@ -157,7 +157,7 @@ bool FactionChampionsKiteAction::Execute(Event /*event*/)
 
     LastMovement& last = AI_VALUE(LastMovement&, "last movement");
     MovementPriority const held = last.priority;
-    bool const ownHop = _hop.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) < SAME_SPOT;
+    bool const ownHop = _hop.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) < SAME_SPOT;
     if (held == MovementPriority::MOVEMENT_FORCED && ownHop)
         last.priority = MovementPriority::MOVEMENT_COMBAT;
 

@@ -207,6 +207,9 @@ public:
 
     [[nodiscard]] uint32 GetQuestIdForItem(uint32 itemId) const;
     [[nodiscard]] std::vector<uint32> GetQuestIdsForItem(uint32 itemId) const;
+    [[nodiscard]] std::vector<uint32> const& GetTokenQuests(uint32 tokenId) const;
+    [[nodiscard]] std::vector<uint32> GetTokenRewardsFor(uint32 tokenId, Player const* bot) const;
+    [[nodiscard]] bool IsRewardToken(ItemTemplate const* proto) const;
 
     [[nodiscard]] static bool IsInternalItem(ItemTemplate const* proto);
     [[nodiscard]] static bool IsValidItem(ItemTemplate const* proto);
@@ -231,6 +234,7 @@ private:
     void BuildCacheFood();
     void BuildCachePotion();
     void BuildCacheTrade();
+    void BuildCacheTokenQuests();
     void BuildCacheRarity();
 
     void DebugCacheRandomItem();
@@ -266,6 +270,7 @@ private:
     std::unordered_map<uint32, std::unordered_map<uint32, RandomItemList>> potionCache;
     std::unordered_map<uint32, std::unordered_map<uint32, RandomItemList>> foodCache;
     std::unordered_map<uint32, RandomItemList> tradeCache;
+    std::unordered_map<uint32, std::vector<uint32>> _tokenQuestCache;
     std::unordered_map<uint32, float> rarityCache;
     std::unordered_map<uint8, WeightScale> m_weightScales[MAX_CLASSES];
     std::unordered_map<std::string, uint32> weightStatLink;

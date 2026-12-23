@@ -61,7 +61,7 @@ bool IsNoSpot(Position const& spot) { return !spot.GetPositionX() && !spot.GetPo
 
 bool ForcedLegHolds(LastMovement const& last)
 {
-    return last.priority == MovementPriority::MOVEMENT_FORCED && last.lastdelayTime + last.msTime > getMSTime();
+    return last.priority == MovementPriority::MOVEMENT_FORCED;
 }
 
 bool StandForCast(Player* bot, LastMovement& last, uint32 spellId)
@@ -198,7 +198,7 @@ bool FactionChampionsDeathGripAction::StillWalking(Position const& stand, bool& 
 
     LastMovement& last = AI_VALUE(LastMovement&, "last movement");
     if (last.priority != MovementPriority::MOVEMENT_FORCED &&
-        stand.GetExactDist2d(last.lastMoveToX, last.lastMoveToY) >= GRIP_SAME_STAND)
+        stand.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) >= GRIP_SAME_STAND)
         last.clear();
 
     walked = WalkTo(stand);

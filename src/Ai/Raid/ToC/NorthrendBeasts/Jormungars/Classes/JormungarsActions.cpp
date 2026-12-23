@@ -62,8 +62,8 @@ bool TryClassTaunt(PlayerbotAI* botAI, Player* bot, Unit* worm)
 
 bool BookedOn(LastMovement const& last, Position const& spot)
 {
-    return std::fabs(last.lastMoveToX - spot.GetPositionX()) <= WALK_SPOT_TOLERANCE &&
-           std::fabs(last.lastMoveToY - spot.GetPositionY()) <= WALK_SPOT_TOLERANCE;
+    return std::fabs(last.lastMoveShort.GetPositionX() - spot.GetPositionX()) <= WALK_SPOT_TOLERANCE &&
+           std::fabs(last.lastMoveShort.GetPositionY() - spot.GetPositionY()) <= WALK_SPOT_TOLERANCE;
 }
 
 void DropForeignBooking(LastMovement& last, Position const& own, MovementPriority upTo)

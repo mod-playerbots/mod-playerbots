@@ -15,22 +15,20 @@
 
 // Shared
 
-// Without a boss, gated on any Karazhan encounter in progress (for the shared multipliers).
 class KarazhanEncounterMultiplier : public Multiplier
 {
 public:
-    KarazhanEncounterMultiplier(PlayerbotAI* botAI, std::string const name)
+    KarazhanEncounterMultiplier(PlayerbotAI* botAI, std::string const& name)
         : Multiplier(botAI, name) {}
     KarazhanEncounterMultiplier(
-        PlayerbotAI* botAI, std::string const name, KaraHelpers::KaraBosses boss)
+        PlayerbotAI* botAI, std::string const& name, KaraHelpers::KaraBosses boss)
         : Multiplier(botAI, name), _boss(boss) {}
 
     float GetValue(Action* action) final
     {
         bool const inProgress = _boss ?
-            EncounterHelpers::IsBossInProgress(
-                bot, KaraHelpers::KARA_MAP_ID, KaraHelpers::Id(*_boss)) :
-            EncounterHelpers::IsEncounterInProgress(bot, KaraHelpers::KARA_MAP_ID);
+            EncounterHelpers::IsBossInProgress(bot, MAP_KARAZHAN, KaraHelpers::Id(*_boss)) :
+            EncounterHelpers::IsEncounterInProgress(bot, MAP_KARAZHAN);
         return inProgress ? GetValueInEncounter(action) : 1.0f;
     }
 
@@ -68,14 +66,14 @@ class KarazhanDisableCombatFormationMoveMultiplier : public KarazhanEncounterMul
 {
 public:
     KarazhanDisableCombatFormationMoveMultiplier(
-        PlayerbotAI* botAI, std::string const name, KaraHelpers::KaraBosses boss)
+        PlayerbotAI* botAI, std::string const& name, KaraHelpers::KaraBosses boss)
         : KarazhanEncounterMultiplier(botAI, name, boss) {}
 
 protected:
     float GetValueInEncounter(Action* action) override;
 };
 
-// Trash
+// Trash (Mana Warps)
 
 class ManaWarpSaveStunsMultiplier : public Multiplier
 {
@@ -86,12 +84,12 @@ public:
 
 // Attumen the Huntsman
 
-class AttumenTheHuntsmanDisableAutoTargetingMultiplier : public KarazhanEncounterMultiplier
+class AttumenTheHuntsmanFocusMidnightMultiplier : public KarazhanEncounterMultiplier
 {
 public:
-    AttumenTheHuntsmanDisableAutoTargetingMultiplier(PlayerbotAI* botAI)
+    AttumenTheHuntsmanFocusMidnightMultiplier(PlayerbotAI* botAI)
         : KarazhanEncounterMultiplier(
-            botAI, "attumen the huntsman disable auto targeting",
+            botAI, "attumen the huntsman focus midnight",
             KaraHelpers::KaraBosses::DATA_ATTUMEN) {}
 
 protected:
@@ -268,6 +266,18 @@ public:
     PrinceMalchezaarEnfeebledBotFocusOnEscapeMultiplier(PlayerbotAI* botAI)
         : KarazhanEncounterMultiplier(
             botAI, "prince malchezaar enfeebled bot focus on escape",
+            KaraHelpers::KaraBosses::DATA_MALCHEZAAR) {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
+};
+
+class PrinceMalchezaarDisableHealingOnEnfeebledMultiplier : public KarazhanEncounterMultiplier
+{
+public:
+    PrinceMalchezaarDisableHealingOnEnfeebledMultiplier(PlayerbotAI* botAI)
+        : KarazhanEncounterMultiplier(
+            botAI, "prince malchezaar disable healing on enfeebled",
             KaraHelpers::KaraBosses::DATA_MALCHEZAAR) {}
 
 protected:
