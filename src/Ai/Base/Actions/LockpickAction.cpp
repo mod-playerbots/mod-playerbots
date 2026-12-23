@@ -5,12 +5,6 @@
  */
 
 #include "LockpickAction.h"
-
-#include <algorithm>
-#include <list>
-#include <string>
-#include <vector>
-
 #include "CellImpl.h"
 #include "DBCStores.h"
 #include "Event.h"
@@ -23,6 +17,10 @@
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include <algorithm>
+#include <list>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -35,11 +33,11 @@ constexpr float LOCKPICK_DROP_RANGE = 35.0f;
 // A spawned, closed door or unopened chest with a Pick Lock slot in its lock, and the skill that slot needs.
 bool IsClosedPickLock(GameObject const* go, Player* bot, uint32& requiredSkill)
 {
-    if (!go->isSpawned() || go->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE))
+    if (!go->isSpawned() || go->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE))
         return false;
 
     // The quest state gates a conditional object. ActivateToQuest checks it, as in LootAction.
-    if (go->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_INTERACT_COND) && !go->ActivateToQuest(bot))
+    if (go->HasGameObjectFlag(GO_FLAG_INTERACT_COND) && !go->ActivateToQuest(bot))
         return false;
 
     switch (go->GetGoType())
