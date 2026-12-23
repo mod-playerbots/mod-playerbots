@@ -1238,7 +1238,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
         {
             std::string message = PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "bot_rndbot_no_logout", "You can't command me to logout!", {});
-            ReplyScope const reply(this, true);
+            ReplyScope const reply(this, fromPlayer != bot);
             TellMaster(message);
         }
     }
@@ -1251,7 +1251,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
         {
             std::string message = PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "logout_cancel", "Logout cancelled!", {});
-            ReplyScope const reply(this, true);
+            ReplyScope const reply(this, fromPlayer != bot);
             TellMaster(message);
         }
 
