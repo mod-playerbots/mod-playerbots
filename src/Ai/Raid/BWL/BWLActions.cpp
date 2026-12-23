@@ -559,36 +559,6 @@ bool BwlDeathTalonWyrmguardReleaseAction::Execute(Event /*event*/)
     return false;
 }
 
-bool BwlDeathTalonWyrmguardCommandHeldAction::isUseful()
-{
-    // The base action of a pull or tank attack command acts on tanks only.
-    return bot->GetMapId() == BWL_MAP_ID && (commandedAction == "attack my target" || PlayerbotAI::IsTank(bot)) &&
-           !IsEbonrocClearForPull(bot);
-}
-
-bool BwlDeathTalonWyrmguardCommandHeldAction::Execute(Event event)
-{
-    Player* requester = event.getOwner() ? event.getOwner() : GetMaster();
-    bool const pullMyTarget = commandedAction == "pull my target";
-    Unit* target = pullMyTarget ? (requester ? requester->GetSelectedUnit() : nullptr)
-                                : GetWyrmguardCommandTarget(botAI, commandedAction);
-    bool const held = IsWyrmguardTagHeld(botAI, target);
-    if (pullMyTarget)
-        NoteWyrmguardHeldPull(botAI, held ? target : nullptr);
-
-    if (!held)
-        return false;
-
-    // One answer per player and command: the other bots take the same command in the same moment.
-    if (requester && NoteWyrmguardRefusal(botAI, requester, commandedAction))
-        botAI->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                           "bwl_wyrmguard_command_held",
-                           "Not yet, Ebonroc is close to the pack. Wait until he walks back up his ramp.", {}),
-                       requester->GetName());
-
-    return true;
-}
-
 // The two other owners wait on each side of the point where the pull back ends, so that the Wyrmguards
 // arrive within taunt reach of them and far from the healers and the DPS.
 bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)

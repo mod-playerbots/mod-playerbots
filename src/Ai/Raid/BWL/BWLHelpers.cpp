@@ -16,7 +16,6 @@
 #include <array>
 #include <cmath>
 #include <iterator>
-#include <map>
 #include <mutex>
 #include <set>
 #include <unordered_map>
@@ -78,10 +77,6 @@ namespace BlackwingLairHelpers
             uint32 leaderCombatMs = 0;
             // The bots that a direct command released (see NoteWyrmguardRelease), until the pack fight ends.
             std::set<ObjectGuid> released;
-            // When a bot told a player that a command is held, by player and commanded action.
-            std::map<std::pair<ObjectGuid, std::string>, uint32> refusals;
-            // The held "pull my target" of a bot: its target and when it was refused.
-            std::map<ObjectGuid, std::pair<ObjectGuid, uint32>> heldPulls;
             EncounterHelpers::InstanceObjectList pack;
             GuidVector packSeen;
             EncounterHelpers::InstanceObjectList ebonroc;
@@ -749,7 +744,6 @@ namespace BlackwingLairHelpers
             state.engagedMs = 0;
             state.puller = ObjectGuid::Empty;
             state.released.clear();
-            state.heldPulls.clear();
         }
         state.packEngaged = view.engaged;
 
@@ -776,8 +770,7 @@ namespace BlackwingLairHelpers
 
         WyrmguardInstanceState const* state = FindWyrmguardState(bot);
         // The list reads make an entry without encounter data anywhere in the instance: that one is not stale.
-        if (!state || (!state->lastSeenMs && !state->lastNearMs && !state->skull && state->released.empty() &&
-                       state->heldPulls.empty()))
+        if (!state || (!state->lastSeenMs && !state->lastNearMs && !state->skull && state->released.empty()))
             return false;
 
         if (IsWyrmguardPackFightRunning(*state) ||
@@ -1122,57 +1115,27 @@ namespace BlackwingLairHelpers
         return nullptr;
     }
 
-    // No bot opens on the pack while Ebonroc can walk into it; Krixix calls the pack.
-    bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target)
+    // `attack` stores its target as prioritized. The current target goes when the bot dies, and the order with it.
+    static bool HasWyrmguardAttackOrder(PlayerbotAI* botAI)
     {
-        return target && (IsPackWyrmguard(target) || IsWyrmguardPackKrixix(target)) && target->IsAlive() &&
-               !target->IsInCombat() && !IsEbonrocClearForPull(botAI->GetBot());
-    }
-
-    // The attack commands read the master's target.
-    Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName)
-    {
-        Player* master = botAI->GetMaster();
-        if (actionName == "attack my target" || actionName == "tank attack chat shortcut")
-            return master && master->GetTarget() ? botAI->GetUnit(master->GetTarget()) : nullptr;
-
-        if (actionName != "pull rti target")
-            return nullptr;
-
         AiObjectContext* context = botAI->GetAiObjectContext();
-        if (Unit* rtiTarget = context->GetValue<Unit*>("rti target")->Get())
-            return rtiTarget;
-
-        Group* group = botAI->GetBot()->GetGroup();
-        int32 const index = RtiTargetValue::GetRtiIndex(context->GetValue<std::string>("rti")->Get());
-        ObjectGuid const guid = group && index >= 0 ? group->GetTargetIcon(index) : ObjectGuid::Empty;
-        return guid.IsEmpty() ? nullptr : botAI->GetUnit(guid);
-    }
-
-    void NoteWyrmguardHeldPull(PlayerbotAI* botAI, Unit const* target)
-    {
-        Player* bot = botAI->GetBot();
-        WyrmguardInstanceState* state = FindWyrmguardState(bot);
-        if (!state)
-            return;
-
-        if (target)
-            state->heldPulls[bot->GetGUID()] = {target->GetGUID(), getMSTime()};
-        else
-            state->heldPulls.erase(bot->GetGUID());
-    }
-
-    bool HasWyrmguardHeldPull(PlayerbotAI* botAI)
-    {
-        Player* bot = botAI->GetBot();
-        WyrmguardInstanceState const* state = FindWyrmguardState(bot);
-        if (!state)
+        Unit const* target = context->GetValue<Unit*>("current target")->Get();
+        if (!IsPackWyrmguard(target) && !IsWyrmguardPackKrixix(target))
             return false;
 
-        auto const it = state->heldPulls.find(bot->GetGUID());
-        return it != state->heldPulls.end() &&
-               getMSTimeDiff(it->second.second, getMSTime()) < sPlayerbotAIConfig.ExpireActionTime &&
-               IsWyrmguardTagHeld(botAI, botAI->GetUnit(it->second.first));
+        GuidVector const ordered = context->GetValue<GuidVector>("prioritized targets")->Get();
+        return std::find(ordered.begin(), ordered.end(), target->GetGUID()) != ordered.end();
+    }
+
+    // No bot opens on the pack by itself while Ebonroc can walk into it; Krixix calls the pack. The player's order wins.
+    bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target)
+    {
+        if ((!IsPackWyrmguard(target) && !IsWyrmguardPackKrixix(target)) || !target->IsAlive() ||
+            target->IsInCombat() || IsEbonrocClearForPull(botAI->GetBot()))
+            return false;
+
+        PullStrategy const* pull = PullStrategy::Get(botAI);
+        return !(pull && pull->GetTarget() == target) && !HasWyrmguardAttackOrder(botAI);
     }
 
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI)
@@ -1226,19 +1189,6 @@ namespace BlackwingLairHelpers
             instance->lastCall = call;
             instance->lastCallMs = getMSTime();
         }
-    }
-
-    bool NoteWyrmguardRefusal(PlayerbotAI* botAI, Player const* requester, std::string const& actionName)
-    {
-        uint32 const now = getMSTime();
-        WyrmguardInstanceState* instance = FindWyrmguardState(botAI->GetBot());
-        if (!instance)
-            return true;
-
-        for (auto it = instance->refusals.begin(); it != instance->refusals.end();)
-            it = getMSTimeDiff(it->second, now) >= WYRMGUARD_CALL_GAP_MS ? instance->refusals.erase(it) : std::next(it);
-
-        return instance->refusals.emplace(std::make_pair(requester->GetGUID(), actionName), now).second;
     }
 
     // The main tank waits at the hold point by the puller, to taunt before the puller dies; the others behind it. It
@@ -1311,7 +1261,7 @@ namespace BlackwingLairHelpers
     // leader is out of the station range (see TrackWyrmguardPack). A bot that flees takes no part in the pull.
     bool IsWyrmguardReleased(PlayerbotAI* botAI)
     {
-        if (botAI->HasStrategy("passive", BOT_STATE_NON_COMBAT))
+        if (botAI->HasStrategy("passive", BOT_STATE_NON_COMBAT) || HasWyrmguardAttackOrder(botAI))
             return true;
 
         Player* bot = botAI->GetBot();

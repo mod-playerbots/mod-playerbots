@@ -97,22 +97,12 @@ void RaidBwlStrategy::InitReactionTriggers(std::vector<TriggerNode*>& triggers)
     InitWyrmguardCommandTriggers(triggers);
 }
 
-// Above the chat commands (100) and below the pull sequence: the release comes before the command it frees, the
-// answer before the held command is dropped.
+// Above the chat commands (100) and below the pull sequence: the release comes before the command it frees.
 void RaidBwlStrategy::InitWyrmguardCommandTriggers(std::vector<TriggerNode*>& triggers)
 {
     for (char const* command : {"follow", "go", "summon", "flee"})
         triggers.push_back(
             new TriggerNode(command, {NextAction("bwl death talon wyrmguard release", ACTION_PASSTHROUGH + 1)}));
-    triggers.push_back(new TriggerNode(
-        "attack", {NextAction("bwl death talon wyrmguard command held attack", ACTION_PASSTHROUGH + 1)}));
-    triggers.push_back(new TriggerNode(
-        "tank attack", {NextAction("bwl death talon wyrmguard command held tank attack", ACTION_PASSTHROUGH + 1)}));
-    for (char const* command : {"pull", "pull back"})
-        triggers.push_back(new TriggerNode(
-            command, {NextAction("bwl death talon wyrmguard command held pull", ACTION_PASSTHROUGH + 1)}));
-    triggers.push_back(new TriggerNode(
-        "pull rti", {NextAction("bwl death talon wyrmguard command held pull rti", ACTION_PASSTHROUGH + 1)}));
 }
 
 void RaidBwlStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

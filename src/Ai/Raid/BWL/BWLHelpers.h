@@ -133,8 +133,7 @@ namespace BlackwingLairHelpers
     constexpr float WYRMGUARD_HALL_SECTOR = 18.0f * static_cast<float>(M_PI) / 180.0f;
     // The leader is at the pack within this distance of its middle (a hunter's longest tag, 41 yd, plus the spread).
     constexpr float WYRMGUARD_CALL_LEADER_RANGE = 50.0f;
-    // A state holds this long before it is called, calls are this far apart (also two refusals of one command), and a
-    // leader away this long starts again.
+    // A state holds this long before it is called, calls are this far apart, and a leader away this long starts again.
     constexpr uint32 WYRMGUARD_CALL_SETTLE_MS = 1 * IN_MILLISECONDS;
     constexpr uint32 WYRMGUARD_CALL_GAP_MS = 5 * IN_MILLISECONDS;
     constexpr uint32 WYRMGUARD_CALL_REENTRY_MS = 5 * IN_MILLISECONDS;
@@ -187,24 +186,15 @@ namespace BlackwingLairHelpers
     bool IsWyrmguardStationActive(PlayerbotAI* botAI);
     // Both off-tanks in the map stand at their stations. One that is dead, in combat or released does not count.
     bool AreWyrmguardStationsTaken(PlayerbotAI* botAI);
-    // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: no bot opens on it.
+    // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: the bot does not open on it,
+    // unless the player ordered it to with `attack` or `pull`.
     bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target);
-    // The target that the commanded action "attack my target", "tank attack chat shortcut" (the master's target) or
-    // "pull rti target" will use, or null.
-    Unit* GetWyrmguardCommandTarget(PlayerbotAI* botAI, std::string const& actionName);
     // Ebonroc is dead or gone, or walks up his ramp clear of the foot, so that a pull may start.
     bool IsEbonrocClearForPull(Player* bot);
-    // A held "pull my target" of the bot, so that the multiplier drops the command that the refusal answered.
-    void NoteWyrmguardHeldPull(PlayerbotAI* botAI, Unit const* target);
-    // True while that note is younger than the action expiry and its target is still held.
-    bool HasWyrmguardHeldPull(PlayerbotAI* botAI);
     // The call that the main tank owes the leader now, or None. Only this and NoteWyrmguardEbonrocCall write the
     // bookkeeping of the calls.
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI);
     void NoteWyrmguardEbonrocCall(PlayerbotAI* botAI, WyrmguardEbonrocCall call);
-    // True when this refusal is the first to the requester for the commanded action within WYRMGUARD_CALL_GAP_MS, so
-    // that one command gets one answer from the raid.
-    bool NoteWyrmguardRefusal(PlayerbotAI* botAI, Player const* requester, std::string const& actionName);
     // The distance from the foot that the bot does not follow the leader nearer than, or 0 for none.
     float GetWyrmguardWaitLine(PlayerbotAI* botAI);
     // Where the bot waits for the pull, or false: see the definition. The bot walks there and does not follow.
@@ -213,7 +203,7 @@ namespace BlackwingLairHelpers
     // during the DPS hold.
     bool IsWyrmguardFollowHeld(PlayerbotAI* botAI);
     // A direct command (follow, go, summon, flee) releases the bot from its station, wait point and follow hold until
-    // the fight ends.
+    // the fight ends. `attack` on the pack releases it while that target is current.
     void NoteWyrmguardRelease(PlayerbotAI* botAI);
     bool IsWyrmguardReleased(PlayerbotAI* botAI);
     // The main tank is out of combat after the tag and its wait line still holds: no follow, assist or reach.

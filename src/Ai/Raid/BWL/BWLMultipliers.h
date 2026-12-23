@@ -65,8 +65,7 @@ public:
     float GetValue(Action* action) override;
 };
 
-// No bot opens on the pack or on Krixix while Ebonroc can reach it. It also sees the chat commands: both engines pass
-// them. It only scales; the chat actions whisper the refusal and note the release (follow, go, summon, flee).
+// No bot opens on the pack or on Krixix by itself while Ebonroc can reach it. The player's `attack` and `pull` pass.
 class DeathTalonWyrmguardEbonrocHoldMultiplier : public Multiplier
 {
 public:

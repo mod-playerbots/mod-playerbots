@@ -215,7 +215,7 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
         dynamic_cast<BwlDeathTalonWyrmguardTakePositionAction*>(action) ||
         dynamic_cast<BwlDeathTalonWyrmguardTakeAction*>(action) || dynamic_cast<SummonAction*>(action) ||
         dynamic_cast<GoAction*>(action) || dynamic_cast<FollowChatShortcutAction*>(action) ||
-        dynamic_cast<ReachPullAction*>(action))
+        dynamic_cast<AttackMyTargetAction*>(action) || dynamic_cast<ReachPullAction*>(action))
         return 1.0f;
 
     return IsWyrmguardStationActive(botAI) ? 0.0f : 1.0f;
@@ -223,19 +223,11 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
 
 float DeathTalonWyrmguardEbonrocHoldMultiplier::GetValue(Action* action)
 {
-    // A commanded action reads its target from the master or the RTI, not from GetTarget(); the pull commands act on
-    // tanks only. The chat trigger nodes answer and release; this only scales.
-    Unit* target = nullptr;
-    if (dynamic_cast<AttackMyTargetAction*>(action) || dynamic_cast<TankAttackChatShortcutAction*>(action))
-        target = GetWyrmguardCommandTarget(botAI, "attack my target");
-    else if (dynamic_cast<PullRtiTargetAction*>(action))
-        target = PlayerbotAI::IsTank(bot) ? GetWyrmguardCommandTarget(botAI, "pull rti target") : nullptr;
-    else if (dynamic_cast<PullMyTargetAction*>(action))
-        return PlayerbotAI::IsTank(bot) && HasWyrmguardHeldPull(botAI) ? 0.0f : 1.0f;
-    else if (dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action))
-        target = action->GetTarget();
+    if ((!dynamic_cast<AttackAction*>(action) && !dynamic_cast<CastSpellAction*>(action)) ||
+        dynamic_cast<AttackMyTargetAction*>(action))
+        return 1.0f;
 
-    return IsWyrmguardTagHeld(botAI, target) ? 0.0f : 1.0f;
+    return IsWyrmguardTagHeld(botAI, action->GetTarget()) ? 0.0f : 1.0f;
 }
 
 float DeathTalonWyrmguardRaidWaitMultiplier::GetValue(Action* action)
