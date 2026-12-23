@@ -6,6 +6,7 @@
 
 #include "RogueTriggers.h"
 #include "GenericTriggers.h"
+#include "LockpickTargetValue.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
@@ -155,4 +156,9 @@ bool RuptureForHungerTrigger::IsActive()
 
     uint32 cp = bot->GetComboPoints();
     return cp >= 1 && cp <= 3;
+}
+
+bool LockpickTargetTrigger::IsActive()
+{
+    return !AI_VALUE(LockpickTarget&, "lockpick target").Guid.IsEmpty();
 }

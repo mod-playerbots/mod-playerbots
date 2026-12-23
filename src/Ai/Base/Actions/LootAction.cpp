@@ -12,6 +12,7 @@
 #include "GuildMgr.h"
 #include "GuildTaskMgr.h"
 #include "ItemUsageValue.h"
+#include "LockpickTargetValue.h"
 #include "LootObjectStack.h"
 #include "LootStrategyValue.h"
 #include "PlayerbotAIConfig.h"
@@ -499,6 +500,11 @@ bool StoreLootAction::Execute(Event event)
         return false;
 
     availableLoot->LootOpened(guid);
+
+    // A chest that is not consumed is closed again right after the loot, so its state does not end "pick lock target".
+    LockpickTarget& lockpickTarget = AI_VALUE(LockpickTarget&, "lockpick target");
+    if (lockpickTarget.Guid == guid)
+        lockpickTarget.Clear();
 
     if (!currentLoot)
         bot->SetLootGUID(guid);
