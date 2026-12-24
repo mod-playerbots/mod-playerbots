@@ -133,6 +133,40 @@ void RaidUlduarStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "hodir frost resistance trigger",
         { NextAction("hodir frost resistance action", ACTION_RAID) }));
 
+    triggers.push_back(new TriggerNode(
+        "xt-002 bomb debuff",
+        { NextAction("xt-002 move away bomb", ACTION_EMERGENCY) }));
+
+    triggers.push_back(new TriggerNode(
+        "xt-002 tantrum",
+        {
+            NextAction("shield wall", ACTION_EMERGENCY),
+            NextAction("icebound fortitude", ACTION_EMERGENCY),
+            NextAction("barkskin", ACTION_EMERGENCY),
+            NextAction("deterrence", ACTION_EMERGENCY),
+            NextAction("divine protection", ACTION_EMERGENCY),
+        }));
+
+    triggers.push_back(new TriggerNode(
+        "xt-002 exposed heart",
+        { NextAction("xt-002 attack heart", ACTION_RAID + 3) }));
+
+    triggers.push_back(new TriggerNode(
+        "algalon big bang",
+        { NextAction("algalon enter black hole", ACTION_EMERGENCY + 5) }));
+
+    triggers.push_back(new TriggerNode(
+        "algalon constellation",
+        { NextAction("algalon attack constellation", ACTION_RAID + 3) }));
+
+    triggers.push_back(new TriggerNode(
+        "razorscale tank swap",
+        { NextAction("taunt spell", ACTION_EMERGENCY) }));
+
+    triggers.push_back(new TriggerNode(
+        "algalon tank swap",
+        { NextAction("taunt spell", ACTION_EMERGENCY) }));
+
     //
     // Freya
     //

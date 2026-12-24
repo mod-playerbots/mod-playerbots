@@ -8,6 +8,7 @@
 #define PLAYERBOTS_VOAACTIONS_H
 
 #include "Action.h"
+#include "AttackAction.h"
 #include "Event.h"
 #include "MovementActions.h"
 #include "PlayerbotAI.h"
@@ -44,6 +45,14 @@ class EmalonFallFromFloorAction : public Action
 {
 public:
     EmalonFallFromFloorAction(PlayerbotAI* botAI) : Action(botAI, "emalon fall from floor action") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+class VoAToravonFrozenOrbAction : public AttackAction // NOSONAR S110
+{
+public:
+    explicit VoAToravonFrozenOrbAction(PlayerbotAI* botAI) : AttackAction(botAI, "voa toravon frozen orb action") {}
     bool Execute(Event event) override;
     bool isUseful() override;
 };

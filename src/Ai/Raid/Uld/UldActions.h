@@ -505,4 +505,40 @@ public:
     bool Execute(Event event) override;
 };
 
+class Xt002MoveAwayBombAction : public MovementAction
+{
+public:
+    explicit Xt002MoveAwayBombAction(PlayerbotAI* botAI) : MovementAction(botAI, "xt-002 move away bomb") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+class Xt002AttackHeartAction : public AttackAction // NOSONAR S110
+{
+public:
+    explicit Xt002AttackHeartAction(PlayerbotAI* botAI) : AttackAction(botAI, "xt-002 attack heart") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+class AlgalonEnterBlackHoleAction : public MovementAction
+{
+public:
+    explicit AlgalonEnterBlackHoleAction(PlayerbotAI* botAI) : MovementAction(botAI, "algalon enter black hole") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+class AlgalonAttackConstellationAction : public AttackAction // NOSONAR S110
+{
+public:
+    explicit AlgalonAttackConstellationAction(PlayerbotAI* botAI) : AttackAction(botAI, "algalon attack constellation") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
 #endif
