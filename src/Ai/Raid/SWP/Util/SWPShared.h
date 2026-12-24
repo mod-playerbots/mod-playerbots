@@ -207,8 +207,6 @@ enum class SwpObjects : uint32
 
 // Shared
 
-inline constexpr uint32 SWP_MAP_ID = 580;
-
 inline constexpr float PATH_STEP_DISTANCE = 3.5f;
 inline constexpr float PATH_BACKWARD_STEP_DISTANCE = 2.25f;
 inline constexpr float SWP_ARRIVAL_DISTANCE = 2.0f;

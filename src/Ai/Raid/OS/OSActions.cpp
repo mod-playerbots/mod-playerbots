@@ -48,8 +48,9 @@ bool SartharionTankPositionAction::Execute(Event /*event*/)
     {
         if (bot->GetExactDist2d(SARTHARION_MAINTANK_POSITION.first, SARTHARION_MAINTANK_POSITION.second) > looseDistance)
         {
-            return MoveTo(OS_MAP_ID, SARTHARION_MAINTANK_POSITION.first, SARTHARION_MAINTANK_POSITION.second, currentPos.GetPositionZ(),
-                false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+            return MoveTo(MAP_THE_OBSIDIAN_SANCTUM, SARTHARION_MAINTANK_POSITION.first,
+                          SARTHARION_MAINTANK_POSITION.second, currentPos.GetPositionZ(), false, false, false, false,
+                          MovementPriority::MOVEMENT_COMBAT);
         }
     }
     // Offtank grab drakes
@@ -79,8 +80,9 @@ bool SartharionTankPositionAction::Execute(Event /*event*/)
         // Offtank has threat on drakes, check positioning
         if (drakeInCombat && bot->GetExactDist2d(SARTHARION_OFFTANK_POSITION.first, SARTHARION_OFFTANK_POSITION.second) > looseDistance)
         {
-            return MoveTo(OS_MAP_ID, SARTHARION_OFFTANK_POSITION.first, SARTHARION_OFFTANK_POSITION.second, currentPos.GetPositionZ(),
-                false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+            return MoveTo(MAP_THE_OBSIDIAN_SANCTUM, SARTHARION_OFFTANK_POSITION.first,
+                          SARTHARION_OFFTANK_POSITION.second, currentPos.GetPositionZ(), false, false, false, false,
+                          MovementPriority::MOVEMENT_COMBAT);
         }
     }
     return false;
@@ -130,8 +132,9 @@ bool AvoidFlameTsunamiAction::Execute(Event /*event*/)
                     return false;
 
                 if (bot->GetExactDist2d(currentPos.GetPositionX(), TSUNAMI_RIGHT_SAFE_ALL) > looseDistance)
-                    return MoveTo(OS_MAP_ID, currentPos.GetPositionX(), TSUNAMI_RIGHT_SAFE_ALL, currentPos.GetPositionZ(),
-                        false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+                    return MoveTo(MAP_THE_OBSIDIAN_SANCTUM, currentPos.GetPositionX(), TSUNAMI_RIGHT_SAFE_ALL,
+                                  currentPos.GetPositionZ(), false, false, false, false,
+                                  MovementPriority::MOVEMENT_COMBAT);
             }
             else    // LEFT WAVE
             {
@@ -142,14 +145,16 @@ bool AvoidFlameTsunamiAction::Execute(Event /*event*/)
                 if (PlayerbotAI::IsMelee(bot))
                 {
                     if (bot->GetExactDist2d(currentPos.GetPositionX(), TSUNAMI_LEFT_SAFE_MELEE) > looseDistance)
-                        return MoveTo(OS_MAP_ID, currentPos.GetPositionX(), TSUNAMI_LEFT_SAFE_MELEE, currentPos.GetPositionZ(),
-                            false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+                        return MoveTo(MAP_THE_OBSIDIAN_SANCTUM, currentPos.GetPositionX(), TSUNAMI_LEFT_SAFE_MELEE,
+                                      currentPos.GetPositionZ(), false, false, false, false,
+                                      MovementPriority::MOVEMENT_COMBAT);
                 }
                 else    // Ranged/healers
                 {
                     if (bot->GetExactDist2d(currentPos.GetPositionX(), TSUNAMI_LEFT_SAFE_RANGED) > looseDistance)
-                        return MoveTo(OS_MAP_ID, currentPos.GetPositionX(), TSUNAMI_LEFT_SAFE_RANGED, currentPos.GetPositionZ(),
-                            false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+                        return MoveTo(MAP_THE_OBSIDIAN_SANCTUM, currentPos.GetPositionX(), TSUNAMI_LEFT_SAFE_RANGED,
+                                      currentPos.GetPositionZ(), false, false, false, false,
+                                      MovementPriority::MOVEMENT_COMBAT);
                 }
             }
         }

@@ -25,8 +25,8 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsBossInProgress(
-            bot, SwpHelpers::SWP_MAP_ID, SwpHelpers::Id(_boss)) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_THE_SUNWELL, SwpHelpers::Id(_boss)) &&
+            IsActiveInEncounter();
     }
 
 protected:

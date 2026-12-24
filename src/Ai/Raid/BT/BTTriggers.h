@@ -24,8 +24,8 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsBossInProgress(
-            bot, BtHelpers::BT_MAP_ID, BtHelpers::Id(_boss)) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_BLACK_TEMPLE, BtHelpers::Id(_boss)) &&
+            IsActiveInEncounter();
     }
 
 protected:
