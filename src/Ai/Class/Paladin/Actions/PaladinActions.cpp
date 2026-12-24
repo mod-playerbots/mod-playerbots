@@ -12,6 +12,11 @@
 #include "Playerbots.h"
 #include "SharedDefines.h"
 
+namespace
+{
+constexpr uint32 SPELL_HYSTERIA = 49016;
+}
+
 CastHolyShieldAction::CastHolyShieldAction(PlayerbotAI* botAI)
     : CastBuffSpellAction(botAI, "holy shield", false, ai::paladin::HOLY_SHIELD_REFRESH_MS)
 {
@@ -20,6 +25,11 @@ CastHolyShieldAction::CastHolyShieldAction(PlayerbotAI* botAI)
 bool CastSealSpellAction::isUseful()
 {
     return AI_VALUE2(bool, "combat", "self target");
+}
+
+bool CastAvengingWrathAction::isUseful()
+{
+    return !bot->HasAura(SPELL_HYSTERIA) && CastBuffSpellAction::isUseful();
 }
 
 Value<Unit*>* CastTurnUndeadAction::GetTargetValue()

@@ -98,7 +98,13 @@ BUFF_ACTION(CastEnragedRegenerationAction, "enraged regeneration");
 BUFF_ACTION(CastHeroicFuryAction, "heroic fury");
 
 // fury talents
-BUFF_ACTION(CastDeathWishAction, "death wish");
+class CastDeathWishAction : public CastBuffSpellAction
+{
+public:
+    CastDeathWishAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "death wish") {}
+    bool isUseful() override;
+};
+
 BUFF_ACTION(CastRecklessnessAction, "recklessness");
 MELEE_ACTION(CastBloodthirstAction, "bloodthirst");
 DEBUFF_ACTION_R(CastPiercingHowlAction, "piercing howl", 8.0f);
