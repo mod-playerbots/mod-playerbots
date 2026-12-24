@@ -29,4 +29,5 @@ void GenericRogueNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& trig
                         { NextAction("use best off hand poison", ACTION_HIGH - 1) }));
 
     triggers.push_back(new TriggerNode("often", { NextAction("unstealth", 30.0f) }));
+    triggers.push_back(new TriggerNode("no ammo", { NextAction("load ammo", ACTION_HIGH + 1) }));
 }

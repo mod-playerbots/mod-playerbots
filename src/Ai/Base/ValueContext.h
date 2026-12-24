@@ -194,6 +194,7 @@ public:
 
         creators["item count"] = &ValueContext::item_count;
         creators["inventory items"] = &ValueContext::inventory_item;
+        creators["ammo to load"] = &ValueContext::ammo_to_load;
 
         creators["spell id"] = &ValueContext::spell_id;
         creators["vehicle spell id"] = &ValueContext::vehicle_spell_id;
@@ -386,6 +387,7 @@ private:
     static UntypedValue* vehicle_spell_id(PlayerbotAI* botAI) { return new VehicleSpellIdValue(botAI); }
     static UntypedValue* inventory_item(PlayerbotAI* botAI) { return new InventoryItemValue(botAI); }
     static UntypedValue* item_count(PlayerbotAI* botAI) { return new ItemCountValue(botAI); }
+    static UntypedValue* ammo_to_load(PlayerbotAI* botAI) { return new AmmoToLoadValue(botAI); }
     static UntypedValue* behind(PlayerbotAI* botAI) { return new IsBehindValue(botAI); }
     static UntypedValue* facing(PlayerbotAI* botAI) { return new IsFacingValue(botAI); }
     static UntypedValue* moving(PlayerbotAI* botAI) { return new IsMovingValue(botAI); }
