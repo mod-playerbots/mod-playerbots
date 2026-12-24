@@ -1136,8 +1136,10 @@ float GetClearRunDistance(
     float const wallDistance = bot->GetExactDist2d(endX, endY);
     float const startDoorDepth = GetKaelthasDoorDepth(botX, botY);
     constexpr float sampleDistance = 1.0f;
-    for (float distance = sampleDistance; distance <= wallDistance; distance += sampleDistance)
+    uint8 const numSamples = static_cast<uint8>(wallDistance / sampleDistance);
+    for (uint8 i = 1; i <= numSamples; ++i)
     {
+        float const distance = i * sampleDistance;
         float const x = botX + distance * dx;
         float const y = botY + distance * dy;
         bool const isBlocked = GetKaelthasDoorDepth(x, y) > startDoorDepth ||
