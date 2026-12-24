@@ -71,8 +71,8 @@ void AttackersValue::AddAttackersOf(Group* group, std::unordered_set<Unit*>& tar
     Group::MemberSlotList const& groupSlot = group->GetMemberSlots();
     for (Group::member_citerator itr = groupSlot.begin(); itr != groupSlot.end(); itr++)
     {
-        Player* member = ObjectAccessor::FindPlayer(itr->guid);
-        if (!member || !member->IsAlive() || member == bot || member->GetMapId() != bot->GetMapId() ||
+        Player* member = ObjectAccessor::GetPlayer(bot->FindMap(), itr->guid);
+        if (!member || member == bot || !member->IsAlive() ||
             ServerFacade::instance().GetDistance2d(bot, member) > sPlayerbotAIConfig.SightDistance)
             continue;
 
