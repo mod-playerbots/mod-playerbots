@@ -100,6 +100,7 @@ public:
     void InitReputation();
     void InitAttunementQuests();
     void InitGuild();
+    void RandomizeProfessions();
 
 private:
     enum class ProfessionSpecializationSpell : uint32
@@ -182,7 +183,7 @@ private:
     static bool LearnProfessionSpecialization(Player* bot,
                                              ProfessionSpecializationSpell knownSpell,
                                              ProfessionSpecializationSpell learnSpell);
-    void InitTradeSkills();
+    void InitTradeSkills(bool canReplace = false);
     void InitTradeSpecializations();
     bool InitAlchemySpecialization();
     bool InitEngineeringSpecialization();

@@ -1717,6 +1717,12 @@ void PlayerbotMgr::OnBotLoginInternal(Player* const bot)
     botAI->SetMaster(master);
     botAI->ResetStrategies();
 
+    if (sRandomPlayerbotMgr.IsAddclassBot(bot))
+    {
+        PlayerbotFactory factory(bot, bot->GetLevel());
+        factory.RandomizeProfessions();
+    }
+
     LOG_INFO("playerbots", "Bot {} logged in", bot->GetName().c_str());
 }
 
