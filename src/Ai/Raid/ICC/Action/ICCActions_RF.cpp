@@ -5,6 +5,7 @@
  */
 
 #include "GenericSpellActions.h"
+#include "Helpers.h"
 #include "ICCActions.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
@@ -16,6 +17,7 @@
 #include "Timer.h"
 #include "Vehicle.h"
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <map>
 
@@ -770,13 +772,15 @@ bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
     bool const castingNow = bigOoze && bigOoze->IsAlive() && bigOoze->HasUnitState(UNIT_STATE_CASTING) &&
                             bigOoze->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
 
-    uint32 const now = getMSTime();
-    bool const stillHolding = _hasEscape && _holdUntil != 0 && now < _holdUntil;
+    constexpr std::chrono::milliseconds ROTFACE_EXPLOSION_HOLD(2000);
+    auto const now = std::chrono::steady_clock::now();
+    bool const stillHolding = _hasEscape && _holdActive && now - _holdStart < ROTFACE_EXPLOSION_HOLD;
 
     if (!castingNow && !stillHolding)
     {
         _hasEscape = false;
-        _holdUntil = 0;
+        _holdActive = false;
+        _holdStart = std::chrono::steady_clock::time_point();
         return false;
     }
 
@@ -885,7 +889,8 @@ bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
 
     if (castingNow)
     {
-        _holdUntil = now + 2000;
+        _holdStart = now;
+        _holdActive = true;
         if (bot->GetExactDist2d(_escapePosition) > 2.0f)
             return MoveTo(bot->GetMapId(), _escapePosition.GetPositionX(), _escapePosition.GetPositionY(),
                           _escapePosition.GetPositionZ(), false, false, false, false,
@@ -912,7 +917,7 @@ bool IccRotfaceAvoidVileGasAction::Execute(Event /*event*/)
 
     auto& waitMap = st.rotfaceVileGasWaitUntil;
     auto waitIt = waitMap.find(bot->GetGUID());
-    bool const inWait = waitIt != waitMap.end() && now < waitIt->second;
+    bool const inWait = waitIt != waitMap.end() && MsBefore(now, waitIt->second);
 
     if (!isVictim && !hasAura && !inWait)
     {
