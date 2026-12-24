@@ -149,7 +149,7 @@ bool TellRpgStatusAction::Execute(Event event)
         uint32 flightMasterEntry = 0;
         WorldPosition flightMasterPos;
         std::vector<uint32> path;
-        if (!SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path))
+        if (!SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path, true))
         {
             std::string msg = PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "rpg_no_flight_path_error", "No flight path available.", {});
@@ -316,10 +316,22 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             auto& data = std::get<NewRpgInfo::TravelFlight>(info.data);
             if (data.inFlight && !bot->IsInFlight())
             {
-                if (AI_VALUE(ObjectGuid, "new rpg quest giver").IsEmpty())
+                if (!data.routeStarted)
                 {
-                    info.ChangeToIdle();
-                    return true;
+                    // The walk to the selected flight master used a taxi; the selected route
+                    // has not started yet, so keep the status and let the action continue.
+                    data.inFlight = false;
+                }
+                else
+                {
+                    if (!data.path.empty())
+                        LearnFlightPoint(data.path.back());
+
+                    if (AI_VALUE(ObjectGuid, "new rpg quest giver").IsEmpty())
+                    {
+                        info.ChangeToIdle();
+                        return true;
+                    }
                 }
             }
             break;
@@ -446,6 +458,8 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
             if (Creature* creature = object->ToCreature())
             {
                 constexpr uint32 MIN_VENDOR_BALANCE = 1000;  // 10 silver
+
+                DiscoverFlightPath(creature);
 
                 if (creature->HasNpcFlag(UNIT_NPC_FLAG_VENDOR) && AI_VALUE(bool, "can sell"))
                 {
@@ -712,7 +726,16 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
 
     // after landing, stop here and let the status update switch to idle
     if (data.inFlight)
-        return false;
+    {
+        if (!data.routeStarted)
+            data.inFlight = false;
+        else
+        {
+            if (!data.path.empty())
+                LearnFlightPoint(data.path.back());
+            return false;
+        }
+    }
 
     if (bot->GetDistance(data.flightMasterPos) > INTERACTION_DISTANCE)
         return MoveFarTo(data.flightMasterPos);
@@ -732,7 +755,7 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
     if (bot->IsMounted())
         bot->Dismount();
 
-    bot->GetSession()->SendLearnNewTaxiNode(flightMaster);
+    DiscoverFlightPath(flightMaster);
 
     if (!bot->ActivateTaxiPathTo(nodes, flightMaster, 0))
     {
@@ -741,6 +764,7 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
         info.ChangeToIdle();
         return true;
     }
+    data.routeStarted = true;
     return true;
 }
 

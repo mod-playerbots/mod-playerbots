@@ -8,6 +8,7 @@
 #include "BroadcastHelper.h"
 #include "ChatHelper.h"
 #include "Creature.h"
+#include "DBCStores.h"
 #include "GameObject.h"
 #include "GatherNodeMgr.h"
 #include "GossipDef.h"
@@ -38,15 +39,152 @@
 #include "StatsWeightCalculator.h"
 #include "Timer.h"
 #include "TravelMgr.h"
+#include "TravelNode.h"
+#include "World.h"
 #include "G3D/Vector2.h"
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace
 {
-constexpr float CrossMapPoiRank = 1.0e9f;
-constexpr uint64 PressureLogHashOffset = 14695981039346656037ull;
-constexpr uint64 PressureLogHashPrime = 1099511628211ull;
+    constexpr float FlightMasterSearchDistance = 1500.0f;
+    constexpr uint32 MaxFlightMasterCandidates = 5;
+    constexpr uint32 ScoredRouteChoices = 3;
+    constexpr uint32 RouteWeights[ScoredRouteChoices] = {3, 2, 1};
+    // quest_poi uses ObjectiveIndex 16 for exploration/event objectives; the core sets Explored
+    // through AreaExploredOrEventHappens.
+    constexpr int32 ExplorePoiObjectiveIndex = 16;
+
+    struct QuestPoint
+    {
+        float x;
+        float y;
+    };
+
+    struct ReachableFlightMaster
+    {
+        TravelMgr::FlightMasterInfo const* info;
+        float walkLength = 0.0f;
+        std::vector<TravelNodeMap::TaxiRoute> routes;
+    };
+
+    struct ScoredFlightRoute
+    {
+        TravelMgr::FlightMasterInfo const* origin = nullptr;
+        std::vector<uint32> path;
+        float score = 0.0f;
+        float walkLength = 0.0f;
+        float flightLength = 0.0f;
+        float remainingLength = 0.0f;
+    };
+
+    std::vector<QuestPoint> CollectQuestPoints(Player* bot, PlayerbotAI* botAI)
+    {
+        std::vector<QuestPoint> points;
+        for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+        {
+            uint32 const questId = bot->GetQuestSlotQuestId(slot);
+            if (!questId || botAI->lowPriorityQuest.find(questId) != botAI->lowPriorityQuest.end())
+                continue;
+
+            QuestStatus const status = bot->GetQuestStatus(questId);
+            if (status != QUEST_STATUS_INCOMPLETE && status != QUEST_STATUS_COMPLETE)
+                continue;
+
+            Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+            QuestPOIVector const* pois = sObjectMgr->GetQuestPOIVector(questId);
+            if (!quest || !pois)
+                continue;
+
+            QuestStatusData const& q_status = bot->getQuestStatusMap().at(questId);
+            bool const complete = status == QUEST_STATUS_COMPLETE;
+
+            auto objectiveSatisfied = [&](int32 objectiveIdx) -> bool
+            {
+                if (objectiveIdx >= 0 && objectiveIdx < QUEST_OBJECTIVES_COUNT)
+                {
+                    return quest->RequiredNpcOrGo[objectiveIdx] == 0 ||
+                           q_status.CreatureOrGOCount[objectiveIdx] >=
+                               quest->RequiredNpcOrGoCount[objectiveIdx];
+                }
+                if (objectiveIdx >= QUEST_OBJECTIVES_COUNT &&
+                    objectiveIdx < QUEST_OBJECTIVES_COUNT + QUEST_ITEM_OBJECTIVES_COUNT)
+                {
+                    int32 const itemIdx = objectiveIdx - QUEST_OBJECTIVES_COUNT;
+                    return quest->RequiredItemId[itemIdx] == 0 ||
+                           q_status.ItemCount[itemIdx] >= quest->RequiredItemCount[itemIdx];
+                }
+                if (objectiveIdx == ExplorePoiObjectiveIndex)
+                    return q_status.Explored;
+                return false;
+            };
+
+            for (QuestPOI const& poi : *pois)
+            {
+                if (poi.MapId != bot->GetMapId() || poi.points.empty())
+                    continue;
+
+                // Incomplete quests target unsatisfied objective POIs; completed ones the turn-in.
+                if (poi.ObjectiveIndex == -1)
+                {
+                    if (!complete)
+                        continue;
+                }
+                else if (complete || objectiveSatisfied(poi.ObjectiveIndex))
+                {
+                    continue;
+                }
+
+                float x = 0.0f;
+                float y = 0.0f;
+                for (QuestPOIPoint const& point : poi.points)
+                {
+                    x += point.x;
+                    y += point.y;
+                }
+
+                points.push_back({x / float(poi.points.size()), y / float(poi.points.size())});
+            }
+        }
+
+        return points;
+    }
+
+    float DistanceToQuestPoints(TaxiNodesEntry const* node, std::vector<QuestPoint> const& points)
+    {
+        float distance = std::numeric_limits<float>::max();
+        for (QuestPoint const& point : points)
+        {
+            float const dx = node->x - point.x;
+            float const dy = node->y - point.y;
+            distance = std::min(distance, std::sqrt(dx * dx + dy * dy));
+        }
+
+        return distance;
+    }
+
+    void GetWalkPathLength(Player* bot, WorldPosition const& destination, float& length)
+    {
+        WorldPosition start(bot);
+        WorldPosition end = destination;
+        std::vector<WorldPosition> path = start.getPathTo(end, bot);
+
+        // Long walks can exceed the chained mmap budget. Keep the candidate and score the direct
+        // distance: an empty path cannot distinguish a very long walk from an unreachable origin,
+        // and the travel stuck recovery handles the rare unreachable case.
+        length = start.GetExactDist(destination);
+        if (path.size() >= 2 && end.isPathTo(path, INTERACTION_DISTANCE * 2.0f))
+        {
+            length = 0.0f;
+            for (size_t i = 1; i < path.size(); ++i)
+                length += path[i - 1].GetExactDist(path[i].GetPositionX(), path[i].GetPositionY(),
+                                                   path[i].GetPositionZ());
+        }
+    }
+    constexpr float CrossMapPoiRank = 1.0e9f;
+    constexpr uint64 PressureLogHashOffset = 14695981039346656037ull;
+    constexpr uint64 PressureLogHashPrime = 1099511628211ull;
 }
 
 bool NewRpgBaseAction::isUseful() { return !bot->isMoving() || bot->IsInFlight(); }
@@ -819,11 +957,148 @@ WorldPosition NewRpgBaseAction::SelectRandomCampPos(Player* bot)
     return dest;
 }
 
-bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, WorldPosition& flightMasterPos, std::vector<uint32>& path)
+uint32 NewRpgBaseAction::GetTaxiNodeForCreature(Creature* creature)
+{
+    if (!creature || !creature->IsInWorld())
+        return 0;
+
+    return sObjectMgr->GetNearestTaxiNode(creature->GetPositionX(), creature->GetPositionY(),
+                                          creature->GetPositionZ(), creature->GetMapId(), bot->GetTeamId());
+}
+
+bool NewRpgBaseAction::DiscoverFlightPath(Creature* flightMaster)
+{
+    if (!flightMaster || !flightMaster->IsInWorld() ||
+        !flightMaster->HasNpcFlag(UNIT_NPC_FLAG_FLIGHTMASTER))
+        return false;
+
+    uint32 const nodeId = GetTaxiNodeForCreature(flightMaster);
+    if (!nodeId || bot->m_taxi.IsTaximaskNodeKnown(nodeId))
+        return false;
+
+    bot->GetSession()->SendLearnNewTaxiNode(flightMaster);
+    LOG_DEBUG("playerbots", "[New RPG] {} learned flight point node {} from {}", bot->GetName(), nodeId,
+              flightMaster->GetName());
+    return true;
+}
+
+bool NewRpgBaseAction::LearnFlightPoint(uint32 nodeId)
+{
+    if (!nodeId || !sTaxiNodesStore.LookupEntry(nodeId) || bot->m_taxi.IsTaximaskNodeKnown(nodeId))
+        return false;
+
+    bot->GetSession()->SendDiscoverNewTaxiNode(nodeId);
+    LOG_DEBUG("playerbots", "[New RPG] {} learned flight point node {}", bot->GetName(), nodeId);
+    return true;
+}
+
+bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, WorldPosition& flightMasterPos,
+                                                  std::vector<uint32>& path, bool questAware)
 {
     TravelMgr::FlightMasterInfo const* info = sTravelMgr.GetNearestFlightMasterInfo(bot);
     if (!info)
         return false;
+
+    std::vector<ScoredFlightRoute> scoredRoutes;
+    if (questAware && sTravelNodeMap.HasTaxiRouteCosts())
+    {
+        std::vector<QuestPoint> const questPoints = CollectQuestPoints(bot, botAI);
+        if (!questPoints.empty())
+        {
+            // Origins are same-map flight masters within 1,500 yd, or anywhere in the bot's
+            // current zone (the closest flight master across a zone border is also valid).
+            std::vector<ReachableFlightMaster> origins;
+            for (TravelMgr::FlightMasterInfo const* candidate :
+                 sTravelMgr.GetFlightMastersWithin(bot, FlightMasterSearchDistance,
+                                                   MaxFlightMasterCandidates, bot->GetZoneId()))
+            {
+                std::vector<TravelNodeMap::TaxiRoute> routes =
+                    sTravelNodeMap.GetTaxiRoutesToMap(candidate->taxiNodeId, bot->GetMapId());
+                if (routes.empty())
+                    continue;
+
+                float walkLength = 0.0f;
+                GetWalkPathLength(bot, candidate->pos, walkLength);
+                origins.push_back({candidate, walkLength, std::move(routes)});
+            }
+
+            float const runSpeed = std::max(bot->GetSpeed(MOVE_RUN), 1.0f);
+            float const flightSpeed = std::max(sWorld->getFloatConfig(CONFIG_TAXI_FLIGHT_SPEED), runSpeed);
+            uint32 const mountSlot = bot->GetTeamId(true) == TEAM_ALLIANCE ? 1 : 0;
+            for (ReachableFlightMaster const& origin : origins)
+            {
+                // Unknown taxi nodes remain eligible so the bot can discover new flight points.
+                for (TravelNodeMap::TaxiRoute const& flightRoute : origin.routes)
+                {
+                    if (flightRoute.path.size() < 2)
+                        continue;
+
+                    TaxiNodesEntry const* destination = sTaxiNodesStore.LookupEntry(flightRoute.path.back());
+                    bool const hasMount = destination && destination->map_id == bot->GetMapId() &&
+                        (destination->MountCreatureID[mountSlot] ||
+                         (destination->ID == 315 && bot->IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_TAXI)));
+                    if (!hasMount)
+                        continue;
+
+                    float const flightLength = flightRoute.length;
+                    if (flightLength <= 0.0f)
+                        continue;
+
+                    float const remainingLength = DistanceToQuestPoints(destination, questPoints);
+                    if (remainingLength == std::numeric_limits<float>::max())
+                        continue;
+
+                    ScoredFlightRoute route;
+                    route.origin = origin.info;
+                    route.path = flightRoute.path;
+                    route.walkLength = origin.walkLength;
+                    route.flightLength = flightLength;
+                    route.remainingLength = remainingLength;
+                    route.score = route.walkLength / runSpeed + flightLength / flightSpeed +
+                                  route.remainingLength / runSpeed;
+                    scoredRoutes.push_back(std::move(route));
+                }
+            }
+
+            if (!scoredRoutes.empty())
+            {
+                std::sort(scoredRoutes.begin(), scoredRoutes.end(),
+                          [](ScoredFlightRoute const& left, ScoredFlightRoute const& right)
+                          { return left.score < right.score; });
+
+                size_t const choices = std::min<size_t>(ScoredRouteChoices, scoredRoutes.size());
+                uint32 totalWeight = 0;
+                for (size_t i = 0; i < choices; ++i)
+                    totalWeight += RouteWeights[i];
+
+                uint32 const roll = urand(1, totalWeight);
+                uint32 accumulated = 0;
+                size_t pick = 0;
+                for (size_t i = 0; i < choices; ++i)
+                {
+                    accumulated += RouteWeights[i];
+                    if (roll <= accumulated)
+                    {
+                        pick = i;
+                        break;
+                    }
+                }
+
+                ScoredFlightRoute const& route = scoredRoutes[pick];
+                flightMasterEntry = route.origin->templateEntry;
+                flightMasterPos = route.origin->pos;
+                path = route.path;
+                LOG_DEBUG("playerbots",
+                          "[New RPG] Bot {} select quest-aware flight from:{} (node {}) to:{} "
+                          "(score {:.0f}s, walk {:.0f}y, flight {:.0f}y, remaining {:.0f}y, "
+                          "{} origins, {} routes)",
+                          bot->GetName(), flightMasterEntry, path.front(), path.back(), route.score,
+                          route.walkLength, route.flightLength, route.remainingLength, origins.size(),
+                          scoredRoutes.size());
+                return true;
+            }
+        }
+    }
 
     std::vector<std::vector<uint32>> availablePaths = sTravelMgr.GetOptimalFlightDestinations(bot);
     if (availablePaths.empty())
@@ -936,7 +1211,7 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
             uint32 flightMasterEntry = 0;
             WorldPosition flightMasterPos;
             std::vector<uint32> path;
-            if (SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path))
+            if (SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path, true))
             {
                 botAI->rpgInfo.ChangeToTravelFlight(flightMasterEntry, flightMasterPos, path);
                 return true;
