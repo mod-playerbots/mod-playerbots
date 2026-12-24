@@ -26,6 +26,7 @@
 #include "DestroyItemAction.h"
 #include "DropQuestAction.h"
 #include "EmoteAction.h"
+#include "EquipAction.h"
 #include "FishingAction.h"
 #include "FollowActions.h"
 #include "FoodActions.h"
@@ -117,6 +118,7 @@ public:
         creators["mana potion"] = &ActionContext::mana_potion;
         creators["eat"] = &ActionContext::eat;
         creators["drink"] = &ActionContext::drink;
+        creators["load ammo"] = &ActionContext::load_ammo;
         creators["tank assist"] = &ActionContext::tank_assist;
         creators["dps assist"] = &ActionContext::dps_assist;
         creators["dps aoe"] = &ActionContext::dps_aoe;
@@ -360,6 +362,7 @@ private:
     static Action* attack_rti_target(PlayerbotAI* botAI) { return new AttackRtiTargetAction(botAI); }
     static Action* tank_assist(PlayerbotAI* botAI) { return new TankAssistAction(botAI); }
     static Action* drink(PlayerbotAI* botAI) { return new DrinkAction(botAI); }
+    static Action* load_ammo(PlayerbotAI* botAI) { return new LoadAmmoAction(botAI); }
     static Action* eat(PlayerbotAI* botAI) { return new EatAction(botAI); }
     static Action* mana_potion(PlayerbotAI* botAI) { return new UseManaPotion(botAI); }
     static Action* healing_potion(PlayerbotAI* botAI) { return new UseHealingPotion(botAI); }

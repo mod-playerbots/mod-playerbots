@@ -417,3 +417,14 @@ bool EquipUpgradeAction::Execute(Event /*event*/)
     EquipItems(items);
     return true;
 }
+
+bool LoadAmmoAction::Execute(Event /*event*/)
+{
+    uint32 const ammoId = AI_VALUE(uint32, "ammo to load");
+    if (!ammoId)
+        return false;
+
+    // SetAmmo does not report a failure.
+    bot->SetAmmo(ammoId);
+    return bot->GetUInt32Value(PLAYER_AMMO_ID) == ammoId;
+}
