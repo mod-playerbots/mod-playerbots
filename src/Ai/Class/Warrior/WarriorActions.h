@@ -98,9 +98,13 @@ BUFF_ACTION(CastEnragedRegenerationAction, "enraged regeneration");
 BUFF_ACTION(CastHeroicFuryAction, "heroic fury");
 
 // fury talents
-inline constexpr uint32 SPELL_HYSTERIA = 49016;
+class CastDeathWishAction : public CastBuffSpellAction
+{
+public:
+    CastDeathWishAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "death wish") {}
+    bool isUseful() override;
+};
 
-BUFF_ACTION_U(CastDeathWishAction, "death wish", !bot->HasAura(SPELL_HYSTERIA) && CastBuffSpellAction::isUseful());
 BUFF_ACTION(CastRecklessnessAction, "recklessness");
 MELEE_ACTION(CastBloodthirstAction, "bloodthirst");
 DEBUFF_ACTION_R(CastPiercingHowlAction, "piercing howl", 8.0f);
