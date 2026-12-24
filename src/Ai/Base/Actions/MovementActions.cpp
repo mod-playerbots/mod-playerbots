@@ -403,7 +403,8 @@ void MovementAction::CreateWp(Player* wpOwner, float x, float y, float z, float 
         wpCreature->SetObjectScale(0.5f);
 }
 
-bool MovementAction::JumpTo(uint32 mapId, float x, float y, float z, MovementPriority priority)
+bool MovementAction::JumpTo(uint32 mapId, float x, float y, float z, MovementPriority priority, float speedXY,
+                            float speedZ)
 {
     UpdateMovementState();
     if (!IsMovingAllowed())
@@ -412,10 +413,11 @@ bool MovementAction::JumpTo(uint32 mapId, float x, float y, float z, MovementPri
     if (IsDuplicateMove(x, y, z))
         return false;
 
-    float speed = std::max(bot->GetSpeed(MOVE_RUN), 0.1f);
+    float const runSpeed = std::max(bot->GetSpeed(MOVE_RUN), 0.1f);
+    float const speed = speedXY > 0.0f ? speedXY : runSpeed;
     MotionMaster& mm = *bot->GetMotionMaster();
     mm.Clear();
-    mm.MoveJump(x, y, z, speed, speed, 1);
+    mm.MoveJump(x, y, z, speed, speedZ > 0.0f ? speedZ : runSpeed, 1);
     AI_VALUE(LastMovement&, "last movement")
         .Set(mapId, x, y, z, bot->GetOrientation(), priority);
     float const flightMs = IN_MILLISECONDS * bot->GetExactDist(x, y, z) / speed;
@@ -570,6 +572,44 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
 
     return MoveTo2(WorldPosition(mapId, x, y, z),
                    idle, react, ignoreEnemyTargets, priority, lessDelay, normal_only);
+}
+
+MoveOutcome MovementAction::TryMoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react,
+                                      bool normal_only, bool exact_waypoint, MovementPriority priority,
+                                      bool lessDelay, bool backwards, bool ignoreEnemyTargets)
+{
+    UpdateMovementState();
+    if (!IsMovingAllowed())
+        return MoveOutcome::NotAllowed;
+
+    Unit* mover = bot;
+    if (Vehicle* vehicle = bot->GetVehicle())
+    {
+        VehicleSeatEntry const* seat = vehicle->GetSeatForPassenger(bot);
+        if (!seat || !seat->CanControl())
+            return MoveOutcome::NotAllowed;
+
+        mover = vehicle->GetBase();
+    }
+
+    if (IsDuplicateMove(x, y, z))
+        return MoveOutcome::Duplicate;
+
+    if (!CanOverrideMovement(priority))
+        return MoveOutcome::Waiting;
+
+    LastMovement const& lastMove = AI_VALUE(LastMovement&, "last movement");
+    uint32 const dispatchedAt = lastMove.msTime;
+    WorldPosition const dispatchedTo = lastMove.lastMoveShort;
+    bool const atDestination = mover->GetExactDist(x, y, z) < sPlayerbotAIConfig.TargetPosRecalcDistance;
+
+    if (!MoveTo(mapId, x, y, z, idle, react, normal_only, exact_waypoint, priority, lessDelay, backwards,
+                ignoreEnemyTargets))
+        return atDestination ? MoveOutcome::AlreadyThere : MoveOutcome::NoPath;
+
+    bool const keptWalkingCachedPath =
+        lastMove.msTime == dispatchedAt && lastMove.lastMoveShort.GetExactDist(&dispatchedTo) == 0.0f;
+    return keptWalkingCachedPath ? MoveOutcome::Duplicate : MoveOutcome::Issued;
 }
 
 bool MovementAction::MoveTo(WorldObject* target, float distance, MovementPriority priority)

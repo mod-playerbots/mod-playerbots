@@ -8,30 +8,17 @@
 #define PLAYERBOTS_OSTRIGGERCONTEXT_H
 
 #include "NamedObjectContext.h"
-#include "OSTriggers.h"
+#include "OSDefinitions.h"
+#include "Trigger.h"
 
 class RaidOsTriggerContext : public NamedObjectContext<Trigger>
 {
 public:
     RaidOsTriggerContext()
     {
-        creators["sartharion tank"] = &RaidOsTriggerContext::sartharion_tank;
-        creators["flame tsunami"] = &RaidOsTriggerContext::flame_tsunami;
-        creators["twilight fissure"] = &RaidOsTriggerContext::twilight_fissure;
-        creators["sartharion dps"] = &RaidOsTriggerContext::sartharion_dps;
-        creators["sartharion melee positioning"] = &RaidOsTriggerContext::sartharion_melee;
-        creators["twilight portal enter"] = &RaidOsTriggerContext::twilight_portal_enter;
-        creators["twilight portal exit"] = &RaidOsTriggerContext::twilight_portal_exit;
+        for (EncounterDefinition const* encounter : OsEncounterDefinitions())
+            encounter->RegisterTriggers(creators);
     }
-
-private:
-    static Trigger* sartharion_tank(PlayerbotAI* botAI) { return new SartharionTankTrigger(botAI); }
-    static Trigger* flame_tsunami(PlayerbotAI* botAI) { return new FlameTsunamiTrigger(botAI); }
-    static Trigger* twilight_fissure(PlayerbotAI* botAI) { return new TwilightFissureTrigger(botAI); }
-    static Trigger* sartharion_dps(PlayerbotAI* botAI) { return new SartharionDpsTrigger(botAI); }
-    static Trigger* sartharion_melee(PlayerbotAI* botAI) { return new SartharionMeleePositioningTrigger(botAI); }
-    static Trigger* twilight_portal_enter(PlayerbotAI* botAI) { return new TwilightPortalEnterTrigger(botAI); }
-    static Trigger* twilight_portal_exit(PlayerbotAI* botAI) { return new TwilightPortalExitTrigger(botAI); }
 };
 
 #endif
