@@ -299,19 +299,20 @@ void MovementAction::EmitDebugMove(char const* method, char const* generator, fl
         case RPG_DO_QUEST:
             if (auto* data = std::get_if<NewRpgInfo::DoQuest>(&info.data))
             {
-                if (data->quest)
+                Quest const* quest = sObjectMgr->GetQuestTemplate(data->questId);
+                if (quest)
                 {
                     bool turnIn = data->questId &&
                         bot->GetQuestStatus(data->questId) == QUEST_STATUS_COMPLETE;
                     if (turnIn)
                     {
                         std::ostringstream t;
-                        t << "turn-in:" << data->quest->GetTitle() << "(" << data->questId << ")";
+                        t << "turn-in:" << quest->GetTitle() << "(" << data->questId << ")";
                         targetName = t.str();
                     }
                     else
                     {
-                        Quest const* q = data->quest;
+                        Quest const* q = quest;
                         std::string goal;
                         // The map can have no entry while the bot accepts or turns in a quest.
                         auto const questStatusItr = bot->getQuestStatusMap().find(data->questId);
@@ -2853,8 +2854,12 @@ TravelPath MovementAction::ResolveMovePath(WorldPosition startPos, WorldPosition
 
     bool const noMesh = !crossMap && !DisableMgr::IsPathfindingEnabled(bot->GetMap());
 
-    bool const usedGraph = !noMesh && needsLongPath &&
-                           !sTravelNodeMap.getNodes().empty() && !bot->InBattleground();
+    bool hasGraphNodes = false;
+    {
+        std::shared_lock<std::shared_timed_mutex> guard(sTravelNodeMap.m_nMapMtx, std::try_to_lock);
+        hasGraphNodes = guard.owns_lock() && !sTravelNodeMap.getNodes().empty();
+    }
+    bool const usedGraph = !noMesh && needsLongPath && hasGraphNodes && !bot->InBattleground();
     char const* resolveMethod = usedGraph ? "graph" : "probe";
 
     bool const ignoring = bot->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING);
@@ -3037,6 +3042,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                         static_cast<GameobjectTypes>(go->GetGoType())))
                     continue;
 
+                botAI->MarkQuestTravelWorldport();
                 WorldPacket packet(CMSG_GAMEOBJ_USE);
                 packet << guid;
                 bot->GetSession()->QueuePacket(new WorldPacket(packet));
@@ -3055,6 +3061,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
                 if (!at || !sObjectMgr->GetAreaTriggerTeleport(cur.entry) || !bot->IsInAreaTriggerRadius(at))
                     return false;
 
+                botAI->MarkQuestTravelWorldport();
                 WorldPacket packet(CMSG_AREATRIGGER);
                 packet << cur.entry;
                 bot->GetSession()->HandleAreaTriggerOpcode(packet);
@@ -3064,6 +3071,7 @@ bool MovementAction::HandleSpecialMovement(TravelPath& path)
             if (hasNext)
             {
                 PathNodePoint const& dst = path[1];
+                botAI->MarkQuestTravelWorldport();
                 return bot->TeleportTo(dst.point.GetMapId(),
                                        dst.point.GetPositionX(),
                                        dst.point.GetPositionY(),

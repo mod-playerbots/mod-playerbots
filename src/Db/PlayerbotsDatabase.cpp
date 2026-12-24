@@ -125,6 +125,11 @@ void PlayerbotsDatabaseConnection::DoPrepareStatements()
     PrepareStatement(PLAYERBOTS_DEL_RANDOM_BOTS_BY_EVENT, "DELETE FROM playerbots_random_bots WHERE event = ?", CONNECTION_SYNCH);
 
     PrepareStatement(PLAYERBOTS_SEL_TEXT_CHANCE, "SELECT name, probability FROM ai_playerbot_texts_chance", CONNECTION_SYNCH);
+    PrepareStatement(PLAYERBOTS_SEL_QUEST_POI_Z_TABLE,
+                     "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() "
+                     "AND table_name = 'playerbots_quest_poi_z' "
+                     "AND column_name IN ('ObjectiveIndex', 'X', 'Y')",
+                     CONNECTION_SYNCH);
 }
 PlayerbotsDatabaseConnection::PlayerbotsDatabaseConnection(MySQLConnectionInfo& connInfo) : MySQLConnection(connInfo)
 {
