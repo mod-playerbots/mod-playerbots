@@ -15,6 +15,7 @@
 #include "MovementActions.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
@@ -30,6 +31,7 @@
 #include "GameObject.h"
 #include "GameObjectModel.h"
 #include "LastMovementValue.h"
+#include "LiquidUtils.h"
 #include "LootObjectStack.h"
 #include "Map.h"
 #include "ModelIgnoreFlags.h"
@@ -2593,6 +2595,116 @@ bool MoveOutOfCollisionAction::isUseful()
 
     return AI_VALUE2(bool, "collision", "self target") &&
            botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest friendly players")->Get().size() < 15;
+}
+
+bool MoveOutOfHarmfulLiquidAction::isUseful()
+{
+    constexpr uint32 SEARCH_RETRY_MS = 3 * IN_MILLISECONDS;
+
+    if (botAI->IsInVehicle() || !botAI->CanMove())
+        return false;
+
+    if (_lastFailedMs && GetMSTimeDiffToNow(_lastFailedMs) < SEARCH_RETRY_MS)
+        return false;
+
+    return ai::liquid::IsHarmful(bot->GetLiquidData()) && !IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED);
+}
+
+bool MoveOutOfHarmfulLiquidAction::isPossible()
+{
+    constexpr uint32 SPOT_REUSE_MS = 1 * IN_MILLISECONDS;
+    constexpr float SPOT_REUSE_DISTANCE = 1.0f;
+
+    // A multiplier can stop the move after this check. Then use the same spot again for a short time.
+    if (_lastFoundMs && GetMSTimeDiffToNow(_lastFoundMs) < SPOT_REUSE_MS &&
+        bot->GetExactDist(_searchOrigin) < SPOT_REUSE_DISTANCE)
+        return true;
+
+    if (FindDryGround())
+    {
+        _searchOrigin.Relocate(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        _lastFoundMs = getMSTime();
+        return true;
+    }
+
+    _lastFoundMs = 0;
+    _lastFailedMs = getMSTime();
+    return false;
+}
+
+bool MoveOutOfHarmfulLiquidAction::Execute(Event /*event*/)
+{
+    _lastFoundMs = 0;
+    bot->CastStop();
+    if (!MoveTo(bot->GetMapId(), _dryGround.GetPositionX(), _dryGround.GetPositionY(), _dryGround.GetPositionZ(), false,
+                false, false, true, MovementPriority::MOVEMENT_FORCED, true))
+    {
+        _lastFailedMs = getMSTime();
+        return false;
+    }
+
+    // Hold the AI for the move. Otherwise, a rotation or facing action can stop the bot in the lava.
+    constexpr uint32 MAX_ESCAPE_HOLD_MS = 2 * IN_MILLISECONDS;
+    float const speed = std::max(bot->GetSpeed(bot->isSwimming() ? MOVE_SWIM : MOVE_RUN), 0.1f);
+    float const travelMs = IN_MILLISECONDS * bot->GetExactDist(_dryGround) / speed;
+    botAI->SetNextCheckDelay(std::min(MAX_ESCAPE_HOLD_MS, uint32(travelMs)));
+
+    return true;
+}
+
+bool MoveOutOfHarmfulLiquidAction::FindDryGround()
+{
+    static constexpr std::array<float, 12> RING_RADII = {2.0f,  4.0f,  6.0f,  9.0f,  12.0f, 16.0f,
+                                                         20.0f, 25.0f, 30.0f, 40.0f, 50.0f, 60.0f};
+    constexpr uint32 DIRECTIONS = 16;
+    constexpr float MAX_FLOOR_STEP = 5.0f;
+
+    Map* map = bot->GetMap();
+    if (!map)
+        return false;
+
+    float const botX = bot->GetPositionX();
+    float const botY = bot->GetPositionY();
+    float const botZ = bot->GetPositionZ();
+
+    // In each ring, try the points in the direction of the master first. The bot goes there next.
+    float startAngle = bot->GetOrientation() + static_cast<float>(M_PI);
+    if (Player* master = botAI->GetMaster())
+    {
+        if (master != bot && master->IsInMap(bot))
+            startAngle = bot->GetAngle(master);
+    }
+
+    float const angleStep = 2.0f * static_cast<float>(M_PI) / DIRECTIONS;
+    for (float const radius : RING_RADII)
+    {
+        // Refuse a floor more than 45 degrees or 5 yd above or below the bot, for example a ledge or a cliff.
+        float const maxStep = std::min(radius, MAX_FLOOR_STEP);
+        for (uint32 i = 0; i < DIRECTIONS; ++i)
+        {
+            // Steps from the start angle: 0, -1, +1, -2, +2, ...
+            int32 const offset = (i % 2) ? -static_cast<int32>((i + 1) / 2) : static_cast<int32>(i / 2);
+            float const angle = startAngle + offset * angleStep;
+            float const pointX = botX + std::cos(angle) * radius;
+            float const pointY = botY + std::sin(angle) * radius;
+
+            float const floorZ =
+                map->GetHeight(bot->GetPhaseMask(), pointX, pointY, botZ + maxStep, true, 2 * MAX_FLOOR_STEP);
+            if (floorZ <= INVALID_HEIGHT || std::abs(floorZ - botZ) > maxStep)
+                continue;
+
+            if (ai::liquid::IsHarmfulAt(bot, pointX, pointY, floorZ))
+                continue;
+
+            if (!bot->IsWithinLOS(pointX, pointY, floorZ))
+                continue;
+
+            _dryGround.Relocate(pointX, pointY, floorZ);
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool MoveRandomAction::Execute(Event /*event*/)

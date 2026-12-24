@@ -832,6 +832,14 @@ public:
     bool IsActive() override;
 };
 
+class HarmfulLiquidTrigger : public Trigger
+{
+public:
+    HarmfulLiquidTrigger(PlayerbotAI* botAI) : Trigger(botAI, "harmful liquid") {}
+
+    bool IsActive() override;
+};
+
 class StayTimeTrigger : public Trigger
 {
 public:

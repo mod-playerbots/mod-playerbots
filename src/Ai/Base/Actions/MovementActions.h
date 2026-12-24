@@ -444,6 +444,25 @@ public:
     bool isUseful() override;
 };
 
+// Moves the bot out of harmful liquid (lava, Naxxramas slime) to the nearest safe ground, in and out of combat.
+class MoveOutOfHarmfulLiquidAction : public MovementAction
+{
+public:
+    MoveOutOfHarmfulLiquidAction(PlayerbotAI* botAI) : MovementAction(botAI, "move out of harmful liquid") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool isPossible() override;
+
+private:
+    bool FindDryGround();
+
+    Position _dryGround;
+    Position _searchOrigin;
+    uint32 _lastFoundMs = 0;
+    uint32 _lastFailedMs = 0;
+};
+
 class MoveRandomAction : public MovementAction
 {
 public:

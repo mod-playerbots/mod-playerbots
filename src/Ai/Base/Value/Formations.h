@@ -22,6 +22,8 @@ public:
     virtual ~Formation() = default;
     virtual std::string const GetTargetName() { return ""; }
     virtual WorldLocation GetLocation() { return NullLocation; }
+    // The spot before the check for harmful liquid. RTSC uses it to find the offset from the master.
+    virtual WorldLocation GetSpotLocation() { return GetLocation(); }
     virtual float GetMaxDistance() { return sPlayerbotAIConfig.FollowDistance; }
     static WorldLocation NullLocation;
     static bool IsNullLocation(WorldLocation const& loc);
@@ -54,7 +56,15 @@ public:
     MoveAheadFormation(PlayerbotAI* botAI, std::string const name) : MoveFormation(botAI, name) {}
 
     WorldLocation GetLocation() override;
+    WorldLocation GetSpotLocation() override;
     virtual WorldLocation GetLocationInternal() { return NullLocation; }
+
+private:
+    bool IsInHarmfulLiquid(WorldLocation const& spot);
+
+    WorldLocation _checkedSpot;
+    bool _checkedSpotHarmful = false;
+    uint32 _checkedMs = 0;
 };
 
 class FormationValue : public ManualSetValue<Formation*>
