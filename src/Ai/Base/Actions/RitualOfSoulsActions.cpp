@@ -10,6 +10,7 @@
 #include "MotionMaster.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "RitualOfSoulsValues.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
@@ -116,6 +117,14 @@ bool JoinRitualOfSoulsAction::Execute(Event /*event*/)
 
 bool UseSoulwellAction::isUseful()
 {
+    GameObject* soulwell = botAI->GetGameObject(AI_VALUE(ObjectGuid, "ritual of souls soulwell"));
+    if (!soulwell)
+        return false;
+
+    Player* master = botAI->GetMaster();
+    if (master && !master->IsWithinDistInMap(soulwell, RITUAL_OF_SOULS_GO_RANGE))
+        return false;
+
     return AI_VALUE2(std::vector<Item*>, "inventory items", "healthstone").empty() &&
            AI_VALUE(uint8, "bag space") < 100;
 }

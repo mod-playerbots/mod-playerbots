@@ -10,12 +10,17 @@
 #include "FoodActions.h"
 #include "LastMovementValue.h"
 #include "Playerbots.h"
+#include "PositionAction.h"
 #include "RitualOfSoulsValues.h"
 
 float RitualOfSoulsMultiplier::GetValue(Action* action)
 {
+    // Not every MovementAction: player orders like follow, attack and summon are movement actions too
     if (IsChannelingRitualOfSouls(bot))
-        return dynamic_cast<DrinkAction*>(action) || dynamic_cast<EatAction*>(action) ? 0.0f : 1.0f;
+        return dynamic_cast<DrinkAction*>(action) || dynamic_cast<EatAction*>(action) ||
+                       dynamic_cast<MoveToPositionAction*>(action) || dynamic_cast<MoveToLootAction*>(action)
+                   ? 0.0f
+                   : 1.0f;
 
     // The "melee" and "queue" formations follow a unit directly and ignore a movement hold
     if (dynamic_cast<FollowAction*>(action) && AI_VALUE(LastMovement&, "last movement").IsHoldActive() &&

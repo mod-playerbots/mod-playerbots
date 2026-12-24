@@ -8,6 +8,7 @@
 #include "Event.h"
 #include "Group.h"
 #include "Item.h"
+#include "MotionMaster.h"
 #include "ObjectGuid.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -50,7 +51,15 @@ bool CastRitualOfSoulsAction::isUseful()
 bool CastRitualOfSoulsAction::Execute(Event event)
 {
     Group* group = bot->GetGroup();
-    if (!group || !CastBuffSpellAction::Execute(event))
+    if (!group)
+        return false;
+
+    // The "melee" and "queue" formations keep following the master, which would break the channel
+    bot->GetMotionMaster()->Clear();
+    if (bot->isMoving())
+        bot->StopMoving();
+
+    if (!CastBuffSpellAction::Execute(event))
         return false;
 
     std::lock_guard<std::mutex> lock(ritualCastReservationsMutex);
