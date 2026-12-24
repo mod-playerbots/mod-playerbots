@@ -19,6 +19,7 @@
 #include "GatherNodeMgr.h"
 #include "GlobalScript.h"
 #include "GuildTaskMgr.h"
+#include "GuildValues.h"
 #include "LootAction.h"
 #include "PlayerScript.h"
 #include "PlayerbotAIConfig.h"
@@ -565,6 +566,7 @@ public:
         PlayerbotHolder::UpdatePendingLogins();  // Headless sessions whose login holder is in flight
         sRandomPlayerbotMgr.UpdateSessions();  // Per-bot packet queues, world thread only
         PlayerbotWorldThreadProcessor::instance().Update(diff);
+        PetitionSnapshot::Instance().Refresh();
         sRandomPlayerbotMgr.UpdateAI(diff);  // World thread only
     }
 
