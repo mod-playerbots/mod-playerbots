@@ -11,9 +11,12 @@
 #include "AttackAction.h"
 #include "MovementActions.h"
 #include "TKHelpers.h"
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
+
+class LootObject;
 
 // Shared
 
@@ -31,6 +34,7 @@ public:
     TempestKeepClearStaleFallingFlagAction(PlayerbotAI* botAI)
         : Action(botAI, "tempest keep clear stale falling flag") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 class TempestKeepAssignClassRolesAction : public Action
@@ -41,18 +45,13 @@ public:
     bool Execute(Event event) override;
 };
 
-// For Void Reaver, Sanguinar, Telonicus, and Kael'thas.
-class TempestKeepTankPositionAction : public AttackAction
+class TempestKeepSetTremorTotemAction : public Action
 {
 public:
-    TempestKeepTankPositionAction(PlayerbotAI* botAI, std::string const name)
-        : AttackAction(botAI, name) {}
-
-protected:
-    // shouldAttack is false for a tank that is not assigned to the target but that is included
-    // in the action solely to reposition if it ends up with aggro.
-    bool MoveToTankPosition(
-        Unit* target, Position const& position, float tolerance, bool shouldAttack = true);
+    TempestKeepSetTremorTotemAction(PlayerbotAI* botAI)
+        : Action(botAI, "tempest keep set tremor totem") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 // Trash
@@ -62,6 +61,14 @@ class CrimsonHandCenturionCastPolymorphAction : public Action
 public:
     CrimsonHandCenturionCastPolymorphAction(PlayerbotAI* botAI)
         : Action(botAI, "crimson hand centurion cast polymorph") {}
+    bool Execute(Event event) override;
+};
+
+class BloodwarderMarshalRunAwayFromWhirlwindAction : public MovementAction
+{
+public:
+    BloodwarderMarshalRunAwayFromWhirlwindAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "bloodwarder marshal run away from whirlwind") {}
     bool Execute(Event event) override;
 };
 
@@ -81,6 +88,7 @@ public:
     AlarBossTanksMoveBetweenPlatformsAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "al'ar boss tanks move between platforms") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 class AlarMeleeDpsMoveBetweenPlatformsAction : public MovementAction
@@ -89,14 +97,16 @@ public:
     AlarMeleeDpsMoveBetweenPlatformsAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "al'ar melee dps move between platforms") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
-class AlarRangedAndEmberTankMoveUnderPlatformsAction : public AttackAction
+class AlarRangedAndEmberTankMoveUnderPlatformsAction : public MovementAction
 {
 public:
     AlarRangedAndEmberTankMoveUnderPlatformsAction(PlayerbotAI* botAI)
-        : AttackAction(botAI, "al'ar ranged and ember tank move under platforms") {}
+        : MovementAction(botAI, "al'ar ranged and ember tank move under platforms") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 class AlarAssistTanksPickUpEmbersAction : public AttackAction
@@ -105,10 +115,12 @@ public:
     AlarAssistTanksPickUpEmbersAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "al'ar assist tanks pick up embers") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 
 private:
     bool HandlePhase1Embers(Unit* alar);
-    bool HandlePhase2Embers(Event const& event);
+    Position GetPhase1EmberPosition(int8 platformIndex, bool isLeftover);
+    bool HandlePhase2Embers(Unit* alar, Event const& event);
 };
 
 class AlarAssignNonTankTargetAction : public AttackAction
@@ -141,6 +153,7 @@ public:
     AlarSwapTanksOnBossAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "al'ar swap tanks on boss") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 class AlarAvoidFlamePatchesAndDiveBombsAction : public MovementAction
@@ -151,13 +164,15 @@ public:
     bool Execute(Event event) override;
 
 private:
+    bool IsDiveBombSequence(Unit* alar);
+    bool IsTankWithoutAggro(Unit* alar);
     bool AvoidFlamePatch();
-    bool HandleDiveBomb(Unit* alar);
     Position FindSafestNearbyPosition(
         std::vector<Unit*> const& flamePatches, float hazardRadius);
     bool IsPathSafe(
         Position const& start, Position const& end, std::vector<Unit*> const& flamePatches,
         float hazardRadius);
+    bool HandleDiveBomb(Unit* alar);
 };
 
 class AlarManagePhaseTrackerAction : public Action
@@ -170,11 +185,11 @@ public:
 
 // Void Reaver
 
-class VoidReaverTanksPositionBossAction : public TempestKeepTankPositionAction
+class VoidReaverTanksPositionBossAction : public AttackAction
 {
 public:
     VoidReaverTanksPositionBossAction(PlayerbotAI* botAI)
-        : TempestKeepTankPositionAction(botAI, "void reaver tanks position boss") {}
+        : AttackAction(botAI, "void reaver tanks position boss") {}
     bool Execute(Event event) override;
 };
 
@@ -218,6 +233,7 @@ public:
     HighAstromancerSolarianMoveAwayFromGroupAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "high astromancer solarian move away from group") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 class HighAstromancerSolarianTargetSolariumPriestsAction : public AttackAction
@@ -235,28 +251,79 @@ private:
 
 // Kael'thas Sunstrider <Lord of the Blood Elves>
 
+class KaelthasSunstriderMoveToApproachWaitingPositionAction : public MovementAction
+{
+public:
+    KaelthasSunstriderMoveToApproachWaitingPositionAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "kael'thas sunstrider move to approach waiting position") {}
+    bool Execute(Event event) override;
+};
+
+class KaelthasSunstriderMoveToNextEnemyWaitingPositionAction : public MovementAction
+{
+public:
+    KaelthasSunstriderMoveToNextEnemyWaitingPositionAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "kael'thas sunstrider move to next enemy waiting position") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+class KaelthasSunstriderMoveToRevivalWaitingPositionAction : public MovementAction
+{
+public:
+    KaelthasSunstriderMoveToRevivalWaitingPositionAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "kael'thas sunstrider move to revival waiting position") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
 class KaelthasSunstriderKiteThaladredAction : public MovementAction
 {
 public:
     KaelthasSunstriderKiteThaladredAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "kael'thas sunstrider kite thaladred") {}
     bool Execute(Event event) override;
+    bool ResetLastStep()
+    {
+        if (!_lastStepMs)
+            return false;
+
+        _lastStepMs.reset();
+        _lastAngle = 0.0f;
+        return true;
+    }
+
+private:
+    struct KiteStep
+    {
+        Position position;
+        float angle;
+        float closestDistance;
+    };
+    std::optional<KiteStep> FindKiteStep(
+        Unit* thaladred, std::vector<TkHelpers::AdvisorHazard> const& hazards);
+    float _lastAngle = 0.0f;
+    std::optional<uint32> _lastStepMs;
 };
 
-class KaelthasSunstriderMisdirectAdvisorsToTanksAction : public Action
+class KaelthasSunstriderRangedMoveAwayFromThaladredAction : public MovementAction
 {
 public:
-    KaelthasSunstriderMisdirectAdvisorsToTanksAction(PlayerbotAI* botAI)
-        : Action(botAI, "kael'thas sunstrider misdirect advisors to tanks") {}
+    KaelthasSunstriderRangedMoveAwayFromThaladredAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "kael'thas sunstrider ranged move away from thaladred") {}
     bool Execute(Event event) override;
+
+private:
+    std::optional<Position> FindStep(
+        float preferredAngle, float awayAngle,
+        std::vector<TkHelpers::AdvisorHazard> const& hazards);
 };
 
-class KaelthasSunstriderMeleeTanksPositionAdvisorsAction : public TempestKeepTankPositionAction
+class KaelthasSunstriderMeleeTanksPositionAdvisorsAction : public AttackAction
 {
 public:
     KaelthasSunstriderMeleeTanksPositionAdvisorsAction(PlayerbotAI* botAI)
-        : TempestKeepTankPositionAction(
-              botAI, "kael'thas sunstrider melee tanks position advisors") {}
+        : AttackAction(botAI, "kael'thas sunstrider melee tanks position advisors") {}
     bool Execute(Event event) override;
 };
 
@@ -285,6 +352,20 @@ class KaelthasSunstriderHandleAdvisorRolesInPhase3Action : public MovementAction
 public:
     KaelthasSunstriderHandleAdvisorRolesInPhase3Action(PlayerbotAI* botAI)
         : MovementAction(botAI, "kael'thas sunstrider handle advisor roles in phase 3") {}
+    bool Execute(Event event) override;
+
+private:
+    bool PositionHealer();
+    bool IsInReachOfTank(Position const& position, Player* tank);
+    std::optional<Position> FindPositionOutsideHazards(
+        std::vector<TkHelpers::AdvisorHazard> const& hazards, Player* tank);
+};
+
+class KaelthasSunstriderHealAssignedTankAction : public Action
+{
+public:
+    KaelthasSunstriderHealAssignedTankAction(PlayerbotAI* botAI)
+        : Action(botAI, "kael'thas sunstrider heal assigned tank") {}
     bool Execute(Event event) override;
 };
 
@@ -315,8 +396,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool HandleDevastationAvoidance(
-        Unit* axe, Unit* mace, Unit* dagger, Unit* sword, bool isTank, bool isMeleeDps);
+    bool HandleDevastationAvoidance(Unit* axe, bool isTank);
 };
 
 class KaelthasSunstriderMoveDevastationAwayAction : public AttackAction
@@ -325,6 +405,9 @@ public:
     KaelthasSunstriderMoveDevastationAwayAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "kael'thas sunstrider move devastation away") {}
     bool Execute(Event event) override;
+
+private:
+    std::optional<Position> FindStep(Unit* bow, float leadDistance);
 };
 
 class KaelthasSunstriderLootLegendaryWeaponsAction : public MovementAction
@@ -335,13 +418,8 @@ public:
     bool Execute(Event event) override;
 
 private:
-    struct WeaponInfo
-    {
-        TkHelpers::TkNpcs npcEntry;
-        TkHelpers::TkItems itemId;
-    };
     bool ShouldBotLootWeapon(TkHelpers::TkNpcs weaponEntry);
-    bool LootWeapon(uint32 weaponEntry, uint32 itemId);
+    bool LootWeapon(Creature* weapon, LootObject const& loot, uint32 itemId);
     bool EquipLegendaryWeapon(uint32 itemId);
 };
 
@@ -353,10 +431,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool UsePhaseshiftBulwark();
-    bool UseStaffOfDisintegration();
-    bool UseNetherstrandLongbow();
-    bool UseEquippedItemWithPacket(Item* item);
+    bool UseEquippedItem(uint8 slot, TkHelpers::TkItems itemId);
 };
 
 class KaelthasSunstriderReequipGearAction : public Action
@@ -367,11 +442,19 @@ public:
     bool Execute(Event event) override;
 };
 
-class KaelthasSunstriderTanksPositionBossAction : public TempestKeepTankPositionAction
+class KaelthasSunstriderRecordPullAction : public Action
 {
 public:
-    KaelthasSunstriderTanksPositionBossAction(PlayerbotAI* botAI)
-        : TempestKeepTankPositionAction(botAI, "kael'thas sunstrider tanks position boss") {}
+    KaelthasSunstriderRecordPullAction(PlayerbotAI* botAI)
+        : Action(botAI, "kael'thas sunstrider record pull") {}
+    bool Execute(Event event) override;
+};
+
+class KaelthasSunstriderAssistTankSelectBossAction : public Action
+{
+public:
+    KaelthasSunstriderAssistTankSelectBossAction(PlayerbotAI* botAI)
+        : Action(botAI, "kael'thas sunstrider assist tank select boss") {}
     bool Execute(Event event) override;
 };
 
@@ -381,6 +464,18 @@ public:
     KaelthasSunstriderAvoidFlameStrikeAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "kael'thas sunstrider avoid flame strike") {}
     bool Execute(Event event) override;
+
+private:
+    std::optional<Position> FindMeleeExit(Unit* flameStrike);
+};
+
+class KaelthasSunstriderTanksPositionBossAction : public AttackAction
+{
+public:
+    KaelthasSunstriderTanksPositionBossAction(PlayerbotAI* botAI)
+        : AttackAction(botAI, "kael'thas sunstrider tanks position boss") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 class KaelthasSunstriderAssignFinalPhaseTargetAction : public AttackAction
@@ -389,6 +484,7 @@ public:
     KaelthasSunstriderAssignFinalPhaseTargetAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "kael'thas sunstrider assign final phase target") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 
 private:
     Unit* GetAssignedPhoenix();
@@ -414,6 +510,19 @@ public:
 private:
     bool DropToGround();
     bool HoverAndSpread();
+    bool IsOverRoomFloor(float x, float y, float floorZ, float kaelthasZ) const;
+};
+
+class KaelthasSunstriderSetPetStanceAction : public Action
+{
+public:
+    KaelthasSunstriderSetPetStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "kael'thas sunstrider set pet stance") {}
+    bool Execute(Event event) override;
+    bool ResetPetStance();
+
+private:
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
 };
 
 class KaelthasSunstriderAnnounceClassRolesAction : public Action
@@ -422,6 +531,7 @@ public:
     KaelthasSunstriderAnnounceClassRolesAction(PlayerbotAI* botAI)
         : Action(botAI, "kael'thas sunstrider announce class roles") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 #endif

@@ -25,9 +25,15 @@ public:
         creators["tempest keep assign class roles"] =
             &RaidTempestKeepActionContext::tempest_keep_assign_class_roles;
 
+        creators["tempest keep set tremor totem"] =
+            &RaidTempestKeepActionContext::tempest_keep_set_tremor_totem;
+
         // Trash
         creators["crimson hand centurion cast polymorph"] =
             &RaidTempestKeepActionContext::crimson_hand_centurion_cast_polymorph;
+
+        creators["bloodwarder marshal run away from whirlwind"] =
+            &RaidTempestKeepActionContext::bloodwarder_marshal_run_away_from_whirlwind;
 
         // Al'ar <Phoenix God>
         creators["al'ar misdirect boss to main tank"] =
@@ -87,11 +93,20 @@ public:
             &RaidTempestKeepActionContext::high_astromancer_solarian_target_solarium_priests;
 
         // Kael'thas Sunstrider <Lord of the Blood Elves>
+        creators["kael'thas sunstrider move to approach waiting position"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_move_to_approach_waiting_position;
+
+        creators["kael'thas sunstrider move to next enemy waiting position"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_move_to_next_enemy_waiting_position;
+
+        creators["kael'thas sunstrider move to revival waiting position"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_move_to_revival_waiting_position;
+
         creators["kael'thas sunstrider kite thaladred"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_kite_thaladred;
 
-        creators["kael'thas sunstrider misdirect advisors to tanks"] =
-            &RaidTempestKeepActionContext::kaelthas_sunstrider_misdirect_advisors_to_tanks;
+        creators["kael'thas sunstrider ranged move away from thaladred"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_ranged_move_away_from_thaladred;
 
         creators["kael'thas sunstrider melee tanks position advisors"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_melee_tanks_position_advisors;
@@ -104,6 +119,9 @@ public:
 
         creators["kael'thas sunstrider handle advisor roles in phase 3"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_handle_advisor_roles_in_phase_3;
+
+        creators["kael'thas sunstrider heal assigned tank"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_heal_assigned_tank;
 
         creators["kael'thas sunstrider assign advisor dps priority"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_assign_advisor_dps_priority;
@@ -126,11 +144,17 @@ public:
         creators["kael'thas sunstrider reequip gear"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_reequip_gear;
 
-        creators["kael'thas sunstrider tanks position boss"] =
-            &RaidTempestKeepActionContext::kaelthas_sunstrider_tanks_position_boss;
+        creators["kael'thas sunstrider record pull"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_record_pull;
+
+        creators["kael'thas sunstrider assist tank select boss"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_assist_tank_select_boss;
 
         creators["kael'thas sunstrider avoid flame strike"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_avoid_flame_strike;
+
+        creators["kael'thas sunstrider tanks position boss"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_tanks_position_boss;
 
         creators["kael'thas sunstrider assign final phase target"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_assign_final_phase_target;
@@ -140,6 +164,9 @@ public:
 
         creators["kael'thas sunstrider spread out in midair"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_spread_out_in_midair;
+
+        creators["kael'thas sunstrider set pet stance"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_set_pet_stance;
 
         creators["kael'thas sunstrider announce class roles"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_announce_class_roles;
@@ -155,16 +182,23 @@ private:
     {
         return new TempestKeepClearStaleFallingFlagAction(botAI);
     }
-
     static Action* tempest_keep_assign_class_roles(PlayerbotAI* botAI)
     {
         return new TempestKeepAssignClassRolesAction(botAI);
+    }
+    static Action* tempest_keep_set_tremor_totem(PlayerbotAI* botAI)
+    {
+        return new TempestKeepSetTremorTotemAction(botAI);
     }
 
     // Trash
     static Action* crimson_hand_centurion_cast_polymorph(PlayerbotAI* botAI)
     {
         return new CrimsonHandCenturionCastPolymorphAction(botAI);
+    }
+    static Action* bloodwarder_marshal_run_away_from_whirlwind(PlayerbotAI* botAI)
+    {
+        return new BloodwarderMarshalRunAwayFromWhirlwindAction(botAI);
     }
 
     // Al'ar <Phoenix God>
@@ -246,13 +280,25 @@ private:
     }
 
     // Kael'thas Sunstrider <Lord of the Blood Elves>
+    static Action* kaelthas_sunstrider_move_to_approach_waiting_position(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderMoveToApproachWaitingPositionAction(botAI);
+    }
+    static Action* kaelthas_sunstrider_move_to_next_enemy_waiting_position(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderMoveToNextEnemyWaitingPositionAction(botAI);
+    }
+    static Action* kaelthas_sunstrider_move_to_revival_waiting_position(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderMoveToRevivalWaitingPositionAction(botAI);
+    }
     static Action* kaelthas_sunstrider_kite_thaladred(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderKiteThaladredAction(botAI);
     }
-    static Action* kaelthas_sunstrider_misdirect_advisors_to_tanks(PlayerbotAI* botAI)
+    static Action* kaelthas_sunstrider_ranged_move_away_from_thaladred(PlayerbotAI* botAI)
     {
-        return new KaelthasSunstriderMisdirectAdvisorsToTanksAction(botAI);
+        return new KaelthasSunstriderRangedMoveAwayFromThaladredAction(botAI);
     }
     static Action* kaelthas_sunstrider_melee_tanks_position_advisors(PlayerbotAI* botAI)
     {
@@ -269,6 +315,10 @@ private:
     static Action* kaelthas_sunstrider_handle_advisor_roles_in_phase_3(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderHandleAdvisorRolesInPhase3Action(botAI);
+    }
+    static Action* kaelthas_sunstrider_heal_assigned_tank(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderHealAssignedTankAction(botAI);
     }
     static Action* kaelthas_sunstrider_assign_advisor_dps_priority(PlayerbotAI* botAI)
     {
@@ -298,13 +348,21 @@ private:
     {
         return new KaelthasSunstriderReequipGearAction(botAI);
     }
-    static Action* kaelthas_sunstrider_tanks_position_boss(PlayerbotAI* botAI)
+    static Action* kaelthas_sunstrider_record_pull(PlayerbotAI* botAI)
     {
-        return new KaelthasSunstriderTanksPositionBossAction(botAI);
+        return new KaelthasSunstriderRecordPullAction(botAI);
+    }
+    static Action* kaelthas_sunstrider_assist_tank_select_boss(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderAssistTankSelectBossAction(botAI);
     }
     static Action* kaelthas_sunstrider_avoid_flame_strike(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderAvoidFlameStrikeAction(botAI);
+    }
+    static Action* kaelthas_sunstrider_tanks_position_boss(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderTanksPositionBossAction(botAI);
     }
     static Action* kaelthas_sunstrider_assign_final_phase_target(PlayerbotAI* botAI)
     {
@@ -317,6 +375,10 @@ private:
     static Action* kaelthas_sunstrider_spread_out_in_midair(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderSpreadOutInMidairAction(botAI);
+    }
+    static Action* kaelthas_sunstrider_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderSetPetStanceAction(botAI);
     }
     static Action* kaelthas_sunstrider_announce_class_roles(PlayerbotAI* botAI)
     {

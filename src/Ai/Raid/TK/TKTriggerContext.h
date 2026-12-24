@@ -25,9 +25,15 @@ public:
         creators["tempest keep class roles should be assigned"] =
             &RaidTempestKeepTriggerContext::tempest_keep_class_roles_should_be_assigned;
 
+        creators["tempest keep shaman should protect against fear"] =
+            &RaidTempestKeepTriggerContext::tempest_keep_shaman_should_protect_against_fear;
+
         // Trash
-        creators["crimson hand centurion casts arcane flurry"] =
-            &RaidTempestKeepTriggerContext::crimson_hand_centurion_casts_arcane_flurry;
+        creators["crimson hand centurion casting arcane flurry"] =
+            &RaidTempestKeepTriggerContext::crimson_hand_centurion_casting_arcane_flurry;
+
+        creators["bloodwarder marshal casting whirlwind"] =
+            &RaidTempestKeepTriggerContext::bloodwarder_marshal_casting_whirlwind;
 
         // Al'ar <Phoenix God>
         creators["al'ar hunter should misdirect"] =
@@ -70,18 +76,34 @@ public:
         creators["high astromancer solarian should be tanked"] =
             &RaidTempestKeepTriggerContext::high_astromancer_solarian_should_be_tanked;
 
-        creators["high astromancer solarian wrath of the astromancer"] =
-            &RaidTempestKeepTriggerContext::high_astromancer_solarian_wrath_of_the_astromancer;
+        creators["high astromancer solarian bot has wrath of the astromancer"] =
+            &RaidTempestKeepTriggerContext::
+                high_astromancer_solarian_bot_has_wrath_of_the_astromancer;
 
         creators["high astromancer solarian solarium priests spawned"] =
             &RaidTempestKeepTriggerContext::high_astromancer_solarian_solarium_priests_spawned;
 
         // Kael'thas Sunstrider <Lord of the Blood Elves>
+        creators["kael'thas sunstrider should wait for thaladred to approach"] =
+            &RaidTempestKeepTriggerContext::
+                kaelthas_sunstrider_should_wait_for_thaladred_to_approach;
+
+        creators["kael'thas sunstrider should wait for next enemy"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_should_wait_for_next_enemy;
+
+        creators["kael'thas sunstrider bear tank should shift"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_bear_tank_should_shift;
+
+        creators["kael'thas sunstrider should wait for thaladred to revive"] =
+            &RaidTempestKeepTriggerContext::
+                kaelthas_sunstrider_should_wait_for_thaladred_to_revive;
+
         creators["kael'thas sunstrider chased by thaladred"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_chased_by_thaladred;
 
-        creators["kael'thas sunstrider hunter should misdirect advisors"] =
-            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_hunter_should_misdirect_advisors;
+        creators["kael'thas sunstrider ranged should stand clear of thaladred"] =
+            &RaidTempestKeepTriggerContext::
+                kaelthas_sunstrider_ranged_should_stand_clear_of_thaladred;
 
         creators["kael'thas sunstrider sanguinar or telonicus should be tanked"] =
             &RaidTempestKeepTriggerContext::
@@ -97,6 +119,9 @@ public:
         creators["kael'thas sunstrider should hold phase 3 positions"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_should_hold_phase_3_positions;
 
+        creators["kael'thas sunstrider assigned tank should be healed"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_assigned_tank_should_be_healed;
+
         creators["kael'thas sunstrider should assign advisor dps priority"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_should_assign_advisor_dps_priority;
 
@@ -106,17 +131,29 @@ public:
         creators["kael'thas sunstrider legendary weapons are alive"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapons_are_alive;
 
-        creators["kael'thas sunstrider legendary axe casts whirlwind"] =
-            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_axe_casts_whirlwind;
+        creators["kael'thas sunstrider devastation should be tanked"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_devastation_should_be_tanked;
 
-        creators["kael'thas sunstrider legendary weapons are dead"] =
-            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapons_are_dead;
+        creators["kael'thas sunstrider legendary weapons should be looted"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapons_should_be_looted;
 
-        creators["kael'thas sunstrider legendary weapons are equipped"] =
-            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapons_are_equipped;
+        creators["kael'thas sunstrider legendary weapon should be used"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapon_should_be_used;
+
+        creators["kael'thas sunstrider hunter should make nether spikes"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_hunter_should_make_nether_spikes;
 
         creators["kael'thas sunstrider legendary weapons were lost"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapons_were_lost;
+
+        creators["kael'thas sunstrider should record pull"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_should_record_pull;
+
+        creators["kael'thas sunstrider assist tank pull hold is active"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_assist_tank_pull_hold_is_active;
+
+        creators["kael'thas sunstrider flame strike is near"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_flame_strike_is_near;
 
         creators["kael'thas sunstrider has entered the fight"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_has_entered_the_fight;
@@ -124,11 +161,11 @@ public:
         creators["kael'thas sunstrider raid member is mind controlled"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_raid_member_is_mind_controlled;
 
-        creators["kael'thas sunstrider should assign final phase target"] =
-            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_should_assign_final_phase_target;
-
         creators["kael'thas sunstrider in gravity lapse phase"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_in_gravity_lapse_phase;
+
+        creators["kael'thas sunstrider should manage pet aggression"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_should_manage_pet_aggression;
     }
 
 private:
@@ -145,11 +182,19 @@ private:
     {
         return new TempestKeepClassRolesShouldBeAssignedTrigger(botAI);
     }
+    static Trigger* tempest_keep_shaman_should_protect_against_fear(PlayerbotAI* botAI)
+    {
+        return new TempestKeepShamanShouldProtectAgainstFearTrigger(botAI);
+    }
 
     // Trash
-    static Trigger* crimson_hand_centurion_casts_arcane_flurry(PlayerbotAI* botAI)
+    static Trigger* crimson_hand_centurion_casting_arcane_flurry(PlayerbotAI* botAI)
     {
-        return new CrimsonHandCenturionCastsArcaneFlurryTrigger(botAI);
+        return new CrimsonHandCenturionCastingArcaneFlurryTrigger(botAI);
+    }
+    static Trigger* bloodwarder_marshal_casting_whirlwind(PlayerbotAI* botAI)
+    {
+        return new BloodwarderMarshalCastingWhirlwindTrigger(botAI);
     }
 
     // Al'ar <Phoenix God>
@@ -209,9 +254,9 @@ private:
     {
         return new HighAstromancerSolarianShouldBeTankedTrigger(botAI);
     }
-    static Trigger* high_astromancer_solarian_wrath_of_the_astromancer(PlayerbotAI* botAI)
+    static Trigger* high_astromancer_solarian_bot_has_wrath_of_the_astromancer(PlayerbotAI* botAI)
     {
-        return new HighAstromancerSolarianWrathOfTheAstromancerTrigger(botAI);
+        return new HighAstromancerSolarianBotHasWrathOfTheAstromancerTrigger(botAI);
     }
     static Trigger* high_astromancer_solarian_solarium_priests_spawned(PlayerbotAI* botAI)
     {
@@ -219,13 +264,29 @@ private:
     }
 
     // Kael'thas Sunstrider <Lord of the Blood Elves>
+    static Trigger* kaelthas_sunstrider_should_wait_for_thaladred_to_approach(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderShouldWaitForThaladredToApproachTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_should_wait_for_next_enemy(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderShouldWaitForNextEnemyTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_bear_tank_should_shift(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderBearTankShouldShiftTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_should_wait_for_thaladred_to_revive(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderShouldWaitForThaladredToReviveTrigger(botAI);
+    }
     static Trigger* kaelthas_sunstrider_chased_by_thaladred(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderChasedByThaladredTrigger(botAI);
     }
-    static Trigger* kaelthas_sunstrider_hunter_should_misdirect_advisors(PlayerbotAI* botAI)
+    static Trigger* kaelthas_sunstrider_ranged_should_stand_clear_of_thaladred(PlayerbotAI* botAI)
     {
-        return new KaelthasSunstriderHunterShouldMisdirectAdvisorsTrigger(botAI);
+        return new KaelthasSunstriderRangedShouldStandClearOfThaladredTrigger(botAI);
     }
     static Trigger* kaelthas_sunstrider_sanguinar_or_telonicus_should_be_tanked(PlayerbotAI* botAI)
     {
@@ -243,6 +304,10 @@ private:
     {
         return new KaelthasSunstriderShouldHoldPhase3PositionsTrigger(botAI);
     }
+    static Trigger* kaelthas_sunstrider_assigned_tank_should_be_healed(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderAssignedTankShouldBeHealedTrigger(botAI);
+    }
     static Trigger* kaelthas_sunstrider_should_assign_advisor_dps_priority(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderShouldAssignAdvisorDpsPriorityTrigger(botAI);
@@ -255,21 +320,37 @@ private:
     {
         return new KaelthasSunstriderLegendaryWeaponsAreAliveTrigger(botAI);
     }
-    static Trigger* kaelthas_sunstrider_legendary_axe_casts_whirlwind(PlayerbotAI* botAI)
+    static Trigger* kaelthas_sunstrider_devastation_should_be_tanked(PlayerbotAI* botAI)
     {
-        return new KaelthasSunstriderLegendaryAxeCastsWhirlwindTrigger(botAI);
+        return new KaelthasSunstriderDevastationShouldBeTankedTrigger(botAI);
     }
-    static Trigger* kaelthas_sunstrider_legendary_weapons_are_dead(PlayerbotAI* botAI)
+    static Trigger* kaelthas_sunstrider_legendary_weapons_should_be_looted(PlayerbotAI* botAI)
     {
-        return new KaelthasSunstriderLegendaryWeaponsAreDeadTrigger(botAI);
+        return new KaelthasSunstriderLegendaryWeaponsShouldBeLootedTrigger(botAI);
     }
-    static Trigger* kaelthas_sunstrider_legendary_weapons_are_equipped(PlayerbotAI* botAI)
+    static Trigger* kaelthas_sunstrider_legendary_weapon_should_be_used(PlayerbotAI* botAI)
     {
-        return new KaelthasSunstriderLegendaryWeaponsAreEquippedTrigger(botAI);
+        return new KaelthasSunstriderLegendaryWeaponShouldBeUsedTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_hunter_should_make_nether_spikes(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderHunterShouldMakeNetherSpikesTrigger(botAI);
     }
     static Trigger* kaelthas_sunstrider_legendary_weapons_were_lost(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderLegendaryWeaponsWereLostTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_should_record_pull(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderShouldRecordPullTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_assist_tank_pull_hold_is_active(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderAssistTankPullHoldIsActiveTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_flame_strike_is_near(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderFlameStrikeIsNearTrigger(botAI);
     }
     static Trigger* kaelthas_sunstrider_has_entered_the_fight(PlayerbotAI* botAI)
     {
@@ -279,13 +360,13 @@ private:
     {
         return new KaelthasSunstriderRaidMemberIsMindControlledTrigger(botAI);
     }
-    static Trigger* kaelthas_sunstrider_should_assign_final_phase_target(PlayerbotAI* botAI)
-    {
-        return new KaelthasSunstriderShouldAssignFinalPhaseTargetTrigger(botAI);
-    }
     static Trigger* kaelthas_sunstrider_in_gravity_lapse_phase(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderInGravityLapsePhaseTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_should_manage_pet_aggression(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderShouldManagePetAggressionTrigger(botAI);
     }
 };
 
