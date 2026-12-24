@@ -646,6 +646,27 @@ public:
     time_t bgReleaseAttemptTime = 0;
     ForceRebuffState forceRebuff;
 
+    // Dark-water escape: survival state shared by the general trigger/action in every engine.
+    struct WaterEscapeState
+    {
+        WorldPosition Target;  // nearest safe water/land point, cached while escaping
+        WorldPosition Step;    // current <=50 yd step, kept until reached
+        std::vector<std::pair<WorldPosition, uint32>> BlockedTargets;  // rejected targets and expiry
+        uint32 TargetCheckMs{0};                                       // last target search timestamp
+        uint32 WaterCheckMs{0};                                        // last liquid query timestamp
+        uint32 RelocateCheckMs{0};                                     // last relocation attempt timestamp
+        uint32 StepSplineId{0};                                        // accepted escape spline
+        bool InDarkWater{false};                                       // throttled liquid query result
+        bool Searched{false};                                          // a search has run since entering dark water
+        bool EnteredDarkWater{false};                                  // consumed once by the update hook
+    };
+    WaterEscapeState WaterEscape;
+    bool IsInDarkWater();
+    bool IsPositionInDarkWater(WorldObject const* object);
+    bool IsCorpseInDarkWater();
+    bool ConsumeDarkWaterEntry();
+    WorldPosition FindDarkWaterEscapeTarget();
+
     // Schedules a callback to run once after <delayMs> milliseconds.
     void AddTimedEvent(std::function<void()> callback, uint32 delayMs);
 

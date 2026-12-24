@@ -832,6 +832,14 @@ public:
     bool IsActive() override;
 };
 
+class DarkWaterTrigger : public Trigger
+{
+public:
+    DarkWaterTrigger(PlayerbotAI* botAI) : Trigger(botAI, "dark water", 1 * IN_MILLISECONDS) {}
+
+    bool IsActive() override;
+};
+
 class StayTimeTrigger : public Trigger
 {
 public:

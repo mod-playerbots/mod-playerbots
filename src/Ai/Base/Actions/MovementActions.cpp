@@ -47,6 +47,7 @@
 #include "Position.h"
 #include "PositionValue.h"
 #include "Random.h"
+#include "RandomPlayerbotMgr.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
 #include "SpellAuraEffects.h"
@@ -61,6 +62,7 @@
 
 namespace
 {
+constexpr float MIN_MOVE_DISTANCE = 0.01f;
 // The maximum distance from the pier of a dock to the mooring origin of its boat (Northspear: approximately 30y).
 constexpr float TRANSPORT_BOARD_DISTANCE = 35.0f;
 
@@ -75,6 +77,15 @@ constexpr float RIDE_SPOT_CENTRE_CLEAR = 2.0f;
 constexpr float LIFT_STOP_HEIGHT = 8.0f;
 constexpr time_t FLIGHT_REFUSED_BAR_SECONDS = 300;
 constexpr float LIFT_SEARCH_DISTANCE = 75.0f;
+constexpr uint32 DARK_WATER_TARGET_KEEP_MS = 8000;
+constexpr uint32 DARK_WATER_SEARCH_RETRY_MS = 10000;
+constexpr uint32 DARK_WATER_BLOCKED_TARGETS = 4;
+constexpr float DARK_WATER_STEP_LENGTH = 50.0f;
+constexpr float DARK_WATER_STEP_REACHED = 5.0f;
+constexpr float DARK_WATER_TARGET_SHIFT = 20.0f;
+constexpr float DARK_WATER_TERRAIN_CLEARANCE = 2.0f;
+constexpr float DARK_WATER_SAMPLE_STEP = 2.0f;
+constexpr float DARK_WATER_PATH_PROGRESS_EPSILON = 0.5f;
 
 bool IsSet(WorldPosition const& p) { return p.GetMapId() != MAPID_INVALID; }
 
@@ -518,8 +529,7 @@ bool MovementAction::MoveToLOS(WorldObject* target, bool ranged)
 }
 
 // Stages 1-4 of the design in MovementActions.h.
-bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react,
-                            bool normal_only,
+bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react, bool normal_only,
                             bool exact_waypoint, MovementPriority priority, [[maybe_unused]] bool lessDelay,
                             bool backwards, bool ignoreEnemyTargets)
 {
@@ -555,7 +565,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
     if (exact_waypoint || disableMoveSplinePath || !generatePath || backwards || isVehiclePassenger)
     {
         float distance = mover->GetExactDist(x, y, z);
-        if (distance > 0.01f)
+        if (distance > MIN_MOVE_DISTANCE)
         {
             if (!mover->IsStandState())
                 mover->SetStandState(UNIT_STAND_STATE_STAND);
@@ -570,6 +580,58 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
 
     return MoveTo2(WorldPosition(mapId, x, y, z),
                    idle, react, ignoreEnemyTargets, priority, lessDelay, normal_only);
+}
+
+bool MovementAction::MoveToValidatedPath(Movement::PointsArray const& path, MovementPriority priority)
+{
+    if (path.size() < 2)
+        return false;
+
+    UpdateMovementState();
+    if (!IsMovingAllowed())
+        return false;
+
+    G3D::Vector3 const& destination = path.back();
+    if (bot->GetExactDist(destination.x, destination.y, destination.z) <= MIN_MOVE_DISTANCE ||
+        !IsMoveAccepted(destination.x, destination.y, destination.z, priority))
+        return false;
+
+    bot->ClearEmoteState();
+    if (!bot->IsStandState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
+
+    MotionMaster* mm = bot->GetMotionMaster();
+    if (!mm)
+        return false;
+
+    bool const disableMoveSplinePath = sPlayerbotAIConfig.DisableMoveSplinePath >= 2 ||
+                                       (sPlayerbotAIConfig.DisableMoveSplinePath == 1 && bot->InBattleground());
+
+    mm->Clear();
+    if (disableMoveSplinePath)
+    {
+        // PointMovementGenerator with generatePath=true rebuilds the validated PathGenerator
+        // route and keeps a multi-point result as a precomputed path.
+        mm->MovePoint(0, destination.x, destination.y, destination.z, FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
+                      /*generatePath*/ true, /*forceDestination*/ false);
+    }
+    else
+    {
+        Movement::PointsArray submitted = path;
+        submitted.front() = G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        if (submitted.size() == 2)
+        {
+            G3D::Vector3 const middle = (submitted.front() + submitted.back()) * 0.5f;
+            submitted.insert(submitted.begin() + 1, middle);
+        }
+
+        // EscortMovementGenerator preserves a path with more than two points on a speed change.
+        mm->MoveSplinePath(&submitted, FORCED_MOVEMENT_NONE);
+    }
+
+    AI_VALUE(LastMovement&, "last movement")
+        .Set(bot->GetMapId(), destination.x, destination.y, destination.z, bot->GetOrientation(), priority);
+    return true;
 }
 
 bool MovementAction::MoveTo(WorldObject* target, float distance, MovementPriority priority)
@@ -735,7 +797,7 @@ bool MovementAction::IsDuplicateMove(float x, float y, float z)
 
     // A duplicate is a request for the same destination in the MaxWaitForMove period.
     if (lastMove.msTime + sPlayerbotAIConfig.MaxWaitForMove < getMSTime() ||
-        lastMove.lastMoveShort.GetExactDist(x, y, z) > 0.01f)
+        lastMove.lastMoveShort.GetExactDist(x, y, z) > MIN_MOVE_DISTANCE)
         return false;
 
     return true;
@@ -880,6 +942,10 @@ void MovementAction::UpdateMovementState()
 bool MovementAction::Follow(Unit* target, float distance, float angle)
 {
     if (!target)
+        return false;
+
+    // A dark-water escape owns movement; follow/melee formation must not clear it.
+    if (botAI->WaterEscape.Target != WorldPosition() && botAI->IsInDarkWater())
         return false;
 
     // Check if the target is on the same map and instance, and if it is in a teleport.
@@ -2593,6 +2659,259 @@ bool MoveOutOfCollisionAction::isUseful()
 
     return AI_VALUE2(bool, "collision", "self target") &&
            botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest friendly players")->Get().size() < 15;
+}
+
+bool MoveOutOfDarkWaterAction::Execute(Event /*event*/)
+{
+    if (!botAI->IsInDarkWater())
+        return false;
+
+    PlayerbotAI::WaterEscapeState& state = botAI->WaterEscape;
+    bool const hasTarget = state.Target != WorldPosition();
+    uint32 const sinceCheck = GetMSTimeDiffToNow(state.TargetCheckMs);
+    // A failed search retries after 10s (each attempt scans up to 144 surface samples); a
+    // chosen target is kept for 8s so movement stays on one heading instead of being
+    // rewritten on every scan.
+    if ((!hasTarget && (sinceCheck > DARK_WATER_SEARCH_RETRY_MS || !state.Searched)) ||
+        (hasTarget && sinceCheck > DARK_WATER_TARGET_KEEP_MS))
+    {
+        WorldPosition const previous = state.Target;
+        WorldPosition const next = botAI->FindDarkWaterEscapeTarget();
+        // Ignore small shifts of the sampled point to avoid oscillation between steps.
+        if (next != previous && (next == WorldPosition() || previous == WorldPosition() ||
+                                 next.GetExactDist(previous) > DARK_WATER_TARGET_SHIFT))
+        {
+            state.Target = next;
+            state.Step = WorldPosition();
+            state.StepSplineId = 0;
+            if (next != WorldPosition())
+            {
+                LOG_DEBUG("playerbots", "[AI] {} escaping dark water via ({:.0f},{:.0f},{:.0f})",
+                          bot->GetName(), next.GetPositionX(), next.GetPositionY(), next.GetPositionZ());
+            }
+        }
+        state.TargetCheckMs = getMSTime();
+        state.Searched = true;
+    }
+
+    if (state.Target == WorldPosition())
+        return false;
+
+    // Keep the step destination stable until it is reached or the target changed.
+    bool stepChanged = false;
+    if (state.Step == WorldPosition() || bot->GetExactDist(state.Step) < DARK_WATER_STEP_REACHED)
+    {
+        stepChanged = true;
+        float const dx = state.Target.GetPositionX() - bot->GetPositionX();
+        float const dy = state.Target.GetPositionY() - bot->GetPositionY();
+        float const len = std::sqrt(dx * dx + dy * dy);
+        if (len <= DARK_WATER_STEP_LENGTH)
+        {
+            // The final step is the target itself; keep the Z that made it safe.
+            state.Step = state.Target;
+        }
+        else if (len > MIN_MOVE_DISTANCE)
+        {
+            float const f = DARK_WATER_STEP_LENGTH / len;
+            float const x = bot->GetPositionX() + dx * f;
+            float const y = bot->GetPositionY() + dy * f;
+
+            // Follow the surface at the step instead of a straight 3D interpolation: a rising
+            // shore would otherwise put the step below the terrain and fail its own LOS check.
+            float const groundZ = bot->GetMap()->GetHeight(bot->GetPhaseMask(), x, y, MAX_HEIGHT);
+            float const waterZ = bot->GetMap()->GetWaterLevel(x, y);
+            float z = bot->GetPositionZ();
+            if (groundZ != INVALID_HEIGHT || waterZ != INVALID_HEIGHT)
+                z = std::max(groundZ, waterZ);
+
+            state.Step = WorldPosition(bot->GetMapId(), x, y, z);
+        }
+    }
+
+    if (stepChanged)
+        state.StepSplineId = 0;
+
+    if (state.Step == WorldPosition())
+        return false;
+
+    auto segmentBlocked = [&](G3D::Vector3 const& from, G3D::Vector3 const& to)
+    {
+        float const collisionHeight = bot->GetCollisionHeight();
+        if (!bot->GetMap()->isInLineOfSight(from.x, from.y, from.z + collisionHeight, to.x, to.y,
+                                            to.z + collisionHeight, bot->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
+                                            VMAP::ModelIgnoreFlags::Nothing))
+            return true;
+
+        float const dx = to.x - from.x;
+        float const dy = to.y - from.y;
+        float const dz = to.z - from.z;
+        float const distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        uint32 const samples = std::max<uint32>(2, static_cast<uint32>(std::ceil(distance / DARK_WATER_SAMPLE_STEP)));
+        for (uint32 i = 1; i <= samples; ++i)
+        {
+            float const f = float(i) / float(samples);
+            float const x = from.x + dx * f;
+            float const y = from.y + dy * f;
+            float const groundZ = bot->GetMap()->GetHeight(bot->GetPhaseMask(), x, y, MAX_HEIGHT);
+            if (groundZ == INVALID_HEIGHT)
+                continue;
+
+            float const lineZ = from.z + dz * f;
+            if (groundZ > lineZ + DARK_WATER_TERRAIN_CLEARANCE)
+                return true;
+        }
+        return false;
+    };
+
+    auto pathBlocked = [&](Movement::PointsArray const& candidatePath)
+    {
+        if (candidatePath.size() < 2)
+            return true;
+
+        for (size_t i = 1; i < candidatePath.size(); ++i)
+        {
+            if (segmentBlocked(candidatePath[i - 1], candidatePath[i]))
+                return true;
+        }
+        return false;
+    };
+
+    auto rejectTarget = [&]()
+    {
+        state.BlockedTargets.emplace_back(state.Target, getMSTime());
+        if (state.BlockedTargets.size() > DARK_WATER_BLOCKED_TARGETS)
+            state.BlockedTargets.erase(state.BlockedTargets.begin());
+
+        state.Target = WorldPosition();
+        state.Step = WorldPosition();
+        state.TargetCheckMs = 0;
+        state.StepSplineId = 0;
+        state.Searched = false;
+    };
+
+    // Only the spline accepted for this step owns the escape. Validate a relaunched spline
+    // before trusting it; another action's motion falls through to a fresh check.
+    if (!stepChanged && state.StepSplineId != 0 && bot->isMoving() && bot->movespline && !bot->movespline->Finalized())
+    {
+        if (bot->movespline->GetId() == state.StepSplineId)
+            return true;
+
+        G3D::Vector3 const destination = bot->movespline->FinalDestination();
+        bool const sameStep =
+            WorldPosition(bot->GetMapId(), destination.x, destination.y, destination.z).GetExactDist(state.Step) <=
+            DARK_WATER_STEP_REACHED;
+        MovementGeneratorType const generatorType = bot->GetMotionMaster()->GetCurrentMovementGeneratorType();
+        if (sameStep && (generatorType == ESCORT_MOTION_TYPE || generatorType == POINT_MOTION_TYPE))
+        {
+            Movement::PointsArray activePath;
+            auto const& spline = bot->movespline->_Spline();
+            for (int32 i = spline.first(); i <= spline.last(); ++i)
+                activePath.push_back(spline.getPoint(i));
+
+            if (!pathBlocked(activePath))
+            {
+                state.StepSplineId = bot->movespline->GetId();
+                return true;
+            }
+
+            bot->StopMoving();
+            rejectTarget();
+            return false;
+        }
+    }
+
+    MovementPriority const priority = MovementPriority::MOVEMENT_FORCED;
+    if (!IsMovingAllowed() ||
+        !IsMoveAccepted(state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ(), priority))
+    {
+        state.StepSplineId = 0;
+        return false;
+    }
+
+    // Validate the exact path submitted to the spline, including a truncated route that makes
+    // no progress toward the step and the straight fallback when no path exists. Replace the
+    // normalized start point with the bot's actual position before validation.
+    Movement::PointsArray path;
+    PathGenerator pathGenerator(bot);
+    pathGenerator.CalculatePath(state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ(), false);
+    PathType const pathType = pathGenerator.GetPathType();
+    bool const hasGeneratedPath = !(pathType & PATHFIND_NOPATH) && pathGenerator.GetPath().size() >= 2;
+    if (hasGeneratedPath)
+    {
+        path = pathGenerator.GetPath();
+        path.front() = G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    }
+    else
+    {
+        path.emplace_back(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        path.emplace_back(state.Step.GetPositionX(), state.Step.GetPositionY(), state.Step.GetPositionZ());
+    }
+
+    bool blocked = pathBlocked(path);
+    if (!blocked && hasGeneratedPath && (pathType & PATHFIND_INCOMPLETE) != 0)
+    {
+        WorldPosition const botPosition(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        WorldPosition const pathEnd(bot->GetMapId(), path.back().x, path.back().y, path.back().z);
+        float const botDistance = botPosition.GetExactDist(state.Step);
+        float const endDistance = pathEnd.GetExactDist(state.Step);
+        blocked = endDistance >= botDistance - DARK_WATER_PATH_PROGRESS_EPSILON;
+    }
+
+    if (blocked)
+    {
+        rejectTarget();
+        return false;
+    }
+
+    bool const moved = MoveToValidatedPath(path, priority);
+    if (moved)
+    {
+        state.Step = WorldPosition(bot->GetMapId(), path.back().x, path.back().y, path.back().z);
+        state.StepSplineId = bot->movespline ? bot->movespline->GetId() : 0;
+    }
+    else
+        state.StepSplineId = 0;
+    return moved;
+}
+
+bool MoveOutOfDarkWaterAction::isUseful()
+{
+    return !botAI->IsInVehicle() && botAI->CanMove() && botAI->IsInDarkWater();
+}
+
+bool RelocateOutOfDarkWaterAction::Execute(Event /*event*/)
+{
+    if (!botAI->IsInDarkWater())
+        return false;
+
+    PlayerbotAI::WaterEscapeState& state = botAI->WaterEscape;
+    if (state.Target != WorldPosition() || !state.Searched)
+        return false;
+
+    LOG_DEBUG("playerbots", "[AI] {} found no dark-water escape within 240 yd; random teleport", bot->GetName());
+    WorldPosition const before(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    sRandomPlayerbotMgr.RandomTeleportForLevel(bot, false);
+    if (bot->IsBeingTeleported() || bot->GetExactDist(before) > 1.0f)
+    {
+        state = PlayerbotAI::WaterEscapeState{};
+        return true;
+    }
+
+    // Refused (group, battleground queue, root, nearby player): retry after the shared cooldown.
+    state.RelocateCheckMs = getMSTime();
+    return false;
+}
+
+bool RelocateOutOfDarkWaterAction::isUseful()
+{
+    if (botAI->IsInVehicle() || !botAI->CanMove() || !botAI->IsInDarkWater())
+        return false;
+
+    PlayerbotAI::WaterEscapeState const& state = botAI->WaterEscape;
+    if (state.Target != WorldPosition() || !state.Searched)
+        return false;
+
+    return state.RelocateCheckMs == 0 || GetMSTimeDiffToNow(state.RelocateCheckMs) > DARK_WATER_SEARCH_RETRY_MS;
 }
 
 bool MoveRandomAction::Execute(Event /*event*/)
