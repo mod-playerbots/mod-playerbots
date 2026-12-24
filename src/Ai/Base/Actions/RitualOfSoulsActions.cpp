@@ -9,6 +9,8 @@
 #include "GameObject.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Timer.h"
 
 #include <mutex>
@@ -100,6 +102,10 @@ bool JoinRitualOfSoulsAction::Execute(Event /*event*/)
         SetNextMovementDelay(WalkHoldMs(bot, portal), MovementPriority::MOVEMENT_NORMAL);
         return true;
     }
+
+    SpellInfo const* ritual = sSpellMgr->GetSpellInfo(portal->GetSpellId());
+    if (ritual && ritual->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK)
+        botAI->RemoveShapeshift();
 
     return UseGameObject(bot, portal);
 }
