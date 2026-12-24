@@ -5,21 +5,88 @@
  */
 
 #include "PaladinBuffStrategies.h"
+#include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "SharedDefines.h"
 
-void PaladinBuffManaStrategy::InitTriggers(std::vector<TriggerNode*>& /*triggers*/)
+namespace
 {
-    // Intentionally empty: enabling "bwisdom" signals a forced Wisdom assignment
+    std::string ClassStrategyName(ai::blessing::BlessingAssignmentMode mode, char const* suffix)
+    {
+        return std::string(ai::blessing::BlessingAssignmentStrategyName(mode)) + "_" + suffix;
+    }
 }
 
-void PaladinBuffHealthStrategy::InitTriggers(std::vector<TriggerNode*>& /*triggers*/)
+namespace ai::blessing
 {
-    // Intentionally empty: enabling "bsanc" signals a forced Sanctuary assignment
+char const* BlessingAssignmentStrategyName(BlessingAssignmentMode mode)
+{
+    switch (mode)
+    {
+        case BLESSING_ASSIGNMENT_AUTO:      return "bauto";
+        case BLESSING_ASSIGNMENT_MIGHT:     return "bmight";
+        case BLESSING_ASSIGNMENT_WISDOM:    return "bwisdom";
+        case BLESSING_ASSIGNMENT_KINGS:     return "bkings";
+        case BLESSING_ASSIGNMENT_SANCTUARY: return "bsanc";
+        default:                            return "bauto";
+    }
 }
 
-void PaladinBuffDpsStrategy::InitTriggers(std::vector<TriggerNode*>& /*triggers*/)
+std::vector<PaladinBlessingClassStrategyDescriptor> const& PaladinBlessingClassStrategies()
 {
-    // Intentionally empty: enabling "bmight" signals a forced Might assignment
+    static std::vector<PaladinBlessingClassStrategyDescriptor> const descriptors = {
+        { CLASS_WARRIOR,      "warrior" },
+        { CLASS_PALADIN,      "paladin" },
+        { CLASS_HUNTER,       "hunter" },
+        { CLASS_ROGUE,        "rogue" },
+        { CLASS_PRIEST,       "priest" },
+        { CLASS_DEATH_KNIGHT, "deathknight" },
+        { CLASS_SHAMAN,       "shaman" },
+        { CLASS_MAGE,         "mage" },
+        { CLASS_WARLOCK,      "warlock" },
+        { CLASS_DRUID,        "druid" }
+    };
+    return descriptors;
+}
+
+BlessingStrategyPreferences GetPaladinBlessingStrategyPreferences(PlayerbotAI* botAI)
+{
+    BlessingStrategyPreferences preferences;
+    if (!botAI)
+        return preferences;
+
+    // Master strategies are siblings, so at most one can be present. The AUTO default also
+    // keeps legacy paladins with no explicit bauto entry on the historical automatic behaviour.
+    for (BlessingAssignmentMode mode : BLESSING_ASSIGNMENT_MODES)
+    {
+        if (botAI->HasStrategy(BlessingAssignmentStrategyName(mode), BOT_STATE_NON_COMBAT))
+        {
+            preferences.master = mode;
+            break;
+        }
+    }
+
+    // Each class gets an independent sibling set. Presence of bauto_<class> is intentionally
+    // recorded rather than omitted: it overrides a manual master policy for that one class.
+    for (PaladinBlessingClassStrategyDescriptor const& descriptor : PaladinBlessingClassStrategies())
+    {
+        for (BlessingAssignmentMode mode : BLESSING_ASSIGNMENT_MODES)
+        {
+            if (botAI->HasStrategy(ClassStrategyName(mode, descriptor.suffix), BOT_STATE_NON_COMBAT))
+            {
+                preferences.classOverrides.push_back({ descriptor.classId, mode });
+                break;
+            }
+        }
+    }
+
+    return preferences;
+}
+}
+
+void PaladinBlessingPolicyStrategy::InitTriggers(std::vector<TriggerNode*>& /*triggers*/)
+{
+    // Policy markers carry no triggers; the blessing planner reads their presence.
 }
 
 void PaladinShadowResistanceStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
@@ -70,9 +137,4 @@ void PaladinBuffThreatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers
 {
     triggers.push_back(new TriggerNode(
         "righteous fury", { NextAction("righteous fury", ACTION_HIGH + 8) }));
-}
-
-void PaladinBuffStatsStrategy::InitTriggers(std::vector<TriggerNode*>& /*triggers*/)
-{
-    // Intentionally empty: enabling "bkings" signals a forced Kings assignment
 }

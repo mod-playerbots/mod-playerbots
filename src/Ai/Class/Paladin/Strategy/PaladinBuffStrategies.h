@@ -7,35 +7,42 @@
 #ifndef PLAYERBOTS_PALADINBUFFSTRATEGIES_H
 #define PLAYERBOTS_PALADINBUFFSTRATEGIES_H
 
+#include "PaladinBlessingTypes.h"
 #include "Strategy.h"
+#include <string>
+#include <utility>
+#include <vector>
 
 class PlayerbotAI;
 
-class PaladinBuffManaStrategy : public Strategy
+namespace ai::blessing
+{
+    struct PaladinBlessingClassStrategyDescriptor
+    {
+        uint8       classId;
+        char const* suffix;
+    };
+
+    // Names are shared by the strategy factories and the blessing planner. The master choices
+    // are sibling strategies; each class receives its own sibling group of these same choices.
+    char const* BlessingAssignmentStrategyName(BlessingAssignmentMode mode);
+    std::vector<PaladinBlessingClassStrategyDescriptor> const& PaladinBlessingClassStrategies();
+    BlessingStrategyPreferences GetPaladinBlessingStrategyPreferences(PlayerbotAI* botAI);
+}
+
+// Marker strategy for a blessing policy: a master policy or a class-qualified override.
+// It carries no triggers; its presence is the policy the blessing planner reads.
+class PaladinBlessingPolicyStrategy : public Strategy
 {
 public:
-    PaladinBuffManaStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
+    PaladinBlessingPolicyStrategy(PlayerbotAI* botAI, std::string strategyName)
+        : Strategy(botAI), _strategyName(std::move(strategyName)) {}
 
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;
-    std::string const getName() override { return "bwisdom"; }
-};
+    std::string const getName() override { return _strategyName; }
 
-class PaladinBuffHealthStrategy : public Strategy
-{
-public:
-    PaladinBuffHealthStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
-
-    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
-    std::string const getName() override { return "bsanc"; }
-};
-
-class PaladinBuffDpsStrategy : public Strategy
-{
-public:
-    PaladinBuffDpsStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
-
-    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
-    std::string const getName() override { return "bmight"; }
+private:
+    std::string _strategyName;
 };
 
 class PaladinBuffArmorStrategy : public Strategy
@@ -81,15 +88,6 @@ public:
 
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;
     std::string const getName() override { return "bthreat"; }
-};
-
-class PaladinBuffStatsStrategy : public Strategy
-{
-public:
-    PaladinBuffStatsStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
-
-    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
-    std::string const getName() override { return "bkings"; }
 };
 
 class PaladinShadowResistanceStrategy : public Strategy
