@@ -8,14 +8,37 @@
 #define PLAYERBOTS_EOEMULTIPLIERS_H
 
 #include "Multiplier.h"
+#include "RaidCombatHelpers.h"
+#include "RaidSplash.h"
 
-class MalygosMultiplier : public Multiplier
+class MalygosScionTankAssistMultiplier : public Multiplier
 {
 public:
-    MalygosMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "malygos") {}
+    MalygosScionTankAssistMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "malygos") {}
 
-public:
     float GetValue(Action* action) override;
+};
+
+class MalygosThreatBrakeMultiplier : public Multiplier
+{
+public:
+    MalygosThreatBrakeMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "malygos threat brake") {}
+
+    float GetValue(Action* action) override;
+
+private:
+    RaidSplashCache _splash;
+};
+
+class MalygosTricksMultiplier : public Multiplier
+{
+public:
+    MalygosTricksMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "malygos tricks on main tank") {}
+
+    float GetValue(Action* action) override;
+
+private:
+    RaidActionCache<bool> _tricks;
 };
 
 #endif

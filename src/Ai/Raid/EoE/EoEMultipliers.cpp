@@ -5,81 +5,59 @@
  */
 
 #include "EoEMultipliers.h"
-#include "ChooseTargetActions.h"
-#include "DKActions.h"
-#include "DruidActions.h"
-#include "DruidBearActions.h"
-#include "EoEActions.h"
-#include "EoETriggers.h"
-#include "FollowActions.h"
+#include "Action.h"
+#include "EncounterHelpers.h"
+#include "EoEData.h"
+#include "EoEEncounter_Malygos.h"
 #include "GenericSpellActions.h"
-#include "MovementActions.h"
-#include "PaladinActions.h"
-#include "ReachTargetActions.h"
-#include "ScriptedCreature.h"
-#include "WarriorActions.h"
+#include "Playerbots.h"
+#include "RogueActions.h"
 
-float MalygosMultiplier::GetValue(Action* action)
+float MalygosScionTankAssistMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "malygos");
+    if (GetMalygosPhase(bot) != MalygosPhase::P2)
+        return 1.0f;
 
-    uint8 phase = MalygosTrigger::getPhase(bot, boss);
-    if (phase == 0) { return 1.0f; }
+    Unit* target = action->GetTarget();
+    return target && target->GetEntry() == NPC_SCION_OF_ETERNITY ? 0.0f : 1.0f;
+}
 
-    if (phase == 1)
-    {
-        if (dynamic_cast<FollowAction*>(action))
-        {
-            return 0.0f;
-        }
+float MalygosThreatBrakeMultiplier::GetValue(Action* action)
+{
+    if (!action || dynamic_cast<CastHealingSpellAction*>(action) || !MalygosThreatBraked(bot))
+        return 1.0f;
 
-        if (PlayerbotAI::IsDps(bot) && dynamic_cast<DpsAssistAction*>(action))
-        {
-            return 0.0f;
-        }
+    Unit* boss = GetMalygos(bot);
+    if (!boss)
+        return 1.0f;
 
-        if (PlayerbotAI::IsRangedDps(bot) && dynamic_cast<DropTargetAction*>(action))
-        {
-            return 0.0f;
-        }
+    Unit* target = action->GetTarget();
+    Unit* aimed = target ? target : AI_VALUE(Unit*, "current target");
+    if (aimed == boss)
+        return 0.0f;
 
-        if (!PlayerbotAI::IsMainTank(bot) && dynamic_cast<TankAssistAction*>(action))
-        {
-            return 0.0f;
-        }
+    if (!IsRaidAreaDamage(botAI, action, _splash))
+        return 1.0f;
 
-        // if (dynamic_cast<MovementAction*>(action) && !dynamic_cast<MalygosPositionAction*>(action))
-        // {
-        //     return 0.0f;
-        // }
-    }
-    else if (phase == 2)
-    {
-        if (PlayerbotAI::IsDps(bot) && dynamic_cast<DpsAssistAction*>(action))
-        {
-            return 0.0f;
-        }
+    bool const nearBoss = bot->GetExactDist2d(boss) <= MALYGOS_AREA_THREAT_REACH ||
+                          (aimed && aimed->GetExactDist2d(boss) <= MALYGOS_AREA_THREAT_REACH);
+    return nearBoss ? 0.0f : 1.0f;
+}
 
-        if (dynamic_cast<FleeAction*>(action))
-        {
-            return 0.0f;
-        }
+float MalygosTricksMultiplier::GetValue(Action* action)
+{
+    if (!action)
+        return 1.0f;
 
-        if (dynamic_cast<TankAssistAction*>(action))
-        {
-            Unit* target = action->GetTarget();
-            if (target && target->GetEntry() == NPC_SCION_OF_ETERNITY)
-            return 0.0f;
-        }
-    }
-    else if (phase == 3)
-    {
-        // Suppresses FollowAction as well as some attack-based movements
-        if (dynamic_cast<MovementAction*>(action) && !dynamic_cast<EoEFlyDrakeAction*>(action))
-        {
-            return 0.0f;
-        }
-    }
+    bool const tricks = _tricks.Get(
+        action, [action] { return dynamic_cast<CastTricksOfTheTradeOnMainTankAction*>(action) != nullptr; });
+    if (!tricks)
+        return 1.0f;
 
-    return 1.0f;
+    MalygosPhase const phase = GetMalygosPhase(bot);
+    if (phase != MalygosPhase::P1 && phase != MalygosPhase::Transition)
+        return 1.0f;
+
+    Player* tank = EncounterHelpers::GetGroupMainTank(bot);
+    return tank && action->GetTarget() == tank ? 1.0f : 0.0f;
 }
