@@ -1827,9 +1827,11 @@ bool KaelthasSunstriderAssignLegendaryWeaponDpsPriorityAction::Execute(Event /*e
             return didAvoidDevastation;
 
         // If every weapon still standing is inside the axe's reach, then melee should hold and
-        // attack nothing rather than end up in Whirlwind range.
+        // attack nothing rather than end up in Whirlwind range. In the transition, they can loot
+        // in the meantime.
         StandDown(botAI);
-        return true;
+        Unit* kaelthas = GetTkBoss(bot, TkBosses::DATA_KAELTHAS_SUNSTRIDER);
+        return didAvoidDevastation || GetKaelthasTkPhase(kaelthas) != PHASE_TRANSITION;
     }
 
     return didAvoidDevastation || (AI_VALUE(Unit*, "current target") != target && Attack(target));
@@ -1978,17 +1980,11 @@ std::optional<Position> KaelthasSunstriderMoveDevastationAwayAction::FindStep(
 
 bool KaelthasSunstriderLootLegendaryWeaponsAction::Execute(Event /*event*/)
 {
-    bool equipped = false;
     for (LegendaryWeapon const& weapon : LEGENDARY_WEAPONS)
     {
-        if (!ShouldBotLootWeapon(weapon.npc))
-            continue;
-
-        if (bot->HasItemCount(Id(weapon.item), 1, false))
+        if (!IsLegendaryWeaponForBot(botAI, weapon.npc) ||
+            bot->HasItemCount(Id(weapon.item), 1, false))
         {
-            if (EquipLegendaryWeapon(Id(weapon.item)))
-                equipped = true;
-
             continue;
         }
 
@@ -2001,68 +1997,10 @@ bool KaelthasSunstriderLootLegendaryWeaponsAction::Execute(Event /*event*/)
         if (!loot.IsLootPossible(bot))
             continue;
 
-        return LootWeapon(deadWeapon, loot, Id(weapon.item)) || equipped;
+        return LootWeapon(deadWeapon, loot, Id(weapon.item));
     }
 
-    return equipped;
-}
-
-bool KaelthasSunstriderLootLegendaryWeaponsAction::ShouldBotLootWeapon(TkNpcs weaponEntry)
-{
-    uint8 const botClass = bot->getClass();
-    bool const isDk = botClass == CLASS_DEATH_KNIGHT;
-    bool const isDruid = botClass == CLASS_DRUID;
-    bool const isHunter = botClass == CLASS_HUNTER;
-    bool const isPaladin = botClass == CLASS_PALADIN;
-    bool const isRogue = botClass == CLASS_ROGUE;
-    bool const isShaman = botClass == CLASS_SHAMAN;
-    bool const isWarrior = botClass == CLASS_WARRIOR;
-
-    bool const isFrostDk = isDk && botAI->HasStrategy("frost", BOT_STATE_COMBAT);
-    bool const isArmsWarrior = isWarrior && botAI->HasStrategy("arms", BOT_STATE_COMBAT);
-
-    switch (weaponEntry)
-    {
-        // Bow: hunters. Legendary arrows are created by the bow.
-        case TkNpcs::NPC_NETHERSTRAND_LONGBOW:
-            return isHunter;
-        // 1H mace: healers.
-        case TkNpcs::NPC_COSMIC_INFUSER:
-            return PlayerbotAI::IsHeal(bot);
-        // 2H axe: arms warriors, blood and unholy death knights, and retribution paladins. Fury
-        // warriors could use the axe, but their DPS is terrible at 70, so they loot the dagger to
-        // break Mind Control (and 15/46/0 with two one-handers beats Titan's Grip at 70 anyway).
-        case TkNpcs::NPC_DEVASTATION:
-            return isArmsWarrior || (isDk && !isFrostDk) || (isPaladin && PlayerbotAI::IsDps(bot));
-        // Dagger: rogues, hunters, fury and protection warriors, frost death knights, and
-        // enhancement shamans.
-        case TkNpcs::NPC_INFINITY_BLADES:
-        {
-            return isRogue || isHunter || (isWarrior && !isArmsWarrior) || isFrostDk ||
-                (isShaman && botAI->HasStrategy("enh", BOT_STATE_COMBAT));
-        }
-        // 1H sword: protection paladins, frost death knights, and combat rogues. Subtlety rogues
-        // would probably want the sword also, but the spec is currently unimplemented and at this
-        // time they use assassination's strategies.
-        case TkNpcs::NPC_WARP_SLICER:
-        {
-            return (isPaladin && PlayerbotAI::IsTank(bot)) || isFrostDk ||
-                (isRogue && botAI->HasStrategy("combat", BOT_STATE_COMBAT));
-        }
-        // Staff: all caster DPS and feral druids.
-        case TkNpcs::NPC_STAFF_OF_DISINTEGRATION:
-        {
-            return (!isHunter && PlayerbotAI::IsRangedDps(bot)) ||
-                (isDruid &&
-                 (botAI->HasStrategy("bear", BOT_STATE_COMBAT) ||
-                  botAI->HasStrategy("cat", BOT_STATE_COMBAT)));
-        }
-        // Shield: protection paladins and protection warriors.
-        case TkNpcs::NPC_PHASESHIFT_BULWARK:
-            return (isWarrior || isPaladin) && PlayerbotAI::IsTank(bot);
-        default:
-            return false;
-    }
+    return false;
 }
 
 bool KaelthasSunstriderLootLegendaryWeaponsAction::LootWeapon(
@@ -2123,63 +2061,27 @@ bool KaelthasSunstriderLootLegendaryWeaponsAction::LootWeapon(
     return true;
 }
 
-bool KaelthasSunstriderLootLegendaryWeaponsAction::EquipLegendaryWeapon(uint32 itemId)
+bool KaelthasSunstriderEquipLegendaryWeaponsAction::Execute(Event /*event*/)
 {
-    // The legendary weapons are unique, so this finds the only one. Execute calls this every tick
-    // for each weapon the bot already has, which is usually equipped, so the weapon slots come
-    // before the full search.
-    Item* legendaryItem = nullptr;
-    for (uint8 const slot : WEAPON_SLOTS)
+    // One weapon at a time, because the core refuses a second weapon swap in combat until the
+    // global cooldown from the first ends.
+    return std::ranges::any_of(LEGENDARY_WEAPONS, [this](LegendaryWeapon const& weapon)
     {
-        legendaryItem = GetEquippedItemInSlot(bot, slot, itemId);
-        if (legendaryItem)
-            break;
-    }
+        Item* item = GetLegendaryWeaponToEquip(botAI, weapon);
+        return item && EquipWeapon(item, GetLegendaryWeaponSlot(bot, weapon.item));
+    });
+}
 
-    if (!legendaryItem)
-        legendaryItem = bot->GetItemByEntry(itemId);
+// Equipping a weapon stops channels and Auto Shot. Bots let a channel finish first, but not Auto
+// Shot, because it doesn't end by itself.
+bool KaelthasSunstriderEquipLegendaryWeaponsAction::isUseful()
+{
+    return !bot->IsNonMeleeSpellCast(false, false, true);
+}
 
-    if (!legendaryItem)
-        return false;
-
-    ItemTemplate const* proto = legendaryItem->GetTemplate();
-    if (!proto)
-        return false;
-
-    uint8 dstSlot = EQUIPMENT_SLOT_MAINHAND;
-    if (proto->InventoryType == INVTYPE_RANGED)
-        dstSlot = EQUIPMENT_SLOT_RANGED;
-    else if (proto->InventoryType == INVTYPE_SHIELD)
-        dstSlot = EQUIPMENT_SLOT_OFFHAND;
-
-    // Rogues and shamans hold the Infinity Blade in the off hand, because Shiv and Lava Lash, which
-    // they use to break Mind Control, hit with the off hand. So do frost death knights once they
-    // have the Warp Slicer in the main hand.
-    if (dstSlot == EQUIPMENT_SLOT_MAINHAND && itemId == Id(TkItems::ITEM_INFINITY_BLADE) &&
-        bot->CanDualWield())
-    {
-        if (Item* mainHand = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND))
-        {
-            uint8 const botClass = bot->getClass();
-            uint32 const mainHandEntry = mainHand->GetEntry();
-            bool const breaksWithOffHand = botClass == CLASS_ROGUE || botClass == CLASS_SHAMAN;
-            if (mainHandEntry != itemId &&
-                (breaksWithOffHand || IsLegendaryWeaponItem(mainHandEntry)))
-            {
-                dstSlot = EQUIPMENT_SLOT_OFFHAND;
-            }
-        }
-    }
-
-    Item* alreadyEquipped = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, dstSlot);
-    if (alreadyEquipped && alreadyEquipped->GetEntry() == itemId)
-        return false;
-
-    // A bot that can't equip the weapon at all (e.g., without the weapon skill) shouldn't break its
-    // channel trying.
-    if (bot->CanUseItem(legendaryItem) != EQUIP_ERR_OK)
-        return false;
-
+bool KaelthasSunstriderEquipLegendaryWeaponsAction::EquipWeapon(Item* weapon, uint8 slot)
+{
+    // The core refuses to equip a weapon during a cast, and it counts Auto Shot as one.
     bot->CastStop();
 
     // Moves an equipped item into the first free backpack slot so the slot it leaves can be
@@ -2201,31 +2103,31 @@ bool KaelthasSunstriderLootLegendaryWeaponsAction::EquipLegendaryWeapon(uint32 i
 
     // A two-hander takes up the off hand too, so it has to come off before the legendary weapon
     // can go on.
-    if (dstSlot == EQUIPMENT_SLOT_OFFHAND)
+    if (slot == EQUIPMENT_SLOT_OFFHAND)
     {
         Item* mainHand = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
         if (mainHand && mainHand->GetTemplate()->InventoryType == INVTYPE_2HWEAPON)
             return stowEquippedItem(EQUIPMENT_SLOT_MAINHAND);
     }
 
-    uint16 const srcPos = (legendaryItem->GetBagSlot() << 8) | legendaryItem->GetSlot();
-    uint16 const dstPos = (INVENTORY_SLOT_BAG_0 << 8) | dstSlot;
-
+    Item* replacedItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+    uint32 const inventoryType = weapon->GetTemplate()->InventoryType;
     bool const wasTwoHanded =
-        alreadyEquipped && alreadyEquipped->GetTemplate()->InventoryType == INVTYPE_2HWEAPON;
-    bool const isTwoHanded = proto->InventoryType == INVTYPE_2HWEAPON;
+        replacedItem && replacedItem->GetTemplate()->InventoryType == INVTYPE_2HWEAPON;
+    bool const isTwoHanded = inventoryType == INVTYPE_2HWEAPON;
 
-    // SwapItem doesn't report a failure, so check that the weapon is in its slot. For example, the
-    // core refuses a second weapon swap in combat until the global cooldown from the first ends.
-    bot->SwapItem(srcPos, dstPos);
-    if (!GetEquippedItemInSlot(bot, dstSlot, itemId))
+    // SwapItem doesn't report a failure, so check that the weapon is in its slot. For example, a
+    // bot with full bags can't put on a two-hander if it has an off-hand item to take off.
+    uint32 const itemId = weapon->GetEntry();
+    bot->SwapItem(weapon->GetPos(), (INVENTORY_SLOT_BAG_0 << 8) | slot);
+    if (!GetEquippedItemInSlot(bot, slot, itemId))
         return false;
 
-    if (!alreadyEquipped)
+    if (!replacedItem)
         return true;
 
     // Changing between a two-hander and a one-hander leaves a stale off-hand item behind.
-    if (((wasTwoHanded && !isTwoHanded && proto->InventoryType != INVTYPE_SHIELD) ||
+    if (((wasTwoHanded && !isTwoHanded && inventoryType != INVTYPE_SHIELD) ||
          (!wasTwoHanded && isTwoHanded)) &&
         bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND))
     {

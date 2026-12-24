@@ -146,6 +146,10 @@ void RaidTempestKeepStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("kael'thas sunstrider legendary weapons should be looted",
         { NextAction("kael'thas sunstrider loot legendary weapons", ACTION_MOVE + 12) }));
 
+    // Above looting, so that bots equip their first weapon before they go to loot a second one.
+    triggers.push_back(new TriggerNode("kael'thas sunstrider legendary weapon should be equipped",
+        { NextAction("kael'thas sunstrider equip legendary weapons", ACTION_MOVE + 13) }));
+
     triggers.push_back(new TriggerNode("kael'thas sunstrider legendary weapon should be used",
         { NextAction("kael'thas sunstrider use legendary weapons", ACTION_EMERGENCY + 6) }));
 
@@ -242,7 +246,7 @@ void AppendDevastationAssistTankExclusion(PlayerbotAI* botAI, GuidSet& exclusion
 {
     Player* bot = botAI->GetBot();
     uint32 const phase = GetKaelthasTkPhase(GetTkBoss(bot, TkBosses::DATA_KAELTHAS_SUNSTRIDER));
-    if (phase < PHASE_WEAPONS || phase > PHASE_ALL_ADVISORS)
+    if (phase != PHASE_WEAPONS && phase != PHASE_TRANSITION)
         return;
 
     // GetGroupMainTank returns only a living main tank.

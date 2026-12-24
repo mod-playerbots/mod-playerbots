@@ -1064,7 +1064,7 @@ bool ShouldWaitForThaladredToApproach(Unit* kaelthas)
 
 // From the start of the phase 3 transition until Thaladred can be attacked. This leaves out the
 // bots with advisor jobs, which go to their own positions even if a legendary weapon is still up.
-// All other bots kill any remaining weapons before moving to their waiting positions.
+// All other bots go to their waiting positions only once every weapon is dead.
 bool ShouldWaitForThaladredToRevive(PlayerbotAI* botAI, Unit* kaelthas)
 {
     Player* bot = botAI->GetBot();
@@ -1355,6 +1355,110 @@ Item* GetEquippedItemInSlot(Player* bot, uint8 slot, uint32 itemId)
 {
     Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
     return item && item->GetEntry() == itemId ? item : nullptr;
+}
+
+// Which legendary weapons the bot loots and equips.
+bool IsLegendaryWeaponForBot(PlayerbotAI* botAI, TkNpcs weaponEntry)
+{
+    Player* bot = botAI->GetBot();
+    uint8 const botClass = bot->getClass();
+    bool const isDk = botClass == CLASS_DEATH_KNIGHT;
+    bool const isDruid = botClass == CLASS_DRUID;
+    bool const isHunter = botClass == CLASS_HUNTER;
+    bool const isPaladin = botClass == CLASS_PALADIN;
+    bool const isRogue = botClass == CLASS_ROGUE;
+    bool const isShaman = botClass == CLASS_SHAMAN;
+    bool const isWarrior = botClass == CLASS_WARRIOR;
+
+    bool const isFrostDk = isDk && botAI->HasStrategy("frost", BOT_STATE_COMBAT);
+    bool const isArmsWarrior = isWarrior && botAI->HasStrategy("arms", BOT_STATE_COMBAT);
+
+    switch (weaponEntry)
+    {
+        // Bow: hunters. Legendary arrows are created by the bow.
+        case TkNpcs::NPC_NETHERSTRAND_LONGBOW:
+            return isHunter;
+        // 1H mace: healers.
+        case TkNpcs::NPC_COSMIC_INFUSER:
+            return PlayerbotAI::IsHeal(bot);
+        // 2H axe: arms warriors, blood and unholy death knights, and retribution paladins. Fury
+        // warriors could use the axe, but their DPS is terrible at 70, so they loot the dagger to
+        // break Mind Control (and 15/46/0 with two one-handers beats Titan's Grip at 70 anyway).
+        case TkNpcs::NPC_DEVASTATION:
+            return isArmsWarrior || (isDk && !isFrostDk) || (isPaladin && PlayerbotAI::IsDps(bot));
+        // Dagger: rogues, hunters, fury and protection warriors, frost death knights, and
+        // enhancement shamans.
+        case TkNpcs::NPC_INFINITY_BLADES:
+        {
+            return isRogue || isHunter || (isWarrior && !isArmsWarrior) || isFrostDk ||
+                (isShaman && botAI->HasStrategy("enh", BOT_STATE_COMBAT));
+        }
+        // 1H sword: protection paladins, frost death knights, and combat rogues. Subtlety rogues
+        // would probably want the sword also, but the spec is currently unimplemented and at this
+        // time they use assassination's strategies.
+        case TkNpcs::NPC_WARP_SLICER:
+        {
+            return (isPaladin && PlayerbotAI::IsTank(bot)) || isFrostDk ||
+                (isRogue && botAI->HasStrategy("combat", BOT_STATE_COMBAT));
+        }
+        // Staff: all caster DPS and feral druids.
+        case TkNpcs::NPC_STAFF_OF_DISINTEGRATION:
+        {
+            return (!isHunter && PlayerbotAI::IsRangedDps(bot)) ||
+                (isDruid &&
+                 (botAI->HasStrategy("bear", BOT_STATE_COMBAT) ||
+                  botAI->HasStrategy("cat", BOT_STATE_COMBAT)));
+        }
+        // Shield: protection paladins and protection warriors.
+        case TkNpcs::NPC_PHASESHIFT_BULWARK:
+            return (isWarrior || isPaladin) && PlayerbotAI::IsTank(bot);
+        default:
+            return false;
+    }
+}
+
+uint8 GetLegendaryWeaponSlot(Player* bot, TkItems weaponItem)
+{
+    switch (weaponItem)
+    {
+        case TkItems::ITEM_NETHERSTRAND_LONGBOW:
+            return EQUIPMENT_SLOT_RANGED;
+        case TkItems::ITEM_PHASESHIFT_BULWARK:
+            return EQUIPMENT_SLOT_OFFHAND;
+        // Rogues and shamans hold the Infinity Blade in the off hand, because Shiv and Lava Lash,
+        // which they use to break Mind Control, hit with the off hand. So do frost death knights
+        // once they have the Warp Slicer in the main hand.
+        case TkItems::ITEM_INFINITY_BLADE:
+        {
+            Item* mainHand = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
+            if (!mainHand || mainHand->GetEntry() == Id(weaponItem) || !bot->CanDualWield())
+                return EQUIPMENT_SLOT_MAINHAND;
+
+            uint8 const botClass = bot->getClass();
+            bool const breaksWithOffHand = botClass == CLASS_ROGUE || botClass == CLASS_SHAMAN;
+            return breaksWithOffHand || IsLegendaryWeaponItem(mainHand->GetEntry()) ?
+                EQUIPMENT_SLOT_OFFHAND : EQUIPMENT_SLOT_MAINHAND;
+        }
+        default:
+            return EQUIPMENT_SLOT_MAINHAND;
+    }
+}
+
+// The item, if the bot still has to equip it because it is in the bot's bags or the wrong hand.
+// Null if the weapon isn't for this bot, or the bot doesn't have it or can't use it (e.g., without
+// the weapon skill).
+Item* GetLegendaryWeaponToEquip(PlayerbotAI* botAI, LegendaryWeapon const& weapon)
+{
+    if (!IsLegendaryWeaponForBot(botAI, weapon.npc))
+        return nullptr;
+
+    Player* bot = botAI->GetBot();
+    uint32 const itemId = Id(weapon.item);
+    if (GetEquippedItemInSlot(bot, GetLegendaryWeaponSlot(bot, weapon.item), itemId))
+        return nullptr;
+
+    Item* item = bot->GetItemByEntry(itemId);
+    return item && bot->CanUseItem(item) == EQUIP_ERR_OK ? item : nullptr;
 }
 
 // Advisors who outlive phase 3 are still up when Kael joins, and assist tanks deal with them first.

@@ -357,11 +357,10 @@ inline constexpr float VOID_REAVER_RANGED_MAX_DISTANCE = 28.0f;
 // chaotic with so many bots close together, so ranged start keeping apart only below this health.
 // By then, moving away from the first orbs has broken them into small groups.
 inline constexpr float VOID_REAVER_BEGIN_SPREAD_HEALTH_PCT = 90.0f;
-// Once they start spreading, ranged keep this far from each other, center to center. When an orb is
-// aimed at one bot in a clump, the others have to move too, and staying in their band around Void
-// Reaver leaves them about two clear positions, one each way along it. The clump ends up in one or
-// two piles, and nothing else splits them up, so the piles grow over the fight. A short spread is
-// enough to fix that, and a longer one would have them needlessly spend more time spreading out.
+// Ranged keep this far from each other, center to center. When an orb is aimed at a clump, their
+// band around Void Reaver leaves only about two clear positions, one each way along it, so the
+// clump ends up in one or two piles that grow over the fight. A short spread is enough to fix that,
+// and a longer one would only cost more time moving.
 inline constexpr float VOID_REAVER_RANGED_SPREAD_DISTANCE = 3.0f;
 // Melee moving away from an orb stay this far inside Void Reaver's melee range, so that rounding
 // and drift can't leave them just out of reach.
@@ -556,10 +555,9 @@ inline constexpr float CONFLAGRATION_SPLASH_CLEARANCE = CONFLAGRATION_SPLASH_HAZ
 inline constexpr float ARCANE_BURST_TARGET_RANGE = 14.0f;
 inline constexpr float ARCANE_BURST_TARGET_CLEARANCE = ARCANE_BURST_TARGET_RANGE + 2.0f;
 // How far healers and ranged DPS stand from Capernian in phase 1, center to center. Healers are out
-// of Conflagration's target range. Ranged DPS stay inside it, so that the warlock tank is only one
-// of many targets. The outer row is at 34 yd, which is 28 yd edge to edge. That leaves some margin
-// under 30 yd, the most common spell range. The inner row is far enough inside it that a
-// Conflagration on one row does not reach the other.
+// of Conflagration's target range. Ranged DPS stay in it, so that the warlock tank is only one of
+// many targets. The outer row is 28 yd away edge to edge, a little inside the usual 30 yd spell
+// range. The inner row is far enough inside it that a Conflagration on one doesn't reach the other.
 inline constexpr float CAPERNIAN_HEALER_DISTANCE = 44.0f;
 inline constexpr float CAPERNIAN_RANGED_DPS_DISTANCE = 34.0f;
 inline constexpr float CAPERNIAN_RANGED_DPS_INNER_DISTANCE =
@@ -809,6 +807,9 @@ bool IsLegendaryWeaponItem(uint32 itemId);
 bool CanFillEmptyWeaponSlot(Player* bot);
 bool FillEmptySlotFromBags(Player* bot, uint8 slot);
 Item* GetEquippedItemInSlot(Player* bot, uint8 slot, uint32 itemId);
+bool IsLegendaryWeaponForBot(PlayerbotAI* botAI, TkNpcs weaponEntry);
+uint8 GetLegendaryWeaponSlot(Player* bot, TkItems weaponItem);
+Item* GetLegendaryWeaponToEquip(PlayerbotAI* botAI, LegendaryWeapon const& weapon);
 
 bool IsKaelthasAssistTankPullHoldActive(Player* bot, Unit* kaelthas);
 GuidVector FindFlameStrikeGuids(Player* bot);

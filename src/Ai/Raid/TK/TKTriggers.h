@@ -468,6 +468,18 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
+class KaelthasSunstriderLegendaryWeaponShouldBeEquippedTrigger : public TempestKeepEncounterTrigger
+{
+public:
+    KaelthasSunstriderLegendaryWeaponShouldBeEquippedTrigger(PlayerbotAI* botAI)
+        : TempestKeepEncounterTrigger(
+            botAI, "kael'thas sunstrider legendary weapon should be equipped",
+            TkHelpers::TkBosses::DATA_KAELTHAS_SUNSTRIDER, 1000) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
 class KaelthasSunstriderLegendaryWeaponShouldBeUsedTrigger : public TempestKeepEncounterTrigger
 {
 public:

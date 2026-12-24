@@ -138,6 +138,9 @@ public:
         creators["kael'thas sunstrider loot legendary weapons"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_loot_legendary_weapons;
 
+        creators["kael'thas sunstrider equip legendary weapons"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_equip_legendary_weapons;
+
         creators["kael'thas sunstrider use legendary weapons"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_use_legendary_weapons;
 
@@ -339,6 +342,10 @@ private:
     static Action* kaelthas_sunstrider_loot_legendary_weapons(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderLootLegendaryWeaponsAction(botAI);
+    }
+    static Action* kaelthas_sunstrider_equip_legendary_weapons(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderEquipLegendaryWeaponsAction(botAI);
     }
     static Action* kaelthas_sunstrider_use_legendary_weapons(PlayerbotAI* botAI)
     {

@@ -12,6 +12,7 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "TKHelpers.h"
+#include <algorithm>
 
 using namespace TkHelpers;
 using namespace EncounterHelpers;
@@ -372,10 +373,16 @@ bool KaelthasSunstriderShouldManageAdvisorDpsTimerTrigger::IsActiveInEncounter()
     return GetKaelthasTkPhase(kaelthas) == PHASE_SINGLE_ADVISOR;
 }
 
+// This doesn't run past the transition, because Thaladred counts as active once he is resurrected,
+// and bots would keep moving the skull between him and a weapon.
 bool KaelthasSunstriderLegendaryWeaponsAreAliveTrigger::IsActiveInEncounter()
 {
     Unit* kaelthas = GetEncounterBoss();
-    if (!kaelthas || GetKaelthasTkPhase(kaelthas) != PHASE_WEAPONS)
+    if (!kaelthas)
+        return false;
+
+    uint32 const phase = GetKaelthasTkPhase(kaelthas);
+    if (phase != PHASE_WEAPONS && phase != PHASE_TRANSITION)
         return false;
 
     if (IsKaelthasTank(bot))
@@ -384,6 +391,7 @@ bool KaelthasSunstriderLegendaryWeaponsAreAliveTrigger::IsActiveInEncounter()
     return HasLivingLegendaryWeapon(botAI);
 }
 
+// Once the advisors revive, the main tank is needed on Sanguinar, even if the axe is still alive.
 bool KaelthasSunstriderDevastationShouldBeTankedTrigger::IsActiveInEncounter()
 {
     if (!IsKaelthasTank(bot))
@@ -394,7 +402,7 @@ bool KaelthasSunstriderDevastationShouldBeTankedTrigger::IsActiveInEncounter()
         return false;
 
     uint32 const phase = GetKaelthasTkPhase(kaelthas);
-    if (phase < PHASE_WEAPONS || phase > PHASE_ALL_ADVISORS)
+    if (phase != PHASE_WEAPONS && phase != PHASE_TRANSITION)
         return false;
 
     return GetLegendaryWeapon(botAI, Id(TkNpcs::NPC_DEVASTATION));
@@ -427,6 +435,19 @@ bool KaelthasSunstriderLegendaryWeaponsShouldBeLootedTrigger::IsActiveInEncounte
         return false;
 
     return HasDeadLegendaryWeapon(botAI);
+}
+
+// This continues after looting ends, so that bots still equip a weapon they looted just before.
+bool KaelthasSunstriderLegendaryWeaponShouldBeEquippedTrigger::IsActiveInEncounter()
+{
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || GetKaelthasTkPhase(kaelthas) < PHASE_WEAPONS)
+        return false;
+
+    return std::ranges::any_of(LEGENDARY_WEAPONS, [this](LegendaryWeapon const& weapon)
+    {
+        return GetLegendaryWeaponToEquip(botAI, weapon);
+    });
 }
 
 // Caster DPS and feral druids keep up the staff's Mental Protection Field, and Kael's tank uses the

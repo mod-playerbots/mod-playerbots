@@ -418,9 +418,19 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool ShouldBotLootWeapon(TkHelpers::TkNpcs weaponEntry);
     bool LootWeapon(Creature* weapon, LootObject const& loot, uint32 itemId);
-    bool EquipLegendaryWeapon(uint32 itemId);
+};
+
+class KaelthasSunstriderEquipLegendaryWeaponsAction : public Action
+{
+public:
+    KaelthasSunstriderEquipLegendaryWeaponsAction(PlayerbotAI* botAI)
+        : Action(botAI, "kael'thas sunstrider equip legendary weapons") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+
+private:
+    bool EquipWeapon(Item* weapon, uint8 slot);
 };
 
 class KaelthasSunstriderUseLegendaryWeaponsAction : public Action

@@ -137,6 +137,9 @@ public:
         creators["kael'thas sunstrider legendary weapons should be looted"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapons_should_be_looted;
 
+        creators["kael'thas sunstrider legendary weapon should be equipped"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapon_should_be_equipped;
+
         creators["kael'thas sunstrider legendary weapon should be used"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_legendary_weapon_should_be_used;
 
@@ -327,6 +330,10 @@ private:
     static Trigger* kaelthas_sunstrider_legendary_weapons_should_be_looted(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderLegendaryWeaponsShouldBeLootedTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_legendary_weapon_should_be_equipped(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderLegendaryWeaponShouldBeEquippedTrigger(botAI);
     }
     static Trigger* kaelthas_sunstrider_legendary_weapon_should_be_used(PlayerbotAI* botAI)
     {
