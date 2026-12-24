@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_WORLDPACKETTRIGGER_H
 #define PLAYERBOTS_WORLDPACKETTRIGGER_H
 
+#include "ObjectGuid.h"
 #include "Trigger.h"
 
 class Event;
@@ -27,7 +28,7 @@ public:
 private:
     WorldPacket packet;
     bool triggered;
-    Player* owner;
+    ObjectGuid ownerGuid;
 };
 
 #endif
