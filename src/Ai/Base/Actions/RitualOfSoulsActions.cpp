@@ -7,18 +7,20 @@
 #include "RitualOfSoulsActions.h"
 
 #include "GameObject.h"
+#include "MotionMaster.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
 
+#include <algorithm>
 #include <mutex>
 #include <vector>
 
 namespace
 {
-    constexpr uint32 RITUAL_SLOT_RESERVATION_MS = 8000;
+    constexpr uint32 RITUAL_SLOT_RESERVATION_MS = 10000;
     constexpr uint32 RITUAL_TRIGGER_INTERVAL_MS = 2000;
 
     // One slot per helper, so a whole raid doesn't run at one portal. A slot runs out if
@@ -64,11 +66,13 @@ namespace
 
     float WalkHoldMs(Player* bot, GameObject* go)
     {
-        return bot->GetDistance(go) / bot->GetSpeed(MOVE_RUN) * IN_MILLISECONDS + RITUAL_TRIGGER_INTERVAL_MS;
+        float const leg = std::min(bot->GetDistance(go), sPlayerbotAIConfig.SpellDistance);
+        return leg / bot->GetSpeed(MOVE_RUN) * IN_MILLISECONDS + RITUAL_TRIGGER_INTERVAL_MS;
     }
 
     bool UseGameObject(Player* bot, GameObject* go)
     {
+        bot->GetMotionMaster()->Clear();
         if (bot->isMoving())
             bot->StopMoving();
 
