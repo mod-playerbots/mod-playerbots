@@ -352,6 +352,8 @@ bool IsMinionStanceWrongForHold(Player* bot, bool isHeld);
 // savedStances as a member, with its reset calling this with isHeld false and clearing the list.
 bool SetMinionStancesForHold(
     Player* bot, bool isHeld, std::vector<SavedMinionStance>& savedStances);
+void CommandPetAttack(PlayerbotAI* botAI, Unit* target);
+void StopPet(PlayerbotAI* botAI);
 
 // Misdirection
 
