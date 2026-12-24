@@ -12,6 +12,19 @@
 #include "ObjectMgr.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "RandomItemMgr.h"
+
+static bool BotWantsToken(ItemTemplate const* proto, Player* bot, ItemUsage usage)
+{
+    if (bot->HasItemCount(proto->ItemId, 1, true))
+        return false;
+
+    // A vendor tier token has no turn-in quest with rewards to score, so use its class mask
+    if (sRandomItemMgr.GetTokenQuests(proto->ItemId).empty())
+        return proto->AllowableClass & bot->getClassMask();
+
+    return usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE || usage == ITEM_USAGE_BAD_EQUIP;
+}
 
 bool LootRollAction::Execute(Event /*event*/)
 {
@@ -48,14 +61,8 @@ bool LootRollAction::Execute(Event /*event*/)
 
         ItemUsage usage = AI_VALUE2(ItemUsage, "item usage", itemUsageParam);
 
-        // Armor Tokens are classed as MISC JUNK (Class 15, Subclass 0), luckily no other items I found have class bits and epic quality.
-        if (proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK && proto->Quality == ITEM_QUALITY_EPIC)
-        {
-            if (CanBotUseToken(proto, bot))
-                vote = NEED; // Eligible for "Need"
-            else
-                vote = GREED; // Not eligible, so "Greed"
-        }
+        if (sRandomItemMgr.IsRewardToken(proto))
+            vote = BotWantsToken(proto, bot, usage) ? NEED : GREED;
         else if (usage == ITEM_USAGE_DISENCHANT)
             vote = sPlayerbotAIConfig.LootRollDisenchant ? DISENCHANT : GREED;
         else
@@ -65,7 +72,14 @@ bool LootRollAction::Execute(Event /*event*/)
                 case ITEM_CLASS_WEAPON:
                 case ITEM_CLASS_ARMOR:
                     if (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE || usage == ITEM_USAGE_BAD_EQUIP)
-                        vote = NEED;
+                    {
+                        if (!RollUniqueCheck(proto, bot))
+                            vote = NEED;
+                        else if (sPlayerbotAIConfig.LootRollDisenchant && CanBotDisenchant(proto, bot))
+                            vote = DISENCHANT;
+                        else
+                            vote = GREED;
+                    }
                     else if (usage != ITEM_USAGE_NONE)
                         vote = GREED;
                     break;
@@ -85,13 +99,17 @@ bool LootRollAction::Execute(Event /*event*/)
         }
         if (vote == NEED)
         {
-            if (sPlayerbotAIConfig.LootNeedRollLevel == 0 || RollUniqueCheck(proto, bot))
+            if (sPlayerbotAIConfig.LootNeedRollLevel == 0)
                 vote = PASS;
             else if (sPlayerbotAIConfig.LootNeedRollLevel == 1)
                 vote = GREED;
         }
         else if (vote == GREED && !sPlayerbotAIConfig.LootGreedRollLevel)
             vote = PASS;
+
+        // A refused Need becomes Greed. A refused Disenchant follows LootGreedRollLevel.
+        if (!roll->IsVoteAllowed(bot->GetGUID(), vote))
+            vote = (vote == NEED || sPlayerbotAIConfig.LootGreedRollLevel) ? GREED : PASS;
 
         switch (group->GetLootMethod())
         {
@@ -117,6 +135,11 @@ RollVote LootRollAction::CalculateRollVote(ItemTemplate const* proto, ItemUsage 
         out << proto->ItemId;
         usage = AI_VALUE2(ItemUsage, "item usage", out.str());
     }
+
+    if (sRandomItemMgr.IsRewardToken(proto))
+        return StoreLootAction::IsLootAllowed(proto->ItemId, GET_PLAYERBOT_AI(bot))
+                   ? (BotWantsToken(proto, bot, usage) ? NEED : GREED)
+                   : PASS;
 
     RollVote needVote = PASS;
     switch (usage)
@@ -182,33 +205,19 @@ bool MasterLootRollAction::Execute(Event event)
     return true;
 }
 
-bool CanBotUseToken(ItemTemplate const* proto, Player* bot)
-{
-    // Get the bitmask for the bot's class
-    uint32 botClassMask = (1 << (bot->getClass() - 1));
-
-    // Check if the bot's class is allowed to use the token
-    if (proto->AllowableClass & botClassMask)
-        return true; // Bot's class is eligible to use this token
-
-    return false; // Bot's class cannot use this token
-}
-
 bool RollUniqueCheck(ItemTemplate const* proto, Player* bot)
 {
-    // Count the total number of the item (equipped + in bags)
-    uint32 totalItemCount = bot->GetItemCount(proto->ItemId, true);
+    if (proto->HasFlag(ITEM_FLAG_UNIQUE_EQUIPPABLE) || proto->MaxCount == 1)
+        return (bot->GetItemCount(proto->ItemId, true) > 0);
 
-    // Count the number of the item in bags only
-    uint32 bagItemCount = bot->GetItemCount(proto->ItemId, false);
+    return false;
+}
 
-    // Determine if the unique item is already equipped
-    bool isEquipped = (totalItemCount > bagItemCount);
-    if (isEquipped && proto->HasFlag(ITEM_FLAG_UNIQUE_EQUIPPABLE))
-        return true;  // Unique Item is already equipped
-    else if (proto->HasFlag(ITEM_FLAG_UNIQUE_EQUIPPABLE) && (bagItemCount > 1))
-        return true; // Unique item already in bag, don't roll for it
-    return false; // Item is not equipped or in bags, roll for it
+bool CanBotDisenchant(ItemTemplate const* proto, Player* bot)
+{
+    // A DE win on an item without DisenchantID destroys it
+    return proto->DisenchantID && proto->Bonding == BIND_WHEN_PICKED_UP && bot->HasSkill(SKILL_ENCHANTING) &&
+           bot->GetSkillValue(SKILL_ENCHANTING) >= proto->RequiredDisenchantSkill;
 }
 
 bool RollAction::Execute(Event event)
@@ -228,16 +237,17 @@ bool RollAction::Execute(Event event)
     if (!proto)
         return false;
 
+    if (RollUniqueCheck(proto, bot))
+        return false;
+
     std::string itemUsageParam;
     itemUsageParam = std::to_string(itemId);
 
     ItemUsage usage = AI_VALUE2(ItemUsage, "item usage", itemUsageParam);
-    switch (proto->Class)
-    {
-        case ITEM_CLASS_WEAPON:
-        case ITEM_CLASS_ARMOR:
-        if (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE || usage == ITEM_USAGE_BAD_EQUIP)
-            bot->DoRandomRoll(1, 100);
-    }
+    bool const isGear = proto->Class == ITEM_CLASS_WEAPON || proto->Class == ITEM_CLASS_ARMOR;
+    bool const isUpgrade = usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE || usage == ITEM_USAGE_BAD_EQUIP;
+    if (sRandomItemMgr.IsRewardToken(proto) ? BotWantsToken(proto, bot, usage) : isGear && isUpgrade)
+        bot->DoRandomRoll(1, 100);
+
     return true;
 }

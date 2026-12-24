@@ -173,6 +173,12 @@ Player* RandomPlayerbotFactory::CreateRandomBot(WorldSession* session, uint8 cls
         if (charSection->RaceID != race || charSection->SexID != gender)
             continue;
 
+        if (!(charSection->Flags & SECTION_FLAG_PLAYER)) // e.g. NPC-only hair styles
+            continue;
+
+        if ((charSection->Flags & SECTION_FLAG_DEATH_KNIGHT) && cls != CLASS_DEATH_KNIGHT)
+            continue;
+
         switch (charSection->BaseSection)
         {
             case SECTION_TYPE_SKIN:
@@ -190,13 +196,21 @@ Player* RandomPlayerbotFactory::CreateRandomBot(WorldSession* session, uint8 cls
         }
     }
 
+    if (faces.empty() || hairs.empty())
+    {
+        LOG_ERROR("playerbots", "No player-selectable face or hair in CharSections for race {}, gender {}", race,
+                  gender);
+        return nullptr;
+    }
+
     //uint8 skinColor = skinColors[urand(0, skinColors.size() - 1)]; //not used, line marked for removal.
     std::pair<uint8, uint8> face = faces[urand(0, faces.size() - 1)];
     std::pair<uint8, uint8> hair = hairs[urand(0, hairs.size() - 1)];
 
     bool excludeCheck = (race == RACE_TAUREN) || (race == RACE_DRAENEI) ||
                         (gender == GENDER_FEMALE && race != RACE_NIGHTELF && race != RACE_UNDEAD_PLAYER);
-    uint8 facialHair = excludeCheck ? 0 : facialHairTypes[urand(0, facialHairTypes.size() - 1)];
+    uint8 facialHair =
+        (excludeCheck || facialHairTypes.empty()) ? 0 : facialHairTypes[urand(0, facialHairTypes.size() - 1)];
 
     std::unique_ptr<CharacterCreateInfo> characterInfo = std::make_unique<CharacterCreateInfo>(
         name, race, cls, gender, face.second, face.first, hair.first, hair.second, facialHair);
@@ -360,9 +374,8 @@ std::string const RandomPlayerbotFactory::CreateRandomBotName(NameRaceAndGender 
 }
 
 // Calculates the total number of required accounts, either using the specified randomBotAccountCount
-// or determining it dynamically based on MaxRandomBots, EnablePeriodicOnlineOffline and its ratio,
-// and AddClassAccountPoolSize. The system also factors in the types of existing account, as assigned by
-// AssignAccountTypes()
+// or determining it dynamically based on MaxRandomBots and AddClassAccountPoolSize.
+// The system also factors in the types of existing account, as assigned by AssignAccountTypes().
 uint32 RandomPlayerbotFactory::CalculateTotalAccountCount()
 {
     // Reset account types if features are disabled
@@ -425,9 +438,6 @@ uint32 RandomPlayerbotFactory::CalculateTotalAccountCount()
 
     // Calculate max bots
     int maxBots = sPlayerbotAIConfig.MaxRandomBots;
-    // Take periodic online/offline into account
-    if (sPlayerbotAIConfig.EnablePeriodicOnlineOffline)
-        maxBots *= sPlayerbotAIConfig.PeriodicOnlineOfflineRatio;
 
     // Calculate number of accounts needed for RNDbots
     // Result is rounded up for maxBots not cleanly divisible by the divisor

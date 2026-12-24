@@ -17,7 +17,11 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     // Shared
     triggers.push_back(new TriggerNode("ssc no encounter in progress",
-        { NextAction("ssc reset encounter states", ACTION_EMERGENCY + 10) }));
+        { NextAction("ssc reset encounter states", ACTION_EMERGENCY + 10),
+          NextAction("leotheras the blind announce class roles", ACTION_EMERGENCY + 8) }));
+
+    triggers.push_back(new TriggerNode("ssc class roles should be assigned",
+        { NextAction("ssc assign class roles", ACTION_EMERGENCY + 9) }));
 
     // Trash
     triggers.push_back(new TriggerNode("underbog colossus in toxic pool",
@@ -39,14 +43,15 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("hydross the unstable should misdirect upon phase change",
         { NextAction("hydross the unstable misdirect to tank", ACTION_RAID + 3) }));
 
-    triggers.push_back(new TriggerNode("hydross the unstable aggro resets upon phase change",
-        { NextAction("hydross the unstable stop attacking upon phase change", ACTION_RAID + 2) }));
-
-    triggers.push_back(new TriggerNode("hydross the unstable off phase tank attacking",
-        { NextAction("hydross the unstable stop attacking upon phase change", ACTION_RAID + 2) }));
+    triggers.push_back(new TriggerNode("hydross the unstable dps hold is active",
+        { NextAction("hydross the unstable stop attacking", ACTION_RAID + 3),
+          NextAction("hydross the unstable select target for hold", ACTION_RAID + 2) }));
 
     triggers.push_back(new TriggerNode("hydross the unstable should manage phase timers",
         { NextAction("hydross the unstable manage phase timers", ACTION_EMERGENCY + 10) }));
+
+    triggers.push_back(new TriggerNode("hydross the unstable should manage pet aggression",
+        { NextAction("hydross the unstable set pet stance", ACTION_RAID + 4) }));
 
     // The Lurker Below
     triggers.push_back(new TriggerNode("the lurker below spout is active",
@@ -74,9 +79,6 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("leotheras the blind warlock should tank demon form",
         { NextAction("leotheras the blind warlock tank attack demon form", ACTION_RAID) }));
 
-    triggers.push_back(new TriggerNode("leotheras the blind tanks should auto-attack demon form",
-        { NextAction("leotheras the blind tanks build rage on demon form", ACTION_RAID) }));
-
     triggers.push_back(new TriggerNode("leotheras the blind ranged should keep distance",
         { NextAction("leotheras the blind ranged keep distance", ACTION_RAID) }));
 
@@ -89,7 +91,7 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("leotheras the blind inner demon has awakened",
         { NextAction("leotheras the blind destroy inner demon", ACTION_EMERGENCY + 7) }));
 
-    triggers.push_back(new TriggerNode("leotheras the blind in final phase",
+    triggers.push_back(new TriggerNode("leotheras the blind should focus boss in final phase",
         { NextAction("leotheras the blind final phase attack boss", ACTION_RAID + 1) }));
 
     triggers.push_back(new TriggerNode("leotheras the blind should separate boss from demon",
@@ -99,18 +101,30 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("leotheras the blind hunter should misdirect demon form",
         { NextAction("leotheras the blind misdirect demon form to tank", ACTION_RAID + 2) }));
 
-    triggers.push_back(new TriggerNode("leotheras the blind aggro resets",
-        { NextAction("leotheras the blind melee stop attacking", ACTION_RAID + 2) }));
+    triggers.push_back(new TriggerNode("leotheras the blind dps hold is active",
+        { NextAction("leotheras the blind stop attacking", ACTION_RAID + 4),
+          NextAction("leotheras the blind select target for hold", ACTION_RAID + 3) }));
 
-    triggers.push_back(new TriggerNode("leotheras the blind should manage dps wait timers",
-        { NextAction("leotheras the blind manage dps wait timers", ACTION_EMERGENCY + 10) }));
+    triggers.push_back(new TriggerNode("leotheras the blind should manage dps hold timers",
+        { NextAction("leotheras the blind manage dps hold timers", ACTION_EMERGENCY + 10) }));
+
+    triggers.push_back(new TriggerNode("leotheras the blind should manage pet aggression",
+        { NextAction("leotheras the blind set pet stance", ACTION_RAID + 5) }));
+
+    triggers.push_back(new TriggerNode("leotheras the blind pet should switch target",
+        { NextAction("leotheras the blind command pet target", ACTION_RAID + 3) }));
 
     // Fathom-Lord Karathress
     triggers.push_back(new TriggerNode("fathom-lord karathress targets should be tanked",
         { NextAction("fathom-lord karathress tanks position targets", ACTION_RAID) }));
 
-    triggers.push_back(new TriggerNode("fathom-lord karathress should heal caribdis tank",
+    triggers.push_back(new TriggerNode(
+        "fathom-lord karathress caribdis tank healer should position",
         { NextAction("fathom-lord karathress position caribdis tank healer", ACTION_RAID) }));
+
+    // Lower than any standard heal, so this action runs only if all standard heals failed.
+    triggers.push_back(new TriggerNode("fathom-lord karathress caribdis tank should be healed",
+        { NextAction("fathom-lord karathress heal caribdis tank", ACTION_LIGHT_HEAL - 1.0f) }));
 
     triggers.push_back(new TriggerNode("fathom-lord karathress hunter should misdirect",
         { NextAction("fathom-lord karathress misdirect to tanks", ACTION_RAID + 1) }));
@@ -118,13 +132,26 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("fathom-lord karathress should assign dps priority",
         { NextAction("fathom-lord karathress assign dps priority", ACTION_RAID) }));
 
+    triggers.push_back(new TriggerNode("fathom-lord karathress dps hold is active",
+        { NextAction("fathom-lord karathress select target for hold", ACTION_RAID - 1) }));
+
     triggers.push_back(new TriggerNode("fathom-lord karathress should manage dps timer",
         { NextAction("fathom-lord karathress manage dps timer", ACTION_EMERGENCY + 10) }));
+
+    triggers.push_back(new TriggerNode("fathom-lord karathress should manage pet aggression",
+        { NextAction("fathom-lord karathress set pet stance", ACTION_RAID + 4) }));
+
+    triggers.push_back(new TriggerNode("fathom-lord karathress pet should switch target",
+        { NextAction("fathom-lord karathress command pet target", ACTION_RAID + 3) }));
 
     triggers.push_back(new TriggerNode("fathom-lord karathress ranged should spread",
         { NextAction("fathom-lord karathress spread ranged", ACTION_RAID + 1) }));
 
     triggers.push_back(new TriggerNode("fathom-lord karathress stuck midair after cyclone",
+        { NextAction(
+            "fathom-lord karathress drop to ground after cyclone", ACTION_EMERGENCY + 9) }));
+
+    triggers.push_back(new TriggerNode("fathom-lord karathress stranded on pillar ledge",
         { NextAction(
             "fathom-lord karathress drop to ground after cyclone", ACTION_EMERGENCY + 9) }));
 
@@ -202,6 +229,9 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("lady vashj should destroy tainted core",
         { NextAction("lady vashj destroy tainted core", ACTION_EMERGENCY + 11) }));
 
+    triggers.push_back(new TriggerNode("lady vashj should manage pet aggression",
+        { NextAction("lady vashj set pet stance", ACTION_RAID + 3) }));
+
     triggers.push_back(new TriggerNode("lady vashj pet should switch target",
         { NextAction("lady vashj command pet target", ACTION_RAID + 2) }));
 
@@ -237,7 +267,7 @@ void RaidSscStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     // Hydross the Unstable <Duke of Currents>
     multipliers.push_back(new HydrossTheUnstableDisableOffPhaseTankActionsMultiplier(botAI));
     multipliers.push_back(new HydrossTheUnstableDisablePhaseTankAssistMultiplier(botAI));
-    multipliers.push_back(new HydrossTheUnstableWaitForDpsMultiplier(botAI));
+    multipliers.push_back(new HydrossTheUnstableHoldDpsMultiplier(botAI));
 
     // The Lurker Below
     multipliers.push_back(new TheLurkerBelowStayAwayFromSpoutMultiplier(botAI));
@@ -249,17 +279,19 @@ void RaidSscStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 
     // Leotheras the Blind
     multipliers.push_back(new LeotherasTheBlindAvoidWhirlwindMultiplier(botAI));
+    multipliers.push_back(new LeotherasTheBlindControlTargetingMultiplier(botAI));
     multipliers.push_back(new LeotherasTheBlindDisableTankActionsMultiplier(botAI));
     multipliers.push_back(new LeotherasTheBlindMeleeAvoidChaosBlastMultiplier(botAI));
     multipliers.push_back(new LeotherasTheBlindFocusOnInnerDemonMultiplier(botAI));
-    multipliers.push_back(new LeotherasTheBlindWaitForDpsMultiplier(botAI));
+    multipliers.push_back(new LeotherasTheBlindHoldDpsMultiplier(botAI));
     multipliers.push_back(new LeotherasTheBlindDisableTankSoulshatterMultiplier(botAI));
 
     // Fathom-Lord Karathress
     multipliers.push_back(new FathomLordKarathressDisableTankActionsMultiplier(botAI));
-    multipliers.push_back(new FathomLordKarathressDisableAutoTargetMultiplier(botAI));
+    multipliers.push_back(new FathomLordKarathressDisableAssistTargetingMultiplier(botAI));
     multipliers.push_back(new FathomLordKarathressDisableAoeMultiplier(botAI));
-    multipliers.push_back(new FathomLordKarathressWaitForDpsMultiplier(botAI));
+    multipliers.push_back(new FathomLordKarathressStartHoldDpsMultiplier(botAI));
+    multipliers.push_back(new FathomLordKarathressBlessingHoldDpsMultiplier(botAI));
     multipliers.push_back(new FathomLordKarathressMaintainPositionMultiplier(botAI));
     multipliers.push_back(new FathomLordKarathressNoCastingWhileLiftedMultiplier(botAI));
     multipliers.push_back(new FathomLordKarathressApproachingCaribdisMultiplier(botAI));
@@ -270,13 +302,14 @@ void RaidSscStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new MorogrimTidewalkerStayStackedMultiplier(botAI));
 
     // Lady Vashj <Coilfang Matron>
-    multipliers.push_back(new LadyVashjSetGroundingTotemMultiplier(botAI));
+    multipliers.push_back(new LadyVashjKeepGroundingTotemMultiplier(botAI));
     multipliers.push_back(new LadyVashjMaintainPhase1RangedSpreadMultiplier(botAI));
     multipliers.push_back(new LadyVashjStaticChargeStayAwayFromGroupMultiplier(botAI));
     multipliers.push_back(new LadyVashjNoUnauthorizedLootingMultiplier(botAI));
     multipliers.push_back(new LadyVashjCoreHandlersPrioritizePositioningMultiplier(botAI));
-    multipliers.push_back(new LadyVashjPhase2DisableAutoTargetAndMoveMultiplier(botAI));
-    multipliers.push_back(new LadyVashjPhase3DisableAutoTargetAndMoveMultiplier(botAI));
+    multipliers.push_back(new LadyVashjPhase2ControlTargetingAndMovementMultiplier(botAI));
+    multipliers.push_back(new LadyVashjPhase3ControlTargetingAndMovementMultiplier(botAI));
+    multipliers.push_back(new LadyVashjNoDebuffsOnAddsMultiplier(botAI));
     multipliers.push_back(new LadyVashjSaveHandOfFreedomMultiplier(botAI));
     multipliers.push_back(new LadyVashjMeleeControlSporeAvoidanceMultiplier(botAI));
     multipliers.push_back(new LadyVashjRangedDoNotReachThroughSporesMultiplier(botAI));
@@ -285,28 +318,9 @@ void RaidSscStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 namespace
 {
 
-void AppendFathomLordKarathressBlessingHoldExclusions(
-    Player* bot, AiObjectContext* context, GuidSet& exclusions)
+void AppendMorogrimTidewalkerMurlocExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 {
-    if (PlayerbotAI::IsHeal(bot) || !PlayerbotAI::IsMelee(bot))
-        return;
-
-    Unit* karathress = AI_VALUE2(Unit*, "find target", "fathom-lord karathress");
-    if (!karathress || karathress->GetHealthPct() > KARATHRESS_BLESSING_HOLD_HEALTH_PCT)
-        return;
-
-    if (!AI_VALUE2(Unit*, "find target", "fathom-guard caribdis"))
-        return;
-
-    if (PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot))
-        return;
-
-    exclusions.insert(karathress->GetGUID());
-}
-
-void AppendMorogrimTidewalkerMurlocExclusions(
-    PlayerbotAI* botAI, AiObjectContext* context, GuidSet& exclusions)
-{
+    AiObjectContext* context = botAI->GetAiObjectContext();
     Unit* tidewalker = nullptr;
     for (auto const& guid : context->GetValue<GuidVector>("attackers")->RefGet())
     {
@@ -315,7 +329,7 @@ void AppendMorogrimTidewalkerMurlocExclusions(
 
         if (!tidewalker)
         {
-            tidewalker = AI_VALUE2(Unit*, "find target", "morogrim tidewalker");
+            tidewalker = GetSscBoss(botAI->GetBot(), SscBosses::DATA_MOROGRIM_TIDEWALKER);
             if (!tidewalker)
                 return;
         }
@@ -326,23 +340,40 @@ void AppendMorogrimTidewalkerMurlocExclusions(
     }
 }
 
-void AppendLadyVashjGeneratorPhaseExclusions(AiObjectContext* context, GuidSet& exclusions)
+void AppendLadyVashjGeneratorPhaseExclusions(Player* bot, GuidSet& exclusions)
 {
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (vashj && vashj->HasAura(Id(SscSpells::SPELL_MAGIC_BARRIER)))
         exclusions.insert(vashj->GetGUID());
 }
 
-} // end anonymous namespace
-
-void RaidSscStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType /*type*/)
+// See LadyVashjNoDebuffsOnAddsMultiplier.
+void AppendLadyVashjDebuffExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 {
     Player* bot = botAI->GetBot();
-    if (!IsEncounterInProgress(bot, SSC_MAP_ID))
+    if (GetLadyVashjPhase(GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ)) < 2)
         return;
 
     AiObjectContext* context = botAI->GetAiObjectContext();
-    AppendFathomLordKarathressBlessingHoldExclusions(bot, context, exclusions);
-    AppendMorogrimTidewalkerMurlocExclusions(botAI, context, exclusions);
-    AppendLadyVashjGeneratorPhaseExclusions(context, exclusions);
+    for (auto const& guid : context->GetValue<GuidVector>("attackers")->RefGet())
+    {
+        if (ShouldNotDebuffVashjAdd(bot, botAI->GetUnit(guid)))
+            exclusions.insert(guid);
+    }
+}
+
+} // end anonymous namespace
+
+void RaidSscStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
+{
+    Player* bot = botAI->GetBot();
+    if (IsBossInProgress(bot, SSC_MAP_ID, Id(SscBosses::DATA_MOROGRIM_TIDEWALKER)))
+        AppendMorogrimTidewalkerMurlocExclusions(botAI, exclusions);
+
+    if (IsBossInProgress(bot, SSC_MAP_ID, Id(SscBosses::DATA_LADY_VASHJ)))
+    {
+        AppendLadyVashjGeneratorPhaseExclusions(bot, exclusions);
+        if (type == TargetValueExclusionType::DebuffTarget)
+            AppendLadyVashjDebuffExclusions(botAI, exclusions);
+    }
 }

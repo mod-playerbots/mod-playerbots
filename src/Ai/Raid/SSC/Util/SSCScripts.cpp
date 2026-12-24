@@ -27,7 +27,7 @@ public:
         {
             Player* player = it->GetSource();
             if (!player || !player->IsAlive() || HasInnerDemon(player) ||
-                caster->GetExactDist2d(player) >= LEOTHERAS_WHIRLWIND_SAFE_DISTANCE)
+                caster->GetExactDist2d(player) >= LEOTHERAS_WHIRLWIND_CLEARANCE)
             {
                 continue;
             }
@@ -48,8 +48,9 @@ public:
     }
 };
 
-// Interrupt a pending cast when a Toxic Spore pool spawns under the bot. Toxic Sporebats cast Toxic
-// Spores (38574), which spawn a Spore Drop Trigger npc that spawns the Toxic Spore pool (38575).
+// Interrupt a pending cast when a Toxic Spore pool spawns under the bot. A Toxic Sporebat picks a
+// random player, who casts Toxic Spores (38574). That spawns a Spore Drop Trigger NPC under the
+// player, which then casts the Toxic Spore pool (38575).
 class LadyVashjToxicSporesSpellListenerScript : public AllSpellScript
 {
 public:

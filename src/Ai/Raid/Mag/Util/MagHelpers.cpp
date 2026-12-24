@@ -9,9 +9,11 @@
 #include "EncounterHelpers.h"
 #include "GameObject.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 #include <algorithm>
-#include <list>
+#include <initializer_list>
 #include <mutex>
 
 using namespace EncounterHelpers;
@@ -27,36 +29,32 @@ std::unordered_map<uint32, MagInstanceState> magStates;
 
 }
 
-std::vector<uint32> const MANTICRON_CUBE_DB_GUIDS = { 43157, 43158, 43159, 43160, 43161 };
-
-std::vector<CubeInfo> GetAllCubeInfosByDbGuids(Map* map, std::vector<uint32> const& cubeDbGuids)
+Unit* GetMagtheridon(Player* bot)
 {
+    if (!IsBossInProgress(bot, MAP_MAGTHERIDONS_LAIR, Id(MagBosses::DATA_MAGTHERIDON)))
+        return nullptr;
+
+    return FindThreatTarget(bot, "magtheridon");
+}
+
+std::vector<CubeInfo> GetManticronCubes(Player* bot)
+{
+    GuidVector const guids = FindGameObjectGuidsAround(
+        bot, MAGTHERIDON_SPAWN_POSITION, MAG_ROOM_SEARCH_RADIUS,
+        { Id(MagObjects::GO_MANTICRON_CUBE) });
+
     std::vector<CubeInfo> cubes;
-    if (!map)
-        return cubes;
-
-    for (uint32 dbGuid : cubeDbGuids)
+    cubes.reserve(guids.size());
+    for (ObjectGuid const& guid : guids)
     {
-        auto bounds = map->GetGameObjectBySpawnIdStore().equal_range(dbGuid);
-        if (bounds.first == bounds.second)
-            continue;
-
-        GameObject* go = bounds.first->second;
-        if (!go)
-            continue;
-
-        CubeInfo info;
-        info.guid = go->GetGUID();
-        info.x = go->GetPositionX();
-        info.y = go->GetPositionY();
-        info.z = go->GetPositionZ();
-        cubes.push_back(info);
+        if (GameObject* cube = ObjectAccessor::GetGameObject(*bot, guid))
+            cubes.push_back({ guid, cube->GetPositionX(), cube->GetPositionY() });
     }
 
     return cubes;
 }
 
-// Identify channelers by their database GUIDs
+// The Channelers all have the same entry, so the DB GUIDs are needed to tell them apart.
 Creature* GetChanneler(Player* bot, uint32 dbGuid)
 {
     Map* map = bot->GetMap();
@@ -74,36 +72,28 @@ Creature* GetChanneler(Player* bot, uint32 dbGuid)
     return channeler;
 }
 
-// Sorted by GUID so every warlock indexes the same abyssal.
+// Sorted by GUID so every warlock indexes the same Burning Abyssal.
 GuidVector FindBurningAbyssalGuids(Player* bot)
 {
-    constexpr float searchRadius = 100.0f;
-    std::list<Creature*> creatureList;
-    bot->GetCreatureListWithEntryInGrid(
-        creatureList, Id(MagNpcs::NPC_BURNING_ABYSSAL), searchRadius);
-
-    GuidVector guids;
-    guids.reserve(creatureList.size());
-    for (Creature* creature : creatureList)
-    {
-        if (creature && creature->IsAlive())
-            guids.push_back(creature->GetGUID());
-    }
+    GuidVector guids = FindCreatureGuidsAround(
+        bot, MAGTHERIDON_SPAWN_POSITION, MAG_ROOM_SEARCH_RADIUS,
+        { Id(MagNpcs::NPC_BURNING_ABYSSAL) });
 
     std::sort(guids.begin(), guids.end());
     return guids;
 }
 
-std::vector<Unit*> GetBurningAbyssals(PlayerbotAI* botAI)
+std::vector<Unit*> GetBurningAbyssals(Player* bot)
 {
-    GuidVector const& guids =
-        botAI->GetAiObjectContext()->GetValue<GuidVector>("mag burning abyssals")->RefGet();
+    GuidVector const& guids = GetInstanceObjectList(
+        MagState(bot->GetInstanceId()).burningAbyssals, MAG_CACHE_INTERVAL_MS, bot,
+        FindBurningAbyssalGuids);
 
     std::vector<Unit*> abyssals;
     abyssals.reserve(guids.size());
     for (ObjectGuid const guid : guids)
     {
-        Unit* abyssal = botAI->GetUnit(guid);
+        Creature* abyssal = ObjectAccessor::GetCreature(*bot, guid);
         if (abyssal && abyssal->IsAlive())
             abyssals.push_back(abyssal);
     }
@@ -116,6 +106,34 @@ bool IsMagtheridonActive(Unit* magtheridon)
     return magtheridon && !magtheridon->HasAura(Id(MagSpells::SPELL_SHADOW_CAGE));
 }
 
+bool IsAnyChannelerAlive(Player* bot)
+{
+    for (uint32 const dbGuid : { SOUTH_CHANNELER_DB_GUID, WEST_CHANNELER_DB_GUID,
+        EAST_CHANNELER_DB_GUID, NORTHWEST_CHANNELER_DB_GUID, NORTHEAST_CHANNELER_DB_GUID })
+    {
+        if (GetChanneler(bot, dbGuid))
+            return true;
+    }
+
+    return false;
+}
+
+// Magtheridon is released when the last Channeler dies, but he stays caged and unselectable for 3s.
+bool IsMagtheridonReleasePending(Player* bot, Unit* magtheridon)
+{
+    return magtheridon && !IsMagtheridonActive(magtheridon) && !IsAnyChannelerAlive(bot);
+}
+
+bool IsMagtheridonDpsHoldActive(Player* bot, Unit* magtheridon)
+{
+    if (!IsMagtheridonActive(magtheridon) || PlayerbotAI::IsMainTank(bot))
+        return false;
+
+    std::optional<uint32> const& holdStartMs =
+        MagState(magtheridon->GetInstanceId()).magDpsHoldStartMs;
+    return !holdStartMs || getMSTimeDiff(*holdStartMs, getMSTime()) <= MAG_DPS_HOLD_MS;
+}
+
 bool IsCubeClicker(Player* bot)
 {
     return MagState(bot->GetInstanceId()).botToCubeAssignments.contains(bot->GetGUID());
@@ -126,6 +144,16 @@ bool IsBlastNovaCasting(Unit* magtheridon)
     return magtheridon && magtheridon->FindCurrentSpellBySpellId(Id(MagSpells::SPELL_BLAST_NOVA));
 }
 
+bool IsBlastNovaInterimOver(uint32 instanceId)
+{
+    MagInstanceState const& state = MagState(instanceId);
+    if (!state.blastNovaStartMs)
+        return false;
+
+    uint32 const elapsedMs = getMSTimeDiff(*state.blastNovaStartMs, getMSTime());
+    return elapsedMs >= BLAST_NOVA_INTERIM_MS + state.blastNovaDelayMs;
+}
+
 bool IsCeilingCollapsed(Player* bot)
 {
     return MagState(bot->GetInstanceId()).ceilingCollapseApplied;
@@ -134,7 +162,7 @@ bool IsCeilingCollapsed(Player* bot)
 std::vector<Position> FindDebrisPositions(Player* bot)
 {
     constexpr float searchRadius = 150.0f;
-    return GetDynamicObjectPositions(bot, searchRadius, Id(MagSpells::SPELL_DEBRIS_SPAWN));
+    return GetDynamicObjectPositions(bot, searchRadius, Id(MagSpells::SPELL_DEBRIS_VISUAL));
 }
 
 bool GetActiveDebrisPosition(PlayerbotAI* botAI, Position& debris)
@@ -158,7 +186,7 @@ std::vector<GameObject*> GetActiveConflagrations(PlayerbotAI* botAI)
 {
     std::vector<GameObject*> blazes;
     auto const& gameObjects =
-        botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest game objects")->Get();
+        botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest game objects")->RefGet();
     for (auto const& goGuid : gameObjects)
     {
         GameObject* go = botAI->GetGameObject(goGuid);
@@ -203,8 +231,9 @@ bool MagResetInstance(uint32 instanceId)
         return false;
 
     MagInstanceState const& state = it->second;
-    bool const wasSet = state.magDpsWaitTimer || state.blastNovaTimer || state.lastBlastNovaState ||
-        state.ceilingCollapseApplied || !state.botToCubeAssignments.empty();
+    bool const wasSet = state.magDpsHoldStartMs || state.blastNovaStartMs ||
+        state.blastNovaDelayMs || state.wasCastingBlastNova || state.ceilingCollapseApplied ||
+        !state.botToCubeAssignments.empty();
 
     magStates.erase(it);
     return wasSet;

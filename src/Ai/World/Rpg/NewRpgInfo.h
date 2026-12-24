@@ -97,7 +97,16 @@ struct NewRpgInfo
     uint32 stuckTs{0};
     uint32 stuckAttempts{0};
     WorldPosition moveFarPos;
+    // Hash of the quest log at the last log-pressure scan.
+    uint64 pressureLogKey{0};
     // END MOVE_FAR
+
+    // QUEST GIVER
+    ObjectGuid questGiver;  // giver the bot is walking to or talking with
+    uint32 questGiverSince{0};
+    uint32 questGiverLastTry{0};
+    GuidSet ignoredQuestGivers;  // skipped until the next IDLE
+    // END QUEST GIVER
 
     using RpgData = std::variant<
         Idle,
@@ -114,6 +123,7 @@ struct NewRpgInfo
     RpgData data;
 
     NewRpgStatus GetStatus();
+    static char const* StatusName(NewRpgStatus status);
     static NewRpgStatus StatusFromString(std::string const& name);
     bool HasStatusPersisted(uint32 maxDuration) { return GetMSTimeDiffToNow(startT) > maxDuration; }
     void ChangeToGoGrind(WorldPosition pos);
@@ -138,8 +148,6 @@ enum class QuestDropReason : uint8
     NotWorth,
     NotCapable,
     Failed,
-    OtherZone,
-    ClassOrHoliday,
     LogFull,
     Count
 };
@@ -163,10 +171,6 @@ inline char const* QuestDropReasonName(QuestDropReason reason)
             return "not_capable";
         case QuestDropReason::Failed:
             return "failed";
-        case QuestDropReason::OtherZone:
-            return "other_zone";
-        case QuestDropReason::ClassOrHoliday:
-            return "class_or_holiday";
         case QuestDropReason::LogFull:
             return "log_full";
         default:

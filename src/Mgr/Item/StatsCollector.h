@@ -10,6 +10,8 @@
 #include "ItemTemplate.h"
 #include "SpellInfo.h"
 
+class Player;
+
 struct ScalingStatDistributionEntry;
 struct ScalingStatValuesEntry;
 
@@ -46,9 +48,12 @@ enum StatsType : uint8
     // Stats for weapon dps
     STATS_TYPE_MELEE_DPS,
     STATS_TYPE_RANGED_DPS,
+    // Threat reduction in percent (+2% threat counts as -2) and resistance to all magic schools
+    STATS_TYPE_THREAT_REDUCTION,
+    STATS_TYPE_RESISTANCE,
     // Bonus for unrecognized stats
     STATS_TYPE_BONUS,
-    STATS_TYPE_MAX = 26
+    STATS_TYPE_MAX = 28
 };
 
 enum CollectorType : uint8
@@ -65,7 +70,7 @@ enum CollectorType : uint8
 class StatsCollector
 {
 public:
-    StatsCollector(CollectorType type, int32 cls = -1, int32 lvl = -1);
+    StatsCollector(CollectorType type, int32 cls = -1, int32 lvl = -1, Player* player = nullptr);
     StatsCollector(StatsCollector& stats) = default;
     void Reset();
     void CollectItemStats(ItemTemplate const* proto);
@@ -82,17 +87,25 @@ private:
     void CollectItemStatValues(ItemTemplate const* proto, ScalingStatDistributionEntry const* ssd,
                                ScalingStatValuesEntry const* ssv);
     void CollectByItemStatType(uint32 itemStatType, int32 val);
+    void CollectMagicResistance(uint32 schoolMask, float val);
     bool SpecialSpellFilter(uint32 spellId);
     bool SpecialEnchantFilter(uint32 enchantSpellId);
 
     void HandleApplyAura(SpellEffectInfo const& effectInfo, SpellInfo const* spellInfo, float multiplier,
-                         bool canNextTrigger, Milliseconds triggerCooldown);
+                         bool canNextTrigger, Milliseconds triggerCooldown, bool permanent);
     float AverageValue(SpellEffectInfo const& effectInfo, SpellInfo const* spellInfo);
+
+    // Gets the value of the buff that a core script casts on proc. The spell_proc cooldown sets the uptime.
+    void CollectScriptedProcBuff(uint32 procSpellId, uint32 buffSpellId, float multiplier = 1.0f);
+    bool ApplyScriptedProcValues(uint32 spellId);
+    // For spell_item_trinket_stack procs: gets the value of the trigger spell over stacks x ICD.
+    void CollectStackTriggerProc(uint32 procSpellId, uint32 triggerSpellId);
 
 private:
     CollectorType type_;
     uint32 cls_;
     int32 lvl_;
+    Player* player_ = nullptr;
 };
 
 #endif

@@ -5,6 +5,7 @@ on:
     branches: [ "master", "test-staging" ]
   pull_request:
     branches: [ "master", "test-staging" ]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 concurrency:
   group: "windows-build-${{ github.event.pull_request.number || github.ref }}"
@@ -12,6 +13,7 @@ concurrency:
 
 jobs:
   windows-build:
+    if: '!github.event.pull_request.draft'
     strategy:
       fail-fast: false
       matrix:
@@ -31,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: 'mod-playerbots/azerothcore-wotlk'
-          ref: ${{ (github.base_ref || github.ref_name) == 'test-staging' && 'test-staging' || 'Playerbot' }}
+          ref: ${{ (github.head_ref == 'test-staging' || (github.base_ref || github.ref_name) == 'test-staging') && 'test-staging' || 'Playerbot' }}
           path: a
 
       - name: Checkout Playerbot Module
@@ -56,10 +58,10 @@ jobs:
 
           exit $LASTEXITCODE
 
-      - name: Install Boost and Ninja
+      - name: Install Boost, Ninja and unzip
         shell: powershell
         run: |
-          choco install ninja -y --no-progress
+          choco install ninja unzip -y --no-progress
           choco install boost-msvc-14.3 --version=1.87.0 -y --no-progress
 
       - name: Prepare OpenSSL from runner image

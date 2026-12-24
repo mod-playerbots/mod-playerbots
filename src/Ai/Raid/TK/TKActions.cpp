@@ -58,6 +58,11 @@ bool TempestKeepClearStaleFallingFlagAction::Execute(Event /*event*/)
     return true;
 }
 
+bool TempestKeepAssignClassRolesAction::Execute(Event /*event*/)
+{
+    return UpdateTkClassRoles(botAI);
+}
+
 bool TempestKeepTankPositionAction::MoveToTankPosition(
     Unit* target, Position const& position, float tolerance, bool shouldAttack)
 {
@@ -74,7 +79,7 @@ bool TempestKeepTankPositionAction::MoveToTankPosition(
         return false;
 
     return MoveTo(
-        TK_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_TEMPEST_KEEP, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -153,7 +158,7 @@ bool AlarBossTanksMoveBetweenPlatformsAction::Execute(Event event)
     }
 
     return MoveTo(
-        TK_MAP_ID, target.GetPositionX(), target.GetPositionY(), target.GetPositionZ(),
+        MAP_TEMPEST_KEEP, target.GetPositionX(), target.GetPositionY(), target.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -179,7 +184,7 @@ bool AlarMeleeDpsMoveBetweenPlatformsAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        TK_MAP_ID, target.GetPositionX(), target.GetPositionY(), target.GetPositionZ(),
+        MAP_TEMPEST_KEEP, target.GetPositionX(), target.GetPositionY(), target.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -212,7 +217,7 @@ bool AlarRangedAndEmberTankMoveUnderPlatformsAction::Execute(Event /*event*/)
         return false;
 
     return MoveInside(
-        TK_MAP_ID, position.GetPositionX(), position.GetPositionY(),
+        MAP_TEMPEST_KEEP, position.GetPositionX(), position.GetPositionY(),
         position.GetPositionZ(), distFromTarget, MovementPriority::MOVEMENT_COMBAT);
 }
 
@@ -244,7 +249,7 @@ bool AlarAssistTanksPickUpEmbersAction::HandlePhase1Embers(Unit* alar)
     if (!bot->IsWithinMeleeRange(ember))
     {
         return MoveTo(
-            TK_MAP_ID, ember->GetPositionX(), ember->GetPositionY(), ember->GetPositionZ(),
+            MAP_TEMPEST_KEEP, ember->GetPositionX(), ember->GetPositionY(), ember->GetPositionZ(),
             false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
     }
 
@@ -270,7 +275,7 @@ bool AlarAssistTanksPickUpEmbersAction::HandlePhase1Embers(Unit* alar)
         return false;
 
     return MoveTo(
-        TK_MAP_ID, targetX, targetY, position.GetPositionZ(), false, false,
+        MAP_TEMPEST_KEEP, targetX, targetY, position.GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -346,14 +351,14 @@ bool AlarJumpFromPlatformAction::Execute(Event /*event*/)
         Position const ground = GetClosestGroundPosition(bot->GetPosition());
         bot->CastStop();
         return JumpTo(
-            TK_MAP_ID, ground.GetPositionX(), ground.GetPositionY(), ground.GetPositionZ(),
+            MAP_TEMPEST_KEEP, ground.GetPositionX(), ground.GetPositionY(), ground.GetPositionZ(),
             MovementPriority::MOVEMENT_FORCED);
     }
 
     if (IsFirstAlarTank(bot))
     {
         return MoveTo(
-            TK_MAP_ID, ALAR_SW_RAMP_BASE.GetPositionX(), ALAR_SW_RAMP_BASE.GetPositionY(),
+            MAP_TEMPEST_KEEP, ALAR_SW_RAMP_BASE.GetPositionX(), ALAR_SW_RAMP_BASE.GetPositionY(),
             ALAR_SW_RAMP_BASE.GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, false);
     }
@@ -361,7 +366,7 @@ bool AlarJumpFromPlatformAction::Execute(Event /*event*/)
     if (IsSecondAlarTank(bot))
     {
         return MoveTo(
-            TK_MAP_ID, ALAR_SE_RAMP_BASE.GetPositionX(), ALAR_SE_RAMP_BASE.GetPositionY(),
+            MAP_TEMPEST_KEEP, ALAR_SE_RAMP_BASE.GetPositionX(), ALAR_SE_RAMP_BASE.GetPositionY(),
             ALAR_SE_RAMP_BASE.GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, false);
     }
@@ -369,7 +374,7 @@ bool AlarJumpFromPlatformAction::Execute(Event /*event*/)
     if (PlayerbotAI::IsTank(bot))
     {
         return MoveTo(
-            TK_MAP_ID, ALAR_POINT_MIDDLE.GetPositionX(), ALAR_POINT_MIDDLE.GetPositionY(),
+            MAP_TEMPEST_KEEP, ALAR_POINT_MIDDLE.GetPositionX(), ALAR_POINT_MIDDLE.GetPositionY(),
             ALAR_POINT_MIDDLE.GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, false);
     }
@@ -377,7 +382,7 @@ bool AlarJumpFromPlatformAction::Execute(Event /*event*/)
     if (PlayerbotAI::IsMelee(bot)) // Melee dps
     {
         return MoveTo(
-            TK_MAP_ID, ALAR_ROOM_S_CENTER.GetPositionX(), ALAR_ROOM_S_CENTER.GetPositionY(),
+            MAP_TEMPEST_KEEP, ALAR_ROOM_S_CENTER.GetPositionX(), ALAR_ROOM_S_CENTER.GetPositionY(),
             ALAR_ROOM_S_CENTER.GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, false);
     }
@@ -385,7 +390,7 @@ bool AlarJumpFromPlatformAction::Execute(Event /*event*/)
     // Ranged
     constexpr float distFromPos = 10.0f;
     return MoveInside(
-        TK_MAP_ID, ALAR_POINT_MIDDLE.GetPositionX(), ALAR_POINT_MIDDLE.GetPositionY(),
+        MAP_TEMPEST_KEEP, ALAR_POINT_MIDDLE.GetPositionX(), ALAR_POINT_MIDDLE.GetPositionY(),
         ALAR_POINT_MIDDLE.GetPositionZ(), distFromPos, MovementPriority::MOVEMENT_FORCED);
 }
 
@@ -409,7 +414,7 @@ bool AlarMoveAwayFromRebirthAction::Execute(Event /*event*/)
         Position const ground = GetClosestGroundPosition(bot->GetPosition());
         bot->CastStop();
         return JumpTo(
-            TK_MAP_ID, ground.GetPositionX(), ground.GetPositionY(), ground.GetPositionZ(),
+            MAP_TEMPEST_KEEP, ground.GetPositionX(), ground.GetPositionY(), ground.GetPositionZ(),
             MovementPriority::MOVEMENT_FORCED);
     }
 
@@ -424,7 +429,7 @@ bool AlarMoveAwayFromRebirthAction::Execute(Event /*event*/)
     float const targetY = ALAR_ROOM_CENTER.GetPositionY() + std::sin(angle) * safeDistance;
 
     return MoveTo(
-        TK_MAP_ID, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
+        MAP_TEMPEST_KEEP, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -472,7 +477,7 @@ bool AlarAvoidFlamePatchesAndDiveBombsAction::AvoidFlamePatch()
             Position safestPos = FindSafestNearbyPosition(flamePatches, avoidRadius);
             bot->CastStop();
             return MoveTo(
-                TK_MAP_ID, safestPos.GetPositionX(), safestPos.GetPositionY(),
+                MAP_TEMPEST_KEEP, safestPos.GetPositionX(), safestPos.GetPositionY(),
                 safestPos.GetPositionZ(), false, false, false, false,
                 MovementPriority::MOVEMENT_FORCED, true, false);
         }
@@ -735,7 +740,7 @@ bool VoidReaverAvoidArcaneOrbAction::Execute(Event /*event*/)
     {
         Position const& chosen = bestCandidates[urand(0, bestCandidates.size() - 1)];
         return MoveTo(
-            TK_MAP_ID, chosen.GetPositionX(), chosen.GetPositionY(), chosen.GetPositionZ(),
+            MAP_TEMPEST_KEEP, chosen.GetPositionX(), chosen.GetPositionY(), chosen.GetPositionZ(),
             false, false, false, true, MovementPriority::MOVEMENT_FORCED, true, false);
     }
 
@@ -794,7 +799,7 @@ std::vector<Player*> HighAstromancerSolarianTargetSolariumPriestsAction::GetMele
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != TK_MAP_ID ||
+        if (!member || !member->IsAlive() || member->GetMapId() != MAP_TEMPEST_KEEP ||
             !GET_PLAYERBOT_AI(member))
         {
             continue;
@@ -860,7 +865,7 @@ bool KaelthasSunstriderMisdirectAdvisorsToTanksAction::Execute(Event /*event*/)
     {
         Player* member = ref->GetSource();
         if (member && member->IsAlive() && member->getClass() == CLASS_HUNTER &&
-            member->GetMapId() == TK_MAP_ID && GET_PLAYERBOT_AI(member))
+            member->GetMapId() == MAP_TEMPEST_KEEP && GET_PLAYERBOT_AI(member))
         {
             hunters.push_back(member);
         }
@@ -953,6 +958,13 @@ bool KaelthasSunstriderWarlockTankPositionCapernianAction::Execute(Event /*event
             return true;
     }
 
+    if (bot->GetPowerPct(POWER_MANA) < CAPERNIAN_LIFE_TAP_MANA_PCT &&
+        bot->GetHealthPct() > CAPERNIAN_LIFE_TAP_HEALTH_PCT &&
+        botAI->CanCastSpell("life tap", bot) && botAI->CastSpell("life tap", bot))
+    {
+        return true;
+    }
+
     return botAI->CanCastSpell(searingPain, capernian) &&
         botAI->CastSpell(searingPain, capernian);
 }
@@ -1005,7 +1017,7 @@ bool KaelthasSunstriderSpreadAndMoveAwayFromCapernianAction::RangedBotsDisperse(
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != TK_MAP_ID || !GET_PLAYERBOT_AI(member) ||
+        if (!member || member->GetMapId() != MAP_TEMPEST_KEEP || !GET_PLAYERBOT_AI(member) ||
             !PlayerbotAI::IsRanged(member))
         {
             continue;
@@ -1052,7 +1064,7 @@ bool KaelthasSunstriderSpreadAndMoveAwayFromCapernianAction::RangedBotsDisperse(
 
     bot->CastStop();
     return MoveTo(
-        TK_MAP_ID, targetX, targetY, targetZ, false, false, false, false,
+        MAP_TEMPEST_KEEP, targetX, targetY, targetZ, false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1084,7 +1096,7 @@ bool KaelthasSunstriderHandleAdvisorRolesInPhase3Action::Execute(Event /*event*/
         return false;
 
     return MoveTo(
-        TK_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        MAP_TEMPEST_KEEP, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1099,10 +1111,10 @@ bool KaelthasSunstriderAssignAdvisorDpsPriorityAction::Execute(Event /*event*/)
     if (!kaelthas)
         return false;
 
-    uint32 const phase = GetKaelthasTkPhase(kaelthas);
-    if (phase == PHASE_NONE)
-        return false;
+    // Select a target without attacking while the DPS hold is active.
+    bool const isDpsHeld = IsKaelthasAdvisorDpsHoldActive(botAI, kaelthas);
 
+    uint32 const phase = GetKaelthasTkPhase(kaelthas);
     bool const isPhase3 = phase == PHASE_ALL_ADVISORS;
     bool const isActiveCapernianTank = isPhase3 && IsCapernianTank(bot);
 
@@ -1161,7 +1173,7 @@ bool KaelthasSunstriderAssignAdvisorDpsPriorityAction::Execute(Event /*event*/)
         return false;
 
     if (AI_VALUE(Unit*, "current target") != target)
-        return Attack(target);
+        return isDpsHeld ? SelectTarget(botAI, target) : Attack(target);
 
     if (target != telonicus || telonicus->GetVictim() == bot)
         return false;
@@ -1185,7 +1197,7 @@ bool KaelthasSunstriderAssignAdvisorDpsPriorityAction::MeleeDpsPositionOutsideBo
         return false;
 
     return MoveTo(
-        TK_MAP_ID, targetX, targetY, telonicus->GetPositionZ(), false, false,
+        MAP_TEMPEST_KEEP, targetX, targetY, telonicus->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -1213,18 +1225,18 @@ bool KaelthasSunstriderManageAdvisorDpsTimerAction::Execute(Event /*event*/)
     if (!kaelthas)
         return false;
 
-    std::optional<uint32>& waitStart = TkState(kaelthas->GetInstanceId()).advisorDpsWaitTimer;
+    std::optional<uint32>& holdStart = TkState(kaelthas->GetInstanceId()).advisorDpsHoldTimer;
 
     if (advisorAtFullHp)
     {
-        waitStart = ADVISOR_DPS_WAIT_NOT_STARTED;
+        holdStart = ADVISOR_DPS_HOLD_NOT_STARTED;
         return false;
     }
 
-    if (!waitStart || *waitStart != ADVISOR_DPS_WAIT_NOT_STARTED)
+    if (!holdStart || *holdStart != ADVISOR_DPS_HOLD_NOT_STARTED)
         return false;
 
-    waitStart = getMSTime();
+    holdStart = getMSTime();
     return true;
 }
 
@@ -1310,16 +1322,13 @@ bool KaelthasSunstriderAssignLegendaryWeaponDpsPriorityAction::Execute(Event /*e
 
     if (!target)
     {
-        if (!skippedForAxe)
+        bool const isOnAxe = isMeleeDps && axe && AI_VALUE(Unit*, "current target") == axe;
+        if (!skippedForAxe && !isOnAxe)
             return didAvoidDevastation;
 
         // If every weapon still standing is inside the axe's reach, then melee should hold and
         // attack nothing rather than end up in Whirlwind range.
-        bot->AttackStop();
-        bot->InterruptSpell(CURRENT_MELEE_SPELL);
-        bot->CastStop();
-        context->GetValue<Unit*>("current target")->Set(nullptr);
-        bot->SetSelection(ObjectGuid());
+        StandDown(botAI);
         return true;
     }
 
@@ -1344,15 +1353,10 @@ bool KaelthasSunstriderAssignLegendaryWeaponDpsPriorityAction::HandleDevastation
             result = MoveAway(axe, safeDistance - currentDistance);
     }
 
+    // Just in case melee ends up on the axe despite the priority list leaving them off. The
+    // priority loop then picks the next weapon.
     if (isMeleeDps && AI_VALUE(Unit*, "current target") == axe)
-    {
-        // Just in case melee ends up on the axe despite the priority list leaving them off
-        bot->AttackStop();
-        bot->InterruptSpell(CURRENT_MELEE_SPELL);
-        bot->CastStop();
-        context->GetValue<Unit*>("current target")->Set(nullptr);
-        bot->SetSelection(ObjectGuid());
-    }
+        StandDown(botAI);
 
     return result;
 }
@@ -1485,8 +1489,18 @@ bool KaelthasSunstriderLootLegendaryWeaponsAction::LootWeapon(uint32 weaponEntry
         float const targetY = weapon->GetPositionY() + std::sin(angle) * targetDist;
 
         return MoveTo(
-            TK_MAP_ID, targetX, targetY, bot->GetPositionZ(), false, false,
+            MAP_TEMPEST_KEEP, targetX, targetY, bot->GetPositionZ(), false, false,
             false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+    }
+
+    // OpenLootAction returns true for a bare stop or dismount without opening the loot.
+    if (bot->isMoving() || bot->IsMounted())
+    {
+        if (bot->isMoving())
+            bot->StopMoving();
+        if (bot->IsMounted())
+            bot->RemoveAurasByType(SPELL_AURA_MOUNTED);
+        return false;
     }
 
     OpenLootAction open(botAI);
@@ -1957,8 +1971,9 @@ bool KaelthasSunstriderBreakMindControlAction::Execute(Event /*event*/)
     if (!bot->IsWithinMeleeRange(mcTarget))
     {
         return MoveTo(
-            TK_MAP_ID, mcTarget->GetPositionX(), mcTarget->GetPositionY(), mcTarget->GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+            MAP_TEMPEST_KEEP, mcTarget->GetPositionX(), mcTarget->GetPositionY(),
+            mcTarget->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+            true, false);
     }
 
     char const* spell = nullptr;
@@ -2200,6 +2215,12 @@ bool KaelthasSunstriderSpreadOutInMidairAction::HoverAndSpread()
         return false;
 
     return MoveTo(
-        TK_MAP_ID, targetX, targetY, targetZ, false, false, false, true,
+        MAP_TEMPEST_KEEP, targetX, targetY, targetZ, false, false, false, true,
         MovementPriority::MOVEMENT_FORCED, false, false);
+}
+
+bool KaelthasSunstriderAnnounceClassRolesAction::Execute(Event /*event*/)
+{
+    return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP) &&
+        UpdateKaelthasClassRoleAnnouncement(botAI);
 }

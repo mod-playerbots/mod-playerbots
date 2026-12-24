@@ -14,10 +14,8 @@ using namespace EncounterHelpers;
 
 bool MagtheridonNoEncounterInProgressTrigger::IsActive()
 {
-    if (IsEncounterInProgress(bot, MAG_MAP_ID))
-        return false;
-
-    return IsMechanicTrackerBot(bot, MAG_MAP_ID);
+    return !IsEncounterInProgress(bot, MAP_MAGTHERIDONS_LAIR) &&
+        IsMechanicTrackerBot(bot, MAP_MAGTHERIDONS_LAIR);
 }
 
 bool MagtheridonMainTankShouldTankChannelersTrigger::IsActiveInEncounter()
@@ -25,15 +23,12 @@ bool MagtheridonMainTankShouldTankChannelersTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsMainTank(bot))
         return false;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     return magtheridon && !IsMagtheridonActive(magtheridon);
 }
 
 bool MagtheridonAssistTanksShouldTankChannelersTrigger::IsActiveInEncounter()
 {
-    if (!AI_VALUE2(Unit*, "find target", "magtheridon"))
-        return false;
-
     if (GetChanneler(bot, NORTHWEST_CHANNELER_DB_GUID) &&
         PlayerbotAI::IsAssistTankOfIndex(bot, 0, true))
     {
@@ -46,23 +41,32 @@ bool MagtheridonAssistTanksShouldTankChannelersTrigger::IsActiveInEncounter()
 
 bool MagtheridonHunterShouldMisdirectChannelersTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "magtheridon"))
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     return GetChanneler(bot, WEST_CHANNELER_DB_GUID) || GetChanneler(bot, EAST_CHANNELER_DB_GUID);
 }
 
-bool MagtheridonShouldAssignDpsPriorityTrigger::IsActiveInEncounter()
+bool MagtheridonShouldFocusAttacksOnChannelersTrigger::IsActiveInEncounter()
 {
-    return !PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "magtheridon");
+    if (!IsAnyChannelerAlive(bot))
+        return false;
+
+    // A tank runs this action only to mark the Channelers, and only if it is the mechanic tracker.
+    // Tanks have their own actions for attacking the Channelers.
+    return !PlayerbotAI::IsTank(bot) || IsMechanicTrackerBot(bot, MAP_MAGTHERIDONS_LAIR);
+}
+
+bool MagtheridonDpsHoldIsActiveTrigger::IsActiveInEncounter()
+{
+    Unit* magtheridon = GetMagtheridon(bot);
+    return magtheridon && IsMagtheridonDpsHoldActive(bot, magtheridon) &&
+        !IsAnyChannelerAlive(bot);
 }
 
 bool MagtheridonBurningAbyssalSpawnedTrigger::IsActiveInEncounter()
 {
-    return bot->getClass() == CLASS_WARLOCK && !GetBurningAbyssals(botAI).empty();
+    return bot->getClass() == CLASS_WARLOCK && !GetBurningAbyssals(bot).empty();
 }
 
 bool MagtheridonShouldBeTankedTrigger::IsActiveInEncounter()
@@ -70,11 +74,11 @@ bool MagtheridonShouldBeTankedTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon || !IsMagtheridonActive(magtheridon))
         return false;
 
-    // Include an assist tank that pulls aggro
+    // This includes an assist tank that pulls aggro.
     return magtheridon->GetVictim() == bot || PlayerbotAI::IsMainTank(bot);
 }
 
@@ -83,27 +87,20 @@ bool MagtheridonRangedShouldSpreadTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     if (!magtheridon || !IsMagtheridonActive(magtheridon) || magtheridon->GetVictim() == bot)
         return false;
 
     if (!IsCubeClicker(bot))
         return true;
 
-    std::optional<uint32> const& blastNovaTimer =
-        MagState(magtheridon->GetInstanceId()).blastNovaTimer;
-    if (!blastNovaTimer)
-        return true;
-
-    return getMSTimeDiff(*blastNovaTimer, getMSTime()) < BLAST_NOVA_INTERIM_MS;
+    return !IsBlastNovaInterimOver(magtheridon->GetInstanceId());
 }
 
 bool MagtheridonStandingInDebrisTrigger::IsActiveInEncounter()
 {
-    if (!IsCeilingCollapsed(bot) || !AI_VALUE2(Unit*, "find target", "magtheridon"))
-        return false;
-
-    return IsPositionInActiveDebris(botAI, bot->GetPositionX(), bot->GetPositionY());
+    return IsCeilingCollapsed(bot) &&
+        IsPositionInActiveDebris(botAI, bot->GetPositionX(), bot->GetPositionY());
 }
 
 bool MagtheridonIncomingBlastNovaTrigger::IsActiveInEncounter()
@@ -111,15 +108,15 @@ bool MagtheridonIncomingBlastNovaTrigger::IsActiveInEncounter()
     if (!IsCubeClicker(bot))
         return false;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     return magtheridon && IsMagtheridonActive(magtheridon);
 }
 
 bool MagtheridonShouldManageTimersAndAssignmentsTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, MAG_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_MAGTHERIDONS_LAIR))
         return false;
 
-    Unit* magtheridon = AI_VALUE2(Unit*, "find target", "magtheridon");
+    Unit* magtheridon = GetMagtheridon(bot);
     return magtheridon && IsMagtheridonActive(magtheridon);
 }

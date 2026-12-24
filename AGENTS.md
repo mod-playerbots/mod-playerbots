@@ -6,7 +6,7 @@ AzerothCore CMake tree, and backed by MySQL.
 
 Design philosophy: **stability, performance, and predictability over behavioral
 realism.** Every action, trigger, and value runs per bot, per tick, across
-thousands of bots. Default behaviour must be cheap; expensive behaviour is opt-in.
+thousands of bots.
 
 The module is its own repository, checked out at `modules/mod-playerbots/` inside
 an AzerothCore fork. The fork's `AGENTS.md` and `.agents/docs/` apply as a base;
@@ -44,6 +44,8 @@ Read the matching doc(s) BEFORE starting the task:
   also `.agents/docs/ai-engine.md`
 - Creating or modifying SQL, or adding bot chat text → `.agents/docs/sql-guidelines.md`
 - Reviewing a changeset or PR → `.agents/docs/code-review.md`
+- Touching the travel graph (`src/Mgr/Travel/`, the travel node SQL) →
+  `.agents/docs/systems/travel-nodes.md`
 - Self-reviewing, or opening or updating a PR → also `.agents/docs/self-review-rules.md`
 - Writing a commit, or opening or updating a PR → `.agents/docs/pull-requests.md`;
   the `pr-title` skill proposes titles, the body is human-authored
@@ -80,8 +82,12 @@ Read the matching doc(s) BEFORE starting the task:
   login paths on the world thread are the exception.
 - **Shared code must not branch on strategy names**, and one action does one job.
 - **Bot chat is translatable** via `GetBotTextOrDefault` plus a translation SQL update.
-- **Expensive or behaviour-changing features are opt-in** via `playerbots.conf.dist`.
-  Shared-code changes that ship alongside a gated feature are reviewed as if the
+- **Config options are for choices server owners will want to make**, such as
+  turning a default behaviour off or tuning it. A change to default behaviour does
+  not need one. Judge the change itself: if it is wrong, fix it; if it costs too
+  much, measure it with `pmon` and make it cheaper. When a PR does add an option,
+  ask whether owners will really want to change that setting. Shared-code changes
+  that ship alongside an existing off-by-default feature are reviewed as if the
   feature were off, because for most servers it will be.
 
 ## Persisting lessons

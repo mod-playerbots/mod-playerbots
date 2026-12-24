@@ -12,6 +12,7 @@
 #include "Playerbots.h"
 #include "SSCActions.h"
 #include "SSCHelpers.h"
+#include "ThreatHelpers.h"
 
 using namespace SscHelpers;
 using namespace EncounterHelpers;
@@ -23,12 +24,19 @@ bool SscNoEncounterInProgressTrigger::IsActive()
     return !IsEncounterInProgress(bot, SSC_MAP_ID);
 }
 
+bool SscClassRolesShouldBeAssignedTrigger::IsActive()
+{
+    return IsMechanicTrackerBot(bot, SSC_MAP_ID);
+}
+
 bool SscHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", _bossName);
+    // Karathress's Misdirections start on Tidalvess, the first council member in the kill order.
+    Unit* boss = GetEncounterBossId() == SscBosses::DATA_FATHOM_LORD_KARATHRESS ?
+        GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_TIDALVESS) : GetEncounterBoss();
     return boss && boss->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT;
 }
 
@@ -45,7 +53,7 @@ bool GreyheartTidecallerWaterElementalTotemSpawnedTrigger::IsActive()
     if (IsEncounterInProgress(bot, SSC_MAP_ID) || !PlayerbotAI::IsDps(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "greyheart tidecaller"))
+    if (!FindThreatTarget(bot, "greyheart tidecaller"))
         return false;
 
     return GetWaterElementalTotem(botAI) && !IsSkullOnWaterElementalTotem(botAI);
@@ -55,14 +63,12 @@ bool GreyheartTidecallerWaterElementalTotemSpawnedTrigger::IsActive()
 
 bool HydrossTheUnstableShouldBeTankedByFrostTankTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "hydross the unstable") &&
-        IsHydrossFrostTank(bot);
+    return IsHydrossFrostTank(bot);
 }
 
 bool HydrossTheUnstableShouldBeTankedByNatureTankTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "hydross the unstable") &&
-        IsHydrossNatureTank(bot);
+    return IsHydrossNatureTank(bot);
 }
 
 bool HydrossTheUnstableRangedShouldSpreadInFrostPhaseTrigger::IsActiveInEncounter()
@@ -70,7 +76,7 @@ bool HydrossTheUnstableRangedShouldSpreadInFrostPhaseTrigger::IsActiveInEncounte
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* hydross = AI_VALUE2(Unit*, "find target", "hydross the unstable");
+    Unit* hydross = GetEncounterBoss();
     if (!hydross || !IsHydrossInFrostPhase(hydross))
         return false;
 
@@ -80,58 +86,60 @@ bool HydrossTheUnstableRangedShouldSpreadInFrostPhaseTrigger::IsActiveInEncounte
 
 bool HydrossTheUnstableShouldMisdirectUponPhaseChangeTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
-    Unit* hydross = AI_VALUE2(Unit*, "find target", "hydross the unstable");
+    Unit* hydross = GetEncounterBoss();
     if (!hydross)
         return false;
 
     return IsHydrossInFrostPhase(hydross) ? HasNoMarkOfHydross(bot) : HasNoMarkOfCorruption(bot);
 }
 
-bool HydrossTheUnstableAggroResetsUponPhaseChangeTrigger::IsActiveInEncounter()
+bool HydrossTheUnstableDpsHoldIsActiveTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsDps(bot))
-        return false;
-
-    Unit* hydross = AI_VALUE2(Unit*, "find target", "hydross the unstable");
+    Unit* hydross = GetEncounterBoss();
     if (!hydross)
         return false;
+
+    // Each phase tank stops attacking for its entire off-phase, but never in its assigned phase.
+    bool const isFrostPhase = IsHydrossInFrostPhase(hydross);
+    if (IsHydrossFrostTank(bot))
+        return !isFrostPhase;
+    if (IsHydrossNatureTank(bot))
+        return isFrostPhase;
 
     HydrossDpsHoldWindow const window = GetHydrossDpsHoldWindow(hydross);
-    return window == HydrossDpsHoldWindow::BeforePhaseChange ||
-        (window == HydrossDpsHoldWindow::AfterPhaseChange && bot->getClass() != CLASS_HUNTER);
-}
-
-bool HydrossTheUnstableOffPhaseTankAttackingTrigger::IsActiveInEncounter()
-{
-    if (!PlayerbotAI::IsTank(bot))
+    if (window == HydrossDpsHoldWindow::None)
         return false;
 
-    Unit* hydross = AI_VALUE2(Unit*, "find target", "hydross the unstable");
-    if (!hydross)
-        return false;
+    // Add tanks are held off Hydross only, in both windows.
+    if (IsHydrossAddTank(bot))
+        return true;
 
-    bool const isOffPhaseTank =
-        IsHydrossInFrostPhase(hydross) ? IsHydrossNatureTank(bot) : IsHydrossFrostTank(bot);
-    if (!isOffPhaseTank)
-        return false;
-
-    return bot->GetVictim() == hydross || AI_VALUE(Unit*, "current target") == hydross;
+    // Hunters aren't stopped after a phase change so they can use Misdirection.
+    return window == HydrossDpsHoldWindow::BeforePhaseChange || bot->getClass() != CLASS_HUNTER;
 }
 
 bool HydrossTheUnstableShouldManagePhaseTimersTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, SSC_MAP_ID) &&
-        AI_VALUE2(Unit*, "find target", "hydross the unstable");
+    return IsMechanicTrackerBot(bot, SSC_MAP_ID);
+}
+
+bool HydrossTheUnstableShouldManagePetAggressionTrigger::IsActiveInEncounter()
+{
+    if (!HasControllableMinion(bot))
+        return false;
+
+    Unit* hydross = GetEncounterBoss();
+    return hydross && IsMinionStanceWrongForHold(bot, IsHydrossPetHoldActive(hydross));
 }
 
 // The Lurker Below
 
 bool TheLurkerBelowSpoutIsActiveTrigger::IsActiveInEncounter()
 {
-    Unit* lurker = AI_VALUE2(Unit*, "find target", "the lurker below");
+    Unit* lurker = GetEncounterBoss();
     return lurker && IsLurkerSpouting(lurker);
 }
 
@@ -140,7 +148,7 @@ bool TheLurkerBelowShouldBeTankedTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* lurker = AI_VALUE2(Unit*, "find target", "the lurker below");
+    Unit* lurker = GetEncounterBoss();
     if (!lurker || !IsLurkerSurfacedAndCalm(lurker))
         return false;
 
@@ -152,7 +160,7 @@ bool TheLurkerBelowRangedShouldSpreadTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* lurker = AI_VALUE2(Unit*, "find target", "the lurker below");
+    Unit* lurker = GetEncounterBoss();
     return lurker && IsLurkerSurfacedAndCalm(lurker);
 }
 
@@ -161,7 +169,7 @@ bool TheLurkerBelowGuardiansShouldBeTankedTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* lurker = AI_VALUE2(Unit*, "find target", "the lurker below");
+    Unit* lurker = GetEncounterBoss();
     if (!lurker || lurker->getStandState() != UNIT_STAND_STATE_SUBMERGED)
         return false;
 
@@ -181,12 +189,10 @@ bool TheLurkerBelowMeleeCannotReachTargetTrigger::IsActiveInEncounter()
     if (!target || bot->IsWithinMeleeRange(target))
         return false;
 
-    Unit* lurker = AI_VALUE2(Unit*, "find target", "the lurker below");
+    Unit* lurker = GetEncounterBoss();
     if (!lurker || IsLurkerSpouting(lurker))
         return false;
 
-    // Stuck: still, with its target out of melee range. Also a bot still running to an add once
-    // its target is Lurker; the move to him is forced, so once under way this stops firing.
     if (!bot->isMoving())
         return true;
 
@@ -194,7 +200,7 @@ bool TheLurkerBelowMeleeCannotReachTargetTrigger::IsActiveInEncounter()
         AI_VALUE(LastMovement&, "last movement").priority < MovementPriority::MOVEMENT_FORCED;
 }
 
-// Bots can "fall" into the water when crossing between islets.
+// Bots have big problems with water and can "fall" under the surface when crossing between islets.
 bool TheLurkerBelowMeleeInWaterTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsMelee(bot))
@@ -203,7 +209,7 @@ bool TheLurkerBelowMeleeInWaterTrigger::IsActiveInEncounter()
     if (bot->GetLiquidData().Status == LIQUID_MAP_NO_WATER)
         return false;
 
-    Unit* lurker = AI_VALUE2(Unit*, "find target", "the lurker below");
+    Unit* lurker = GetEncounterBoss();
     if (!lurker || IsLurkerSpouting(lurker))
         return false;
 
@@ -220,11 +226,10 @@ bool LeotherasTheBlindRangedShouldSpreadUponPullTrigger::IsActive()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    if (bot->GetExactDist(LEOTHERAS_SPAWN_POSITION) <= LEOTHERAS_SEARCH_DISTANCE)
+    if (bot->GetExactDist(LEOTHERAS_SPAWN_POSITION) > LEOTHERAS_SEARCH_DISTANCE)
         return false;
 
-    Creature* leotheras = GetLeotheras(botAI);
-    if (!leotheras || !IsSpellbinderPhase(leotheras))
+    if (!FindThreatTarget(bot, "greyheart spellbinder"))
         return false;
 
     return GetNearestPlayerInRadius(bot, LEOTHERAS_RANGED_SPREAD_DISTANCE);
@@ -235,28 +240,10 @@ bool LeotherasTheBlindWarlockShouldTankDemonFormTrigger::IsActiveInEncounter()
     if (bot->getClass() != CLASS_WARLOCK)
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "leotheras the blind"))
-        return false;
-
     if (HasInnerDemon(bot) || !GetLeotherasDemonOrShadow(botAI))
         return false;
 
     return IsLeotherasWarlockTank(bot);
-}
-
-bool LeotherasTheBlindTanksShouldAutoAttackDemonFormTrigger::IsActiveInEncounter()
-{
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "leotheras the blind"))
-        return false;
-
-    if (HasInnerDemon(bot) || !GetLeotherasDemon(botAI))
-        return false;
-
-    // If there is no Warlock tank, then traditional tanks will have to tank the demon form.
-    return GetLeotherasWarlockTank(bot);
 }
 
 bool LeotherasTheBlindRangedShouldKeepDistanceTrigger::IsActiveInEncounter()
@@ -264,7 +251,7 @@ bool LeotherasTheBlindRangedShouldKeepDistanceTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* leotheras = AI_VALUE2(Unit*, "find target", "leotheras the blind");
+    Unit* leotheras = GetLeotheras(botAI);
     if (!leotheras || IsSpellbinderPhase(leotheras))
         return false;
 
@@ -279,14 +266,14 @@ bool LeotherasTheBlindChannelingWhirlwindTrigger::IsActiveInEncounter()
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* leotheras = AI_VALUE2(Unit*, "find target", "leotheras the blind");
+    Unit* leotheras = GetLeotheras(botAI);
     if (!IsLeotherasChannelingWhirlwind(leotheras))
         return false;
 
     if (HasInnerDemon(bot))
         return false;
 
-    return bot->GetExactDist2d(leotheras) < LEOTHERAS_WHIRLWIND_SAFE_DISTANCE;
+    return bot->GetExactDist2d(leotheras) < LEOTHERAS_WHIRLWIND_CLEARANCE;
 }
 
 bool LeotherasTheBlindTooManyChaosBlastStacksTrigger::IsActiveInEncounter()
@@ -297,15 +284,12 @@ bool LeotherasTheBlindTooManyChaosBlastStacksTrigger::IsActiveInEncounter()
     if (!HasTooManyChaosBlastStacks(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "leotheras the blind"))
-        return false;
-
     Creature* leotherasDemon = GetLeotherasDemonOrShadow(botAI);
     if (!leotherasDemon || leotherasDemon->GetVictim() == bot)
         return false;
 
     if (bot->getClass() == CLASS_ROGUE &&
-        !bot->HasSpellCooldown(Id(SscSpells::SPELL_CLOAK_OF_SHADOWS)))
+        !bot->GetSpellHistory()->HasCooldown(Id(SscSpells::SPELL_CLOAK_OF_SHADOWS)))
     {
         return true;
     }
@@ -318,14 +302,8 @@ bool LeotherasTheBlindInnerDemonHasAwakenedTrigger::IsActiveInEncounter()
     return HasInnerDemon(bot);
 }
 
-bool LeotherasTheBlindInFinalPhaseTrigger::IsActiveInEncounter()
+bool LeotherasTheBlindShouldFocusBossInFinalPhaseTrigger::IsActiveInEncounter()
 {
-    if (PlayerbotAI::IsHeal(bot))
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "leotheras the blind"))
-        return false;
-
     if (HasInnerDemon(bot) || !IsLeotherasFinalPhase(botAI))
         return false;
 
@@ -337,9 +315,6 @@ bool LeotherasTheBlindShouldSeparateBossFromDemonTrigger::IsActiveInEncounter()
     if (PlayerbotAI::IsHeal(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "leotheras the blind"))
-        return false;
-
     if (HasInnerDemon(bot) || !GetShadowTargetToSeparateFrom(botAI))
         return false;
 
@@ -348,88 +323,132 @@ bool LeotherasTheBlindShouldSeparateBossFromDemonTrigger::IsActiveInEncounter()
 
 bool LeotherasTheBlindHunterShouldMisdirectDemonFormTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "leotheras the blind"))
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     if (HasInnerDemon(bot))
         return false;
 
-    if (!bot->HasAura(Id(SscSpells::SPELL_MISDIRECTION_AURA)) &&
-        bot->HasSpellCooldown(Id(SscSpells::SPELL_MISDIRECTION)))
-    {
-        return false;
-    }
-
     return GetLeotherasDemonOrShadow(botAI);
 }
 
-bool LeotherasTheBlindAggroResetsTrigger::IsActiveInEncounter()
+bool LeotherasTheBlindDpsHoldIsActiveTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsMelee(bot) || HasInnerDemon(bot))
+    if (HasInnerDemon(bot))
         return false;
 
-    Unit* leotheras = AI_VALUE2(Unit*, "find target", "leotheras the blind");
+    Unit* leotheras = GetLeotheras(botAI);
     return leotheras && IsLeotherasDpsHoldActive(botAI, leotheras);
 }
 
-bool LeotherasTheBlindShouldManageDpsWaitTimersTrigger::IsActiveInEncounter()
+bool LeotherasTheBlindShouldManageDpsHoldTimersTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, SSC_MAP_ID) &&
-        AI_VALUE2(Unit*, "find target", "leotheras the blind");
+    return IsMechanicTrackerBot(bot, SSC_MAP_ID) && GetLeotheras(botAI);
+}
+
+bool LeotherasTheBlindShouldManagePetAggressionTrigger::IsActiveInEncounter()
+{
+    if (!HasControllableMinion(bot))
+        return false;
+
+    Unit* leotheras = GetLeotheras(botAI);
+    return leotheras &&
+        IsMinionStanceWrongForHold(bot, IsLeotherasPetHoldActive(botAI, leotheras));
+}
+
+bool LeotherasTheBlindPetShouldSwitchTargetTrigger::IsActiveInEncounter()
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet || !pet->IsAlive() || pet->HasReactState(REACT_PASSIVE))
+        return false;
+
+    Unit* target = GetLeotherasPetTarget(botAI, pet);
+    return target && pet->GetVictim() != target;
 }
 
 // Fathom-Lord Karathress
 
 bool FathomLordKarathressTargetsShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsTank(bot) &&
-        AI_VALUE2(Unit*, "find target", "fathom-lord karathress");
+    return PlayerbotAI::IsTank(bot);
 }
 
-bool FathomLordKarathressShouldHealCaribdisTankTrigger::IsActiveInEncounter()
+bool FathomLordKarathressCaribdisTankHealerShouldPositionTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsHeal(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "fathom-guard caribdis"))
+    if (!GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS))
         return false;
 
     return PlayerbotAI::IsAssistHealOfIndex(bot, 0, true);
 }
 
+// The "party member to heal" value can pick a player out of healing range. The Caribdis tank
+// healer doesn't move to reach its heal targets, so it can get stuck on a badly hurt player it
+// can't reach and never heal the Caribdis tank. This gives it a fallback heal on that tank.
+bool FathomLordKarathressCaribdisTankShouldBeHealedTrigger::IsActiveInEncounter()
+{
+    if (!PlayerbotAI::IsHeal(bot) || !PlayerbotAI::IsAssistHealOfIndex(bot, 0, true))
+        return false;
+
+    Player* tank = GetCaribdisTank(bot);
+    return tank && tank->GetHealthPct() < CARIBDIS_TANK_HEAL_PCT;
+}
+
 bool FathomLordKarathressShouldAssignDpsPriorityTrigger::IsActiveInEncounter()
 {
-    if (PlayerbotAI::IsHeal(bot))
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "fathom-lord karathress"))
-        return false;
-
     if (PlayerbotAI::IsDps(bot))
         return true;
 
+    if (PlayerbotAI::IsHeal(bot))
+        return false;
+
     if (PlayerbotAI::IsAssistTankOfIndex(bot, 0, false))
-        return !AI_VALUE2(Unit*, "find target", "fathom-guard caribdis");
+        return !GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
 
     if (PlayerbotAI::IsAssistTankOfIndex(bot, 1, false))
         return !GetSharkkisTankTarget(botAI);
 
     if (PlayerbotAI::IsAssistTankOfIndex(bot, 2, false))
-        return !AI_VALUE2(Unit*, "find target", "fathom-guard tidalvess");
+        return !GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_TIDALVESS);
 
     return false;
 }
 
+bool FathomLordKarathressDpsHoldIsActiveTrigger::IsActiveInEncounter()
+{
+    return IsKarathressStartDpsHoldActive(bot);
+}
+
 bool FathomLordKarathressShouldManageDpsTimerTrigger::IsActiveInEncounter()
 {
-    if (SscState(bot->GetInstanceId()).karathressDpsWaitTimer)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (state && state->karathressDpsHoldStartMs)
         return false;
 
-    return IsMechanicTrackerBot(bot, SSC_MAP_ID) &&
-        AI_VALUE2(Unit*, "find target", "fathom-lord karathress");
+    return IsMechanicTrackerBot(bot, SSC_MAP_ID);
+}
+
+bool FathomLordKarathressShouldManagePetAggressionTrigger::IsActiveInEncounter()
+{
+    if (!HasControllableMinion(bot))
+        return false;
+
+    return IsMinionStanceWrongForHold(bot, IsKarathressPetHoldActive(bot));
+}
+
+bool FathomLordKarathressPetShouldSwitchTargetTrigger::IsActiveInEncounter()
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet || !pet->IsAlive() ||
+        (pet->HasReactState(REACT_PASSIVE) && !IsKarathressPetHoldActive(bot)))
+    {
+        return false;
+    }
+
+    Unit* target = GetKarathressPetTarget(botAI, pet);
+    return target && pet->GetVictim() != target;
 }
 
 bool FathomLordKarathressRangedShouldSpreadTrigger::IsActiveInEncounter()
@@ -437,7 +456,7 @@ bool FathomLordKarathressRangedShouldSpreadTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* caribdis = AI_VALUE2(Unit*, "find target", "fathom-guard caribdis");
+    Unit* caribdis = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
     if (!caribdis || bot->GetDistance(caribdis) >= CARIBDIS_CYCLONE_SUMMON_RANGE)
         return false;
 
@@ -455,20 +474,21 @@ bool FathomLordKarathressStuckMidairAfterCycloneTrigger::IsActiveInEncounter()
         return false;
     }
 
-    if (!AI_VALUE2(Unit*, "find target", "fathom-lord karathress"))
-        return false;
-
     float const floorZ = bot->GetMapHeight(
         bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), true, MAX_FALL_DISTANCE);
     return floorZ > INVALID_HEIGHT && bot->GetPositionZ() - floorZ > CARIBDIS_CYCLONE_DROP_HEIGHT;
+}
+
+bool FathomLordKarathressStrandedOnPillarLedgeTrigger::IsActiveInEncounter()
+{
+    return !bot->HasAura(Id(SscSpells::SPELL_CYCLONE)) && GetKarathressLedgePillar(bot);
 }
 
 // Morogrim Tidewalker
 
 bool MorogrimTidewalkerShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "morogrim tidewalker") &&
-        PlayerbotAI::IsMainTank(bot);
+    return PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot);
 }
 
 bool MorogrimTidewalkerRangedShouldStackTrigger::IsActiveInEncounter()
@@ -476,11 +496,11 @@ bool MorogrimTidewalkerRangedShouldStackTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* tidewalker = AI_VALUE2(Unit*, "find target", "morogrim tidewalker");
+    Unit* tidewalker = GetEncounterBoss();
     if (!tidewalker || tidewalker->GetHealthPct() > TIDEWALKER_PHASE_2_MOVE_HEALTH_PCT)
         return false;
 
-    return bot->GetExactDist(GetTidewalkerStackPoint(*bot, *tidewalker)) >
+    return bot->GetExactDist(GetTidewalkerStackPoint(bot, *tidewalker)) >
         TIDEWALKER_RANGED_STACK_RADIUS;
 }
 
@@ -489,7 +509,7 @@ bool MorogrimTidewalkerTooFarFromBossTrigger::IsActiveInEncounter()
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* tidewalker = AI_VALUE2(Unit*, "find target", "morogrim tidewalker");
+    Unit* tidewalker = GetEncounterBoss();
     return tidewalker && tidewalker->GetHealthPct() > TIDEWALKER_PHASE_2_MOVE_HEALTH_PCT &&
         bot->GetExactDist(tidewalker) >= TIDEWALKER_MAX_DISTANCE_FROM_BOSS;
 }
@@ -501,7 +521,7 @@ bool LadyVashjShouldBeTankedTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj)
         return false;
 
@@ -521,7 +541,7 @@ bool LadyVashjRangedShouldSpreadInPhase1Trigger::IsActiveInEncounter()
         return false;
     }
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     return vashj && GetLadyVashjPhase(vashj) == 1;
 }
 
@@ -530,7 +550,7 @@ bool LadyVashjStationSlotsNeedHoldersTrigger::IsActiveInEncounter()
     if (!IsMechanicTrackerBot(bot, SSC_MAP_ID))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 2)
         return false;
 
@@ -548,7 +568,7 @@ bool LadyVashjShouldHoldStationInPhase2Trigger::IsActiveInEncounter()
     if (HasVashjStaticCharge(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     return vashj && GetLadyVashjPhase(vashj) == 2;
 }
 
@@ -557,7 +577,7 @@ bool LadyVashjRangedShouldPositionInPhase3Trigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsCaster(bot) || HasVashjStaticCharge(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 3)
         return false;
 
@@ -567,14 +587,14 @@ bool LadyVashjRangedShouldPositionInPhase3Trigger::IsActiveInEncounter()
     return IsVashjPhase3RangedTooClose(bot, vashj);
 }
 
-// Attack() rejects targets out of LoS. Thus, bots down the stairs or behind generators in phase 3
-// cannot acquire a target, and with follow zeroed, nothing else moves them in phase 3.
+// When a bot has no target in LoS, it switches to its non-combat engine and follows its master.
+// In lieu of follow, this trigger enables the raid action to send a bot back toward Vashj.
 bool LadyVashjOutOfSightInPhase3Trigger::IsActiveInEncounter()
 {
     if (AI_VALUE(Unit*, "current target") || HasVashjStaticCharge(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     return vashj && GetLadyVashjPhase(vashj) == 3 && !bot->IsWithinLOSInMap(vashj);
 }
 
@@ -583,7 +603,7 @@ bool LadyVashjMainTankNeedsGroundingShamanTrigger::IsActiveInEncounter()
     if (!IsMechanicTrackerBot(bot, SSC_MAP_ID))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj)
         return false;
 
@@ -596,7 +616,7 @@ bool LadyVashjShamanShouldGroundShockBlastTrigger::IsActiveInEncounter()
     if (bot->getClass() != CLASS_SHAMAN || GetVashjGroundingShaman(bot) != bot)
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj)
         return false;
 
@@ -606,12 +626,13 @@ bool LadyVashjShamanShouldGroundShockBlastTrigger::IsActiveInEncounter()
 
 bool LadyVashjStaticChargeOnGroupMemberTrigger::IsActiveInEncounter()
 {
-    return IsInVashjStaticChargeReach(bot, AI_VALUE2(Unit*, "find target", "lady vashj"));
+    Unit* vashj = GetEncounterBoss();
+    return vashj && IsInVashjStaticChargeReach(bot, vashj);
 }
 
 bool LadyVashjShouldAssignTargetPriorityTrigger::IsActiveInEncounter()
 {
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj)
         return false;
 
@@ -619,14 +640,14 @@ bool LadyVashjShouldAssignTargetPriorityTrigger::IsActiveInEncounter()
     return phase == 2 || phase == 3;
 }
 
-// Intentionally not gated on BotCheatMask as the foundation for the positioning in this strategy
-// would not work without the Striders being tankable.
+// Not gated on BotCheatMask, because none of the strategy's positions work unless tanks can hold
+// the Striders.
 bool LadyVashjTankNeedsFearWardTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsTank(bot) || bot->HasAura(Id(SscSpells::SPELL_FEAR_WARD)))
         return false;
 
-    return AI_VALUE2(Unit*, "find target", "coilfang strider");
+    return FindThreatTarget(bot, "coilfang strider");
 }
 
 bool LadyVashjCoilfangStriderShouldBeTankedTrigger::IsActiveInEncounter()
@@ -638,7 +659,7 @@ bool LadyVashjCoilfangStriderShouldBeTankedTrigger::IsActiveInEncounter()
     if (!strider || strider->GetEntry() != Id(SscNpcs::NPC_COILFANG_STRIDER))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     return vashj && ShouldPositionVashjStrider(bot, strider, vashj, GetLadyVashjPhase(vashj));
 }
 
@@ -654,7 +675,7 @@ bool LadyVashjCoilfangEliteShouldBeTankedTrigger::IsActiveInEncounter()
     if (elite->GetExactDist2d(GetVashjEliteTankPosition(*elite)) <= VASHJ_ADD_TANK_ARRIVAL_DISTANCE)
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     return vashj && GetLadyVashjPhase(vashj) == 2;
 }
 
@@ -664,7 +685,7 @@ bool LadyVashjTankIsIdleAwayFromTheMiddleTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 2 ||
         bot->GetExactDist(vashj) < VASHJ_IDLE_TANK_DISTANCE)
     {
@@ -692,20 +713,22 @@ bool LadyVashjTaintedElementalNeedsLooterTrigger::IsActiveInEncounter()
     if (!IsMechanicTrackerBot(bot, SSC_MAP_ID))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 2)
         return false;
 
-    Unit* tainted = AI_VALUE2(Unit*, "find target", "tainted elemental");
+    Unit* tainted = FindThreatTarget(bot, "tainted elemental");
     if (!tainted)
         return false;
 
-    std::optional<TaintedCoreLooter> const& assigned =
-        SscState(bot->GetInstanceId()).vashjTaintedCoreLooter;
-    if (!assigned || assigned->tainted != tainted->GetGUID())
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjTaintedCoreLooter ||
+        state->vashjTaintedCoreLooter->tainted != tainted->GetGUID())
+    {
         return true;
+    }
 
-    Player* looter = ObjectAccessor::GetPlayer(*bot, assigned->looter);
+    Player* looter = ObjectAccessor::GetPlayer(*bot, state->vashjTaintedCoreLooter->looter);
     return !looter || !looter->IsAlive();
 }
 
@@ -714,7 +737,7 @@ bool LadyVashjShouldAttackTaintedElementalTrigger::IsActiveInEncounter()
     if (!GetTaintedElementalToKill(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     return vashj && GetLadyVashjPhase(vashj) == 2;
 }
 
@@ -723,7 +746,7 @@ bool LadyVashjTaintedCoreLooterTrigger::IsActiveInEncounter()
     if (!IsDesignatedCoreLooter(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 2)
         return false;
 
@@ -744,7 +767,7 @@ bool LadyVashjCorePassingChainMemberTrigger::IsActiveInEncounter()
     if (index < 0 && chain->originBot != bot->GetGUID())
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 2)
         return false;
 
@@ -756,7 +779,7 @@ bool LadyVashjCorePassingChainMemberTrigger::IsActiveInEncounter()
 
     VashjCoreCatcher const& catcher = chain->catchers[index];
     if (catcher.arrived &&
-        bot->GetExactDist2d(catcher.spot) <= GetVashjCoreSpotArrivalDistance(*chain, index))
+        bot->GetExactDist2d(catcher.position) <= GetVashjCorePositionArrivalDistance(*chain, index))
     {
         return false;
     }
@@ -769,7 +792,7 @@ bool LadyVashjShouldDestroyTaintedCoreTrigger::IsActiveInEncounter()
     if (!HasTaintedCore(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     int8 const phase = GetLadyVashjPhase(vashj);
     if (phase == 3)
         return true;
@@ -785,13 +808,28 @@ bool LadyVashjShouldDestroyTaintedCoreTrigger::IsActiveInEncounter()
     return nextTainted && !nextTainted->IsAlive() && GetTaintedCoreLootSlot(nextTainted) >= 0;
 }
 
+// Pets are held only in phase 2, so the trigger waits for it and keeps running in phase 3 to
+// restore stances. Without the phase 1 gate, a pet its owner set passive would count as wrong and
+// run the action all through phase 1.
+bool LadyVashjShouldManagePetAggressionTrigger::IsActiveInEncounter()
+{
+    if (!HasControllableMinion(bot))
+        return false;
+
+    Unit* vashj = GetEncounterBoss();
+    if (!vashj || GetLadyVashjPhase(vashj) == 1)
+        return false;
+
+    return IsMinionStanceWrongForHold(bot, ShouldVashjPetsBePassive(botAI, vashj));
+}
+
 bool LadyVashjPetShouldSwitchTargetTrigger::IsActiveInEncounter()
 {
     Guardian* pet = bot->GetGuardianPet();
     if (!pet || !pet->IsAlive() || pet->HasReactState(REACT_PASSIVE))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj)
         return false;
 
@@ -799,16 +837,15 @@ bool LadyVashjPetShouldSwitchTargetTrigger::IsActiveInEncounter()
     if (phase != 2 && phase != 3)
         return false;
 
-    if (Unit* target = GetVashjPetTarget(botAI, pet, vashj))
-        return pet->GetVictim() != target;
-
-    return pet->GetVictim() == vashj;
+    Unit* target = GetVashjPetTarget(botAI, pet, vashj);
+    return target && pet->GetVictim() != target;
 }
 
-// Bots attacking Sporebats tend to walk up into the air, sometimes onto the ceiling pipes.
+// Bots attacking Sporebats tend to climb into the air, sometimes onto the ceiling pipes. I have
+// not been able to figure out what causes it, but this action prevents them from doing it.
 bool LadyVashjBotAboveTheGroundTrigger::IsActiveInEncounter()
 {
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 3)
         return false;
 
@@ -817,10 +854,11 @@ bool LadyVashjBotAboveTheGroundTrigger::IsActiveInEncounter()
     return floorZ > INVALID_HEIGHT && bot->GetPositionZ() - floorZ > VASHJ_ABOVE_GROUND_HEIGHT;
 }
 
-// This trigger covers everybody in phase 3 except "ring melee" (see below).
+// This trigger covers everybody in phase 3 except "ring melee" (see IsVashjRingMelee), who have
+// their own trigger below.
 bool LadyVashjBotInToxicSporesTrigger::IsActiveInEncounter()
 {
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 3 || IsVashjRingMelee(bot, vashj))
         return false;
 
@@ -829,18 +867,18 @@ bool LadyVashjBotInToxicSporesTrigger::IsActiveInEncounter()
     if (!isTanking && bot->isMoving() && CanWalkThroughToxicSpores(bot))
         return false;
 
-    float const radius = isTanking ? TOXIC_SPORES_TANK_AVOID_RADIUS : TOXIC_SPORES_AVOID_RADIUS;
+    float const radius = isTanking ? TOXIC_SPORES_TANK_CLEARANCE : TOXIC_SPORES_CLEARANCE;
     return IsNearToxicSpores(botAI, radius);
 }
 
-// For "ring melee" (melee dps within 10y of a Toxic Spore pool, but only if not already in melee
-// range at a position that is >= 7.5y from every pool).
+// For ring melee within 10 yd of a Toxic Spore pool, unless they're already in melee range at a
+// position that is at least 7.5 yd from every pool.
 bool LadyVashjMeleeNearToxicSporesTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsMelee(bot) || PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 3 || !IsVashjRingMelee(bot, vashj) ||
         !IsNearToxicSpores(botAI, TOXIC_SPORES_MELEE_CONTROL_RADIUS))
     {
@@ -849,7 +887,7 @@ bool LadyVashjMeleeNearToxicSporesTrigger::IsActiveInEncounter()
 
     return !IsInMeleeRangeClearOfSpores(
         bot, AI_VALUE(Unit*, "current target"), GetToxicSporePositions(botAI),
-        TOXIC_SPORES_AVOID_RADIUS);
+        TOXIC_SPORES_CLEARANCE);
 }
 
 bool LadyVashjRangedReachBlockedByToxicSporesTrigger::IsActiveInEncounter()
@@ -857,7 +895,7 @@ bool LadyVashjRangedReachBlockedByToxicSporesTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsCaster(bot))
         return false;
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     if (!vashj || GetLadyVashjPhase(vashj) != 3)
         return false;
 
@@ -868,14 +906,18 @@ bool LadyVashjRangedReachBlockedByToxicSporesTrigger::IsActiveInEncounter()
 
 bool LadyVashjEntangleOnMeleeTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_PALADIN)
+    if (bot->getClass() != CLASS_PALADIN ||
+        bot->GetSpellHistory()->HasCooldown(Id(SscSpells::SPELL_HAND_OF_FREEDOM)))
+    {
         return false;
+    }
 
-    Unit* vashj = AI_VALUE2(Unit*, "find target", "lady vashj");
+    Unit* vashj = GetEncounterBoss();
     return vashj && GetVashjHandOfFreedomTarget(botAI, vashj);
 }
 
 bool LadyVashjStaticChargeOnRogueTrigger::IsActiveInEncounter()
 {
-    return bot->getClass() == CLASS_ROGUE && HasVashjStaticCharge(bot);
+    return bot->getClass() == CLASS_ROGUE && HasVashjStaticCharge(bot) &&
+        !bot->GetSpellHistory()->HasCooldown(Id(SscSpells::SPELL_CLOAK_OF_SHADOWS));
 }

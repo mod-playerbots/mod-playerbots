@@ -18,10 +18,10 @@ using namespace EncounterHelpers;
 
 bool TempestKeepNoEncounterInProgressTrigger::IsActive()
 {
-    if (IsEncounterInProgress(bot, TK_MAP_ID))
+    if (IsEncounterInProgress(bot, MAP_TEMPEST_KEEP))
         return false;
 
-    return IsMechanicTrackerBot(bot, TK_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP);
 }
 
 bool TempestKeepStuckFallingTrigger::IsActive()
@@ -29,10 +29,15 @@ bool TempestKeepStuckFallingTrigger::IsActive()
     if (!bot->HasUnitMovementFlag(MOVEMENTFLAG_FALLING) || !bot->movespline->Finalized())
         return false;
 
-    if (bot->GetMapId() != TK_MAP_ID)
+    if (bot->GetMapId() != MAP_TEMPEST_KEEP)
         return false;
 
-    return !IsEncounterInProgress(bot, TK_MAP_ID);
+    return !IsEncounterInProgress(bot, MAP_TEMPEST_KEEP);
+}
+
+bool TempestKeepClassRolesShouldBeAssignedTrigger::IsActive()
+{
+    return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP);
 }
 
 // Trash
@@ -107,7 +112,7 @@ bool AlarInPhase2Trigger::IsActiveInEncounter()
 
 bool AlarShouldManagePhaseTrackerTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, TK_MAP_ID) && AI_VALUE2(Unit*, "find target", "al'ar");
+    return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP) && AI_VALUE2(Unit*, "find target", "al'ar");
 }
 
 // Void Reaver
@@ -285,7 +290,7 @@ bool KaelthasSunstriderShouldAssignAdvisorDpsPriorityTrigger::IsActiveInEncounte
 
 bool KaelthasSunstriderShouldManageAdvisorDpsTimerTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, TK_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP))
         return false;
 
     Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
@@ -361,10 +366,10 @@ bool KaelthasSunstriderLegendaryWeaponsAreEquippedTrigger::IsActiveInEncounter()
 
 bool KaelthasSunstriderLegendaryWeaponsWereLostTrigger::IsActive()
 {
-    if (bot->GetMapId() != TK_MAP_ID)
+    if (bot->GetMapId() != MAP_TEMPEST_KEEP)
         return false;
 
-    if (IsEncounterInProgress(bot, TK_MAP_ID))
+    if (IsEncounterInProgress(bot, MAP_TEMPEST_KEEP))
         return false;
 
     if (AI_VALUE2(bool, "combat", "self target"))

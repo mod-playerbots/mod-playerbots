@@ -12,15 +12,24 @@
 #include "BattlegroundWS.h"
 #include "DBCStores.h"
 #include "Event.h"
+#include "LastMovementValue.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotSpellRepository.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "SpellAuraEffects.h"
+#include "TravelAction.h"
+
+#include <algorithm>
 
 static constexpr uint32 SPELL_COLD_WEATHER_FLYING = 54197;
 static constexpr float PARACHUTE_LAND_THRESHOLD = 15.0f;
+static constexpr uint32 MOUNT_STOP_HOLD_MS = 1000;
+static constexpr uint32 MOUNT_CAST_MARGIN_MS = 500;
+static constexpr int32 MOUNT_CAST_MAX_MS = 5000;
+static constexpr int32 MOUNT_ITEM_CAST_MS = 3000;
+static constexpr uint32 MOUNT_RETRY_DELAY_MS = 30000;
 
 // Preferred mounts per bot, loaded once at startup by LoadPreferredMounts()
 std::unordered_map<uint32, PreferredMountCache> CheckMountStateAction::mountCache;
@@ -67,6 +76,11 @@ MountData CollectMountData(Player const* bot)
     return data;
 }
 
+bool CheckMountStateAction::IsLootTargetInRange()
+{
+    return AI_VALUE(bool, "can loot");
+}
+
 bool CheckMountStateAction::Execute(Event /*event*/)
 {
     // Forced flight dismount:
@@ -83,6 +97,9 @@ bool CheckMountStateAction::Execute(Event /*event*/)
             bot->RemoveAurasByType(SPELL_AURA_FEATHER_FALL);
     }
     ClearStaleFlightFlags();
+
+    if (bot->IsMounted())
+        lastMountSpell = 0;
 
     // Determine if there are no attackers
     bool noAttackers = !AI_VALUE2(bool, "combat", "self target") || !AI_VALUE(uint8, "attacker count");
@@ -122,11 +139,13 @@ bool CheckMountStateAction::Execute(Event /*event*/)
 
     bool inBattleground = bot->InBattleground();
     bool const noRealMaster = (!master || master == bot);
+    // Dismounting sends SMSG_FORCE_RUN_SPEED_CHANGE, which re-runs this action; don't remount over in-range loot.
+    bool const lootTargetInRange = IsLootTargetInRange();
 
     // If there is a master and bot not in BG, follow master's mount state regardless of group leader
     if (!noRealMaster && !inBattleground)
     {
-        if (ShouldFollowMasterMountState(master, noAttackers, shouldMount))
+        if (ShouldFollowMasterMountState(master, noAttackers, shouldMount) && !lootTargetInRange)
             return Mount();
 
         else if (ShouldDismountForMaster(master) && bot->IsMounted())
@@ -140,7 +159,7 @@ bool CheckMountStateAction::Execute(Event /*event*/)
 
     // No real master (random bot or SelfBot) OR bot in BG
     if ((noRealMaster || inBattleground) && !bot->IsMounted() &&
-        noAttackers && shouldMount && !bot->IsInCombat())
+        noAttackers && shouldMount && !bot->IsInCombat() && !lootTargetInRange)
         return Mount();
 
     if (!bot->IsFlying() && shouldDismount && bot->IsMounted() &&
@@ -160,7 +179,7 @@ bool CheckMountStateAction::isUseful()
         !bot->IsOutdoors() || bot->InArena())
         return false;
 
-    master = GetMaster();
+    master = GoTravel::IsActive(botAI) ? nullptr : GetMaster();
 
     // Get shapeshift states, only applicable when there's a master
     if (master)
@@ -226,13 +245,26 @@ bool CheckMountStateAction::Mount()
         botAI->RemoveAura("tree of life");
     }
 
-    if (TryPreferredMount(master))
-        return true;
-
     // Get bot mount data
     MountData mountData = CollectMountData(bot);
     int32 masterMountType = GetMountType(master);
     int32 masterSpeed = CalculateMasterMountSpeed(master);
+    std::vector<Item*> items = AI_VALUE2(std::vector<Item*>, "inventory items", "mount");
+
+    bool const canCast =
+        !bot->IsInWater() && (mountData.allSpells.count(masterMountType) || !items.empty() ||
+                              bot->getClass() == CLASS_DRUID || mountCache.count(bot->GetGUID().GetRawValue()));
+    if (!canCast)
+    {
+        mountFailedMs = std::max(getMSTime(), 1u);
+        return false;
+    }
+
+    if (StopForMountCast())
+        return true;
+
+    if (TryPreferredMount(master))
+        return true;
 
     // Try shapeshift
     if (TryForms(master, masterMountType, masterSpeed))
@@ -247,9 +279,14 @@ bool CheckMountStateAction::Mount()
             return true;
     }
 
-    std::vector<Item*> items = AI_VALUE2(std::vector<Item*>, "inventory items", "mount");
-    if (!items.empty())
-        return UseItemAuto(*items.begin());
+    if (!items.empty() && UseItemAuto(*items.begin()))
+    {
+        HoldForMountCast(items.front()->GetTemplate()->Spells[0].SpellId);
+        return true;
+    }
+
+    if (!bot->isMoving())
+        mountFailedMs = std::max(getMSTime(), 1u);
 
     return false;
 }
@@ -263,6 +300,36 @@ void CheckMountStateAction::Dismount()
     bot->GetSession()->HandleCancelMountAuraOpcode(emptyPacket);
 
     ClearStaleFlightFlags();
+}
+
+bool CheckMountStateAction::StopForMountCast() const
+{
+    if (!bot->isMoving())
+        return false;
+
+    if (mountFailedMs && getMSTimeDiff(mountFailedMs, getMSTime()) < MOUNT_RETRY_DELAY_MS)
+        return false;
+
+    if (bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+        bot->GetMotionMaster()->Clear();
+
+    bot->StopMoving();
+    if (!bot->isMoving())
+        return false;
+
+    AI_VALUE(LastMovement&, "last movement").SetHold(MOUNT_STOP_HOLD_MS, MovementPriority::MOVEMENT_NORMAL);
+    return true;
+}
+
+void CheckMountStateAction::HoldForMountCast(uint32 spellId) const
+{
+    SpellInfo const* spellInfo = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+    int32 const castTime = spellInfo ? spellInfo->CalcCastTime(bot) : MOUNT_ITEM_CAST_MS;
+    if (castTime <= 0)
+        return;
+
+    uint32 const holdMs = std::min(castTime, MOUNT_CAST_MAX_MS) + MOUNT_CAST_MARGIN_MS;
+    AI_VALUE(LastMovement&, "last movement").SetHold(holdMs, MovementPriority::MOVEMENT_NORMAL);
 }
 
 void CheckMountStateAction::ClearStaleFlightFlags()
@@ -317,7 +384,8 @@ bool CheckMountStateAction::TryForms(Player* master, int32 masterMountType, int3
     if (botAI->CanCastSpell(SPELL_TRAVEL_FORM, bot, true) &&
         masterInShapeshiftForm == FORM_TRAVEL && botInShapeshiftForm != FORM_TRAVEL)
     {
-        botAI->CastSpell(SPELL_TRAVEL_FORM, bot);
+        if (botAI->CastSpell(SPELL_TRAVEL_FORM, bot))
+            HoldForMountCast(SPELL_TRAVEL_FORM);
         return true;
     }
 
@@ -326,7 +394,8 @@ bool CheckMountStateAction::TryForms(Player* master, int32 masterMountType, int3
         ((masterInShapeshiftForm == FORM_FLIGHT && botInShapeshiftForm != FORM_FLIGHT) ||
         (masterMountType == 1 && masterSpeed == 149)))
     {
-        botAI->CastSpell(SPELL_FLIGHT_FORM, bot);
+        if (botAI->CastSpell(SPELL_FLIGHT_FORM, bot))
+            HoldForMountCast(SPELL_FLIGHT_FORM);
 
         // Compensate speedbuff
         bot->SetSpeed(MOVE_RUN, 2.5, true);
@@ -338,7 +407,8 @@ bool CheckMountStateAction::TryForms(Player* master, int32 masterMountType, int3
         ((masterInShapeshiftForm == FORM_FLIGHT_EPIC && botInShapeshiftForm != FORM_FLIGHT_EPIC) ||
         (masterMountType == 1 && masterSpeed >= 279)))
     {
-        botAI->CastSpell(SPELL_SWIFT_FLIGHT_FORM, bot);
+        if (botAI->CastSpell(SPELL_SWIFT_FLIGHT_FORM, bot))
+            HoldForMountCast(SPELL_SWIFT_FLIGHT_FORM);
 
         // Compensate speedbuff
         bot->SetSpeed(MOVE_RUN, 3.8, true);
@@ -363,7 +433,7 @@ void CheckMountStateAction::LoadPreferredMounts()
         Field* fields = result->Fetch();
         uint32 guid = fields[0].Get<uint32>();
         uint32 spellId = fields[1].Get<uint32>();
-        uint32 mountType = fields[2].Get<uint32>();
+        uint8 mountType = fields[2].Get<uint8>();
 
         if (mountType == 0)
             mountCache[guid].groundMounts.push_back(spellId);
@@ -413,22 +483,19 @@ bool CheckMountStateAction::TryPreferredMount(Player* master) const
         return false;
     }
 
-    // Required here as otherwise bots won't mount in BG's due to them constant moving
-    if (bot->isMoving())
-        bot->StopMoving();
-
     // Check if spell can be cast - for now allow all, even if the bot does not have the actual mount
-    //if (botAI->CanCastSpell(mountId, botAI->GetBot()))
-    //{
-    botAI->CastSpell(chosenMountId, botAI->GetBot());
-    return true;
-    //}
+    if (!botAI->CastSpell(chosenMountId, botAI->GetBot()))
+    {
+        LOG_DEBUG("playerbots", "Preferred mount failed! | Bot Guid: {}", botGUID);
+        return false;
+    }
 
-    LOG_DEBUG("playerbots", "Preferred mount failed! | Bot Guid: {}", botGUID);
-    return false;
+    HoldForMountCast(chosenMountId);
+    return true;
 }
 
-bool CheckMountStateAction::TryRandomMountFiltered(std::map<int32, std::vector<uint32>> const& spells, int32 masterSpeed) const
+bool CheckMountStateAction::TryRandomMountFiltered(std::map<int32, std::vector<uint32>> const& spells,
+                                                   int32 masterSpeed)
 {
     for (auto it = spells.rbegin(); it != spells.rend(); ++it)
     {
@@ -437,21 +504,25 @@ bool CheckMountStateAction::TryRandomMountFiltered(std::map<int32, std::vector<u
         if ((masterSpeed > 59 && currentSpeed < 99) || (masterSpeed > 149 && currentSpeed < 279))
             continue;
 
-        // Pick a random mount from the candidate group.
         auto const& ids = it->second;
-        if (!ids.empty())
+        if (ids.empty())
+            continue;
+
+        auto const last = std::find(ids.begin(), ids.end(), lastMountSpell);
+        size_t const start = last != ids.end() ? static_cast<size_t>(std::distance(ids.begin(), last)) :
+                                                 urand(0, ids.size() - 1);
+        for (size_t i = 0; i < ids.size(); ++i)
         {
-            // Required here as otherwise bots won't mount in BGs due to them constant moving
-            if (bot->isMoving())
-                bot->StopMoving();
+            uint32 const spellId = ids[(start + i) % ids.size()];
+            if (!botAI->CanCastSpell(spellId, bot))
+                continue;
 
-            uint32 index = urand(0, ids.size() - 1);
+            lastMountSpell = spellId;
+            if (!botAI->CastSpell(spellId, bot))
+                continue;
 
-            if (botAI->CanCastSpell(ids[index], bot))
-            {
-                botAI->CastSpell(ids[index], bot);
-                return true;
-            }
+            HoldForMountCast(spellId);
+            return true;
         }
     }
     return false;
