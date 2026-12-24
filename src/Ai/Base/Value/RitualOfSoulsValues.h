@@ -10,6 +10,7 @@
 #include "ObjectGuid.h"
 #include "Value.h"
 
+class Player;
 class PlayerbotAI;
 
 constexpr uint32 SPELL_RITUAL_OF_SOULS_R1 = 29893;
@@ -17,6 +18,8 @@ constexpr uint32 SPELL_RITUAL_OF_SOULS_R2 = 58887;
 constexpr uint32 GO_SOULWELL_R1 = 181621;
 constexpr uint32 GO_SOULWELL_R2 = 193169;
 constexpr float RITUAL_OF_SOULS_GO_RANGE = 40.0f;
+
+bool IsChannelingRitualOfSouls(Player* bot);
 
 // Soul Portal of another group member in range, never the bot's own.
 class RitualOfSoulsPortalValue : public CalculatedValue<ObjectGuid>
