@@ -1917,9 +1917,9 @@ void PlayerbotAI::SyncReactionInstanceStrategies()
         changed = true;
     }
 
-    // Keeps queued reactions, such as chat commands sent with a "co" or "nc", or before a selfbot changes map.
+    // Keeps the waiting chat commands, such as "co" or "nc" sent before a selfbot changes map.
     if (changed)
-        reactionEngine->RefreshStrategies();
+        reactionEngine->InitKeepCommands();
 }
 
 bool PlayerbotAI::IsInNonRaidDungeon() const

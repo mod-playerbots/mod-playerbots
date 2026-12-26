@@ -95,11 +95,6 @@ void Engine::Reset()
         delete action;
     }
 
-    ClearStrategyData();
-}
-
-void Engine::ClearStrategyData()
-{
     strategyTypeMask = 0;
 
     for (TriggerNode* trigger : triggers)
