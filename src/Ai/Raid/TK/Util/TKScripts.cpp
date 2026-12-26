@@ -82,6 +82,12 @@ public:
         if (!target || creature->GetExactDist2d(target) >= THALADRED_SILENCE_CLEARANCE)
             return;
 
+        if (!target->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+            !target->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+        {
+            return;
+        }
+
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(target);
         if (!botAI || !botAI->HasStrategy("tempestkeep", BOT_STATE_COMBAT))
             return;
