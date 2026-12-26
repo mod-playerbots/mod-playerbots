@@ -34,11 +34,11 @@ Unit* Trigger::GetTarget() { return GetTargetValue()->Get(); }
 
 bool Trigger::needCheck(uint32 now)
 {
-    // During an out-of-combat force-rebuff, evaluate every buff trigger each tick
-    if (IsBuffTrigger() && !IsDebuffTrigger() && botAI->forceRebuff.IsPending() && !bot->IsInCombat())
+    if (checkInterval < 2)
         return true;
 
-    if (checkInterval < 2)
+    // During an out-of-combat force-rebuff, evaluate every buff trigger each tick
+    if (IsBuffTrigger() && !IsDebuffTrigger() && botAI->forceRebuff.IsPending() && !bot->IsInCombat())
         return true;
 
     if (!lastCheckTime || now - lastCheckTime >= uint32(checkInterval))
