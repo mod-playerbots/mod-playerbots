@@ -3275,12 +3275,6 @@ bool PlayerbotAI::HasAura(std::string const name, Unit* unit, bool maxStack, boo
     if (!IsValidUnit(unit))
         return false;
 
-    std::wstring wnamepart;
-    if (!Utf8toWStr(name, wnamepart))
-        return false;
-
-    wstrToLower(wnamepart);
-
     int auraAmount = 0;
 
     // Iterate through all aura types
@@ -3302,7 +3296,7 @@ bool PlayerbotAI::HasAura(std::string const name, Unit* unit, bool maxStack, boo
 
             // Check if the aura name matches
             std::string_view const auraName = spellInfo->SpellName[0];
-            if (auraName.empty() || auraName.length() != wnamepart.length() || !Utf8FitTo(auraName, wnamepart))
+            if (auraName.empty() || auraName.length() != name.length() || !StringEqualI(auraName, name))
                 continue;
 
             // Check if this is a valid aura for the bot
@@ -3361,12 +3355,6 @@ Aura* PlayerbotAI::GetAura(std::string const name, Unit* unit, bool checkIsOwner
     if (!IsValidUnit(unit))
         return nullptr;
 
-    std::wstring wnamepart;
-    if (!Utf8toWStr(name, wnamepart))
-        return nullptr;
-
-    wstrToLower(wnamepart);
-
     for (uint32 auraType = SPELL_AURA_BIND_SIGHT; auraType < TOTAL_AURAS; ++auraType)
     {
         Unit::AuraEffectList const& auras = unit->GetAuraEffectsByType((AuraType)auraType);
@@ -3379,10 +3367,10 @@ Aura* PlayerbotAI::GetAura(std::string const name, Unit* unit, bool checkIsOwner
             if (!spellInfo)
                 continue;
 
-            std::string const& auraName = spellInfo->SpellName[0];
+            std::string_view const auraName = spellInfo->SpellName[0];
 
             // Directly skip if name mismatch (both length and content)
-            if (auraName.empty() || auraName.length() != wnamepart.length() || !Utf8FitTo(auraName, wnamepart))
+            if (auraName.empty() || auraName.length() != name.length() || !StringEqualI(auraName, name))
                 continue;
 
             if (!IsRealAura(bot, aurEff, unit))
@@ -4518,15 +4506,18 @@ bool PlayerbotAI::HasAuraToDispel(Unit* target, uint32 dispelType)
             continue;
 
         Aura* aura = itr->second->GetBase();
-        if (!aura || aura->IsPassive() || aura->IsRemoved())
+        if (!aura)
+            continue;
+
+        SpellInfo const* spellInfo = aura->GetSpellInfo();
+        if (!spellInfo || spellInfo->Dispel != dispelType)
+            continue;
+
+        if (aura->IsPassive() || aura->IsRemoved())
             continue;
 
         if (sPlayerbotAIConfig.DispelAuraDuration && aura->GetDuration() &&
             aura->GetDuration() < (int32)sPlayerbotAIConfig.DispelAuraDuration)
-            continue;
-
-        SpellInfo const* spellInfo = aura->GetSpellInfo();
-        if (!spellInfo)
             continue;
 
         bool isPositiveSpell = spellInfo->IsPositive();
@@ -4536,7 +4527,7 @@ bool PlayerbotAI::HasAuraToDispel(Unit* target, uint32 dispelType)
         if (!isPositiveSpell && !isFriend)
             continue;
 
-        if (canDispel(spellInfo, dispelType))
+        if (canDispel(spellInfo))
             return true;
     }
 
@@ -4553,11 +4544,8 @@ inline int strcmpi(char const* s1, char const* s2)
 }
 #endif
 
-bool PlayerbotAI::canDispel(SpellInfo const* spellInfo, uint32 dispelType)
+bool PlayerbotAI::canDispel(SpellInfo const* spellInfo)
 {
-    if (spellInfo->Dispel != dispelType)
-        return false;
-
     if (!spellInfo->SpellName[0])
     {
         return true;

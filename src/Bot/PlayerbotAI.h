@@ -545,7 +545,7 @@ public:
                   int checkStack = -1);
     bool CastSpell(uint32 spellId, Unit* target, Item* itemTarget = nullptr);
     bool CastSpell(uint32 spellId, float x, float y, float z, Item* itemTarget = nullptr);
-    bool canDispel(SpellInfo const* spellInfo, uint32 dispelType);
+    bool canDispel(SpellInfo const* spellInfo);
 
     bool CanCastVehicleSpell(uint32 spellid, Unit* target);
     bool CastVehicleSpell(uint32 spellId, Unit* target);
