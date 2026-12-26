@@ -8,8 +8,11 @@
 #include "EncounterHelpers.h"
 #include "MoveSpline.h"
 #include "Playerbots.h"
+#include "Spell.h"
+#include "SpellHistory.h"
+#include "SpellInfo.h"
 #include "TKHelpers.h"
-#include <array>
+#include <algorithm>
 
 using namespace TkHelpers;
 using namespace EncounterHelpers;
@@ -18,10 +21,7 @@ using namespace EncounterHelpers;
 
 bool TempestKeepNoEncounterInProgressTrigger::IsActive()
 {
-    if (IsEncounterInProgress(bot, MAP_TEMPEST_KEEP))
-        return false;
-
-    return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP);
+    return !IsEncounterInProgress(bot, MAP_TEMPEST_KEEP);
 }
 
 bool TempestKeepStuckFallingTrigger::IsActive()
@@ -40,100 +40,120 @@ bool TempestKeepClassRolesShouldBeAssignedTrigger::IsActive()
     return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP);
 }
 
+bool TempestKeepShamanShouldProtectAgainstFearTrigger::IsActive()
+{
+    if (bot->getClass() != CLASS_SHAMAN)
+        return false;
+
+    return IsEncounterInProgress(bot, MAP_TEMPEST_KEEP) && IsTkFearCasterActive(bot);
+}
+
 // Trash
 
-bool CrimsonHandCenturionCastsArcaneFlurryTrigger::IsActive()
+bool CrimsonHandCenturionCastingArcaneFlurryTrigger::IsActive()
 {
     return bot->getClass() == CLASS_MAGE && GetCenturionCastingArcaneFlurry(botAI);
+}
+
+bool BloodwarderMarshalCastingWhirlwindTrigger::IsActive()
+{
+    if (PlayerbotAI::IsTank(bot))
+        return false;
+
+    Unit* marshal = GetMarshalCastingWhirlwind(botAI);
+    return marshal && bot->GetExactDist2d(marshal) < MARSHAL_WHIRLWIND_CLEARANCE;
 }
 
 // Al'ar <Phoenix God>
 
 bool AlarHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
-    Unit* alar = AI_VALUE2(Unit*, "find target", "al'ar");
+    Unit* alar = GetEncounterBoss();
     return alar && alar->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT;
 }
 
 bool AlarFliesBetweenPlatformsTrigger::IsActiveInEncounter()
 {
-    Unit* alar = AI_VALUE2(Unit*, "find target", "al'ar");
-    if (!alar || IsAlarInPhase2(alar->GetInstanceId()))
-        return false;
-
-    int8 locationIndex = GetAlarCurrentLocationIndex(alar);
-    if (locationIndex == LOCATION_NONE)
-        locationIndex = GetAlarDestinationLocationIndex(alar);
-
-    return locationIndex != POINT_QUILL_OR_DIVE_IDX && locationIndex != POINT_MIDDLE_IDX;
+    Unit* alar = GetEncounterBoss();
+    return alar && !IsAlarInPhase2(alar->GetInstanceId()) &&
+        GetAlarPlatformIndex(alar) != LOCATION_NONE;
 }
 
 bool AlarEmbersShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "ember of al'ar");
+    return PlayerbotAI::IsTank(bot) && !GetTkAdds(botAI, TkNpcs::NPC_EMBER_OF_ALAR).empty();
 }
 
 bool AlarShouldAssignNonTankTargetTrigger::IsActiveInEncounter()
 {
-    return !PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "al'ar");
+    return !PlayerbotAI::IsTank(bot);
 }
 
 bool AlarIncomingFlameQuillsTrigger::IsActiveInEncounter()
 {
-    Unit* alar = AI_VALUE2(Unit*, "find target", "al'ar");
+    Unit* alar = GetEncounterBoss();
     if (!alar || IsAlarInPhase2(alar->GetInstanceId()))
         return false;
 
-    return GetAlarCurrentLocationIndex(alar) == POINT_QUILL_OR_DIVE_IDX ||
-        GetAlarDestinationLocationIndex(alar) == POINT_QUILL_OR_DIVE_IDX;
+    if (!IsAlarAtOrFlyingTo(alar, POINT_QUILL_OR_DIVE_IDX))
+        return false;
+
+    // While an Ember is alive, the ember tank stays free to hold it north of the middle.
+    return !IsPrimaryEmberTank(bot) || bot->GetPositionZ() > ALAR_PLATFORM_MIN_Z ||
+        GetTkAdds(botAI, TkNpcs::NPC_EMBER_OF_ALAR).empty();
 }
 
 bool AlarRisingFromTheAshesTrigger::IsActiveInEncounter()
 {
-    Unit* alar = AI_VALUE2(Unit*, "find target", "al'ar");
-    if (!alar || alar->GetHealthPct() > 5.0f)
+    Unit* alar = GetEncounterBoss();
+    if (!alar || alar->GetHealthPct() > ALAR_MELEE_JUMP_DOWN_HEALTH_PCT)
         return false;
 
-    if (IsAlarInPhase2(alar->GetInstanceId()))
-        return false;
-
-    return GetAlarCurrentLocationIndex(alar) != POINT_QUILL_OR_DIVE_IDX &&
-        GetAlarDestinationLocationIndex(alar) != POINT_QUILL_OR_DIVE_IDX;
+    return !IsAlarInPhase2(alar->GetInstanceId()) &&
+        !IsAlarAtOrFlyingTo(alar, POINT_QUILL_OR_DIVE_IDX);
 }
 
 bool AlarInPhase2Trigger::IsActiveInEncounter()
 {
-    Unit* alar = AI_VALUE2(Unit*, "find target", "al'ar");
+    Unit* alar = GetEncounterBoss();
     return alar && IsAlarInPhase2(alar->GetInstanceId());
 }
 
 bool AlarShouldManagePhaseTrackerTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP) && AI_VALUE2(Unit*, "find target", "al'ar");
+    return IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP) && !IsAlarInPhase2(bot->GetInstanceId());
 }
 
 // Void Reaver
 
+// Knock Away (25778) knocks Void Reaver's target back and cuts its threat by 25%. Accordingly,
+// multiple tanks are needed.
 bool VoidReaverShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsTank(bot) && AI_VALUE2(Unit*, "find target", "void reaver");
+    return PlayerbotAI::IsTank(bot);
 }
 
+// If the fight goes on long enough, even with multiple tanks, a DPS or healer bot can pull aggro.
+// If that happens, the bot should use an aggro dump ability. This trigger and the action will not
+// be needed if/when class strategies are modified such that aggro dump abilities are naturally used
+// by non-tanks when they pull aggro on a boss.
 bool VoidReaverKnockAwayPullsAggroToNonTanksTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() == CLASS_DEATH_KNIGHT || bot->getClass() == CLASS_DRUID ||
-        bot->getClass() == CLASS_SHAMAN || bot->getClass() == CLASS_WARRIOR)
+    uint8 const botClass = bot->getClass();
+    // These classes do not have aggro dump abilities.
+    if (botClass == CLASS_DEATH_KNIGHT || botClass == CLASS_DRUID || botClass == CLASS_SHAMAN ||
+        botClass == CLASS_WARRIOR)
     {
         return false;
     }
 
-    if (PlayerbotAI::IsTank(bot))
+    if (botClass == CLASS_PALADIN && PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* voidReaver = AI_VALUE2(Unit*, "find target", "void reaver");
+    Unit* voidReaver = GetEncounterBoss();
     return voidReaver && voidReaver->GetVictim() == bot;
 }
 
@@ -142,11 +162,12 @@ bool VoidReaverRangedShouldStandBackTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* voidReaver = AI_VALUE2(Unit*, "find target", "void reaver");
+    Unit* voidReaver = GetEncounterBoss();
     if (!voidReaver || voidReaver->GetVictim() == bot)
         return false;
 
-    return !IsNearActiveArcaneOrb(bot, ARCANE_ORB_BUFFER_DISTANCE);
+    return !IsNearActiveArcaneOrb(bot, ARCANE_ORB_HOLD_DISTANCE) &&
+        !MustHealInsideVoidReaverRangedDistance(botAI, voidReaver);
 }
 
 bool VoidReaverArcaneOrbIsIncomingTrigger::IsActiveInEncounter()
@@ -154,138 +175,195 @@ bool VoidReaverArcaneOrbIsIncomingTrigger::IsActiveInEncounter()
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* voidReaver = AI_VALUE2(Unit*, "find target", "void reaver");
+    Unit* voidReaver = GetEncounterBoss();
     if (!voidReaver || voidReaver->GetVictim() == bot)
         return false;
 
-    return IsNearActiveArcaneOrb(bot, ARCANE_ORB_SAFE_DISTANCE);
+    return IsNearActiveArcaneOrb(bot, ARCANE_ORB_CLEARANCE);
 }
 
 // High Astromancer Solarian
 
 bool HighAstromancerSolarianShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsMainTank(bot))
+    if (!IsSolarianTank(bot))
         return false;
 
-    Unit* astromancer = AI_VALUE2(Unit*, "find target", "high astromancer solarian");
-    if (!astromancer)
-        return false;
-
-    Creature* astromancerCreature = astromancer->ToCreature();
-    return astromancerCreature && astromancerCreature->GetReactState() != REACT_PASSIVE;
+    Unit* astromancer = GetEncounterBoss();
+    return astromancer && !IsSolarianVanished(astromancer) &&
+        AI_VALUE(Unit*, "current target") != astromancer;
 }
 
-bool HighAstromancerSolarianWrathOfTheAstromancerTrigger::IsActiveInEncounter()
+bool HighAstromancerSolarianBotHasWrathOfTheAstromancerTrigger::IsActiveInEncounter()
 {
     return HasWrathOfTheAstromancer(bot);
 }
 
 bool HighAstromancerSolarianSolariumPriestsSpawnedTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsMelee(bot) || PlayerbotAI::IsMainTank(bot))
+    if (!PlayerbotAI::IsMelee(bot) || IsSolarianTank(bot))
         return false;
 
-    return AI_VALUE2(Unit*, "find target", "solarium priest");
+    return !GetTkAdds(botAI, TkNpcs::NPC_SOLARIUM_PRIEST).empty();
 }
 
 // Kael'thas Sunstrider <Lord of the Blood Elves>
 
-bool KaelthasSunstriderChasedByThaladredTrigger::IsActiveInEncounter()
+bool KaelthasSunstriderShouldWaitForThaladredToApproachTrigger::IsActiveInEncounter()
 {
-    Unit* thaladred = AI_VALUE2(Unit*, "find target", "thaladred the darkener");
-    if (!thaladred || thaladred->GetVictim() != bot)
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || !ShouldWaitForThaladredToApproach(kaelthas))
         return false;
 
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
-    if (!kaelthas)
-        return false;
-
-    uint32 const phase = GetKaelthasTkPhase(kaelthas);
-    if (PlayerbotAI::IsTank(bot) && phase == PHASE_ALL_ADVISORS)
-        return false;
-
-    return phase != PHASE_NONE;
+    Position const position = GetScatteredWaitingPosition(
+        bot, THALADRED_APPROACH_WAIT_POSITION, THALADRED_APPROACH_WAIT_RADIUS);
+    return bot->GetExactDist2d(position) > WAITING_POSITION_ARRIVAL_DISTANCE;
 }
 
-bool KaelthasSunstriderHunterShouldMisdirectAdvisorsTrigger::IsActiveInEncounter()
+bool KaelthasSunstriderShouldWaitForNextEnemyTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
+    Unit* kaelthas = GetEncounterBoss();
     if (!kaelthas)
         return false;
 
-    uint32 const phase = GetKaelthasTkPhase(kaelthas);
-    return phase == PHASE_SINGLE_ADVISOR || phase == PHASE_ALL_ADVISORS;
+    std::optional<NextEnemyWaitingPosition> const waitingPosition =
+        GetNextEnemyWaitingPosition(botAI, kaelthas);
+    return waitingPosition &&
+        bot->GetExactDist2d(waitingPosition->position) > waitingPosition->arrivalDistance;
+}
+
+// Druids have nothing in their non-combat engines that puts them in bear form, and in combat, they
+// would cast Nature's Grasp first. KaelthasSunstriderKeepBearTanksInFormMultiplier then keeps them
+// in form between enemies.
+bool KaelthasSunstriderBearTankShouldShiftTrigger::IsActiveInEncounter()
+{
+    return IsBearTank(botAI) &&
+        !botAI->HasAnyAuraOf(bot, "bear form", "dire bear form", nullptr);
+}
+
+bool KaelthasSunstriderShouldWaitForThaladredToReviveTrigger::IsActiveInEncounter()
+{
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || !ShouldWaitForThaladredToRevive(botAI, kaelthas))
+        return false;
+
+    Unit* thaladred = GetKaelthasAdvisor(bot, TkNpcs::NPC_THALADRED_THE_DARKENER);
+    std::optional<Position> const position = GetThaladredRevivalWaitPosition(bot, thaladred);
+    return position && bot->GetExactDist2d(*position) > WAITING_POSITION_ARRIVAL_DISTANCE;
+}
+
+bool KaelthasSunstriderChasedByThaladredTrigger::IsActiveInEncounter()
+{
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && ShouldKiteThaladred(bot, kaelthas);
+}
+
+bool KaelthasSunstriderRangedShouldStandClearOfThaladredTrigger::IsActiveInEncounter()
+{
+    if (!PlayerbotAI::IsRanged(bot))
+        return false;
+
+    // During the transition into phase 3, Thaladred does nothing for the first 6s after Kael
+    // resurrects him, and ranged may have to run past Thaladred to reach their waiting position.
+    Unit* thaladred = GetKaelthasAdvisor(bot, TkNpcs::NPC_THALADRED_THE_DARKENER);
+    if (!IsAdvisorActive(thaladred) || thaladred->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) ||
+        thaladred->GetVictim() == bot ||
+        bot->GetExactDist2d(thaladred) >= THALADRED_BYSTANDER_CLEARANCE)
+    {
+        return false;
+    }
+
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas)
+        return false;
+
+    // In phase 3, Capernian's tank and the tank healers no longer step out of Thaladred's path,
+    // though they will still run if they get gazed (KaelthasSunstriderChasedByThaladredTrigger).
+    return GetKaelthasTkPhase(kaelthas) == PHASE_SINGLE_ADVISOR || !HasPhase3AdvisorJob(bot);
 }
 
 bool KaelthasSunstriderSanguinarOrTelonicusShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
+    if (IsKaelthasTank(bot))
+    {
+        if (!IsAdvisorActive(GetKaelthasAdvisor(bot, TkNpcs::NPC_LORD_SANGUINAR)))
+            return false;
 
-    if (PlayerbotAI::IsMainTank(bot))
-        return IsAdvisorActive(AI_VALUE2(Unit*, "find target", "lord sanguinar"));
+        // Once Kael joins the fight, the main tank is needed on him.
+        Unit* kaelthas = GetEncounterBoss();
+        return kaelthas && GetKaelthasTkPhase(kaelthas) != PHASE_FINAL;
+    }
 
-    if (PlayerbotAI::IsAssistTankOfIndex(bot, 0, true))
-        return IsAdvisorActive(AI_VALUE2(Unit*, "find target", "master engineer telonicus"));
-
-    return false;
+    return IsTelonicusTank(bot) &&
+        IsAdvisorActive(GetKaelthasAdvisor(bot, TkNpcs::NPC_MASTER_ENGINEER_TELONICUS));
 }
 
 bool KaelthasSunstriderCapernianShouldBeTankedByWarlockTrigger::IsActiveInEncounter()
 {
-    if (!IsCapernianTank(bot))
-        return false;
-
-    return IsAdvisorActive(AI_VALUE2(Unit*, "find target", "grand astromancer capernian"));
+    return IsCapernianTank(bot) &&
+        IsAdvisorActive(GetKaelthasAdvisor(bot, TkNpcs::NPC_GRAND_ASTROMANCER_CAPERNIAN));
 }
 
 bool KaelthasSunstriderShouldStandBackFromCapernianTrigger::IsActiveInEncounter()
 {
-    if (!IsAdvisorActive(AI_VALUE2(Unit*, "find target", "grand astromancer capernian")))
+    if (IsCapernianTank(bot))
         return false;
 
-    return !IsCapernianTank(bot);
+    if (!IsAdvisorActive(GetKaelthasAdvisor(bot, TkNpcs::NPC_GRAND_ASTROMANCER_CAPERNIAN)))
+        return false;
+
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas)
+        return false;
+
+    if (GetKaelthasTkPhase(kaelthas) == PHASE_SINGLE_ADVISOR)
+        return true;
+
+    // In phase 3, let melee pass by Capernian to reach Sanguinar and Telonicus. The danger is not
+    // significant enough to warrant calculating and following a route around her.
+    if (PlayerbotAI::IsMelee(bot))
+        return false;
+
+    // In phase 3, kiting Thaladred matters more than Conflagration (see
+    // CONFLAGRATION_HAZARD_RADIUS), so ranged don't spread out for it until he is dead.
+    return !GetKaelthasAdvisor(bot, TkNpcs::NPC_THALADRED_THE_DARKENER);
 }
 
 bool KaelthasSunstriderShouldHoldPhase3PositionsTrigger::IsActiveInEncounter()
 {
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
-    if (!kaelthas)
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && ShouldHoldPhase3Position(bot, kaelthas);
+}
+
+// The "party member to heal" value can pick a badly hurt party member out of a healer's reach, and
+// in phase 3 the tank healers don't move to reach healing range. That can cause a tank healer not
+// to heal anyone because healers do not pick another target if the chosen target cannot be reached.
+// In such a situation, make the healer heal its assigned tank (provided that it could use a heal).
+bool KaelthasSunstriderAssignedTankShouldBeHealedTrigger::IsActiveInEncounter()
+{
+    if (!PlayerbotAI::IsHeal(bot))
         return false;
 
-    if (GetKaelthasTkPhase(kaelthas) != PHASE_ALL_ADVISORS)
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || GetKaelthasTkPhase(kaelthas) != PHASE_ALL_ADVISORS)
         return false;
 
-    Unit* sanguinar = AI_VALUE2(Unit*, "find target", "lord sanguinar");
-    // The designated healer stays in position by the melee tanks while the rest of the raid runs
-    // all over the place to kite and kill Thaladred.
-    if (PlayerbotAI::IsAssistHealOfIndex(bot, 0, true))
-        return sanguinar && sanguinar->IsAlive();
-
-    // The Sanguinar check is a proxy for the revival/Kael talk phase (any non-selectable advisor
-    // would do, since all four revive together, but Sanguinar is already needed for the healer).
-    if (!sanguinar || !sanguinar->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
-        return false;
-
-    return PlayerbotAI::IsMainTank(bot) || PlayerbotAI::IsAssistTankOfIndex(bot, 0, true) ||
-        IsCapernianTank(bot);
+    Player* tank = GetHealerAssignedTank(bot);
+    return tank && tank->GetHealthPct() < ADVISOR_TANK_HEAL_PCT;
 }
 
 bool KaelthasSunstriderShouldAssignAdvisorDpsPriorityTrigger::IsActiveInEncounter()
 {
-    if (PlayerbotAI::IsMainTank(bot) || PlayerbotAI::IsAssistTankOfIndex(bot, 0, true))
+    if (IsKaelthasTank(bot) || IsTelonicusTank(bot))
         return false;
 
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
+    Unit* kaelthas = GetEncounterBoss();
     if (!kaelthas)
         return false;
 
     uint32 const phase = GetKaelthasTkPhase(kaelthas);
-    return phase == PHASE_SINGLE_ADVISOR || phase == PHASE_ALL_ADVISORS;
+    return phase == PHASE_SINGLE_ADVISOR || phase == PHASE_ALL_ADVISORS ||
+        (phase == PHASE_FINAL && IsAnyAdvisorAlive(bot));
 }
 
 bool KaelthasSunstriderShouldManageAdvisorDpsTimerTrigger::IsActiveInEncounter()
@@ -293,50 +371,69 @@ bool KaelthasSunstriderShouldManageAdvisorDpsTimerTrigger::IsActiveInEncounter()
     if (!IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP))
         return false;
 
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
+    Unit* kaelthas = GetEncounterBoss();
     if (!kaelthas)
         return false;
 
     return GetKaelthasTkPhase(kaelthas) == PHASE_SINGLE_ADVISOR;
 }
 
+// This doesn't run past the transition, because Thaladred counts as active once he is resurrected,
+// and bots would keep moving the skull between him and a weapon.
 bool KaelthasSunstriderLegendaryWeaponsAreAliveTrigger::IsActiveInEncounter()
 {
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
-    if (!kaelthas)
-        return false;
-
-    if (GetKaelthasTkPhase(kaelthas) != PHASE_WEAPONS)
-        return false;
-
-    return !PlayerbotAI::IsMainTank(bot);
-}
-
-bool KaelthasSunstriderLegendaryAxeCastsWhirlwindTrigger::IsActiveInEncounter()
-{
-    if (!PlayerbotAI::IsMainTank(bot))
-        return false;
-
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
+    Unit* kaelthas = GetEncounterBoss();
     if (!kaelthas)
         return false;
 
     uint32 const phase = GetKaelthasTkPhase(kaelthas);
-    if (phase < PHASE_WEAPONS || phase > PHASE_ALL_ADVISORS)
+    if (phase != PHASE_WEAPONS && phase != PHASE_TRANSITION)
+        return false;
+
+    if (IsKaelthasTank(bot))
+        return false;
+
+    return HasLivingLegendaryWeapon(botAI);
+}
+
+// Once the advisors revive, the main tank is needed on Sanguinar, even if the axe is still alive.
+bool KaelthasSunstriderDevastationShouldBeTankedTrigger::IsActiveInEncounter()
+{
+    if (!IsKaelthasTank(bot))
+        return false;
+
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas)
+        return false;
+
+    uint32 const phase = GetKaelthasTkPhase(kaelthas);
+    if (phase != PHASE_WEAPONS && phase != PHASE_TRANSITION)
         return false;
 
     return GetLegendaryWeapon(botAI, Id(TkNpcs::NPC_DEVASTATION));
 }
 
-bool KaelthasSunstriderLegendaryWeaponsAreDeadTrigger::IsActiveInEncounter()
+// Nobody loots until every weapon is dead or the phase 3 transition starts, whichever is first.
+// Otherwise, melee would be pulled back and forth between the loot and their targets. Looting ends
+// when the advisors can be attacked, or for bots with advisor jobs, when the transition ends, so
+// that they have time to get to their positions.
+bool KaelthasSunstriderLegendaryWeaponsShouldBeLootedTrigger::IsActiveInEncounter()
 {
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
+    Unit* kaelthas = GetEncounterBoss();
     if (!kaelthas)
         return false;
 
     uint32 const phase = GetKaelthasTkPhase(kaelthas);
-    if (phase < PHASE_WEAPONS || phase > PHASE_ALL_ADVISORS)
+    if (phase == PHASE_WEAPONS)
+    {
+        if (HasLivingLegendaryWeapon(botAI))
+            return false;
+    }
+    else if (!AreAdvisorsReviving(bot, kaelthas) ||
+        (phase == PHASE_ALL_ADVISORS && HasPhase3AdvisorJob(bot)))
+    {
         return false;
+    }
 
     Unit* axe = GetLegendaryWeapon(botAI, Id(TkNpcs::NPC_DEVASTATION));
     if (axe && axe->GetVictim() == bot)
@@ -345,76 +442,114 @@ bool KaelthasSunstriderLegendaryWeaponsAreDeadTrigger::IsActiveInEncounter()
     return HasDeadLegendaryWeapon(botAI);
 }
 
-bool KaelthasSunstriderLegendaryWeaponsAreEquippedTrigger::IsActiveInEncounter()
+// This continues after looting ends, so that bots still equip a weapon they looted just before.
+bool KaelthasSunstriderLegendaryWeaponShouldBeEquippedTrigger::IsActiveInEncounter()
+{
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || GetKaelthasTkPhase(kaelthas) < PHASE_WEAPONS)
+        return false;
+
+    return std::ranges::any_of(LEGENDARY_WEAPONS, [this](LegendaryWeapon const& weapon)
+    {
+        return GetLegendaryWeaponToEquip(botAI, weapon);
+    });
+}
+
+// Caster DPS and feral druids keep up the staff's Mental Protection Field, and Kael's tank uses the
+// bulwark's Arcane Barrier just before his Pyroblast lands.
+bool KaelthasSunstriderLegendaryWeaponShouldBeUsedTrigger::IsActiveInEncounter()
 {
     if (PlayerbotAI::IsHeal(bot))
         return false;
 
+    if (GetEquippedItemInSlot(
+            bot, EQUIPMENT_SLOT_MAINHAND, Id(TkItems::ITEM_STAFF_OF_DISINTEGRATION)))
+    {
+        return !bot->HasAura(Id(TkSpells::SPELL_MENTAL_PROTECTION_FIELD));
+    }
+
     if (PlayerbotAI::IsMelee(bot) && PlayerbotAI::IsDps(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "kael'thas sunstrider"))
+    if (!GetEquippedItemInSlot(bot, EQUIPMENT_SLOT_OFFHAND, Id(TkItems::ITEM_PHASESHIFT_BULWARK)))
         return false;
 
-    return GetEquippedItemInSlot(
-               bot, EQUIPMENT_SLOT_MAINHAND, Id(TkItems::ITEM_STAFF_OF_DISINTEGRATION)) ||
-        GetEquippedItemInSlot(
-               bot, EQUIPMENT_SLOT_RANGED, Id(TkItems::ITEM_NETHERSTRAND_LONGBOW)) ||
-        GetEquippedItemInSlot(
-               bot, EQUIPMENT_SLOT_OFFHAND, Id(TkItems::ITEM_PHASESHIFT_BULWARK));
+    if (bot->GetSpellHistory()->HasCooldown(Id(TkSpells::SPELL_ARCANE_BARRIER)))
+        return false;
+
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || kaelthas->GetVictim() != bot)
+        return false;
+
+    // Kael also casts Fireball at his victim, so check that the spell is Pyroblast.
+    Spell* spell = kaelthas->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    return spell && spell->m_spellInfo->Id == Id(TkSpells::SPELL_PYROBLAST) &&
+        spell->GetCastTimeRemaining() <= PYROBLAST_TIME_LEFT_FOR_ARCANE_BARRIER_MS;
 }
 
-bool KaelthasSunstriderLegendaryWeaponsWereLostTrigger::IsActive()
+bool KaelthasSunstriderHunterShouldMakeNetherSpikesTrigger::IsActiveInEncounter()
 {
-    if (bot->GetMapId() != MAP_TEMPEST_KEEP)
+    if (bot->getClass() != CLASS_HUNTER)
         return false;
 
-    if (IsEncounterInProgress(bot, MAP_TEMPEST_KEEP))
+    if (!GetEquippedItemInSlot(bot, EQUIPMENT_SLOT_RANGED, Id(TkItems::ITEM_NETHERSTRAND_LONGBOW)))
+        return false;
+
+    return !bot->HasItemCount(Id(TkItems::ITEM_NETHER_SPIKES), NETHER_SPIKES_REFILL_COUNT, false);
+}
+
+// Kael takes the legendary weapons away when he dies or the encounter resets, which leaves their
+// slots empty. Bots near his room then put their own weapons back on. A wipe doesn't remove Nether
+// Spikes: they last until the bot leaves Tempest Keep (releasing counts) or 15 minutes pass, so a
+// hunter resurrected in the instance may still have them.
+bool KaelthasSunstriderLegendaryWeaponsWereLostTrigger::IsActive()
+{
+    if (bot->GetMapId() != MAP_TEMPEST_KEEP || IsEncounterInProgress(bot, MAP_TEMPEST_KEEP))
         return false;
 
     if (AI_VALUE2(bool, "combat", "self target"))
         return false;
 
-    auto const& creatureStore = bot->GetMap()->GetCreatureBySpawnIdStore();
-    auto it = creatureStore.find(KAELTHAS_DB_GUID);
-    if (it == creatureStore.end())
+    if (bot->GetExactDist2d(KAELTHAS_SPAWN_POSITION) > KAELTHAS_ROOM_SEARCH_RADIUS)
         return false;
 
-    Creature* kaelthas = it->second;
-    if (!kaelthas || bot->GetExactDist2d(kaelthas) > KAELTHAS_ROOM_SEARCH_DISTANCE)
+    return CanFillEmptyWeaponSlot(bot);
+}
+
+bool KaelthasSunstriderShouldRecordPullTrigger::IsActiveInEncounter()
+{
+    if (!IsMechanicTrackerBot(bot, MAP_TEMPEST_KEEP))
         return false;
 
-    static constexpr std::array weaponSlots = {
-        EQUIPMENT_SLOT_MAINHAND, EQUIPMENT_SLOT_OFFHAND, EQUIPMENT_SLOT_RANGED, };
+    TkInstanceState const* state = FindTkState(bot->GetInstanceId());
+    if (state && state->kaelthasPullMs)
+        return false;
 
-    for (uint8 slot : weaponSlots)
-    {
-        if (!bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot) && HasEquippableItemForSlot(bot, slot))
-            return true;
-    }
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || GetKaelthasTkPhase(kaelthas) != PHASE_FINAL)
+        return false;
 
-    return false;
+    Unit* victim = kaelthas->GetVictim();
+    return victim && victim->IsPlayer();
+}
+
+bool KaelthasSunstriderAssistTankPullHoldIsActiveTrigger::IsActiveInEncounter()
+{
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && IsKaelthasAssistTankPullHoldActive(bot, kaelthas);
+}
+
+bool KaelthasSunstriderFlameStrikeIsNearTrigger::IsActiveInEncounter()
+{
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && GetKaelthasTkPhase(kaelthas) == PHASE_FINAL &&
+        GetNearestFlameStrikeInRadius(bot, FLAME_STRIKE_CLEARANCE);
 }
 
 bool KaelthasSunstriderHasEnteredTheFightTrigger::IsActiveInEncounter()
 {
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
-    if (!kaelthas)
-        return false;
-
-    return GetKaelthasTkPhase(kaelthas) == PHASE_FINAL;
-}
-
-bool KaelthasSunstriderShouldAssignFinalPhaseTargetTrigger::IsActiveInEncounter()
-{
-    if (PlayerbotAI::IsMainTank(bot))
-        return false;
-
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
-    if (!kaelthas || kaelthas->GetVictim() == bot)
-        return false;
-
-    return GetKaelthasTkPhase(kaelthas) == PHASE_FINAL;
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && GetKaelthasTkPhase(kaelthas) == PHASE_FINAL;
 }
 
 bool KaelthasSunstriderRaidMemberIsMindControlledTrigger::IsActiveInEncounter()
@@ -422,33 +557,44 @@ bool KaelthasSunstriderRaidMemberIsMindControlledTrigger::IsActiveInEncounter()
     if (PlayerbotAI::IsCaster(bot))
         return false;
 
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
+    Unit* kaelthas = GetEncounterBoss();
     if (!kaelthas)
         return false;
 
     if (PlayerbotAI::IsTank(bot) && kaelthas->GetVictim() == bot)
         return false;
 
-    if (!bot->HasItemCount(Id(TkItems::ITEM_INFINITY_BLADE), 1, true))
-        return false;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    // Infinity Blade procs Magic Disruption (36478), which removes Kael's Mind Control.
+    if (!GetEquippedItemInSlot(bot, EQUIPMENT_SLOT_MAINHAND, Id(TkItems::ITEM_INFINITY_BLADE)) &&
+        !GetEquippedItemInSlot(bot, EQUIPMENT_SLOT_OFFHAND, Id(TkItems::ITEM_INFINITY_BLADE)))
     {
-        Player* member = ref->GetSource();
-        if (member && member->HasAura(Id(TkSpells::SPELL_KAELTHAS_MIND_CONTROL)))
-            return true;
+        return false;
     }
 
-    return false;
+    return GetNearestMindControlledPlayer(bot);
 }
 
+// Gravity Lapse (34480) launches a bot straight up, and it comes back down by itself unless the
+// midair action holds it up, which first gives it flight flags. So the action has work to do only
+// while the bot has the Gravity Lapse aura, those flags, or the fall that brings it down.
 bool KaelthasSunstriderInGravityLapsePhaseTrigger::IsActiveInEncounter()
 {
-    constexpr float gravityLapseHpThreshold = 50.0f;
-    Unit* kaelthas = AI_VALUE2(Unit*, "find target", "kael'thas sunstrider");
-    return kaelthas && kaelthas->GetHealthPct() <= gravityLapseHpThreshold;
+    if (!bot->HasAura(Id(TkSpells::SPELL_GRAVITY_LAPSE_AURA)) && !bot->IsFlying() &&
+        !bot->CanFly() && !bot->HasUnitMovementFlag(MOVEMENTFLAG_FALLING))
+    {
+        return false;
+    }
+
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && kaelthas->GetHealthPct() <= KAELTHAS_GRAVITY_LAPSE_PHASE_HEALTH_PCT;
+}
+
+bool KaelthasSunstriderShouldManagePetAggressionTrigger::IsActiveInEncounter()
+{
+    if (!HasControllableMinion(bot))
+        return false;
+
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas &&
+        IsMinionStanceWrongForHold(bot, IsKaelthasAdvisorPetHoldActive(botAI, kaelthas));
 }

@@ -4,14 +4,17 @@
  * or (at your option) any later version.
  */
 
+#include "AllCreatureScript.h"
+#include "Creature.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
+#include "Playerbots.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "Timer.h"
 #include "TKHelpers.h"
-#include <algorithm>
 #include <list>
+#include <vector>
 
 using namespace TkHelpers;
 
@@ -40,18 +43,80 @@ public:
 
         ArcaneOrbData orbData;
         orbData.destination = target->GetPosition();
-        orbData.castTime = now;
+        orbData.castMs = now;
 
         orbs.push_back(orbData);
 
-        orbs.erase(std::remove_if(orbs.begin(), orbs.end(),
-            [now](ArcaneOrbData const& orb) {
-                return getMSTimeDiff(orb.castTime, now) > ARCANE_ORB_DURATION_MS;
-            }), orbs.end());
+        std::erase_if(orbs, [now](ArcaneOrbData const& orb)
+        {
+            return getMSTimeDiff(orb.castMs, now) > ARCANE_ORB_DURATION_MS;
+        });
+    }
+};
+
+// Records when Thaladred engages so that the raid knows when to stop waiting for him in phase 1.
+// Also, when he picks a nearby bot, this interrupts its cast so that it can run right away. Players
+// can do that too because he emotes who he is after. Bots farther away have time to finish. This
+// happens only when he changes targets, or else a kiting bot would never get a cast off.
+class ThaladredTargetChangeCreatureScript : public AllCreatureScript
+{
+public:
+    ThaladredTargetChangeCreatureScript()
+        : AllCreatureScript("ThaladredTargetChangeCreatureScript") {}
+
+    void OnAllCreatureUpdate(Creature* creature, uint32 /*diff*/) override
+    {
+        if (creature->GetEntry() != Id(TkNpcs::NPC_THALADRED_THE_DARKENER))
+            return;
+
+        Unit* victim = creature->GetVictim();
+        ObjectGuid const targetGuid = victim ? victim->GetGUID() : ObjectGuid::Empty;
+        TkInstanceState& state = TkState(creature->GetInstanceId());
+        if (targetGuid == state.thaladredTarget)
+            return;
+
+        state.thaladredTarget = targetGuid;
+        EncounterHelpers::EmplaceIfUnset(state.thaladredEngagedMs, getMSTime());
+
+        Player* target = victim ? victim->ToPlayer() : nullptr;
+        if (!target || creature->GetExactDist2d(target) >= THALADRED_SILENCE_CLEARANCE)
+            return;
+
+        if (!target->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+            !target->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+        {
+            return;
+        }
+
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(target);
+        if (!botAI || !botAI->HasStrategy("tempestkeep", BOT_STATE_COMBAT))
+            return;
+
+        if (ShouldKiteThaladred(target, GetTkBoss(target, TkBosses::DATA_KAELTHAS_SUNSTRIDER)))
+            botAI->RequestSpellInterrupt();
+    }
+};
+
+// Record when Kael casts Gravity Lapse. Bots hold DPS cooldowns from his 50% health scene until the
+// first Gravity Lapse ends. In the few seconds between the two, no aura or unit state tells them
+// that the first one is still to come.
+class KaelthasGravityLapseSpellListenerScript : public AllSpellScript
+{
+public:
+    KaelthasGravityLapseSpellListenerScript()
+        : AllSpellScript("KaelthasGravityLapseSpellListenerScript") {}
+
+    void OnSpellCast(
+        Spell* /*spell*/, Unit* caster, SpellInfo const* spellInfo, bool /*skipCheck*/) override
+    {
+        if (caster && spellInfo->Id == Id(TkSpells::SPELL_GRAVITY_LAPSE))
+            TkState(caster->GetInstanceId()).kaelthasGravityLapseMs = getMSTime();
     }
 };
 
 void AddSC_TempestKeepBotScripts()
 {
     new VoidReaverArcaneOrbSpellListenerScript();
+    new ThaladredTargetChangeCreatureScript();
+    new KaelthasGravityLapseSpellListenerScript();
 }
