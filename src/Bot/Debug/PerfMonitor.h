@@ -15,6 +15,7 @@
 #ifndef PLAYERBOTS_PERFMONITOR_H
 #define PLAYERBOTS_PERFMONITOR_H
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
@@ -27,12 +28,11 @@ typedef std::vector<std::string> PerformanceStack;
 
 struct PerformanceData
 {
-    uint64_t minTime;
-    uint64_t maxTime;
-    uint64_t totalTime;
-    uint64_t count;
-    uint64_t blocks;
-    std::mutex lock;
+    std::atomic<uint64_t> minTime{0};
+    std::atomic<uint64_t> maxTime{0};
+    std::atomic<uint64_t> totalTime{0};
+    std::atomic<uint64_t> count{0};
+    std::atomic<uint64_t> blocks{0};
 };
 
 enum PerformanceMetric

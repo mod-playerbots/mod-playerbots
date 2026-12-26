@@ -108,7 +108,6 @@ void PlayerbotsDatabaseConnection::DoPrepareStatements()
     PrepareStatement(PLAYERBOTS_DEL_ACCOUNT_LINK, "DELETE FROM playerbots_account_links WHERE (account_id = ? AND linked_account_id = ?) OR (account_id = ? AND linked_account_id = ?)", CONNECTION_BOTH);
 
     PrepareStatement(PLAYERBOTS_SEL_ACCOUNT_TYPE, "SELECT account_id, account_type FROM playerbots_account_type", CONNECTION_SYNCH);
-    PrepareStatement(PLAYERBOTS_SEL_ACCOUNT_TYPE_BY_ACCOUNT_AND_TYPE, "SELECT 1 FROM playerbots_account_type WHERE account_id = ? AND account_type = ?", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_SEL_ACCOUNT_TYPE_COUNT_BY_TYPE, "SELECT account_type, COUNT(*) FROM playerbots_account_type GROUP BY account_type", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_SEL_ACCOUNT_TYPE_COUNT_BY_TYPES, "SELECT COUNT(*) FROM playerbots_account_type WHERE account_type IN (?, ?)", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_INS_ACCOUNT_TYPE, "INSERT INTO playerbots_account_type (account_id, account_type) VALUES (?, ?) ON DUPLICATE KEY UPDATE account_type = account_type", CONNECTION_SYNCH);

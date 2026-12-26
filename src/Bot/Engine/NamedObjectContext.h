@@ -203,13 +203,13 @@ public:
 
     T* GetContextObject(std::string const& name, PlayerbotAI* botAI)
     {
-        if (created.find(name) == created.end())
-        {
-            if (T* object = create(name, botAI))
-                return created[name] = object;
-        }
+        auto const found = created.find(name);
+        if (found != created.end())
+            return found->second;
 
-        return created[name];
+        T* object = create(name, botAI);
+        created[name] = object;
+        return object;
     }
 
     std::set<std::string> GetSiblings(std::string const& name)

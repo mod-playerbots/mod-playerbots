@@ -42,23 +42,21 @@ public:
     virtual UntypedValue* GetUntypedValue(std::string const name);
 
     template <class T>
-    Value<T>* GetValue(std::string const name)
+    Value<T>* GetValue(std::string const& name)
     {
         return dynamic_cast<Value<T>*>(GetUntypedValue(name));
     }
 
     template <class T>
-    Value<T>* GetValue(std::string const name, std::string const param)
+    Value<T>* GetValue(std::string const& name, std::string const& param)
     {
-        return GetValue<T>((std::string(name) + "::" + param));
+        return GetValue<T>(name + "::" + param);
     }
 
     template <class T>
-    Value<T>* GetValue(std::string const name, int32 param)
+    Value<T>* GetValue(std::string const& name, int32 param)
     {
-        std::ostringstream out;
-        out << param;
-        return GetValue<T>(name, out.str());
+        return GetValue<T>(name, std::to_string(param));
     }
 
     std::set<std::string> GetValues();
