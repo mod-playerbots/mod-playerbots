@@ -41,7 +41,6 @@
 #include "PullStrategy.h"
 #include "QuestStrategies.h"
 #include "RTSCStrategy.h"
-#include "RacialsStrategy.h"
 #include "RangedCombatStrategy.h"
 #include "ReactionStrategy.h"
 #include "ReturnStrategy.h"
@@ -63,7 +62,6 @@ class StrategyContext : public NamedObjectContext<Strategy>
 public:
     StrategyContext()
     {
-        creators["racials"] = &StrategyContext::racials;
         creators["loot"] = &StrategyContext::loot;
         creators["gather"] = &StrategyContext::gather;
         creators["emote"] = &StrategyContext::emote;
@@ -150,7 +148,6 @@ private:
     static Strategy* duel(PlayerbotAI* botAI) { return new DuelStrategy(botAI); }
     static Strategy* start_duel(PlayerbotAI* botAI) { return new StartDuelStrategy(botAI); }
     static Strategy* dead(PlayerbotAI* botAI) { return new DeadStrategy(botAI); }
-    static Strategy* racials(PlayerbotAI* botAI) { return new RacialsStrategy(botAI); }
     static Strategy* loot(PlayerbotAI* botAI) { return new LootNonCombatStrategy(botAI); }
     static Strategy* gather(PlayerbotAI* botAI) { return new GatherStrategy(botAI); }
     static Strategy* emote(PlayerbotAI* botAI) { return new EmoteStrategy(botAI); }
