@@ -748,7 +748,8 @@ float KaelthasSunstriderPrepareForPhase3Multiplier::GetValueInEncounter(Action* 
         return 1.0f;
     }
 
-    return ShouldHoldPhase3Position(bot, GetEncounterBoss()) ? 0.0f : 1.0f;
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && ShouldHoldPhase3Position(bot, kaelthas) ? 0.0f : 1.0f;
 }
 
 float KaelthasSunstriderSuppressAssistTankPullThreatMultiplier::GetValueInEncounter(Action* action)
@@ -756,7 +757,8 @@ float KaelthasSunstriderSuppressAssistTankPullThreatMultiplier::GetValueInEncoun
     if (!dynamic_cast<CastSpellAction*>(action) && !dynamic_cast<AttackAction*>(action))
         return 1.0f;
 
-    return IsKaelthasAssistTankPullHoldActive(bot, GetEncounterBoss()) ? 0.0f : 1.0f;
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && IsKaelthasAssistTankPullHoldActive(bot, kaelthas) ? 0.0f : 1.0f;
 }
 
 // Sanguinar and Telonicus revive where they fell in phase 1, which can be close together. Their

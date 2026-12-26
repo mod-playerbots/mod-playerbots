@@ -222,8 +222,12 @@ bool KaelthasSunstriderShouldWaitForThaladredToApproachTrigger::IsActiveInEncoun
 
 bool KaelthasSunstriderShouldWaitForNextEnemyTrigger::IsActiveInEncounter()
 {
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas)
+        return false;
+
     std::optional<NextEnemyWaitingPosition> const waitingPosition =
-        GetNextEnemyWaitingPosition(botAI, GetEncounterBoss());
+        GetNextEnemyWaitingPosition(botAI, kaelthas);
     return waitingPosition &&
         bot->GetExactDist2d(waitingPosition->position) > waitingPosition->arrivalDistance;
 }
@@ -327,7 +331,8 @@ bool KaelthasSunstriderShouldStandBackFromCapernianTrigger::IsActiveInEncounter(
 
 bool KaelthasSunstriderShouldHoldPhase3PositionsTrigger::IsActiveInEncounter()
 {
-    return ShouldHoldPhase3Position(bot, GetEncounterBoss());
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && ShouldHoldPhase3Position(bot, kaelthas);
 }
 
 // The "party member to heal" value can pick a badly hurt party member out of a healer's reach, and
@@ -530,7 +535,8 @@ bool KaelthasSunstriderShouldRecordPullTrigger::IsActiveInEncounter()
 
 bool KaelthasSunstriderAssistTankPullHoldIsActiveTrigger::IsActiveInEncounter()
 {
-    return IsKaelthasAssistTankPullHoldActive(bot, GetEncounterBoss());
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && IsKaelthasAssistTankPullHoldActive(bot, kaelthas);
 }
 
 bool KaelthasSunstriderFlameStrikeIsNearTrigger::IsActiveInEncounter()
