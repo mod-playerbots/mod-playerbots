@@ -654,6 +654,8 @@ private:
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
     void UpdateAIGroupMaster();
+    // Gives the reaction engine the instance strategies that the combat or non-combat engine has, and no others.
+    void SyncReactionInstanceStrategies();
     Item* FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const;
     void ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const;
     Item* FindHighestRankPoison(bool deadly) const;
