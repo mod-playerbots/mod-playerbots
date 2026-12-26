@@ -51,12 +51,8 @@ bool PetIsDeadValue::Calculate()
 
     if (!bot->GetPet())
     {
-        uint32 ownerid = bot->GetGUID().GetCounter();
-        QueryResult result = CharacterDatabase.Query("SELECT id FROM character_pet WHERE owner = {}", ownerid);
-        if (!result)
-            return false;
-
-        return true;
+        PetStable const* stable = bot->GetPetStable();
+        return stable && (stable->CurrentPet || !stable->UnslottedPets.empty());
     }
 
     if (bot->GetPetGUID() && !bot->GetPet())
