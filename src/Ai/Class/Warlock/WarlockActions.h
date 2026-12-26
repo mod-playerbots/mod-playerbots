@@ -206,12 +206,6 @@ public:
 
 // Utility Spells
 
-class CastShadowWardAction : public CastBuffSpellAction
-{
-public:
-    CastShadowWardAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "shadow ward") {}
-};
-
 class CastSoulshatterAction : public CastSpellAction
 {
 public:
@@ -462,12 +456,6 @@ class CastChaosBoltAction : public CastSpellAction
 {
 public:
     CastChaosBoltAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "chaos bolt") {}
-};
-
-class CastSearingPainAction : public CastSpellAction
-{
-public:
-    CastSearingPainAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "searing pain") {}
 };
 
 // AoE Spells

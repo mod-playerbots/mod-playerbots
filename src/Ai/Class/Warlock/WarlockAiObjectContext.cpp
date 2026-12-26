@@ -14,7 +14,6 @@
 #include "Playerbots.h"
 #include "PullStrategy.h"
 #include "Strategy.h"
-#include "TankWarlockStrategy.h"
 #include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarlockTriggers.h"
@@ -30,7 +29,6 @@ public:
         creators["cc"] = &WarlockStrategyFactoryInternal::cc;
         creators["pet"] = &WarlockStrategyFactoryInternal::pet;
         creators["meta melee"] = &WarlockStrategyFactoryInternal::meta_melee_aoe;
-        creators["tank"] = &WarlockStrategyFactoryInternal::tank;
         creators["aoe"] = &WarlockStrategyFactoryInternal::aoe;
     }
 
@@ -41,7 +39,6 @@ private:
     static Strategy* cc(PlayerbotAI* botAI) { return new WarlockCcStrategy(botAI); }
     static Strategy* pet(PlayerbotAI* botAI) { return new WarlockPetStrategy(botAI); }
     static Strategy* meta_melee_aoe(PlayerbotAI* botAI) { return new MetaMeleeAoeStrategy(botAI); }
-    static Strategy* tank(PlayerbotAI* botAI) { return new TankWarlockStrategy(botAI); }
     static Strategy* aoe(PlayerbotAI* botAI) { return new AoEWarlockStrategy(botAI); }
 };
 
@@ -299,8 +296,6 @@ public:
         creators["immolation aura"] = &WarlockAiObjectContextInternal::immolation_aura;
         creators["chaos bolt"] = &WarlockAiObjectContextInternal::chaos_bolt;
         creators["soulshatter"] = &WarlockAiObjectContextInternal::soulshatter;
-        creators["searing pain"] = WarlockAiObjectContextInternal::searing_pain;
-        creators["shadow ward"] = &WarlockAiObjectContextInternal::shadow_ward;
         creators["curse of agony"] = &WarlockAiObjectContextInternal::curse_of_agony;
         creators["curse of agony on attacker"] = &WarlockAiObjectContextInternal::curse_of_agony_on_attacker;
         creators["curse of the elements"] = &WarlockAiObjectContextInternal::curse_of_the_elements;
@@ -369,8 +364,6 @@ private:
     static Action* immolation_aura(PlayerbotAI* botAI) { return new CastImmolationAuraAction(botAI); }
     static Action* chaos_bolt(PlayerbotAI* botAI) { return new CastChaosBoltAction(botAI); }
     static Action* soulshatter(PlayerbotAI* botAI) { return new CastSoulshatterAction(botAI); }
-    static Action* searing_pain(PlayerbotAI* botAI) { return new CastSearingPainAction(botAI); }
-    static Action* shadow_ward(PlayerbotAI* botAI) { return new CastShadowWardAction(botAI); }
     static Action* curse_of_agony(PlayerbotAI* botAI) { return new CastCurseOfAgonyAction(botAI); }
     static Action* curse_of_agony_on_attacker(PlayerbotAI* botAI) { return new CastCurseOfAgonyOnAttackerAction(botAI); }
     static Action* curse_of_the_elements(PlayerbotAI* botAI) { return new CastCurseOfTheElementsAction(botAI); }

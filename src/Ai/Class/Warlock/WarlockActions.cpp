@@ -106,11 +106,8 @@ bool CastImmolationAuraAction::isUseful()
     return bot->IsWithinCombatRange(target, 5.0f);  // 5 yard AoE radius
 }
 
-// Checks if the "warlock tank" strategy is active, and if so, prevents the use of Soulshatter
 bool CastSoulshatterAction::isUseful()
 {
-    if (botAI->HasStrategy("tank", BOT_STATE_COMBAT))
-        return false;
     Unit* target = AI_VALUE(Unit*, "current target");
     return !(target && target->IsPlayer());  // players have no threat
 }
