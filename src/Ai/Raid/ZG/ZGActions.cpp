@@ -9,11 +9,13 @@
 
 bool BloodlordMandokirStopCausingThreatAction::Execute(Event /*event*/)
 {
-    // False when nothing runs, so the bot can still move. The multiplier blocks new attacks and casts.
-    if (!bot->GetVictim() && !bot->IsNonMeleeSpellCast(false))
-        return false;
-
     bot->AttackStop();
     bot->CastStop();
     return true;
+}
+
+bool BloodlordMandokirStopCausingThreatAction::isUseful()
+{
+    // False when nothing runs, so the bot can still move. The multiplier blocks new attacks and casts.
+    return bot->GetVictim() || bot->IsNonMeleeSpellCast(false);
 }

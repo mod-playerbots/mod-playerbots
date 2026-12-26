@@ -13,6 +13,12 @@ class Player;
 
 namespace ZulGurubHelpers
 {
+// Boss ids from zulgurub.h.
+enum class ZulGurubBosses : uint32
+{
+    DATA_MANDOKIR = 6,
+};
+
 enum class ZulGurubSpells : uint32
 {
     // Hakkar

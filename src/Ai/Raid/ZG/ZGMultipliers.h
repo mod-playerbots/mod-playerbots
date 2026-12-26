@@ -9,19 +9,31 @@
 
 #include "EncounterHelpers.h"
 #include "Multiplier.h"
+#include "ZGHelpers.h"
+#include <optional>
 
 class ZulGurubEncounterMultiplier : public Multiplier
 {
 public:
     ZulGurubEncounterMultiplier(PlayerbotAI* botAI, std::string const name) : Multiplier(botAI, name) {}
+    ZulGurubEncounterMultiplier(PlayerbotAI* botAI, std::string const name, ZulGurubHelpers::ZulGurubBosses boss)
+        : Multiplier(botAI, name), _boss(boss)
+    {
+    }
 
     float GetValue(Action* action) final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, MAP_ZUL_GURUB) ? GetValueInEncounter(action) : 1.0f;
+        bool const inProgress =
+            _boss ? EncounterHelpers::IsBossInProgress(bot, MAP_ZUL_GURUB, static_cast<uint32>(*_boss))
+                  : EncounterHelpers::IsEncounterInProgress(bot, MAP_ZUL_GURUB);
+        return inProgress ? GetValueInEncounter(action) : 1.0f;
     }
 
 protected:
     virtual float GetValueInEncounter(Action* action) = 0;
+
+private:
+    std::optional<ZulGurubHelpers::ZulGurubBosses> const _boss;
 };
 
 class HakkarKeepPoisonousBloodMultiplier : public ZulGurubEncounterMultiplier
@@ -40,7 +52,8 @@ class BloodlordMandokirCauseNoThreatUnderGazeMultiplier : public ZulGurubEncount
 {
 public:
     BloodlordMandokirCauseNoThreatUnderGazeMultiplier(PlayerbotAI* botAI)
-        : ZulGurubEncounterMultiplier(botAI, "bloodlord mandokir cause no threat under gaze")
+        : ZulGurubEncounterMultiplier(botAI, "bloodlord mandokir cause no threat under gaze",
+                                      ZulGurubHelpers::ZulGurubBosses::DATA_MANDOKIR)
     {
     }
 

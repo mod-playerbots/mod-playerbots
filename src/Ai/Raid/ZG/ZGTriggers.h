@@ -9,30 +9,37 @@
 
 #include "EncounterHelpers.h"
 #include "Trigger.h"
+#include "ZGHelpers.h"
 #include <string>
 
 class ZulGurubEncounterTrigger : public Trigger
 {
 public:
-    ZulGurubEncounterTrigger(PlayerbotAI* botAI, std::string const name, int32 checkInterval = 1)
-        : Trigger(botAI, name, checkInterval)
+    ZulGurubEncounterTrigger(PlayerbotAI* botAI, std::string const name, ZulGurubHelpers::ZulGurubBosses boss,
+                             int32 checkInterval = 1)
+        : Trigger(botAI, name, checkInterval), _boss(boss)
     {
     }
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, MAP_ZUL_GURUB) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_ZUL_GURUB, static_cast<uint32>(_boss)) &&
+               IsActiveInEncounter();
     }
 
 protected:
     virtual bool IsActiveInEncounter() = 0;
+
+private:
+    ZulGurubHelpers::ZulGurubBosses const _boss;
 };
 
 class BloodlordMandokirThreateningGazeTrigger : public ZulGurubEncounterTrigger
 {
 public:
     BloodlordMandokirThreateningGazeTrigger(PlayerbotAI* botAI)
-        : ZulGurubEncounterTrigger(botAI, "bloodlord mandokir threatening gaze")
+        : ZulGurubEncounterTrigger(botAI, "bloodlord mandokir threatening gaze",
+                                   ZulGurubHelpers::ZulGurubBosses::DATA_MANDOKIR)
     {
     }
 
