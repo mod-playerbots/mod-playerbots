@@ -5,7 +5,6 @@
  */
 
 #include "WarlockValues.h"
-
 #include "Bag.h"
 #include "Group.h"
 #include "Item.h"
@@ -19,8 +18,7 @@ static constexpr uint32 ITEM_SOUL_SHARD = 6265;
 static constexpr uint32 SPELL_IMPROVED_HEALTHSTONE_R1 = 18692;
 static constexpr uint32 SPELL_IMPROVED_HEALTHSTONE_R2 = 18693;
 static constexpr float RITUAL_NEARBY_RANGE = 30.0f;
-static constexpr uint32 RITUAL_MIN_PARTICIPANTS = 3;  // caster + 2 helpers
-static constexpr uint32 RITUAL_MIN_MISSING = 3;
+static constexpr uint32 RITUAL_MIN_MISSING = 3;  // not lower: the portal needs its caster and 2 helpers
 
 uint32 ReadyRitualOfSoulsRank(Player* warlock)
 {
@@ -106,7 +104,6 @@ bool ShouldCastRitualOfSoulsValue::Calculate()
     if (!IsPreferredRitualCaster(bot, group))
         return false;
 
-    uint32 nearbyMembers = 0;
     uint32 missing = 0;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
@@ -116,10 +113,14 @@ bool ShouldCastRitualOfSoulsValue::Calculate()
         if (member != bot && !bot->IsWithinDistInMap(member, RITUAL_NEARBY_RANGE))
             continue;
 
-        ++nearbyMembers;
+        // A bot without the strategy does not click the portal or the soulwell
+        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
+        if (memberAI && !memberAI->HasStrategy("ritualofsouls", BOT_STATE_NON_COMBAT))
+            continue;
+
         if (!HasAnyHealthstone(member))
             ++missing;
     }
 
-    return nearbyMembers >= RITUAL_MIN_PARTICIPANTS && missing >= RITUAL_MIN_MISSING;
+    return missing >= RITUAL_MIN_MISSING;
 }

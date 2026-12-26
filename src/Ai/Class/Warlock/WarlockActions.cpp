@@ -5,17 +5,24 @@
  */
 
 #include "WarlockActions.h"
+#include "ChatHelper.h"
 #include "Event.h"
 #include "Group.h"
 #include "Item.h"
 #include "MotionMaster.h"
 #include "ObjectGuid.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "RitualOfSoulsValues.h"
 #include "ServerFacade.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
 #include "Timer.h"
 #include "Unit.h"
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -41,7 +48,7 @@ static bool IsRitualCastReserved(ObjectGuid groupGuid)
 
 bool CastRitualOfSoulsAction::isUseful()
 {
-    if (!CastBuffSpellAction::isUseful())
+    if (bot->IsInCombat() || !CastBuffSpellAction::isUseful())
         return false;
 
     Group* group = bot->GetGroup();
@@ -65,6 +72,70 @@ bool CastRitualOfSoulsAction::Execute(Event event)
     std::lock_guard<std::mutex> lock(ritualCastReservationsMutex);
     ritualCastReservations[group->GetGUID()] = getMSTime();
     return true;
+}
+
+bool RitualOfSoulsCommandAction::Execute(Event event)
+{
+    // A command runs one update after isUseful(). Check here, or two warlocks can both cast.
+    Group* group = bot->GetGroup();
+    if (group && IsRitualCastReserved(group->GetGUID()))
+        return false;
+
+    uint32 const spellId =
+        bot->HasSpell(SPELL_RITUAL_OF_SOULS_R2) ? SPELL_RITUAL_OF_SOULS_R2 : SPELL_RITUAL_OF_SOULS_R1;
+
+    std::string key;
+    std::string text;
+    if (!bot->HasSpell(spellId))
+    {
+        key = "ritual_of_souls_unknown";
+        text = "I don't know %spell";
+    }
+    else if (bot->IsInCombat())
+    {
+        key = "ritual_of_souls_combat";
+        text = "I can't cast %spell in combat";
+    }
+    else if (bot->GetSpellHistory()->HasCooldown(spellId))
+    {
+        key = "ritual_of_souls_cooldown";
+        text = "%spell is on cooldown";
+    }
+    else if (!bot->HasItemCount(ITEM_SOUL_SHARD))
+    {
+        key = "ritual_of_souls_no_shard";
+        text = "I need a %item to cast %spell";
+    }
+    else
+    {
+        // The cast fails while the bot moves or sits
+        bot->GetMotionMaster()->Clear();
+        if (bot->isMoving())
+            bot->StopMoving();
+        if (!bot->IsStandState())
+            bot->SetStandState(UNIT_STAND_STATE_STAND);
+
+        if (botAI->DoSpecificAction("ritual of souls", Event(), true))
+            return true;
+
+        key = "ritual_of_souls_cannot_cast";
+        text = "I can't cast %spell right now";
+    }
+
+    std::map<std::string, std::string> placeholders;
+    if (SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId))
+        placeholders["%spell"] = ChatHelper::FormatSpell(spellInfo);
+    if (ItemTemplate const* shard = sObjectMgr->GetItemTemplate(ITEM_SOUL_SHARD))
+        placeholders["%item"] = ChatHelper::FormatItem(shard);
+
+    std::string const reply = PlayerbotTextMgr::instance().GetBotTextOrDefault(key, text, placeholders);
+    Player* requester = event.getOwner();
+    if (requester && requester != GetMaster())
+        botAI->Whisper(reply, requester->GetName());
+    else
+        botAI->TellMasterNoFacing(reply);
+
+    return false;
 }
 
 // Checks if the bot has less than 26 soul shards, and if so, allows casting Drain Soul

@@ -5,7 +5,6 @@
  */
 
 #include "RitualOfSoulsStrategy.h"
-
 #include "FollowActions.h"
 #include "FoodActions.h"
 #include "LastMovementValue.h"

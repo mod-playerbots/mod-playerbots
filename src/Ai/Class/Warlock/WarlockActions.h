@@ -84,6 +84,13 @@ public:
     bool Execute(Event event) override;
 };
 
+class RitualOfSoulsCommandAction : public Action
+{
+public:
+    RitualOfSoulsCommandAction(PlayerbotAI* botAI) : Action(botAI, "ritual of souls command") {}
+    bool Execute(Event event) override;
+};
+
 class CastCreateFirestoneAction : public CastBuffSpellAction
 {
 public:

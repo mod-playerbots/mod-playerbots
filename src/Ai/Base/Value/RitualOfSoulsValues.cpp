@@ -5,13 +5,11 @@
  */
 
 #include "RitualOfSoulsValues.h"
-
 #include "GameObject.h"
 #include "Group.h"
 #include "Playerbots.h"
 #include "Spell.h"
 #include "Timer.h"
-
 #include <list>
 #include <mutex>
 #include <unordered_map>

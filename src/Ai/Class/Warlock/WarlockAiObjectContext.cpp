@@ -255,6 +255,7 @@ public:
         creators["destroy soul shard"] = &WarlockAiObjectContextInternal::destroy_soul_shard;
         creators["create healthstone"] = &WarlockAiObjectContextInternal::create_healthstone;
         creators["ritual of souls"] = &WarlockAiObjectContextInternal::ritual_of_souls;
+        creators["ritual of souls command"] = &WarlockAiObjectContextInternal::ritual_of_souls_command;
         creators["create firestone"] = &WarlockAiObjectContextInternal::create_firestone;
         creators["create spellstone"] = &WarlockAiObjectContextInternal::create_spellstone;
         creators["create soulstone"] = &WarlockAiObjectContextInternal::create_soulstone;
@@ -331,6 +332,7 @@ private:
     static Action* destroy_soul_shard(PlayerbotAI* botAI) { return new DestroySoulShardAction(botAI); }
     static Action* create_healthstone(PlayerbotAI* botAI) { return new CastCreateHealthstoneAction(botAI); }
     static Action* ritual_of_souls(PlayerbotAI* botAI) { return new CastRitualOfSoulsAction(botAI); }
+    static Action* ritual_of_souls_command(PlayerbotAI* botAI) { return new RitualOfSoulsCommandAction(botAI); }
     static Action* create_firestone(PlayerbotAI* botAI) { return new CastCreateFirestoneAction(botAI); }
     static Action* create_spellstone(PlayerbotAI* botAI) { return new CastCreateSpellstoneAction(botAI); }
     static Action* create_soulstone(PlayerbotAI* botAI) { return new CastCreateSoulstoneAction(botAI); }

@@ -5,7 +5,6 @@
  */
 
 #include "RitualOfSoulsTriggers.h"
-
 #include "Playerbots.h"
 
 bool RitualPortalNearbyTrigger::IsActive()

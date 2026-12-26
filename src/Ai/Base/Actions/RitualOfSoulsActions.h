@@ -8,6 +8,7 @@
 #define PLAYERBOTS_RITUALOFSOULSACTIONS_H
 
 #include "MovementActions.h"
+#include "ObjectGuid.h"
 
 class PlayerbotAI;
 
@@ -24,6 +25,9 @@ public:
     UseSoulwellAction(PlayerbotAI* botAI) : MovementAction(botAI, "use soulwell") {}
     bool isUseful() override;
     bool Execute(Event event) override;
+
+private:
+    ObjectGuid _refusedSoulwell;
 };
 
 #endif
