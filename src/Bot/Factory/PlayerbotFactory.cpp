@@ -3148,9 +3148,9 @@ void PlayerbotFactory::InitTradeSkills()
             bot->SetSkill(skillId, 0, 0, 0);
     }
 
-    SetRandomSkill(SKILL_FIRST_AID);
-    SetRandomSkill(SKILL_FISHING);
-    SetRandomSkill(SKILL_COOKING);
+    SetRandomSkill(SKILL_FIRST_AID, true);
+    SetRandomSkill(SKILL_FISHING, true);
+    SetRandomSkill(SKILL_COOKING, true);
 
     std::vector<uint16> skillsToLearn = {SKILL_FIRST_AID, SKILL_FISHING, SKILL_COOKING};
     skillsToLearn.insert(skillsToLearn.end(), primarySkills.begin(), primarySkills.end());
@@ -3181,7 +3181,7 @@ void PlayerbotFactory::InitTradeSkills()
     }
 
     for (uint16 skillId : primarySkills)
-        SetRandomSkill(skillId);
+        SetRandomSkill(skillId, true);
 
     bot->SetFreePrimaryProfessions(
         static_cast<uint16>(maxPrimaryTradeSkills > primarySkills.size()
@@ -3527,9 +3527,25 @@ void PlayerbotFactory::InitSkills()
     // }
 }
 
-void PlayerbotFactory::SetRandomSkill(uint16 id)
+void PlayerbotFactory::SetRandomSkill(uint16 id, bool isTradeSkill)
 {
     uint32 maxValue = level * 5;
+
+    if (isTradeSkill)
+    {
+        if (level < 10)  // Apprentice
+            maxValue = 75;
+        else if (level < 20)  // Journeyman
+            maxValue = 150;
+        else if (level < 35)  // Expert
+            maxValue = 225;
+        else if (level <= 60)  // Artisan
+            maxValue = 300;
+        else if (level <= 70)  // Master
+            maxValue = 375;
+        else
+            maxValue = 450; // Grandmaster
+    }
 
     // do not let skill go beyond limit even if maxlevel > blizzlike
     // if (level > 60)

@@ -190,7 +190,7 @@ private:
     bool InitTailoringSpecialization();
     bool InitBlacksmithingSpecialization();
     void UpdateTradeSkills();
-    void SetRandomSkill(uint16 id);
+    void SetRandomSkill(uint16 id, bool isTradeSkill = false);
     void ClearSpells();
     void ClearSkills();
     void InitTalents(uint32 specNo);
