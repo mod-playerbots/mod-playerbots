@@ -26,7 +26,7 @@ namespace
     // its bot never reaches the portal.
     struct RitualSlot
     {
-        ObjectGuid go;
+        ObjectGuid warlock;  // not the portal, its GUID repeats in other copies of the map
         ObjectGuid bot;
         uint32 reservedMs;
     };
@@ -34,7 +34,7 @@ namespace
     std::vector<RitualSlot> ritualReservations;
     std::mutex ritualReservationsMutex;
 
-    bool TryReserveRitualSlot(ObjectGuid goGuid, ObjectGuid botGuid, uint32 reqHelpers)
+    bool TryReserveRitualSlot(ObjectGuid warlockGuid, ObjectGuid botGuid, uint32 reqHelpers)
     {
         std::lock_guard<std::mutex> lock(ritualReservationsMutex);
         uint32 const now = getMSTime();
@@ -44,7 +44,7 @@ namespace
         uint32 active = 0;
         for (RitualSlot const& slot : ritualReservations)
         {
-            if (slot.go != goGuid)
+            if (slot.warlock != warlockGuid)
                 continue;
             if (slot.bot == botGuid)
                 return true;
@@ -54,7 +54,7 @@ namespace
         if (active >= reqHelpers)
             return false;
 
-        ritualReservations.push_back({goGuid, botGuid, now});
+        ritualReservations.push_back({warlockGuid, botGuid, now});
         return true;
     }
 
@@ -94,7 +94,7 @@ bool JoinRitualOfSoulsAction::Execute(Event /*event*/)
 
     // reqParticipants counts the channelling caster too
     uint32 reqHelpers = reqParticipants > 1 ? reqParticipants - 1 : 1;
-    if (!TryReserveRitualSlot(portal->GetGUID(), bot->GetGUID(), reqHelpers))
+    if (!TryReserveRitualSlot(portal->GetOwnerGUID(), bot->GetGUID(), reqHelpers))
         return false;
 
     if (!InUseRange(bot, portal))
@@ -116,7 +116,8 @@ bool JoinRitualOfSoulsAction::Execute(Event /*event*/)
 bool UseSoulwellAction::isUseful()
 {
     GameObject* soulwell = botAI->GetGameObject(AI_VALUE(ObjectGuid, "ritual of souls soulwell"));
-    if (!soulwell || soulwell->GetGUID() == _refusedSoulwell)
+    if (!soulwell ||
+        (soulwell->GetGUID() == _refusedSoulwell && soulwell->GetInstanceId() == _refusedSoulwellInstance))
         return false;
 
     Player* master = botAI->GetMaster();
@@ -143,11 +144,15 @@ bool UseSoulwellAction::Execute(Event /*event*/)
     }
 
     ObjectGuid const soulwellGuid = soulwell->GetGUID();
+    uint32 const instanceId = soulwell->GetInstanceId();
     UseGameObject(bot, soulwell);
 
     // A soulwell gives its stone at once. If the bot got none, do not try this soulwell again.
     if (AI_VALUE2(std::vector<Item*>, "inventory items", "healthstone").empty())
+    {
         _refusedSoulwell = soulwellGuid;
+        _refusedSoulwellInstance = instanceId;
+    }
 
     return true;
 }
