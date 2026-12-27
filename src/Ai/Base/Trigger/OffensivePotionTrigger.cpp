@@ -21,5 +21,6 @@ bool OffensivePotionTrigger::IsActive()
 
     Unit* target = AI_VALUE(Unit*, "current target");
     Creature* creature = target ? target->ToCreature() : nullptr;
-    return creature && (creature->IsDungeonBoss() || creature->isWorldBoss()) && PlayerbotAI::IsDps(bot);
+    return creature && (creature->IsDungeonBoss() || creature->isWorldBoss()) && creature->IsInCombat() &&
+           PlayerbotAI::IsDps(bot);
 }
