@@ -22,9 +22,17 @@ bool IsThekalTrioMember(uint32 entry)
 }
 }  // namespace
 
+void RaidZulGurubStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    // Bloodlord Mandokir
+    triggers.push_back(new TriggerNode("bloodlord mandokir threatening gaze",
+        { NextAction("bloodlord mandokir stop causing threat", ACTION_EMERGENCY + 6) }));
+}
+
 void RaidZulGurubStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
     multipliers.push_back(new HakkarKeepPoisonousBloodMultiplier(botAI));
+    multipliers.push_back(new BloodlordMandokirCauseNoThreatUnderGazeMultiplier(botAI));
 }
 
 void RaidZulGurubStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
@@ -33,7 +41,7 @@ void RaidZulGurubStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetVal
         return;
 
     Player* bot = botAI->GetBot();
-    if (!EncounterHelpers::IsEncounterInProgress(bot, ZG_MAP_ID))
+    if (!EncounterHelpers::IsEncounterInProgress(bot, MAP_ZUL_GURUB))
         return;
 
     // Thekal's first phase: a low member of the trio is left alone while another is still high.

@@ -20,7 +20,7 @@ bool Aq40EncounterTrigger::IsFreeToAct() { return !bot->HasUnitState(UNIT_STATE_
 
 bool Aq40NoEncounterInProgressTrigger::IsActive()
 {
-    return bot->GetMapId() == AQ40_MAP_ID && !IsEncounterInProgress(bot, AQ40_MAP_ID);
+    return bot->GetMapId() == MAP_AHN_QIRAJ_TEMPLE && !IsEncounterInProgress(bot, MAP_AHN_QIRAJ_TEMPLE);
 }
 
 bool Aq40TrackerTrigger::IsActiveInEncounter()

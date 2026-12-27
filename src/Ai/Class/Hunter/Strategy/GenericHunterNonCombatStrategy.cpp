@@ -28,7 +28,8 @@ void HunterPetStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("no pet", { NextAction("call pet", 60.0f) }));
     triggers.push_back(new TriggerNode("has pet", { NextAction("toggle pet spell", 60.0f) }));
-    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 60.0f) }));
+    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 60.0f),
+                                                    NextAction("toggle pet spell", 60.0f) }));
     triggers.push_back(new TriggerNode("pet not happy", { NextAction("feed pet", 60.0f) }));
     triggers.push_back(new TriggerNode("hunters pet medium health", { NextAction("mend pet", 60.0f) }));
     triggers.push_back(new TriggerNode("hunters pet dead", { NextAction("revive pet", 60.0f) }));

@@ -7,17 +7,17 @@
 #include "SSCHelpers.h"
 #include "EncounterHelpers.h"
 #include "Map.h"
+#include "MotionMaster.h"
+#include "ObjectAccessor.h"
 #include "PathGenerator.h"
+#include "Playerbots.h"
 #include "Random.h"
 #include "RtiTargetValue.h"
-#include "ObjectAccessor.h"
-#include "Playerbots.h"
 #include "ThreatHelpers.h"
 #include <algorithm>
-#include <cmath>
-#include <list>
+#include <initializer_list>
 #include <mutex>
-#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -25,6 +25,8 @@ using namespace EncounterHelpers;
 
 namespace SscHelpers
 {
+
+// Shared
 
 namespace
 {
@@ -44,22 +46,36 @@ std::vector<Position> const& GetCachedHazardPositions(PlayerbotAI* botAI, char c
     return botAI->GetAiObjectContext()->GetValue<std::vector<Position>>(value)->RefGet();
 }
 
-} // end anonymous namespace
-
-// Shared
-
-bool MisdirectTargetToTank(PlayerbotAI* botAI, Unit* target, Player* tank)
+constexpr std::string_view BossName(SscBosses boss)
 {
-    if (!target || !tank)
-        return false;
+    switch (boss)
+    {
+        case SscBosses::DATA_HYDROSS_THE_UNSTABLE:
+            return "hydross the unstable";
+        case SscBosses::DATA_THE_LURKER_BELOW:
+            return "the lurker below";
+        case SscBosses::DATA_LEOTHERAS_THE_BLIND:
+            return "leotheras the blind";
+        case SscBosses::DATA_MOROGRIM_TIDEWALKER:
+            return "morogrim tidewalker";
+        case SscBosses::DATA_LADY_VASHJ:
+            return "lady vashj";
+        default:
+            return {};
+    }
+}
 
-    if (botAI->CanCastSpell(Id(SscSpells::SPELL_MISDIRECTION), tank))
-        return botAI->CastSpell(Id(SscSpells::SPELL_MISDIRECTION), tank);
+} // end anonymous namespace (Shared)
 
-    if (!botAI->GetBot()->HasAura(Id(SscSpells::SPELL_MISDIRECTION_AURA)))
-        return false;
+Unit* GetSscBoss(Player* bot, SscBosses boss)
+{
+    if (boss == SscBosses::DATA_FATHOM_LORD_KARATHRESS)
+        return GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_LORD_KARATHRESS);
 
-    return botAI->CanCastSpell("steady shot", target) && botAI->CastSpell("steady shot", target);
+    if (!IsBossInProgress(bot, SSC_MAP_ID, Id(boss)))
+        return nullptr;
+
+    return FindThreatTarget(bot, BossName(boss));
 }
 
 bool CastTankTaunt(PlayerbotAI* botAI, Unit* target)
@@ -67,26 +83,28 @@ bool CastTankTaunt(PlayerbotAI* botAI, Unit* target)
     if (!target)
         return false;
 
-    char const* taunt = nullptr;
-    switch (botAI->GetBot()->getClass())
+    Player* bot = botAI->GetBot();
+    uint32 taunt = 0;
+    switch (bot->getClass())
     {
         case CLASS_DEATH_KNIGHT:
-            taunt = "dark command";
+            taunt = Id(SscSpells::SPELL_DARK_COMMAND);
             break;
         case CLASS_DRUID:
-            taunt = "growl";
+            taunt = Id(SscSpells::SPELL_GROWL);
             break;
         case CLASS_PALADIN:
-            taunt = "hand of reckoning";
+            taunt = Id(SscSpells::SPELL_HAND_OF_RECKONING);
             break;
         case CLASS_WARRIOR:
-            taunt = "taunt";
+            taunt = Id(SscSpells::SPELL_TAUNT);
             break;
         default:
             return false;
     }
 
-    return botAI->CanCastSpell(taunt, target) && botAI->CastSpell(taunt, target);
+    return IsInSpellReach(bot, target, taunt) && botAI->CanCastSpell(taunt, target) &&
+        botAI->CastSpell(taunt, target);
 }
 
 bool FindHazardEscapeStep(
@@ -127,6 +145,33 @@ bool FindHazardEscapeStep(
     return false;
 }
 
+// One step along the path to the position. If the bot is tanking tankedUnit, it moves backwards
+// when the step leads away from tankedUnit, so it keeps facing it. Pass the bot's Z to MoveTo.
+bool GetTankPathStep(
+    Player* bot, Position const& position, float arrivalDist, Unit* tankedUnit, float& stepX,
+    float& stepY, bool& backwards)
+{
+    backwards = false;
+    if (bot->GetExactDist2d(position) <= arrivalDist)
+        return false;
+
+    // Whether the step is backwards is known only once the path is, so a tank takes the backward
+    // length either way rather than paying for a second path.
+    bool const tanking = tankedUnit && tankedUnit->GetVictim() == bot &&
+        bot->IsWithinMeleeRange(tankedUnit);
+    float const stepDistance = tanking ? PATH_BACKWARD_STEP_DISTANCE : PATH_STEP_DISTANCE;
+    if (!GetPathStepTowardPoint(bot, position, arrivalDist, stepDistance, stepX, stepY))
+        return false;
+
+    float const botX = bot->GetPositionX();
+    float const botY = bot->GetPositionY();
+    backwards = tanking &&
+        (stepX - botX) * (tankedUnit->GetPositionX() - botX) +
+        (stepY - botY) * (tankedUnit->GetPositionY() - botY) < 0.0f;
+
+    return true;
+}
+
 bool IsDryGround(Player* bot, float x, float y)
 {
     float const ground = bot->GetMapHeight(x, y, bot->GetPositionZ());
@@ -151,7 +196,7 @@ bool GetRangedArcAngle(Player* bot, float arcCenter, float arcSpan, float& angle
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != SSC_MAP_ID || !GET_PLAYERBOT_AI(member) ||
+        if (!member || !bot->IsInMap(member) || !GET_PLAYERBOT_AI(member) ||
             !PlayerbotAI::IsRanged(member))
         {
             continue;
@@ -181,7 +226,7 @@ std::vector<Unit*> GetOtherLivingGroupMembers(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member != bot && member->IsAlive() && member->GetMapId() == SSC_MAP_ID)
+        if (member && member != bot && member->IsAlive() && bot->IsInMap(member))
             members.push_back(member);
     }
 
@@ -241,6 +286,8 @@ bool IsSkullOnWaterElementalTotem(PlayerbotAI* botAI)
 
 // Hydross the Unstable <Duke of Currents>
 
+// The main tank holds Hydross in frost phase, and the first assist tank holds him in nature phase.
+// All other tanks are add tanks and pick up the elementals that spawn when he changes phases.
 bool IsHydrossFrostTank(Player* bot)
 {
     return PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot);
@@ -276,26 +323,29 @@ HydrossDpsHoldWindow GetHydrossDpsHoldWindow(Unit* hydross)
     if (!hydross)
         return HydrossDpsHoldWindow::None;
 
+    SscInstanceState const* state = FindSscState(hydross->GetInstanceId());
+    if (!state)
+        return HydrossDpsHoldWindow::AfterPhaseChange;
+
     bool const frostPhase = IsHydrossInFrostPhase(hydross);
-    SscInstanceState const& state = SscState(hydross->GetInstanceId());
-    std::optional<uint32> const& phaseStartTime =
-        frostPhase ? state.hydrossFrostPhaseStartTime : state.hydrossNaturePhaseStartTime;
-    std::optional<uint32> const& markMaxedTime =
-        frostPhase ? state.hydrossFrostMarkMaxedTime : state.hydrossNatureMarkMaxedTime;
+    std::optional<uint32> const& phaseStartMs =
+        frostPhase ? state->hydrossFrostPhaseStartMs : state->hydrossNaturePhaseStartMs;
+    std::optional<uint32> const& markMaxedMs =
+        frostPhase ? state->hydrossFrostMarkMaxedMs : state->hydrossNatureMarkMaxedMs;
 
     uint32 const now = getMSTime();
-    constexpr uint32 handOverHoldMs = 1 * IN_MILLISECONDS;
-    constexpr uint32 phaseStartHoldMs = 5 * IN_MILLISECONDS;
-
-    if (markMaxedTime && getMSTimeDiff(*markMaxedTime, now) >= handOverHoldMs)
+    if (markMaxedMs && getMSTimeDiff(*markMaxedMs, now) >= HYDROSS_HANDOFF_DELAY_MS)
         return HydrossDpsHoldWindow::BeforePhaseChange;
 
-    if (!phaseStartTime || getMSTimeDiff(*phaseStartTime, now) < phaseStartHoldMs)
-    {
+    if (!phaseStartMs || getMSTimeDiff(*phaseStartMs, now) < HYDROSS_PHASE_START_DPS_HOLD_MS)
         return HydrossDpsHoldWindow::AfterPhaseChange;
-    }
 
     return HydrossDpsHoldWindow::None;
+}
+
+bool IsHydrossPetHoldActive(Unit* hydross)
+{
+    return GetHydrossDpsHoldWindow(hydross) != HydrossDpsHoldWindow::None;
 }
 
 Position GetHydrossHandoffPosition(bool frostTank)
@@ -336,13 +386,17 @@ bool CanHydrossMarkBeMaxed(Unit* hydross)
     if (!hydross)
         return false;
 
-    SscInstanceState const& state = SscState(hydross->GetInstanceId());
-    std::optional<uint32> const& phaseStartTime = IsHydrossInFrostPhase(hydross) ?
-        state.hydrossFrostPhaseStartTime : state.hydrossNaturePhaseStartTime;
+    SscInstanceState const* state = FindSscState(hydross->GetInstanceId());
+    if (!state)
+        return false;
 
-    // Don't count residual Marks from a bad transition for purposes of the dps hold window.
+    std::optional<uint32> const& phaseStartMs = IsHydrossInFrostPhase(hydross) ?
+        state->hydrossFrostPhaseStartMs : state->hydrossNaturePhaseStartMs;
+
+    // The 100% Mark doesn't come until 60s into a phase, and Marks last 30s, so one that is up any
+    // sooner than this is left over from a bad transition.
     constexpr uint32 staleMarkWindowMs = 45 * IN_MILLISECONDS;
-    return phaseStartTime && getMSTimeDiff(*phaseStartTime, getMSTime()) >= staleMarkWindowMs;
+    return phaseStartMs && getMSTimeDiff(*phaseStartMs, getMSTime()) >= staleMarkWindowMs;
 }
 
 bool HasMarkOfHydrossAt100Percent(Player* player)
@@ -387,6 +441,8 @@ bool HasNoMarkOfCorruption(Player* bot)
 
 // The Lurker Below
 
+// Lurker is passive during Spout: a 3s wind-up (37431), then a 16s spin aura, turning 0.1 rad every
+// 250ms (37429 counterclockwise or 37430 clockwise).
 bool IsLurkerSpouting(Unit* lurker)
 {
     Creature* creature = lurker ? lurker->ToCreature() : nullptr;
@@ -441,6 +497,39 @@ float GetArrivingPathLength(Player* bot, float x, float y, float z, float tolera
     return length;
 }
 
+// Fun fact: bool exact_waypoint, the 8th parameter of MovementAction::MoveTo, does not actually
+// issue a straight-line movement to the point. It skips the module's route pipeline (MoveTo2) but
+// not the core's pathfinding through MotionMaster::MovePoint.
+bool MoveStraightTo(PlayerbotAI* botAI, float x, float y, float z, MovementPriority priority)
+{
+    if (!botAI->CanMove())
+        return false;
+
+    Player* bot = botAI->GetBot();
+    float const distance = bot->GetExactDist(x, y, z);
+    if (distance <= 0.01f)
+        return false;
+
+    // MovePoint and a 2-point escort path both pathfind (PointMovementGenerator hands the spline
+    // generatePath true). A path of three points is followed as given.
+    float const startX = bot->GetPositionX();
+    float const startY = bot->GetPositionY();
+    float const startZ = bot->GetPositionZ();
+    Movement::PointsArray path = {
+        G3D::Vector3(startX, startY, startZ),
+        G3D::Vector3((startX + x) / 2.0f, (startY + y) / 2.0f, (startZ + z) / 2.0f),
+        G3D::Vector3(x, y, z),
+    };
+
+    MotionMaster* motionMaster = bot->GetMotionMaster();
+    motionMaster->Clear();
+    motionMaster->MoveSplinePath(&path);
+
+    botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get().Set(
+        SSC_MAP_ID, x, y, z, bot->GetOrientation(), priority);
+    return true;
+}
+
 int8 GetLurkerSpoutSpin(Unit* lurker)
 {
     if (!lurker)
@@ -457,29 +546,22 @@ int8 GetLurkerSpoutSpin(Unit* lurker)
 
 GuidVector FindLurkerGuardianGuids(Player* bot)
 {
-    GuidVector guids;
-
-    std::list<Creature*> creatures;
-    bot->GetCreatureListWithEntryInGrid(
-        creatures, Id(SscNpcs::NPC_COILFANG_GUARDIAN), LURKER_GUARDIAN_SEARCH_RADIUS);
-
-    for (Creature* creature : creatures)
-    {
-        if (creature && creature->IsAlive())
-            guids.push_back(creature->GetGUID());
-    }
-
+    GuidVector guids = FindCreatureGuidsAround(
+        bot, LURKER_SPAWN_POSITION, LURKER_GUARDIAN_SEARCH_RADIUS,
+        { Id(SscNpcs::NPC_COILFANG_GUARDIAN) });
     std::sort(guids.begin(), guids.end());
-
     return guids;
 }
 
 std::vector<Unit*> GetLurkerGuardians(PlayerbotAI* botAI)
 {
-    std::vector<Unit*> guardians;
+    Player* bot = botAI->GetBot();
+    GuidVector const& guids = GetInstanceObjectList(
+        SscState(bot->GetInstanceId()).lurkerGuardians, LURKER_GUARDIAN_CACHE_INTERVAL_MS, bot,
+        FindLurkerGuardianGuids);
 
-    for (auto const& guid :
-         botAI->GetAiObjectContext()->GetValue<GuidVector>("ssc lurker guardians")->RefGet())
+    std::vector<Unit*> guardians;
+    for (ObjectGuid const& guid : guids)
     {
         Unit* guardian = botAI->GetUnit(guid);
         if (guardian && guardian->IsAlive())
@@ -493,7 +575,7 @@ GuidVector FindLurkerGuardianTankGuids(Player* bot)
 {
     std::array const tanks = {
         GetGroupMainTank(bot), GetGroupAssistTank(bot, 0), GetGroupAssistTank(bot, 1) };
-    static_assert(std::tuple_size_v<decltype(tanks)> == LURKER_GUARDIAN_TANK_COUNT);
+    static_assert(tanks.size() == LURKER_GUARDIAN_TANK_COUNT);
 
     GuidVector guids;
     for (Player* tank : tanks)
@@ -535,25 +617,51 @@ bool ShouldGoToLurkerWalkway(Player* bot, Unit* lurker, Unit* target)
 
 // Leotheras the Blind
 
-ObjectGuid FindLeotherasGuid(Player* bot)
+// Leotheras, his Shadow, and the Inner Demons.
+GuidVector FindLeotherasUnitGuids(Player* bot)
 {
-    Creature* leotheras =
-        bot->FindNearestCreature(Id(SscNpcs::NPC_LEOTHERAS_THE_BLIND), LEOTHERAS_SEARCH_DISTANCE);
-    return leotheras ? leotheras->GetGUID() : ObjectGuid::Empty;
+    return FindCreatureGuidsAround(
+        bot, LEOTHERAS_SPAWN_POSITION, LEOTHERAS_SEARCH_DISTANCE, {
+            Id(SscNpcs::NPC_LEOTHERAS_THE_BLIND),
+            Id(SscNpcs::NPC_SHADOW_OF_LEOTHERAS),
+            Id(SscNpcs::NPC_INNER_DEMON),
+        });
 }
 
-ObjectGuid FindShadowOfLeotherasGuid(Player* bot)
+namespace
 {
-    Creature* shadow =
-        bot->FindNearestCreature(Id(SscNpcs::NPC_SHADOW_OF_LEOTHERAS), LEOTHERAS_SEARCH_DISTANCE);
-    return shadow ? shadow->GetGUID() : ObjectGuid::Empty;
+
+GuidVector const& GetLeotherasUnitGuids(Player* bot)
+{
+    return GetInstanceObjectList(
+        SscState(bot->GetInstanceId()).leotherasUnits, LEOTHERAS_CACHE_INTERVAL_MS, bot,
+        FindLeotherasUnitGuids);
 }
+
+Creature* GetLivingLeotherasUnit(PlayerbotAI* botAI, SscNpcs npc)
+{
+    for (ObjectGuid const& guid : GetLeotherasUnitGuids(botAI->GetBot()))
+    {
+        if (guid.GetEntry() != Id(npc))
+            continue;
+
+        Creature* unit = botAI->GetCreature(guid);
+        if (unit && unit->IsAlive())
+            return unit;
+    }
+
+    return nullptr;
+}
+
+} // end anonymous namespace (Leotheras)
 
 Creature* GetLeotheras(PlayerbotAI* botAI)
 {
-    return GetCachedCreature(botAI, "ssc leotheras");
+    return GetLivingLeotherasUnit(botAI, SscNpcs::NPC_LEOTHERAS_THE_BLIND);
 }
 
+// Leotheras isn't IN_PROGRESS until the last Spellbinder dies or something hits him, so
+// multipliers and triggers for the Spellbinder phase aren't encounter gated.
 bool IsSpellbinderPhase(Unit* leotheras)
 {
     return leotheras && leotheras->HasAura(Id(SscSpells::SPELL_LEOTHERAS_BANISHED));
@@ -592,7 +700,7 @@ bool IsLeotherasDemonPhase(PlayerbotAI* botAI)
 
 Creature* GetShadowOfLeotheras(PlayerbotAI* botAI)
 {
-    return GetCachedCreature(botAI, "ssc shadow of leotheras");
+    return GetLivingLeotherasUnit(botAI, SscNpcs::NPC_SHADOW_OF_LEOTHERAS);
 }
 
 bool IsLeotherasFinalPhase(PlayerbotAI* botAI)
@@ -629,6 +737,8 @@ bool UpdateLeotherasClassRoleAnnouncement(PlayerbotAI* botAI)
         });
 }
 
+// The warlock tank tanks Leotheras's demon form and then the Shadow. The job goes to an assistant
+// warlock first, then to a Demonology bot, and then to any other warlock bot.
 Player* GetLeotherasWarlockTank(Player* bot)
 {
     SscInstanceState const* state = FindSscState(bot->GetInstanceId());
@@ -657,7 +767,7 @@ Creature* GetLeotherasHumanoidToAvoid(PlayerbotAI* botAI)
 
     Creature* leotherasHumanoid = GetActiveLeotherasHumanoid(botAI);
     if (!leotherasHumanoid || leotherasHumanoid->GetVictim() == bot ||
-        bot->GetExactDist2d(leotherasHumanoid) >= LEOTHERAS_RANGED_SAFE_DISTANCE)
+        bot->GetExactDist2d(leotherasHumanoid) >= LEOTHERAS_RANGED_CLEARANCE)
     {
         return nullptr;
     }
@@ -672,7 +782,7 @@ Unit* GetDemonTargetToAvoid(Player* bot, Unit* demon)
 
     Unit* demonVictim = demon->GetVictim();
     if (!demonVictim || demonVictim == bot ||
-        bot->GetExactDist2d(demonVictim) >= LEOTHERAS_CHAOS_BLAST_SAFE_DISTANCE)
+        bot->GetExactDist2d(demonVictim) >= LEOTHERAS_CHAOS_BLAST_CLEARANCE)
     {
         return nullptr;
     }
@@ -692,7 +802,7 @@ Unit* GetChaosBlastTargetToAvoid(PlayerbotAI* botAI)
 
     Player* warlockTank = GetLeotherasWarlockTank(bot);
     if (warlockTank && warlockTank != bot &&
-        bot->GetExactDist2d(warlockTank) < LEOTHERAS_CHAOS_BLAST_SAFE_DISTANCE)
+        bot->GetExactDist2d(warlockTank) < LEOTHERAS_CHAOS_BLAST_CLEARANCE)
     {
         return warlockTank;
     }
@@ -721,64 +831,98 @@ Unit* GetShadowTargetToSeparateFrom(PlayerbotAI* botAI)
     return shadowVictim;
 }
 
-bool IsLeotherasDpsHoldActive(PlayerbotAI* botAI, Unit* leotheras)
+// The hold window that is open, whatever the bot's role.
+LeotherasDpsHoldWindow GetLeotherasDpsHoldWindow(PlayerbotAI* botAI, Unit* leotheras)
 {
     if (!leotheras)
-        return false;
+        return LeotherasDpsHoldWindow::None;
 
-    Player* bot = botAI->GetBot();
-    SscInstanceState const& state = SscState(leotheras->GetInstanceId());
+    SscInstanceState const* state = FindSscState(leotheras->GetInstanceId());
+    if (!state)
+        return LeotherasDpsHoldWindow::None;
+
     uint32 const now = getMSTime();
 
-    auto const isJustAfterWhirlwind = [&state, now]()
+    auto const isJustAfterWhirlwind = [state, now]()
     {
-        std::optional<uint32> const& whirlwindEnd = state.leotherasWhirlwindEndTime;
-        if (!whirlwindEnd || now < *whirlwindEnd)
-            return false;
-
-        return now - *whirlwindEnd < LEOTHERAS_WHIRLWIND_DPS_HOLD_MS;
+        std::optional<uint32> const& whirlwindEndMs = state->leotherasWhirlwindEndMs;
+        return whirlwindEndMs &&
+            getMSTimeDiff(*whirlwindEndMs, now) < LEOTHERAS_WHIRLWIND_DPS_HOLD_MS;
     };
 
     if (IsLeotherasHumanoidPhase(botAI))
     {
-        if (PlayerbotAI::IsTank(bot))
-            return false;
+        std::optional<uint32> const& startMs = state->leotherasHumanoidPhaseStartMs;
+        if (!startMs || getMSTimeDiff(*startMs, now) < LEOTHERAS_HUMANOID_DPS_HOLD_MS ||
+            isJustAfterWhirlwind())
+        {
+            return LeotherasDpsHoldWindow::Humanoid;
+        }
 
-        std::optional<uint32> const& start = state.leotherasHumanoidPhaseStartTime;
-        if (!start || getMSTimeDiff(*start, now) < LEOTHERAS_HUMANOID_DPS_HOLD_MS)
-            return true;
-
-        return isJustAfterWhirlwind();
+        return LeotherasDpsHoldWindow::None;
     }
 
     if (IsLeotherasDemonPhase(botAI))
     {
-        if (IsLeotherasWarlockTank(bot))
-            return false;
+        std::optional<uint32> const& startMs = state->leotherasDemonPhaseStartMs;
+        if (!startMs || getMSTimeDiff(*startMs, now) < LEOTHERAS_DEMON_DPS_HOLD_MS)
+            return LeotherasDpsHoldWindow::Demon;
 
-        if (PlayerbotAI::IsTank(bot) && !GetLeotherasWarlockTank(bot))
-            return false;
-
-        std::optional<uint32> const& start = state.leotherasDemonPhaseStartTime;
-        if (!start)
-            return true;
-
-        return getMSTimeDiff(*start, now) < LEOTHERAS_DEMON_DPS_HOLD_MS;
+        return LeotherasDpsHoldWindow::None;
     }
 
     if (IsLeotherasFinalPhase(botAI))
     {
-        if (PlayerbotAI::IsTank(bot) || IsLeotherasWarlockTank(bot))
-            return false;
+        std::optional<uint32> const& startMs = state->leotherasFinalPhaseStartMs;
+        if (!startMs || getMSTimeDiff(*startMs, now) < LEOTHERAS_FINAL_DPS_HOLD_MS ||
+            isJustAfterWhirlwind())
+        {
+            return LeotherasDpsHoldWindow::Final;
+        }
+    }
 
-        std::optional<uint32> const& start = state.leotherasFinalPhaseStartTime;
-        if (!start || getMSTimeDiff(*start, now) < LEOTHERAS_FINAL_DPS_HOLD_MS)
-            return true;
+    return LeotherasDpsHoldWindow::None;
+}
 
-        return isJustAfterWhirlwind();
+bool IsLeotherasDpsHoldActive(PlayerbotAI* botAI, Unit* leotheras)
+{
+    Player* bot = botAI->GetBot();
+    switch (GetLeotherasDpsHoldWindow(botAI, leotheras))
+    {
+        case LeotherasDpsHoldWindow::Humanoid:
+            return !PlayerbotAI::IsTank(bot);
+        case LeotherasDpsHoldWindow::Demon:
+            if (IsLeotherasWarlockTank(bot))
+                return false;
+
+            return !PlayerbotAI::IsTank(bot) || GetLeotherasWarlockTank(bot);
+        case LeotherasDpsHoldWindow::Final:
+            return !PlayerbotAI::IsTank(bot) && !IsLeotherasWarlockTank(bot);
+        case LeotherasDpsHoldWindow::None:
+            break;
     }
 
     return false;
+}
+
+// Pets would keep attacking through Leotheras's threat resets, so every pet is held in every
+// window, even the warlock tank's.
+bool IsLeotherasPetHoldActive(PlayerbotAI* botAI, Unit* leotheras)
+{
+    return GetLeotherasDpsHoldWindow(botAI, leotheras) != LeotherasDpsHoldWindow::None;
+}
+
+// In the final phase, pets are sent to Leotheras after the hold so that none stay on the Shadow.
+Unit* GetLeotherasPetTarget(PlayerbotAI* botAI, Creature* pet)
+{
+    if (!pet || !IsLeotherasFinalPhase(botAI))
+        return nullptr;
+
+    Creature* leotheras = GetActiveLeotherasHumanoid(botAI);
+    if (!leotheras || IsLeotherasPetHoldActive(botAI, leotheras))
+        return nullptr;
+
+    return pet->IsValidAttackTarget(leotheras) ? leotheras : nullptr;
 }
 
 bool HasTooManyChaosBlastStacks(Player* bot)
@@ -794,47 +938,53 @@ bool HasInnerDemon(Player* bot)
 
 Creature* GetPersonalInnerDemon(PlayerbotAI* botAI)
 {
-    ObjectGuid const botGuid = botAI->GetBot()->GetGUID();
-    Creature* innerDemon = nullptr;
-    for (ObjectGuid const& targetGuid :
-         botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->RefGet())
+    Player* bot = botAI->GetBot();
+    for (ObjectGuid const& guid : GetLeotherasUnitGuids(bot))
     {
-        Creature* creature = botAI->GetCreature(targetGuid);
-        if (creature && creature->GetEntry() == Id(SscNpcs::NPC_INNER_DEMON) &&
-            creature->GetSummonerGUID() == botGuid)
-        {
-            innerDemon = creature;
-            break;
-        }
+        if (guid.GetEntry() != Id(SscNpcs::NPC_INNER_DEMON))
+            continue;
+
+        Creature* innerDemon = botAI->GetCreature(guid);
+        if (innerDemon && innerDemon->IsAlive() && innerDemon->GetSummonerGUID() == bot->GetGUID())
+            return innerDemon;
     }
 
-    return innerDemon;
+    return nullptr;
 }
 
 // Fathom-Lord Karathress
 
-ObjectGuid FindSpitfireTotemGuid(Player* bot)
+namespace
 {
-    Creature* totem =
-        bot->FindNearestCreature(Id(SscNpcs::NPC_SPITFIRE_TOTEM), SPITFIRE_TOTEM_SEARCH_DISTANCE);
-    return totem ? totem->GetGUID() : ObjectGuid::Empty;
+
+bool IsSharkkisPet(uint32 entry)
+{
+    return entry == Id(SscNpcs::NPC_FATHOM_LURKER) || entry == Id(SscNpcs::NPC_FATHOM_SPOREBAT);
 }
 
-Creature* GetSpitfireTotem(PlayerbotAI* botAI)
+// The cached grid search, or null if Karathress is not in progress.
+GuidVector const* GetKarathressUnitGuids(PlayerbotAI* botAI)
 {
-    return GetCachedCreature(botAI, "ssc spitfire totem");
+    if (!botAI ||
+        !IsBossInProgress(botAI->GetBot(), SSC_MAP_ID, Id(SscBosses::DATA_FATHOM_LORD_KARATHRESS)))
+    {
+        return nullptr;
+    }
+
+    Player* bot = botAI->GetBot();
+    return &GetInstanceObjectList(
+        SscState(bot->GetInstanceId()).karathressUnits, KARATHRESS_UNIT_CACHE_INTERVAL_MS, bot,
+        FindKarathressUnitGuids);
 }
 
-bool ShouldAttackSpitfireTotem(Player* bot, Unit* totem)
+Creature* GetLivingKarathressUnit(PlayerbotAI* botAI, ObjectGuid guid)
 {
-    return totem && (PlayerbotAI::IsMelee(bot) ||
-        bot->GetDistance(totem) < SPITFIRE_TOTEM_RANGED_ATTACK_DISTANCE);
+    Creature* unit = botAI->GetCreature(guid);
+    return unit && unit->IsAlive() ? unit : nullptr;
 }
 
-namespace // Karathress
-{
-
-// GetGroupAssistTank does not allow dead tanks to be indexed, so this helper serves that purpose.
+// GetGroupAssistTank counts only living tanks, so when one dies, the tanks after it move up.
+// Council tanks keep their assignments for the whole fight, so this counts dead tanks too.
 Player* GetCouncilTank(Player* bot, int8 assistTankIndex)
 {
     if (assistTankIndex < 0)
@@ -866,7 +1016,7 @@ Unit* GetAssignedCouncilMember(PlayerbotAI* botAI)
             PlayerbotAI::IsMainTank(tank) :
             PlayerbotAI::IsAssistTankOfIndex(tank, assignment.assistTankIndex, false);
         if (assigned)
-            return FindThreatTarget(tank, assignment.name);
+            return GetKarathressCouncilMember(tank, assignment.npc);
     }
 
     return nullptr;
@@ -874,12 +1024,84 @@ Unit* GetAssignedCouncilMember(PlayerbotAI* botAI)
 
 } // end anonymous namespace (Karathress)
 
+// Living council members, Sharkkis's pets, and Spitfire Totems. Sorted, so a reader that takes the
+// first of several pets keeps taking the same one.
+GuidVector FindKarathressUnitGuids(Player* bot)
+{
+    std::vector<uint32> entries = {
+        Id(SscNpcs::NPC_FATHOM_LURKER),
+        Id(SscNpcs::NPC_FATHOM_SPOREBAT),
+        Id(SscNpcs::NPC_SPITFIRE_TOTEM),
+    };
+    for (KarathressCouncilAssignment const& assignment : KARATHRESS_COUNCIL)
+        entries.push_back(Id(assignment.npc));
+
+    GuidVector guids = FindCreatureGuidsAround(
+        bot, KARATHRESS_TANK_POSITION, KARATHRESS_UNIT_SEARCH_RADIUS, entries);
+    std::sort(guids.begin(), guids.end());
+    return guids;
+}
+
+// A living council member, or null if it is dead or Karathress is not in progress.
+Unit* GetKarathressCouncilMember(Player* bot, SscNpcs npc)
+{
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    GuidVector const* guids = GetKarathressUnitGuids(botAI);
+    if (!guids)
+        return nullptr;
+
+    for (ObjectGuid const& guid : *guids)
+    {
+        if (guid.GetEntry() == Id(npc))
+            return GetLivingKarathressUnit(botAI, guid);
+    }
+
+    return nullptr;
+}
+
+Creature* GetNearestSpitfireTotem(PlayerbotAI* botAI)
+{
+    GuidVector const* guids = GetKarathressUnitGuids(botAI);
+    if (!guids)
+        return nullptr;
+
+    Player* bot = botAI->GetBot();
+    Creature* nearest = nullptr;
+    float nearestDistance = SPITFIRE_TOTEM_SEARCH_DISTANCE;
+    for (ObjectGuid const& guid : *guids)
+    {
+        if (guid.GetEntry() != Id(SscNpcs::NPC_SPITFIRE_TOTEM))
+            continue;
+
+        Creature* totem = GetLivingKarathressUnit(botAI, guid);
+        if (!totem)
+            continue;
+
+        float const distance = bot->GetDistance(totem);
+        if (distance <= nearestDistance)
+        {
+            nearestDistance = distance;
+            nearest = totem;
+        }
+    }
+
+    return nearest;
+}
+
+// Ranged attack a Spitfire Totem only from where they stand. That leaves out some ranged on
+// Caribdis, which is intended, because they have to stay spread for Cyclones.
+bool ShouldAttackSpitfireTotem(PlayerbotAI* botAI, Unit* totem)
+{
+    return totem &&
+        (PlayerbotAI::IsMelee(botAI->GetBot()) || IsWithinStandardSpellRange(botAI, totem));
+}
+
 bool IsHoldingAnotherTanksCouncilMember(PlayerbotAI* botAI, Unit* ownTarget)
 {
     Player* bot = botAI->GetBot();
     for (KarathressCouncilAssignment const& assignment : KARATHRESS_COUNCIL)
     {
-        Unit* member = FindThreatTarget(bot, assignment.name);
+        Unit* member = GetKarathressCouncilMember(bot, assignment.npc);
         if (!member || member == ownTarget || member->GetVictim() != bot)
             continue;
 
@@ -891,36 +1113,45 @@ bool IsHoldingAnotherTanksCouncilMember(PlayerbotAI* botAI, Unit* ownTarget)
     return false;
 }
 
-bool IsAnotherCouncilMemberWithin(PlayerbotAI* botAI, float range)
+// Whether a council member the bot isn't assigned to is within range of the bot or its target.
+// Avenger's Shield and Death and Decay are centered on the target, which can be 30 yd from the bot.
+bool IsAnotherCouncilMemberWithin(PlayerbotAI* botAI, Unit* target, float range)
 {
     Player* bot = botAI->GetBot();
     Unit* ownMember = GetAssignedCouncilMember(botAI);
     for (KarathressCouncilAssignment const& assignment : KARATHRESS_COUNCIL)
     {
-        Unit* member = FindThreatTarget(bot, assignment.name);
-        if (member && member != ownMember && bot->GetDistance(member) < range)
+        Unit* member = GetKarathressCouncilMember(bot, assignment.npc);
+        if (!member || member == ownMember)
+            continue;
+
+        if (bot->GetDistance(member) < range || (target && target->GetDistance(member) < range))
             return true;
     }
 
     return false;
 }
 
+// Sharkkis's tank picks up his pets too.
 Unit* GetSharkkisTankTarget(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    Unit* sharkkis = FindThreatTarget(bot, "fathom-guard sharkkis");
+    Unit* sharkkis = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_SHARKKIS);
     if (sharkkis && sharkkis->GetVictim() != bot)
         return sharkkis;
 
+    GuidVector const* guids = GetKarathressUnitGuids(botAI);
+    if (!guids)
+        return sharkkis;
+
     Unit* heldPet = nullptr;
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
+    for (ObjectGuid const& guid : *guids)
     {
-        Unit* pet = ref->GetOwner();
-        if (!pet || !pet->IsAlive())
+        if (!IsSharkkisPet(guid.GetEntry()))
             continue;
 
-        uint32 const entry = pet->GetEntry();
-        if (entry != Id(SscNpcs::NPC_FATHOM_LURKER) && entry != Id(SscNpcs::NPC_FATHOM_SPOREBAT))
+        Creature* pet = GetLivingKarathressUnit(botAI, guid);
+        if (!pet)
             continue;
 
         if (pet->GetVictim() != bot)
@@ -935,6 +1166,30 @@ Unit* GetSharkkisTankTarget(PlayerbotAI* botAI)
     return heldPet;
 }
 
+// Whichever tank holds Caribdis, human or bot, or the first assist tank if none does. Null if
+// Caribdis is dead.
+Player* GetCaribdisTank(Player* bot)
+{
+    Unit* caribdis = GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
+    if (!caribdis)
+        return nullptr;
+
+    Unit* victim = caribdis->GetVictim();
+    Player* tank = victim ? victim->ToPlayer() : nullptr;
+    return tank && PlayerbotAI::IsTank(tank) ? tank : GetGroupAssistTank(bot, 0);
+}
+
+// Active from KARATHRESS_BLESSING_HOLD_HEALTH_PCT until Caribdis dies, whatever the bot's role.
+bool IsKarathressBlessingHoldWindowActive(Player* bot)
+{
+    Unit* karathress = GetSscBoss(bot, SscBosses::DATA_FATHOM_LORD_KARATHRESS);
+    if (!karathress || karathress->GetHealthPct() > KARATHRESS_BLESSING_HOLD_HEALTH_PCT)
+        return false;
+
+    return GetKarathressCouncilMember(bot, SscNpcs::NPC_FATHOM_GUARD_CARIBDIS);
+}
+
+// The Blessing hold window, for non-healer melee other than the main tank.
 bool IsKarathressBlessingHoldActive(Player* bot)
 {
     if (PlayerbotAI::IsHeal(bot) || !PlayerbotAI::IsMelee(bot))
@@ -943,55 +1198,112 @@ bool IsKarathressBlessingHoldActive(Player* bot)
     if (PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot))
         return false;
 
-    Unit* karathress = FindThreatTarget(bot, "fathom-lord karathress");
-    if (!karathress || karathress->GetHealthPct() > KARATHRESS_BLESSING_HOLD_HEALTH_PCT)
-        return false;
-
-    return FindThreatTarget(bot, "fathom-guard caribdis");
+    return IsKarathressBlessingHoldWindowActive(bot);
 }
 
-bool IsKarathressStartDpsHoldActive(Player* bot)
+// The first KARATHRESS_DPS_HOLD_MS of the fight, whatever the bot's role.
+bool IsKarathressStartHoldWindowActive(Player* bot)
 {
-    if (PlayerbotAI::IsTank(bot))
-        return false;
-
-    Unit* karathress = FindThreatTarget(bot, "fathom-lord karathress");
+    Unit* karathress = GetSscBoss(bot, SscBosses::DATA_FATHOM_LORD_KARATHRESS);
     if (!karathress)
         return false;
 
-    std::optional<uint32> const& holdStart =
-        SscState(karathress->GetInstanceId()).karathressDpsHoldTimer;
-    return !holdStart || getMSTimeDiff(*holdStart, getMSTime()) < KARATHRESS_DPS_HOLD_MS;
+    SscInstanceState const* state = FindSscState(karathress->GetInstanceId());
+    if (!state)
+        return true;
+
+    std::optional<uint32> const& holdStartMs = state->karathressDpsHoldStartMs;
+    return !holdStartMs || getMSTimeDiff(*holdStartMs, getMSTime()) < KARATHRESS_DPS_HOLD_MS;
 }
 
+// The start hold window, for non-tanks.
+bool IsKarathressStartDpsHoldActive(Player* bot)
+{
+    return !PlayerbotAI::IsTank(bot) && IsKarathressStartHoldWindowActive(bot);
+}
+
+// Either window, for every pet. A defensive pet would otherwise attack if its owner was hit.
+bool IsKarathressPetHoldActive(Player* bot)
+{
+    return IsKarathressStartHoldWindowActive(bot) || IsKarathressBlessingHoldWindowActive(bot);
+}
+
+// Sharkkis's Sporebat, else his Lurker. Null if neither is up or Karathress isn't in progress.
 Unit* GetSharkkisPet(Player* bot)
 {
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    GuidVector const* guids = GetKarathressUnitGuids(botAI);
+    if (!guids)
+        return nullptr;
+
     Unit* lurker = nullptr;
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
+    for (ObjectGuid const& guid : *guids)
     {
-        Unit* pet = ref->GetOwner();
-        if (!pet || !pet->IsAlive())
+        uint32 const entry = guid.GetEntry();
+        if (!IsSharkkisPet(entry))
             continue;
 
-        uint32 const entry = pet->GetEntry();
+        Creature* pet = GetLivingKarathressUnit(botAI, guid);
+        if (!pet)
+            continue;
+
         if (entry == Id(SscNpcs::NPC_FATHOM_SPOREBAT))
             return pet;
 
-        if (entry == Id(SscNpcs::NPC_FATHOM_LURKER))
+        if (!lurker)
             lurker = pet;
     }
 
     return lurker;
 }
 
+// Pets don't follow their owner's target switches while their own target is alive because
+// AttackAction doesn't send them, so this sends them to the owner's target. They aren't sent to
+// anything during the start hold, or to Karathress during the Blessing hold.
+Unit* GetKarathressPetTarget(PlayerbotAI* botAI, Creature* pet)
+{
+    Player* bot = botAI->GetBot();
+    if (!pet || IsKarathressStartHoldWindowActive(bot))
+        return nullptr;
+
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    Unit* target = AI_VALUE(Unit*, "current target");
+    if (!target || !target->IsAlive() || !pet->IsValidAttackTarget(target))
+        return nullptr;
+
+    if (target->GetEntry() == Id(SscNpcs::NPC_FATHOM_LORD_KARATHRESS) &&
+        IsKarathressBlessingHoldWindowActive(bot))
+    {
+        return nullptr;
+    }
+
+    return target;
+}
+
+// The pillar whose base the bot is standing on or hanging above.
+Position const* GetKarathressLedgePillar(Player* bot)
+{
+    for (Position const& pillar : KARATHRESS_LEDGE_PILLARS)
+    {
+        if (bot->GetPositionZ() - pillar.GetPositionZ() > KARATHRESS_PILLAR_ABOVE_FLOOR_HEIGHT &&
+            bot->GetExactDist2d(pillar) < KARATHRESS_PILLAR_BASE_RADIUS)
+        {
+            return &pillar;
+        }
+    }
+
+    return nullptr;
+}
+
 // Morogrim Tidewalker
 
-Position GetTidewalkerStackPoint(Player const& bot, Unit const& tidewalker)
+// The stack point is directly across Tidewalker from his tank to keep it stable.
+Position GetTidewalkerStackPoint(Player* bot, Unit& tidewalker)
 {
     Unit* victim = tidewalker.GetVictim();
     float const behindAngle = (victim ? tidewalker.GetAngle(victim) :
         tidewalker.GetOrientation()) + static_cast<float>(M_PI);
-    float const behindDistance = bot.getClass() == CLASS_HUNTER ?
+    float const behindDistance = bot->getClass() == CLASS_HUNTER ?
         TIDEWALKER_HUNTER_BEHIND_DISTANCE : TIDEWALKER_RANGED_BEHIND_DISTANCE;
 
     return Position(
@@ -1002,15 +1314,15 @@ Position GetTidewalkerStackPoint(Player const& bot, Unit const& tidewalker)
 
 // Lady Vashj <Coilfang Matron>
 
-namespace // Vashj
+namespace
 {
 
 // Even-odd ray cast in 2D.
-template <std::size_t N>
+template <size_t N>
 bool IsInPolygon(float x, float y, std::array<Position, N> const& polygon)
 {
     bool inside = false;
-    for (std::size_t i = 0, j = N - 1; i < N; j = i++)
+    for (size_t i = 0, j = N - 1; i < N; j = i++)
     {
         float const xi = polygon[i].GetPositionX();
         float const yi = polygon[i].GetPositionY();
@@ -1023,11 +1335,11 @@ bool IsInPolygon(float x, float y, std::array<Position, N> const& polygon)
     return inside;
 }
 
-template <std::size_t N>
+template <size_t N>
 float DistanceToPolygonOutline(float x, float y, std::array<Position, N> const& polygon)
 {
     float closest = std::numeric_limits<float>::max();
-    for (std::size_t i = 0, j = N - 1; i < N; j = i++)
+    for (size_t i = 0, j = N - 1; i < N; j = i++)
     {
         float const ax = polygon[j].GetPositionX();
         float const ay = polygon[j].GetPositionY();
@@ -1084,7 +1396,7 @@ bool IsVashjLineOnDais(
     return true;
 }
 
-// Perpendicular to the nearest edge of the dais (which is a perfect dodecagon).
+// Perpendicular to the nearest edge of the dais (which is a regular dodecagon).
 float GetVashjEdgeNormalDistance(float x, float y)
 {
     float const dx = x - VASHJ_PLATFORM_CENTER_POSITION.GetPositionX();
@@ -1096,7 +1408,7 @@ float GetVashjEdgeNormalDistance(float x, float y)
     return std::hypot(dx, dy) * std::cos(offset);
 }
 
-template <std::size_t N>
+template <size_t N>
 bool SegmentCrossesPolygon(
     Position const& a, Position const& b, std::array<Position, N> const& polygon)
 {
@@ -1107,7 +1419,7 @@ bool SegmentCrossesPolygon(
             (q.GetPositionY() - p.GetPositionY()) * (r.GetPositionX() - p.GetPositionX());
     };
 
-    for (std::size_t i = 0, j = N - 1; i < N; j = i++)
+    for (size_t i = 0, j = N - 1; i < N; j = i++)
     {
         Position const& c = polygon[j];
         Position const& d = polygon[i];
@@ -1136,14 +1448,14 @@ Position const& GetVashjStationPosition(VashjStationSlot const& slot)
 std::vector<Player*> GetVashjStationRanged(Player* bot, int8 station)
 {
     std::vector<Player*> ranged;
-    std::optional<VashjStationHolders> const& holders =
-        SscState(bot->GetInstanceId()).vashjStationHolders;
-    if (!holders || station < 0)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjStationHolders || station < 0)
         return ranged;
 
+    VashjStationHolders const& holders = *state->vashjStationHolders;
     for (size_t slot = 0; slot < VASHJ_STATION_RANGED_SLOTS; ++slot)
     {
-        Player* holder = ObjectAccessor::GetPlayer(*bot, (*holders)[station][slot]);
+        Player* holder = ObjectAccessor::GetPlayer(*bot, holders[station][slot]);
         if (holder && holder->IsAlive())
             ranged.push_back(holder);
     }
@@ -1153,29 +1465,30 @@ std::vector<Player*> GetVashjStationRanged(Player* bot, int8 station)
 
 Player* GetVashjStationHealer(Player* bot, int8 station)
 {
-    std::optional<VashjStationHolders> const& holders =
-        SscState(bot->GetInstanceId()).vashjStationHolders;
-    if (!holders || station < 0)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjStationHolders || station < 0)
         return nullptr;
 
-    Player* holder =
-        ObjectAccessor::GetPlayer(*bot, (*holders)[station][VASHJ_STATION_HEALER_SLOT]);
+    Player* holder = ObjectAccessor::GetPlayer(
+        *bot, (*state->vashjStationHolders)[station][VASHJ_STATION_HEALER_SLOT]);
     return holder && holder->IsAlive() ? holder : nullptr;
 }
 
-std::vector<GameObject*> GetUsableVashjGenerators(Map* map)
+std::vector<GameObject*> GetUsableVashjGenerators(Player* bot)
 {
+    constexpr float searchRadius = 40.0f;
+    GuidVector const guids = FindGameObjectGuidsAround(
+        bot, VASHJ_PLATFORM_CENTER_POSITION, searchRadius, {
+            Id(SscObjects::GO_SHIELD_GENERATOR_1),
+            Id(SscObjects::GO_SHIELD_GENERATOR_2),
+            Id(SscObjects::GO_SHIELD_GENERATOR_3),
+            Id(SscObjects::GO_SHIELD_GENERATOR_4),
+        });
+
     std::vector<GameObject*> generators;
-    if (!map)
-        return generators;
-
-    for (uint32 const spawnId : VASHJ_SHIELD_GENERATOR_SPAWN_IDS)
+    for (ObjectGuid const& guid : guids)
     {
-        auto const bounds = map->GetGameObjectBySpawnIdStore().equal_range(spawnId);
-        if (bounds.first == bounds.second)
-            continue;
-
-        GameObject* generator = bounds.first->second;
+        GameObject* generator = ObjectAccessor::GetGameObject(*bot, guid);
         // A used generator retains GO_STATE_READY.
         if (generator && !generator->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE))
             generators.push_back(generator);
@@ -1204,7 +1517,7 @@ float GetVashjGroundZ(Map* map, uint32 phaseMask, float x, float y)
     return map->GetHeight(phaseMask, x, y, slopeZ + searchAbove, true, maxSearch);
 }
 
-bool IsVashjCoreSpotClear(float x, float y, bool useSpot)
+bool IsVashjCorePositionClear(float x, float y, bool usePosition)
 {
     constexpr float stairBaseMargin = 2.0f;
     if (GetVashjEdgeNormalDistance(x, y) > VASHJ_STAIR_BASE_APOTHEM - stairBaseMargin)
@@ -1220,15 +1533,15 @@ bool IsVashjCoreSpotClear(float x, float y, bool useSpot)
 
     for (Position const& spawn : VASHJ_ADD_SPAWN_POSITIONS)
     {
-        if (spawn.GetExactDist2d(x, y) < VASHJ_CORE_SPOT_SPAWN_CLEARANCE)
+        if (spawn.GetExactDist2d(x, y) < VASHJ_CORE_POSITION_SPAWN_CLEARANCE)
             return false;
     }
 
-    if (!useSpot)
+    if (!usePosition)
     {
         for (Position const& generator : VASHJ_SHIELD_GENERATOR_POSITIONS)
         {
-            if (generator.GetExactDist2d(x, y) < VASHJ_CORE_SPOT_GENERATOR_CLEARANCE)
+            if (generator.GetExactDist2d(x, y) < VASHJ_CORE_POSITION_GENERATOR_CLEARANCE)
                 return false;
         }
     }
@@ -1245,10 +1558,11 @@ bool IsVashjCoreThrowInSight(
         phaseMask, LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
 }
 
-bool FindVashjGeneratorUseSpot(GameObject* generator, uint32 phaseMask, float angle, Position& spot)
+bool FindVashjGeneratorUsePosition(
+    GameObject* generator, uint32 phaseMask, float angle, Position& position)
 {
-    constexpr float useSpotMargin = 0.5f;
-    float const useRange = generator->GetInteractionDistance() - useSpotMargin; // 4.5y
+    constexpr float usePositionMargin = 0.5f;
+    float const useRange = generator->GetInteractionDistance() - usePositionMargin; // 4.5 yd
     constexpr float stepLength = 0.25f;
     constexpr int steps = 48;
 
@@ -1257,7 +1571,7 @@ bool FindVashjGeneratorUseSpot(GameObject* generator, uint32 phaseMask, float an
         float const reach = step * stepLength;
         float const x = generator->GetPositionX() + std::cos(angle) * reach;
         float const y = generator->GetPositionY() + std::sin(angle) * reach;
-        if (!IsVashjCoreSpotClear(x, y, true))
+        if (!IsVashjCorePositionClear(x, y, true))
             continue;
 
         float const z = GetVashjGroundZ(generator->GetMap(), phaseMask, x, y);
@@ -1267,7 +1581,7 @@ bool FindVashjGeneratorUseSpot(GameObject* generator, uint32 phaseMask, float an
         Position const candidate(x, y, z);
         if (generator->IsAtInteractDistance(candidate, useRange))
         {
-            spot = candidate;
+            position = candidate;
             return true;
         }
     }
@@ -1276,20 +1590,20 @@ bool FindVashjGeneratorUseSpot(GameObject* generator, uint32 phaseMask, float an
 }
 
 bool PlanVashjCoreLegs(
-    Map* map, uint32 phaseMask, std::vector<Position> const& useSpots, Position const& from,
-    float leg, float fromEyeHeight, std::vector<Position>& spots)
+    Map* map, uint32 phaseMask, std::vector<Position> const& usePositions, Position const& from,
+    float leg, float fromEyeHeight, std::vector<Position>& positions)
 {
-    for (Position const& useSpot : useSpots)
+    for (Position const& usePosition : usePositions)
     {
-        if (from.GetExactDist(useSpot) <= leg &&
-            IsVashjCoreThrowInSight(map, phaseMask, from, fromEyeHeight, useSpot))
+        if (from.GetExactDist(usePosition) <= leg &&
+            IsVashjCoreThrowInSight(map, phaseMask, from, fromEyeHeight, usePosition))
         {
-            spots.push_back(useSpot);
+            positions.push_back(usePosition);
             return true;
         }
     }
 
-    if (spots.size() + 2 > VASHJ_CORE_MAX_CATCHERS)
+    if (positions.size() + 2 > VASHJ_CORE_MAX_CATCHERS)
         return false;
 
     constexpr float minGain = 5.0f;
@@ -1298,7 +1612,7 @@ bool PlanVashjCoreLegs(
     constexpr int angles = 6;
     constexpr float angleStep = static_cast<float>(M_PI) / 18.0f;
 
-    Position const& aim = useSpots.front();
+    Position const& aim = usePositions.front();
     float const toAim = from.GetAngle(&aim);
     float const maxDistance = from.GetExactDist2d(aim) - minGain;
     std::vector<std::pair<float, Position>> candidates;
@@ -1320,7 +1634,7 @@ bool PlanVashjCoreLegs(
                 float const x = from.GetPositionX() + std::cos(angle) * reach;
                 float const y = from.GetPositionY() + std::sin(angle) * reach;
                 float const distance = aim.GetExactDist2d(x, y);
-                if (distance >= maxDistance || !IsVashjCoreSpotClear(x, y, false))
+                if (distance >= maxDistance || !IsVashjCorePositionClear(x, y, false))
                     continue;
 
                 float const z = GetVashjGroundZ(map, phaseMask, x, y);
@@ -1345,14 +1659,15 @@ bool PlanVashjCoreLegs(
         if (!IsVashjCoreThrowInSight(map, phaseMask, from, fromEyeHeight, candidate))
             continue;
 
-        spots.push_back(candidate);
-        if (PlanVashjCoreLegs(map, phaseMask, useSpots, candidate, VASHJ_CORE_THROW_PLAN_DISTANCE,
-                VASHJ_CORE_PLAN_EYE_HEIGHT, spots))
+        positions.push_back(candidate);
+        if (PlanVashjCoreLegs(
+                map, phaseMask, usePositions, candidate, VASHJ_CORE_THROW_PLAN_DISTANCE,
+                VASHJ_CORE_PLAN_EYE_HEIGHT, positions))
         {
             return true;
         }
 
-        spots.pop_back();
+        positions.pop_back();
         if (++followed == branches)
             break;
     }
@@ -1360,7 +1675,7 @@ bool PlanVashjCoreLegs(
     return false;
 }
 
-std::vector<Position> PlanVashjCoreSpots(
+std::vector<Position> PlanVashjCorePositions(
     Player* bot, GameObject* generator, Position const& origin, float firstLeg,
     float originEyeHeight)
 {
@@ -1369,7 +1684,7 @@ std::vector<Position> PlanVashjCoreSpots(
     constexpr int useAngles = 6;
     constexpr float useAngleStep = static_cast<float>(M_PI) / 12.0f;
     float const toOrigin = generator->GetAngle(&origin);
-    std::vector<Position> useSpots;
+    std::vector<Position> usePositions;
     for (int i = 0; i <= useAngles; ++i)
     {
         for (int sign : { 1, -1 })
@@ -1377,28 +1692,28 @@ std::vector<Position> PlanVashjCoreSpots(
             if (i == 0 && sign < 0)
                 continue;
 
-            Position spot;
+            Position position;
             float const angle = toOrigin + sign * i * useAngleStep;
-            if (FindVashjGeneratorUseSpot(generator, phaseMask, angle, spot))
-                useSpots.push_back(spot);
+            if (FindVashjGeneratorUsePosition(generator, phaseMask, angle, position))
+                usePositions.push_back(position);
         }
     }
 
-    std::vector<Position> spots;
-    if (useSpots.empty() || !PlanVashjCoreLegs(bot->GetMap(), phaseMask, useSpots, origin,
-            firstLeg, originEyeHeight, spots))
+    std::vector<Position> positions;
+    if (usePositions.empty() || !PlanVashjCoreLegs(bot->GetMap(), phaseMask, usePositions, origin,
+            firstLeg, originEyeHeight, positions))
     {
         return {};
     }
 
-    return spots;
+    return positions;
 }
 
 GameObject* PlanVashjCoreRoute(
     Player* bot, Position const& origin, float firstLeg, float originEyeHeight,
-    ObjectGuid preferred, std::vector<Position>& spots)
+    ObjectGuid preferred, std::vector<Position>& positions)
 {
-    std::vector<GameObject*> generators = GetUsableVashjGenerators(bot->GetMap());
+    std::vector<GameObject*> generators = GetUsableVashjGenerators(bot);
     std::sort(generators.begin(), generators.end(), [&](GameObject* a, GameObject* b)
     {
         bool const aPreferred = a->GetGUID() == preferred;
@@ -1410,8 +1725,8 @@ GameObject* PlanVashjCoreRoute(
 
     for (GameObject* generator : generators)
     {
-        spots = PlanVashjCoreSpots(bot, generator, origin, firstLeg, originEyeHeight);
-        if (!spots.empty())
+        positions = PlanVashjCorePositions(bot, generator, origin, firstLeg, originEyeHeight);
+        if (!positions.empty())
             return generator;
     }
 
@@ -1419,7 +1734,7 @@ GameObject* PlanVashjCoreRoute(
 }
 
 Player* FindVashjCoreCatcher(
-    Player* bot, VashjCorePassingChain const& chain, Position const& spot, bool attackersOnly,
+    Player* bot, VashjCorePassingChain const& chain, Position const& position, bool attackersOnly,
     ObjectGuid excluded)
 {
     Group* group = bot->GetGroup();
@@ -1431,7 +1746,7 @@ Player* FindVashjCoreCatcher(
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != SSC_MAP_ID ||
+        if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
             !GET_PLAYERBOT_AI(member) || PlayerbotAI::IsTank(member))
         {
             continue;
@@ -1443,7 +1758,7 @@ Player* FindVashjCoreCatcher(
             continue;
         }
 
-        float const distance = member->GetExactDist2d(spot);
+        float const distance = member->GetExactDist2d(position);
         if (distance >= nearestDistance ||
             (attackersOnly && !GetTaintedElementalToKill(member)) || HasTaintedCore(member))
         {
@@ -1460,24 +1775,28 @@ Player* FindVashjCoreCatcher(
 void SetVashjCoreCatcher(VashjCoreCatcher& catcher, Player* player)
 {
     catcher.bot = player ? player->GetGUID() : ObjectGuid::Empty;
+    catcher.released = true;
     catcher.prepositions = !player || !GetTaintedElementalToKill(player);
-    catcher.releaseTime = getMSTime();
-    catcher.readyDelay = urand(1000, 2000);
+    catcher.releaseMs = getMSTime();
+    constexpr uint32 minDelayMs = 1000;
+    constexpr uint32 maxDelayMs = 2000;
+    catcher.readyDelayMs = urand(minDelayMs, maxDelayMs);
     catcher.arrived = false;
 }
 
+// The first catcher is the nearest of the ranged DPS sent to kill the Tainted Elemental, if any are
+// available. Otherwise, and for every later catcher, the nearest non-tank gets the job.
 void AssignVashjCoreCatchers(Player* bot, VashjCorePassingChain& chain)
 {
     if (chain.catchers.empty())
         return;
 
     VashjCoreCatcher& first = chain.catchers.front();
-    Player* player = FindVashjCoreCatcher(bot, chain, first.spot, true, ObjectGuid::Empty);
+    Player* player = FindVashjCoreCatcher(bot, chain, first.position, true, ObjectGuid::Empty);
     if (!player)
-        player = FindVashjCoreCatcher(bot, chain, first.spot, false, ObjectGuid::Empty);
+        player = FindVashjCoreCatcher(bot, chain, first.position, false, ObjectGuid::Empty);
 
     SetVashjCoreCatcher(first, player);
-    first.released = true;
 }
 
 void ResetVashjCoreThrows(VashjCorePassingChain& chain)
@@ -1486,8 +1805,8 @@ void ResetVashjCoreThrows(VashjCorePassingChain& chain)
     chain.throwTarget.Clear();
     chain.failedThrows = 0;
     chain.waitTarget.Clear();
-    chain.waitStart = 0;
-    chain.blockedStart = 0;
+    chain.waitStartMs = 0;
+    chain.blockedStartMs.reset();
 }
 
 bool IsVashjCorePassingChainLive(Player* bot, VashjCorePassingChain const& chain)
@@ -1495,10 +1814,9 @@ bool IsVashjCorePassingChainLive(Player* bot, VashjCorePassingChain const& chain
     if (chain.failed)
         return false;
 
-    // The core lands in the catcher's bags at once; this covers the tick or so before its own
-    // checks see it.
+    // A thrown core takes up to 1.4s to reach the catcher, and nobody is holding it until then.
     constexpr uint32 throwGraceMs = 3 * IN_MILLISECONDS;
-    if (chain.throwTime && getMSTimeDiff(chain.throwTime, getMSTime()) < throwGraceMs)
+    if (chain.lastThrowMs && getMSTimeDiff(*chain.lastThrowMs, getMSTime()) < throwGraceMs)
         return true;
 
     Creature* tainted = ObjectAccessor::GetCreature(*bot, chain.tainted);
@@ -1534,7 +1852,7 @@ int8 GetLadyVashjPhase(Unit* vashj)
     if (vashj->HasAura(Id(SscSpells::SPELL_MAGIC_BARRIER)))
         return 2;
 
-    // Phase 3, else transitioning from Phase 1 to Phase 2.
+    // Phase 3, else transitioning from phase 1 to phase 2.
     return healthPct <= 50.0f ? 3 : 0;
 }
 
@@ -1545,7 +1863,7 @@ bool IsOnVashjDais(float x, float y, float margin, float rockClearance)
         DistanceToPolygonOutline(x, y, VASHJ_NORTH_ROCK) >= rockClearance;
 }
 
-// Vashj: Static Charge, Entangle and Shock Blast
+// Vashj: Static Charge, Entangle, and Shock Blast
 
 bool HasVashjStaticCharge(Player* player)
 {
@@ -1557,26 +1875,12 @@ bool IsVashjPhase3RangedTooClose(Player* bot, Unit* vashj)
     if (!vashj)
         return false;
 
-    if (bot->GetExactDist2d(vashj) < VASHJ_PHASE_3_RANGED_DISTANCE)
-        return true;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member && member != bot && member->IsAlive() && member->GetMapId() == SSC_MAP_ID &&
-            bot->GetExactDist2d(member) < VASHJ_PHASE_3_RANGED_SPREAD_DISTANCE)
-        {
-            return true;
-        }
-    }
-
-    return false;
+    return bot->GetExactDist2d(vashj) < VASHJ_PHASE_3_RANGED_CLEARANCE ||
+        GetNearestPlayerInRadius(bot, VASHJ_PHASE_3_RANGED_SPREAD_DISTANCE);
 }
 
+// Bots with Static Charge move away from everybody else. Vashj's tank is the exception: it stays
+// put, and everybody else moves away from it.
 bool ShouldAvoidVashjStaticCharge(Player* bot, Unit* vashj)
 {
     if (!vashj)
@@ -1595,11 +1899,14 @@ bool IsInVashjStaticChargeReach(Player* bot, Unit* vashj)
         return false;
 
     if (HasVashjStaticCharge(bot))
-        return GetNearestPlayerInRadius(bot, VASHJ_STATIC_CHARGE_SAFE_DISTANCE);
+        return GetNearestPlayerInRadius(bot, VASHJ_STATIC_CHARGE_CLEARANCE);
 
-    return bot->GetExactDist2d(vashj->GetVictim()) < VASHJ_STATIC_CHARGE_SAFE_DISTANCE;
+    return bot->GetExactDist2d(vashj->GetVictim()) < VASHJ_STATIC_CHARGE_CLEARANCE;
 }
 
+// Paladins free an Entangled tank or melee DPS standing in Toxic Spores first, then one with Static
+// Charge. The main tank goes first in either case, except in phase 1, when Vashj's tank is skipped
+// because it stays put even with Static Charge.
 Player* GetVashjHandOfFreedomTarget(PlayerbotAI* botAI, Unit* vashj)
 {
     if (!vashj)
@@ -1614,7 +1921,7 @@ Player* GetVashjHandOfFreedomTarget(PlayerbotAI* botAI, Unit* vashj)
     if (!group)
         return nullptr;
 
-    Unit* const skip = phase == 1 ? vashj->GetVictim() : nullptr;
+    Unit* skip = phase == 1 ? vashj->GetVictim() : nullptr;
     std::vector<Position> const& spores = GetToxicSporePositions(botAI);
 
     Player* mainTank = nullptr;
@@ -1659,15 +1966,16 @@ Player* GetVashjHandOfFreedomTarget(PlayerbotAI* botAI, Unit* vashj)
 
 Player* GetVashjGroundingShaman(Player* bot)
 {
-    std::optional<ObjectGuid> const& shamanGuid =
-        SscState(bot->GetInstanceId()).vashjGroundingShaman;
-    if (!shamanGuid)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjGroundingShaman)
         return nullptr;
 
-    Player* shaman = ObjectAccessor::GetPlayer(*bot, *shamanGuid);
+    Player* shaman = ObjectAccessor::GetPlayer(*bot, *state->vashjGroundingShaman);
     return shaman && shaman->IsAlive() ? shaman : nullptr;
 }
 
+// Vashj's Shock Blast (38509) stuns her tank for 5s. It can be absorbed by Grounding Totem Effect,
+// but that is party only, so the first living shaman bot in the main tank's subgroup gets the job.
 Player* FindVashjGroundingShaman(Player* bot)
 {
     Group* group = bot->GetGroup();
@@ -1682,7 +1990,7 @@ Player* FindVashjGroundingShaman(Player* bot)
     {
         Player* member = ref->GetSource();
         if (member && member->getClass() == CLASS_SHAMAN && member->IsAlive() &&
-            member->GetMapId() == SSC_MAP_ID && group->SameSubGroup(mainTank, member) &&
+            bot->IsInMap(member) && group->SameSubGroup(mainTank, member) &&
             GET_PLAYERBOT_AI(member))
         {
             return member;
@@ -1779,18 +2087,16 @@ bool FindVashjDaisStepAwayFromUnits(
         sporeRadius);
 }
 
-bool FindVashjTankBreakoutSpot(
-    Player* bot, std::vector<Position> const& spores, Position& spot)
+std::optional<Position> FindVashjTankBreakoutPosition(
+    Player* bot, std::vector<Position> const& spores)
 {
     constexpr uint8 directions = 24;
     constexpr uint8 rings = 7;
     constexpr float ringSpacing = 5.0f;
-    // 1y through a pool backwards takes about 0.7s, dealing 2775-3225 nature damage per second.
-    constexpr float poolYardCost = 3.0f;
 
     Position const from = bot->GetPosition();
     float bestCost = std::numeric_limits<float>::max();
-    bool found = false;
+    std::optional<Position> best;
 
     for (uint8 ring = 1; ring <= rings; ++ring)
     {
@@ -1806,7 +2112,7 @@ bool FindVashjTankBreakoutSpot(
                     VASHJ_DAIS_MARGIN, VASHJ_NORTH_ROCK_CLEARANCE) ||
                 std::any_of(spores.begin(), spores.end(), [&candidate](Position const& spore)
                 {
-                    return spore.GetExactDist2d(candidate) < TOXIC_SPORES_TANK_AVOID_RADIUS;
+                    return spore.GetExactDist2d(candidate) < TOXIC_SPORES_TANK_CLEARANCE;
                 }))
             {
                 continue;
@@ -1822,19 +2128,21 @@ bool FindVashjTankBreakoutSpot(
                     from, candidate, spore, TOXIC_SPORES_HAZARD_RADIUS);
             }
 
-            float const cost = radius + poolYardCost * inPools;
+            float const cost = radius + TOXIC_SPORES_YARD_COST * inPools;
             if (cost < bestCost)
             {
                 bestCost = cost;
-                spot = candidate;
-                found = true;
+                best = candidate;
             }
         }
     }
 
-    return found;
+    return best;
 }
 
+// "Ring melee" are the melee DPS who avoid pools by moving around their target instead of just
+// stepping away. That's all melee DPS, unless they or Vashj's tank has Static Charge and they have
+// to get out of melee range anyway.
 bool IsVashjRingMelee(Player* bot, Unit* vashj)
 {
     if (!vashj)
@@ -1869,6 +2177,7 @@ bool IsInMeleeRangeClearOfSpores(
         });
 }
 
+// If a bot has Divine Shield or Dispersion, it may move through pools (but not stop in them).
 bool CanWalkThroughToxicSpores(Player* bot)
 {
     switch (bot->getClass())
@@ -1928,6 +2237,7 @@ bool GetMeleeRingStepClearOfSpores(
             if (!isClear(x, y))
                 continue;
 
+            // Less than the 1 yd that the clearance adds to the hazard radius.
             constexpr float arrivalDistance = 0.5f;
             if (bot->GetExactDist2d(x, y) <= arrivalDistance)
                 return false;
@@ -1991,8 +2301,8 @@ bool GetVashjReachBlockedBySpores(PlayerbotAI* botAI, Unit*& target, float& rang
     if (!PlayerbotAI::IsCaster(bot) || HasVashjStaticCharge(bot) || CanWalkThroughToxicSpores(bot))
         return false;
 
-    // ReachTargetAction will not interrupt a channeling spell, so apply the same treatment here.
-    // The main two that should be completed are Evocation and Tranquility.
+    // ReachTargetAction doesn't interrupt a channel, so this doesn't either. That matters most for
+    // Evocation and Tranquility.
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
         return false;
 
@@ -2000,7 +2310,7 @@ bool GetVashjReachBlockedBySpores(PlayerbotAI* botAI, Unit*& target, float& rang
 
     AiObjectContext* context = botAI->GetAiObjectContext();
     target = context->GetValue<Unit*>(isHealer ? "party member to heal" : "current target")->Get();
-    range = botAI->GetRange(isHealer ? "heal" : "spell");
+    range = isHealer ? botAI->GetRange("heal") : GetStandardSpellRange(botAI);
     if (!target || !target->IsAlive() || bot->IsWithinCombatRange(target, range))
         return false;
 
@@ -2019,7 +2329,7 @@ bool GetVashjReachBlockedBySpores(PlayerbotAI* botAI, Unit*& target, float& rang
     std::vector<Position> const& spores = GetToxicSporePositions(botAI);
     return std::any_of(spores.begin(), spores.end(), [&from, &stop](Position const& spore)
     {
-        return SegmentLengthInCircle(from, stop, spore, TOXIC_SPORES_AVOID_RADIUS) > 0.0f;
+        return SegmentLengthInCircle(from, stop, spore, TOXIC_SPORES_CLEARANCE) > 0.0f;
     });
 }
 
@@ -2031,7 +2341,6 @@ bool GetStepToCastRangeAroundSpores(
         return false;
 
     constexpr uint8 samples = 72;
-    constexpr float poolYardCost = 3.0f;
 
     float const ringRadius = GetCastRingRadius(bot, target, castRange);
     Position const from = bot->GetPosition();
@@ -2052,7 +2361,7 @@ bool GetStepToCastRangeAroundSpores(
                 VASHJ_STANDING_ROCK_CLEARANCE) ||
             std::any_of(spores.begin(), spores.end(), [&candidate](Position const& spore)
             {
-                return spore.GetExactDist2d(candidate) < TOXIC_SPORES_AVOID_RADIUS;
+                return spore.GetExactDist2d(candidate) < TOXIC_SPORES_CLEARANCE;
             }))
         {
             continue;
@@ -2070,9 +2379,9 @@ bool GetStepToCastRangeAroundSpores(
         float const distance = from.GetExactDist2d(candidate);
         float inPools = 0.0f;
         for (Position const& spore : spores)
-            inPools += SegmentLengthInCircle(from, candidate, spore, TOXIC_SPORES_AVOID_RADIUS);
+            inPools += SegmentLengthInCircle(from, candidate, spore, TOXIC_SPORES_CLEARANCE);
 
-        float const cost = distance + poolYardCost * inPools;
+        float const cost = distance + TOXIC_SPORES_YARD_COST * inPools;
         if (cost < bestCost)
         {
             bestCost = cost;
@@ -2108,18 +2417,18 @@ bool IsLiveVashjStationHolder(Player* bot, ObjectGuid guid)
     return holder && holder->IsAlive();
 }
 
+// Empty slots count, so a bot that was dead when phase 2 started is given one after a resurrection.
 bool HasVashjStationVacancy(Player* bot)
 {
-    std::optional<VashjStationHolders> const& holders =
-        SscState(bot->GetInstanceId()).vashjStationHolders;
-    if (!holders)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjStationHolders)
         return true;
 
-    for (auto const& station : *holders)
+    for (auto const& station : *state->vashjStationHolders)
     {
         for (ObjectGuid const& guid : station)
         {
-            if (!guid.IsEmpty() && !IsLiveVashjStationHolder(bot, guid))
+            if (!IsLiveVashjStationHolder(bot, guid))
                 return true;
         }
     }
@@ -2130,17 +2439,17 @@ bool HasVashjStationVacancy(Player* bot)
 VashjStationSlot GetVashjStationSlot(Player* bot)
 {
     VashjStationSlot result;
-    std::optional<VashjStationHolders> const& holders =
-        SscState(bot->GetInstanceId()).vashjStationHolders;
-    if (!holders)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjStationHolders)
         return result;
 
+    VashjStationHolders const& holders = *state->vashjStationHolders;
     ObjectGuid const guid = bot->GetGUID();
     for (size_t station = 0; station < VASHJ_STATION_COUNT; ++station)
     {
         for (size_t slot = 0; slot <= VASHJ_STATION_RANGED_SLOTS; ++slot)
         {
-            if ((*holders)[station][slot] == guid)
+            if (holders[station][slot] == guid)
             {
                 result.station = static_cast<int8>(station);
                 result.slot = static_cast<int8>(slot);
@@ -2159,7 +2468,7 @@ Position const* GetVashjStationPositionToReturnTo(Player* bot, Unit* currentTarg
         return nullptr;
 
     Position const& stationPosition = GetVashjStationPosition(slot);
-    if (bot->GetExactDist2d(stationPosition) <= VASHJ_STATION_ARRIVAL_DISTANCE)
+    if (bot->GetExactDist2d(stationPosition) <= SSC_ARRIVAL_DISTANCE)
         return nullptr;
 
     if (IsDesignatedCoreLooter(bot) && IsTaintedCoreStillToLoot(GetAssignedTaintedElemental(bot)))
@@ -2174,6 +2483,8 @@ Position const* GetVashjStationPositionToReturnTo(Player* bot, Unit* currentTarg
     return &stationPosition;
 }
 
+// The Tainted Elemental spawn point just east of the north rock is closest to the northwest station
+// in a straight line, but the rock is in the way, so the northeast station is assigned to it.
 int8 GetNearestVashjStation(Unit* unit)
 {
     if (!unit)
@@ -2198,36 +2509,23 @@ int8 GetNearestVashjStation(Unit* unit)
 
 // Vashj: Adds and Target Priority
 
-VashjAddGuids FindVashjAddGuids(PlayerbotAI* botAI)
+// Enchanted Elementals, Coilfang Elites and Striders, and Toxic Sporebats.
+GuidVector FindVashjAddGuids(Player* bot)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    VashjAddGuids adds;
-    for (auto const& guid : context->GetValue<GuidVector>("possible targets no los")->RefGet())
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit)
-            continue;
+    return FindCreatureGuidsAround(
+        bot, VASHJ_PLATFORM_CENTER_POSITION, VASHJ_ADD_SEARCH_RADIUS, {
+            Id(SscNpcs::NPC_ENCHANTED_ELEMENTAL),
+            Id(SscNpcs::NPC_COILFANG_ELITE),
+            Id(SscNpcs::NPC_COILFANG_STRIDER),
+            Id(SscNpcs::NPC_TOXIC_SPOREBAT),
+        });
+}
 
-        switch (unit->GetEntry())
-        {
-            case Id(SscNpcs::NPC_ENCHANTED_ELEMENTAL):
-                adds.enchanted.push_back(guid);
-                break;
-            case Id(SscNpcs::NPC_COILFANG_ELITE):
-                adds.elites.push_back(guid);
-                break;
-            case Id(SscNpcs::NPC_COILFANG_STRIDER):
-                adds.striders.push_back(guid);
-                break;
-            case Id(SscNpcs::NPC_TOXIC_SPOREBAT):
-                adds.sporebats.push_back(guid);
-                break;
-            default:
-                break;
-        }
-    }
-
-    return adds;
+GuidVector const& GetVashjAdds(Player* bot)
+{
+    return GetInstanceObjectList(
+        SscState(bot->GetInstanceId()).vashjAdds, VASHJ_ADDS_CACHE_INTERVAL_MS, bot,
+        FindVashjAddGuids);
 }
 
 std::vector<VashjTargetTier> const& GetVashjTargetTiers(Player* bot, int8 phase, bool killsTainted)
@@ -2272,6 +2570,26 @@ bool IsVashjAddHeldByTank(Unit* unit)
     return victim && PlayerbotAI::IsTank(victim);
 }
 
+// No bot puts debuffs on an Enchanted or Tainted Elemental. Only tanks put debuffs on an Elite or
+// Strider that is not yet held by a tank.
+bool ShouldNotDebuffVashjAdd(Player* bot, Unit* unit)
+{
+    if (!unit)
+        return false;
+
+    uint32 const entry = unit->GetEntry();
+    if (entry == Id(SscNpcs::NPC_ENCHANTED_ELEMENTAL) ||
+        entry == Id(SscNpcs::NPC_TAINTED_ELEMENTAL))
+    {
+        return true;
+    }
+
+    if (entry != Id(SscNpcs::NPC_COILFANG_ELITE) && entry != Id(SscNpcs::NPC_COILFANG_STRIDER))
+        return false;
+
+    return !PlayerbotAI::IsTank(bot) && !IsVashjAddHeldByTank(unit);
+}
+
 Player* GetVashjAddOwningTank(Player* bot, Unit* add)
 {
     if (!add)
@@ -2309,14 +2627,17 @@ bool IsNearestFreeVashjTank(Player* bot, Unit* add, Unit* vashj, int8 phase)
 
     bool const eliteHolderIsFree =
         phase == 3 && add->GetEntry() == Id(SscNpcs::NPC_COILFANG_STRIDER);
-    Unit const* vashjTank = phase == 3 ? vashj->GetVictim() : nullptr;
+    Unit* vashjTank = phase == 3 ? vashj->GetVictim() : nullptr;
+    if (bot == vashjTank)
+        return false;
+
     float const botDistance = bot->GetExactDist2d(add);
 
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
         if (!member || member == bot || member == vashjTank || !member->IsAlive() ||
-            member->GetMapId() != SSC_MAP_ID || !GET_PLAYERBOT_AI(member) ||
+            !bot->IsInMap(member) || !GET_PLAYERBOT_AI(member) ||
             !PlayerbotAI::IsTank(member) || member->GetExactDist2d(add) >= botDistance)
         {
             continue;
@@ -2339,26 +2660,26 @@ bool IsNearestFreeVashjTank(Player* bot, Unit* add, Unit* vashj, int8 phase)
 }
 
 bool GetStepToBringTankedUnitTo(
-    Player* bot, Unit* add, Position const& spot, float arrivalDistance, float& stepX,
+    Player* bot, Unit* add, Position const& position, float arrivalDistance, float& stepX,
     float& stepY, bool& backwards)
 {
     if (!add)
         return false;
 
-    float const addDistance = add->GetExactDist2d(spot);
+    float const addDistance = add->GetExactDist2d(position);
     if (addDistance <= arrivalDistance)
         return false;
 
     float const lead = bot->GetExactDist2d(add) / addDistance;
     Position const destination(
-        spot.GetPositionX() + (spot.GetPositionX() - add->GetPositionX()) * lead,
-        spot.GetPositionY() + (spot.GetPositionY() - add->GetPositionY()) * lead,
-        spot.GetPositionZ());
+        position.GetPositionX() + (position.GetPositionX() - add->GetPositionX()) * lead,
+        position.GetPositionY() + (position.GetPositionY() - add->GetPositionY()) * lead,
+        position.GetPositionZ());
 
     return GetStepToPosition(bot, destination, arrivalDistance, add, stepX, stepY, backwards);
 }
 
-Position const& GetVashjStriderHoldPosition(Unit const& strider)
+Position const& GetVashjStriderHoldPosition(Unit& strider)
 {
     return *std::min_element(
         VASHJ_STRIDER_HOLD_POSITIONS.begin(), VASHJ_STRIDER_HOLD_POSITIONS.end(),
@@ -2368,7 +2689,7 @@ Position const& GetVashjStriderHoldPosition(Unit const& strider)
         });
 }
 
-Position const& GetVashjEliteTankPosition(Unit const& elite)
+Position const& GetVashjEliteTankPosition(Unit& elite)
 {
     return *std::min_element(
         VASHJ_ELITE_TANK_POSITIONS.begin(), VASHJ_ELITE_TANK_POSITIONS.end(),
@@ -2408,6 +2729,8 @@ bool IsTankedStriderInStepInReach(Player* bot, Unit* unit)
         bot->GetExactDist(unit) <= VASHJ_STRIDER_STEP_IN_DISTANCE && IsVashjAddHeldByTank(unit);
 }
 
+// Pets skip targets they're useless on: Vashj while she's immune in phase 2, Striders (Panic fears
+// any pet in melee range), Sporebats (out of reach), and any target the pet can't attack.
 Unit* GetVashjPetTarget(PlayerbotAI* botAI, Creature* pet, Unit* vashj)
 {
     if (!pet || !vashj)
@@ -2415,28 +2738,32 @@ Unit* GetVashjPetTarget(PlayerbotAI* botAI, Creature* pet, Unit* vashj)
 
     int8 const phase = GetLadyVashjPhase(vashj);
     uint32 const petEntry = pet->GetEntry();
-    bool const petStaysAtRange = petEntry == Id(SscNpcs::NPC_IMP) ||
-        petEntry == Id(SscNpcs::NPC_WATER_ELEMENTAL) ||
+    bool const isRangedPet = petEntry == Id(SscNpcs::NPC_IMP) ||
+        petEntry == Id(SscNpcs::NPC_WATER_ELEMENTAL_TEMP) ||
         petEntry == Id(SscNpcs::NPC_WATER_ELEMENTAL_PERM);
 
     AiObjectContext* context = botAI->GetAiObjectContext();
     Unit* target = AI_VALUE(Unit*, "current target");
-    if (target && target->IsAlive())
+    if (target && target->IsAlive() && pet->IsValidAttackTarget(target))
     {
         uint32 const entry = target->GetEntry();
         bool const useless = (target == vashj && phase == 2) ||
-            (entry == Id(SscNpcs::NPC_COILFANG_STRIDER) && !petStaysAtRange) ||
+            (entry == Id(SscNpcs::NPC_COILFANG_STRIDER) && !isRangedPet) ||
             entry == Id(SscNpcs::NPC_TOXIC_SPOREBAT);
         if (!useless)
             return target;
     }
 
+    Player* bot = botAI->GetBot();
     Unit* enchanted = nullptr;
-    auto const& adds = context->GetValue<VashjAddGuids>("ssc vashj adds")->RefGet();
-    for (ObjectGuid const& guid : adds.enchanted)
+    for (ObjectGuid const& guid : GetVashjAdds(bot))
     {
+        if (guid.GetEntry() != Id(SscNpcs::NPC_ENCHANTED_ELEMENTAL))
+            continue;
+
         Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() &&
+        if (unit && unit->IsAlive() && pet->IsValidAttackTarget(unit) &&
+            bot->GetDistance(unit) <= VASHJ_PET_ENCHANTED_MAX_DISTANCE &&
             (!enchanted || vashj->GetExactDist2d(unit) < vashj->GetExactDist2d(enchanted)))
         {
             enchanted = unit;
@@ -2446,11 +2773,22 @@ Unit* GetVashjPetTarget(PlayerbotAI* botAI, Creature* pet, Unit* vashj)
     if (enchanted)
         return enchanted;
 
-    return phase == 3 ? vashj : nullptr;
+    return phase == 3 && pet->IsValidAttackTarget(vashj) ? vashj : nullptr;
+}
+
+bool ShouldVashjPetsBePassive(PlayerbotAI* botAI, Unit* vashj)
+{
+    if (!vashj || GetLadyVashjPhase(vashj) != 2)
+        return false;
+
+    Guardian* pet = botAI->GetBot()->GetGuardianPet();
+    return pet && !GetVashjPetTarget(botAI, pet, vashj);
 }
 
 // Vashj: Tainted Elemental
 
+// The healer of the station nearest the Tainted Elemental loots its core. If there isn't one, the
+// job goes to the nearest healer without a station, and then to that station's nearest ranged DPS.
 Player* FindTaintedCoreLooter(Player* bot, Unit* tainted, int8 station)
 {
     if (!tainted)
@@ -2466,7 +2804,7 @@ Player* FindTaintedCoreLooter(Player* bot, Unit* tainted, int8 station)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member->GetMapId() != SSC_MAP_ID ||
+            if (!member || !member->IsAlive() || !bot->IsInMap(member) ||
                 !GET_PLAYERBOT_AI(member) || !PlayerbotAI::IsHeal(member) ||
                 GetVashjStationSlot(member).station >= 0)
             {
@@ -2500,12 +2838,11 @@ Player* FindTaintedCoreLooter(Player* bot, Unit* tainted, int8 station)
 
 Creature* GetAssignedTaintedElemental(Player* bot)
 {
-    std::optional<TaintedCoreLooter> const& looter =
-        SscState(bot->GetInstanceId()).vashjTaintedCoreLooter;
-    if (!looter)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjTaintedCoreLooter)
         return nullptr;
 
-    return ObjectAccessor::GetCreature(*bot, looter->tainted);
+    return ObjectAccessor::GetCreature(*bot, state->vashjTaintedCoreLooter->tainted);
 }
 
 int8 GetTaintedCoreLootSlot(Creature* tainted)
@@ -2528,25 +2865,29 @@ bool IsTaintedCoreStillToLoot(Creature* tainted)
     return tainted && (tainted->IsAlive() || GetTaintedCoreLootSlot(tainted) >= 0);
 }
 
+// The ranged DPS of the station nearest the Tainted Elemental kill it.
 Creature* GetTaintedElementalToKill(Player* bot)
 {
     if (!PlayerbotAI::IsRangedDps(bot))
         return nullptr;
 
-    std::optional<TaintedCoreLooter> const& looter =
-        SscState(bot->GetInstanceId()).vashjTaintedCoreLooter;
-    if (!looter || GetVashjStationSlot(bot).station != looter->station)
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    if (!state || !state->vashjTaintedCoreLooter)
         return nullptr;
 
-    Creature* tainted = ObjectAccessor::GetCreature(*bot, looter->tainted);
+    TaintedCoreLooter const& looter = *state->vashjTaintedCoreLooter;
+    if (GetVashjStationSlot(bot).station != looter.station)
+        return nullptr;
+
+    Creature* tainted = ObjectAccessor::GetCreature(*bot, looter.tainted);
     return tainted && tainted->IsAlive() ? tainted : nullptr;
 }
 
 bool IsDesignatedCoreLooter(Player* bot)
 {
-    std::optional<TaintedCoreLooter> const& looter =
-        SscState(bot->GetInstanceId()).vashjTaintedCoreLooter;
-    return looter && looter->looter == bot->GetGUID();
+    SscInstanceState const* state = FindSscState(bot->GetInstanceId());
+    return state && state->vashjTaintedCoreLooter &&
+        state->vashjTaintedCoreLooter->looter == bot->GetGUID();
 }
 
 // Paralyze is present when the Core is held, and the aura check is much cheaper than a bag search.
@@ -2566,61 +2907,58 @@ void PlanVashjCorePassingChain(Player* bot, Unit* tainted, Player* looter)
     chain.tainted = tainted->GetGUID();
     chain.originBot = looter->GetGUID();
 
-    std::vector<Position> spots;
+    std::vector<Position> positions;
     if (GameObject* generator = PlanVashjCoreRoute(bot, tainted->GetPosition(),
             VASHJ_CORE_THROW_PLAN_DISTANCE - VASHJ_CORE_LOOTER_OFFSET, VASHJ_CORE_PLAN_EYE_HEIGHT,
-            ObjectGuid::Empty, spots))
+            ObjectGuid::Empty, positions))
     {
         chain.generator = generator->GetGUID();
-        for (Position const& spot : spots)
-            chain.catchers.push_back(VashjCoreCatcher{ spot });
+        for (Position const& position : positions)
+            chain.catchers.push_back(VashjCoreCatcher{ position });
     }
 
     AssignVashjCoreCatchers(bot, chain);
     SscState(bot->GetInstanceId()).vashjCorePassingChain = std::move(chain);
 }
 
-bool ReplanVashjCorePassingChain(Player* holder, VashjCorePassingChain& chain, ObjectGuid excluded)
+void ReplanVashjCorePassingChain(Player* holder, VashjCorePassingChain& chain, ObjectGuid excluded)
 {
     constexpr uint8 maxReplans = 3;
     if (++chain.replans > maxReplans)
     {
         chain.failed = true;
-        return false;
+        return;
     }
 
     chain.originBot = holder->GetGUID();
     chain.catchers.clear();
     ResetVashjCoreThrows(chain);
 
-    std::vector<Position> spots;
-    if (GameObject* generator = PlanVashjCoreRoute(holder, holder->GetPosition(),
-            VASHJ_CORE_THROW_PLAN_DISTANCE, holder->GetCollisionHeight(), chain.generator, spots))
+    std::vector<Position> positions;
+    if (GameObject* generator = PlanVashjCoreRoute(
+            holder, holder->GetPosition(), VASHJ_CORE_THROW_PLAN_DISTANCE,
+            holder->GetCollisionHeight(), chain.generator, positions))
     {
         chain.generator = generator->GetGUID();
-        for (Position const& spot : spots)
-            chain.catchers.push_back(VashjCoreCatcher{ spot });
+        for (Position const& position : positions)
+            chain.catchers.push_back(VashjCoreCatcher{ position });
     }
 
     chain.failed = chain.catchers.empty();
     if (!excluded.IsEmpty())
         chain.excluded = excluded;
     AssignVashjCoreCatchers(holder, chain);
-    return !chain.failed;
 }
 
-bool ReassignVashjCoreCatcher(Player* bot, VashjCorePassingChain& chain, size_t index)
+void ReassignVashjCoreCatcher(Player* bot, VashjCorePassingChain& chain, size_t index)
 {
     VashjCoreCatcher& catcher = chain.catchers[index];
-    Player* player = FindVashjCoreCatcher(bot, chain, catcher.spot, false, catcher.bot);
+    Player* player = FindVashjCoreCatcher(bot, chain, catcher.position, false, catcher.bot);
 
     chain.waitTarget.Clear();
-    chain.blockedStart = 0;
-    if (!player)
-        return false;
-
-    SetVashjCoreCatcher(catcher, player);
-    return true;
+    chain.blockedStartMs.reset();
+    if (player)
+        SetVashjCoreCatcher(catcher, player);
 }
 
 void ReleaseVashjCoreCatcher(Player* bot, VashjCorePassingChain& chain, size_t index)
@@ -2629,16 +2967,14 @@ void ReleaseVashjCoreCatcher(Player* bot, VashjCorePassingChain& chain, size_t i
     if (catcher.released)
         return;
 
-    Player* player = FindVashjCoreCatcher(bot, chain, catcher.spot, false, ObjectGuid::Empty);
+    Player* player = FindVashjCoreCatcher(bot, chain, catcher.position, false, ObjectGuid::Empty);
     SetVashjCoreCatcher(catcher, player);
-    catcher.released = true;
 }
 
 VashjCorePassingChain* GetVashjCorePassingChain(Player* bot)
 {
-    std::optional<VashjCorePassingChain>& chain =
-        SscState(bot->GetInstanceId()).vashjCorePassingChain;
-    return chain ? &*chain : nullptr;
+    SscInstanceState* state = FindSscState(bot->GetInstanceId());
+    return state && state->vashjCorePassingChain ? &*state->vashjCorePassingChain : nullptr;
 }
 
 int8 GetVashjCoreCatcherIndex(VashjCorePassingChain const& chain, Player* bot)
@@ -2658,7 +2994,7 @@ bool IsVashjCoreCatcherActive(Player* bot, VashjCorePassingChain const& chain, i
         return false;
 
     VashjCoreCatcher const& catcher = chain.catchers[index];
-    if (!catcher.released || getMSTimeDiff(catcher.releaseTime, getMSTime()) < catcher.readyDelay)
+    if (!catcher.released || getMSTimeDiff(catcher.releaseMs, getMSTime()) < catcher.readyDelayMs)
         return false;
 
     if (!catcher.prepositions)
@@ -2671,10 +3007,10 @@ bool IsVashjCoreCatcherActive(Player* bot, VashjCorePassingChain const& chain, i
     return IsVashjCorePassingChainLive(bot, chain);
 }
 
-float GetVashjCoreSpotArrivalDistance(VashjCorePassingChain const& chain, int8 index)
+float GetVashjCorePositionArrivalDistance(VashjCorePassingChain const& chain, int8 index)
 {
     return static_cast<size_t>(index) + 1 == chain.catchers.size() ?
-        VASHJ_CORE_USE_SPOT_ARRIVAL_DISTANCE : VASHJ_CORE_SPOT_ARRIVAL_DISTANCE;
+        VASHJ_CORE_USE_POSITION_ARRIVAL_DISTANCE : VASHJ_CORE_POSITION_ARRIVAL_DISTANCE;
 }
 
 // Shared encounter state
@@ -2701,15 +3037,15 @@ bool SscResetInstance(uint32 instanceId)
 
     SscInstanceState& state = it->second;
     bool const wasSet =
-        state.hydrossFrostPhaseStartTime || state.hydrossNaturePhaseStartTime ||
-        state.hydrossFrostMarkMaxedTime || state.hydrossNatureMarkMaxedTime ||
-        state.lurkerGuardianTankAssignments || state.leotherasHumanoidPhaseStartTime ||
-        state.leotherasWhirlwindEndTime || state.leotherasDemonPhaseStartTime ||
-        state.leotherasFinalPhaseStartTime || state.karathressDpsHoldTimer ||
-        state.vashjGroundingShaman || state.vashjStationHolders || state.vashjTaintedCoreLooter ||
-        state.vashjCorePassingChain;
+        state.hydrossFrostPhaseStartMs || state.hydrossNaturePhaseStartMs ||
+        state.hydrossFrostMarkMaxedMs || state.hydrossNatureMarkMaxedMs ||
+        state.lurkerGuardianTankAssignments || state.leotherasHumanoidPhaseStartMs ||
+        state.leotherasWhirlwindEndMs || state.leotherasWhirlwindActive ||
+        state.leotherasDemonPhaseStartMs || state.leotherasFinalPhaseStartMs ||
+        state.karathressDpsHoldStartMs || state.vashjGroundingShaman || state.vashjStationHolders ||
+        state.vashjTaintedCoreLooter || state.vashjCorePassingChain;
 
-    // Not erased: the class roles outlive encounters, see ClassRoleAssignment.
+    // Not erased because the class roles outlive encounters. See ClassRoleAssignment.
     SscInstanceState kept;
     kept.leotherasWarlockTank = state.leotherasWarlockTank;
     state = std::move(kept);

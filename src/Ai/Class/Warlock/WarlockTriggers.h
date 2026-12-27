@@ -98,7 +98,7 @@ public:
 
         for (uint32 spellId : soulstoneSpellIds)
         {
-            if (!bot->HasSpellCooldown(spellId))
+            if (!bot->GetSpellHistory()->HasCooldown(spellId))
                 return true;  // Ready to use
         }
 

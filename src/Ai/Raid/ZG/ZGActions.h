@@ -4,17 +4,18 @@
  * or (at your option) any later version.
  */
 
-#ifndef PLAYERBOTS_MOVETOTRAVELTARGETACTION_H
-#define PLAYERBOTS_MOVETOTRAVELTARGETACTION_H
+#ifndef PLAYERBOTS_ZGACTIONS_H
+#define PLAYERBOTS_ZGACTIONS_H
 
-#include "MovementActions.h"
+#include "Action.h"
 
-class PlayerbotAI;
-
-class MoveToTravelTargetAction : public MovementAction
+class BloodlordMandokirStopCausingThreatAction : public Action
 {
 public:
-    MoveToTravelTargetAction(PlayerbotAI* botAI) : MovementAction(botAI, "move to travel target") {}
+    BloodlordMandokirStopCausingThreatAction(PlayerbotAI* botAI)
+        : Action(botAI, "bloodlord mandokir stop causing threat")
+    {
+    }
 
     bool Execute(Event event) override;
     bool isUseful() override;

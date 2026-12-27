@@ -50,6 +50,9 @@ public:
         creators["hydross the unstable manage phase timers"] =
             &RaidSscActionContext::hydross_the_unstable_manage_phase_timers;
 
+        creators["hydross the unstable set pet stance"] =
+            &RaidSscActionContext::hydross_the_unstable_set_pet_stance;
+
         // The Lurker Below
         creators["the lurker below run around behind boss"] =
             &RaidSscActionContext::the_lurker_below_run_around_behind_boss;
@@ -106,6 +109,12 @@ public:
         creators["leotheras the blind manage dps hold timers"] =
             &RaidSscActionContext::leotheras_the_blind_manage_dps_hold_timers;
 
+        creators["leotheras the blind set pet stance"] =
+            &RaidSscActionContext::leotheras_the_blind_set_pet_stance;
+
+        creators["leotheras the blind command pet target"] =
+            &RaidSscActionContext::leotheras_the_blind_command_pet_target;
+
         creators["leotheras the blind announce class roles"] =
             &RaidSscActionContext::leotheras_the_blind_announce_class_roles;
 
@@ -116,17 +125,26 @@ public:
         creators["fathom-lord karathress position caribdis tank healer"] =
             &RaidSscActionContext::fathom_lord_karathress_position_caribdis_tank_healer;
 
+        creators["fathom-lord karathress heal caribdis tank"] =
+            &RaidSscActionContext::fathom_lord_karathress_heal_caribdis_tank;
+
         creators["fathom-lord karathress misdirect to tanks"] =
             &RaidSscActionContext::fathom_lord_karathress_misdirect_to_tanks;
 
         creators["fathom-lord karathress assign dps priority"] =
             &RaidSscActionContext::fathom_lord_karathress_assign_dps_priority;
 
-        creators["fathom-lord karathress control pet aggression"] =
-            &RaidSscActionContext::fathom_lord_karathress_control_pet_aggression;
+        creators["fathom-lord karathress select target for hold"] =
+            &RaidSscActionContext::fathom_lord_karathress_select_target_for_hold;
 
         creators["fathom-lord karathress manage dps timer"] =
             &RaidSscActionContext::fathom_lord_karathress_manage_dps_timer;
+
+        creators["fathom-lord karathress set pet stance"] =
+            &RaidSscActionContext::fathom_lord_karathress_set_pet_stance;
+
+        creators["fathom-lord karathress command pet target"] =
+            &RaidSscActionContext::fathom_lord_karathress_command_pet_target;
 
         creators["fathom-lord karathress spread ranged"] =
             &RaidSscActionContext::fathom_lord_karathress_spread_ranged;
@@ -208,6 +226,9 @@ public:
         creators["lady vashj destroy tainted core"] =
             &RaidSscActionContext::lady_vashj_destroy_tainted_core;
 
+        creators["lady vashj set pet stance"] =
+            &RaidSscActionContext::lady_vashj_set_pet_stance;
+
         creators["lady vashj command pet target"] =
             &RaidSscActionContext::lady_vashj_command_pet_target;
 
@@ -283,6 +304,10 @@ private:
     static Action* hydross_the_unstable_manage_phase_timers(PlayerbotAI* botAI)
     {
         return new HydrossTheUnstableManagePhaseTimersAction(botAI);
+    }
+    static Action* hydross_the_unstable_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new HydrossTheUnstableSetPetStanceAction(botAI);
     }
 
     // The Lurker Below
@@ -362,6 +387,14 @@ private:
     {
         return new LeotherasTheBlindManageDpsHoldTimersAction(botAI);
     }
+    static Action* leotheras_the_blind_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindSetPetStanceAction(botAI);
+    }
+    static Action* leotheras_the_blind_command_pet_target(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindCommandPetTargetAction(botAI);
+    }
     static Action* leotheras_the_blind_announce_class_roles(PlayerbotAI* botAI)
     {
         return new LeotherasTheBlindAnnounceClassRolesAction(botAI);
@@ -376,6 +409,10 @@ private:
     {
         return new FathomLordKarathressPositionCaribdisTankHealerAction(botAI);
     }
+    static Action* fathom_lord_karathress_heal_caribdis_tank(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressHealCaribdisTankAction(botAI);
+    }
     static Action* fathom_lord_karathress_misdirect_to_tanks(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressMisdirectToTanksAction(botAI);
@@ -384,13 +421,22 @@ private:
     {
         return new FathomLordKarathressAssignDpsPriorityAction(botAI);
     }
-    static Action* fathom_lord_karathress_control_pet_aggression(PlayerbotAI* botAI)
+    static Action* fathom_lord_karathress_select_target_for_hold(PlayerbotAI* botAI)
     {
-        return new FathomLordKarathressControlPetAggressionAction(botAI);
+        return new SscSelectTargetForHoldAction(
+            botAI, "fathom-lord karathress select target for hold");
     }
     static Action* fathom_lord_karathress_manage_dps_timer(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressManageDpsTimerAction(botAI);
+    }
+    static Action* fathom_lord_karathress_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressSetPetStanceAction(botAI);
+    }
+    static Action* fathom_lord_karathress_command_pet_target(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressCommandPetTargetAction(botAI);
     }
     static Action* fathom_lord_karathress_spread_ranged(PlayerbotAI* botAI)
     {
@@ -419,7 +465,8 @@ private:
     static Action* morogrim_tidewalker_misdirect_to_main_tank(PlayerbotAI* botAI)
     {
         return new SscMisdirectToMainTankAction(
-            botAI, "morogrim tidewalker misdirect to main tank", "morogrim tidewalker");
+            botAI, "morogrim tidewalker misdirect to main tank",
+            SscHelpers::SscBosses::DATA_MOROGRIM_TIDEWALKER);
     }
 
     // Lady Vashj <Coilfang Matron>
@@ -462,7 +509,8 @@ private:
     static Action* lady_vashj_misdirect_to_main_tank(PlayerbotAI* botAI)
     {
         return new SscMisdirectToMainTankAction(
-            botAI, "lady vashj misdirect to main tank", "lady vashj");
+            botAI, "lady vashj misdirect to main tank",
+            SscHelpers::SscBosses::DATA_LADY_VASHJ);
     }
     static Action* lady_vashj_assign_target_priority(PlayerbotAI* botAI)
     {
@@ -503,6 +551,10 @@ private:
     static Action* lady_vashj_destroy_tainted_core(PlayerbotAI* botAI)
     {
         return new LadyVashjDestroyTaintedCoreAction(botAI);
+    }
+    static Action* lady_vashj_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new LadyVashjSetPetStanceAction(botAI);
     }
     static Action* lady_vashj_command_pet_target(PlayerbotAI* botAI)
     {

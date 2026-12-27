@@ -20,6 +20,9 @@ public:
         creators["zul'aman reset encounter states"] =
             &RaidZulAmanActionContext::zulaman_reset_encounter_states;
 
+        creators["zul'aman ring strange gong"] =
+            &RaidZulAmanActionContext::zulaman_ring_strange_gong;
+
         // Trash
         creators["amani'shi medicine man mark ward"] =
             &RaidZulAmanActionContext::amanishi_medicine_man_mark_ward;
@@ -40,8 +43,8 @@ public:
             &RaidZulAmanActionContext::akilzon_start_electrical_storm_timer;
 
         // Nalorakk <Bear Avatar>
-        creators["nalorakk misdirect boss to main tank"] =
-            &RaidZulAmanActionContext::nalorakk_misdirect_boss_to_main_tank;
+        creators["nalorakk misdirect boss to first assist tank"] =
+            &RaidZulAmanActionContext::nalorakk_misdirect_boss_to_first_assist_tank;
 
         creators["nalorakk tanks position boss"] =
             &RaidZulAmanActionContext::nalorakk_tanks_position_boss;
@@ -80,8 +83,8 @@ public:
         creators["hex lord malacrass misdirect boss to main tank"] =
             &RaidZulAmanActionContext::hex_lord_malacrass_misdirect_boss_to_main_tank;
 
-        creators["hex lord malacrass assign dps priority"] =
-            &RaidZulAmanActionContext::hex_lord_malacrass_assign_dps_priority;
+        creators["hex lord malacrass mark target"] =
+            &RaidZulAmanActionContext::hex_lord_malacrass_mark_target;
 
         creators["hex lord malacrass run away from whirlwind"] =
             &RaidZulAmanActionContext::hex_lord_malacrass_run_away_from_whirlwind;
@@ -99,6 +102,9 @@ public:
         creators["zul'jin run away from whirlwind"] =
             &RaidZulAmanActionContext::zuljin_run_away_from_whirlwind;
 
+        creators["zul'jin heal grievous throw target to full"] =
+            &RaidZulAmanActionContext::zuljin_heal_grievous_throw_target_to_full;
+
         creators["zul'jin mass dispel creeping paralysis"] =
             &RaidZulAmanActionContext::zuljin_mass_dispel_creeping_paralysis;
 
@@ -114,6 +120,10 @@ private:
     {
         return new ZulAmanResetEncounterStatesAction(botAI);
     }
+    static Action* zulaman_ring_strange_gong(PlayerbotAI* botAI)
+    {
+        return new ZulAmanRingStrangeGongAction(botAI);
+    }
 
     // Trash
     static Action* amanishi_medicine_man_mark_ward(PlayerbotAI* botAI)
@@ -125,16 +135,18 @@ private:
     static Action* akilzon_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new ZulAmanMisdirectBossToMainTankAction(
-            botAI, "akil'zon misdirect boss to main tank", "akil'zon");
+            botAI, "akil'zon misdirect boss to main tank", ZaHelpers::ZaBosses::DATA_AKILZON);
     }
     static Action* akilzon_tanks_position_boss(PlayerbotAI* botAI)
     {
         return new ZulAmanTanksPositionBossAction(
-            botAI, "akil'zon tanks position boss", "akil'zon", ZaHelpers::AKILZON_TANK_POSITION);
+            botAI, "akil'zon tanks position boss",
+            ZaHelpers::ZaBosses::DATA_AKILZON, ZaHelpers::AKILZON_TANK_POSITION);
     }
     static Action* akilzon_spread_ranged(PlayerbotAI* botAI)
     {
-        return new ZulAmanSpreadRangedAction(botAI, "akil'zon spread ranged", 13.0f);
+        return new ZulAmanSpreadRangedAction(
+            botAI, "akil'zon spread ranged", ZaHelpers::AKILZON_RANGED_SPREAD_DISTANCE);
     }
     static Action* akilzon_move_to_eye_of_the_storm(PlayerbotAI* botAI)
     {
@@ -146,10 +158,9 @@ private:
     }
 
     // Nalorakk <Bear Avatar>
-    static Action* nalorakk_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
+    static Action* nalorakk_misdirect_boss_to_first_assist_tank(PlayerbotAI* botAI)
     {
-        return new ZulAmanMisdirectBossToMainTankAction(
-            botAI, "nalorakk misdirect boss to main tank", "nalorakk");
+        return new NalorakkMisdirectBossToFirstAssistTankAction(botAI);
     }
     static Action* nalorakk_tanks_position_boss(PlayerbotAI* botAI)
     {
@@ -157,20 +168,21 @@ private:
     }
     static Action* nalorakk_spread_ranged(PlayerbotAI* botAI)
     {
-        return new ZulAmanSpreadRangedAction(botAI, "nalorakk spread ranged", 11.0f);
+        return new ZulAmanSpreadRangedAction(
+            botAI, "nalorakk spread ranged", ZaHelpers::NALORAKK_RANGED_SPREAD_DISTANCE);
     }
 
     // Jan'alai <Dragonhawk Avatar>
     static Action* janalai_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new ZulAmanMisdirectBossToMainTankAction(
-            botAI, "jan'alai misdirect boss to main tank", "jan'alai");
+            botAI, "jan'alai misdirect boss to main tank", ZaHelpers::ZaBosses::DATA_JANALAI);
     }
     static Action* janalai_tanks_position_boss(PlayerbotAI* botAI)
     {
         return new ZulAmanTanksPositionBossAction(
-            botAI, "jan'alai tanks position boss", "jan'alai",
-            ZaHelpers::JANALAI_TANK_POSITION);
+            botAI, "jan'alai tanks position boss",
+            ZaHelpers::ZaBosses::DATA_JANALAI, ZaHelpers::JANALAI_TANK_POSITION);
     }
     static Action* janalai_spread_ranged_in_circle(PlayerbotAI* botAI)
     {
@@ -189,12 +201,13 @@ private:
     static Action* halazzi_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new ZulAmanMisdirectBossToMainTankAction(
-            botAI, "halazzi misdirect boss to main tank", "halazzi");
+            botAI, "halazzi misdirect boss to main tank", ZaHelpers::ZaBosses::DATA_HALAZZI);
     }
     static Action* halazzi_main_tank_position_boss(PlayerbotAI* botAI)
     {
         return new ZulAmanTanksPositionBossAction(
-            botAI, "halazzi main tank position boss", "halazzi", ZaHelpers::HALAZZI_TANK_POSITION);
+            botAI, "halazzi main tank position boss",
+            ZaHelpers::ZaBosses::DATA_HALAZZI, ZaHelpers::HALAZZI_TANK_POSITION);
     }
     static Action* halazzi_first_assist_tank_attack_spirit_lynx(PlayerbotAI* botAI)
     {
@@ -209,16 +222,18 @@ private:
     static Action* hex_lord_malacrass_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new ZulAmanMisdirectBossToMainTankAction(
-            botAI, "hex lord malacrass misdirect boss to main tank", "hex lord malacrass");
+            botAI, "hex lord malacrass misdirect boss to main tank",
+            ZaHelpers::ZaBosses::DATA_HEX_LORD_MALACRASS);
     }
-    static Action* hex_lord_malacrass_assign_dps_priority(PlayerbotAI* botAI)
+    static Action* hex_lord_malacrass_mark_target(PlayerbotAI* botAI)
     {
-        return new HexLordMalacrassAssignDpsPriorityAction(botAI);
+        return new HexLordMalacrassMarkTargetAction(botAI);
     }
     static Action* hex_lord_malacrass_run_away_from_whirlwind(PlayerbotAI* botAI)
     {
         return new ZulAmanRunAwayFromWhirlwindAction(
-            botAI, "hex lord malacrass run away from whirlwind", "hex lord malacrass");
+            botAI, "hex lord malacrass run away from whirlwind",
+            ZaHelpers::ZaBosses::DATA_HEX_LORD_MALACRASS);
     }
     static Action* hex_lord_malacrass_move_away_from_freezing_trap(PlayerbotAI* botAI)
     {
@@ -229,21 +244,22 @@ private:
     static Action* zuljin_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new ZulAmanMisdirectBossToMainTankAction(
-            botAI, "zul'jin misdirect boss to main tank", "zul'jin");
+            botAI, "zul'jin misdirect boss to main tank", ZaHelpers::ZaBosses::DATA_ZULJIN);
     }
     static Action* zuljin_tanks_position_boss(PlayerbotAI* botAI)
     {
         return new ZulAmanTanksPositionBossAction(
-            botAI, "zul'jin tanks position boss", "zul'jin", ZaHelpers::ZULJIN_TANK_POSITION);
-    }
-    static Action* zuljin_spread_ranged(PlayerbotAI* botAI)
-    {
-        return new ZulAmanSpreadRangedAction(botAI, "zul'jin spread ranged", 6.0f);
+            botAI, "zul'jin tanks position boss",
+            ZaHelpers::ZaBosses::DATA_ZULJIN, ZaHelpers::ZULJIN_TANK_POSITION);
     }
     static Action* zuljin_run_away_from_whirlwind(PlayerbotAI* botAI)
     {
         return new ZulAmanRunAwayFromWhirlwindAction(
-            botAI, "zul'jin run away from whirlwind", "zul'jin");
+            botAI, "zul'jin run away from whirlwind", ZaHelpers::ZaBosses::DATA_ZULJIN);
+    }
+    static Action* zuljin_heal_grievous_throw_target_to_full(PlayerbotAI* botAI)
+    {
+        return new ZuljinHealGrievousThrowTargetToFullAction(botAI);
     }
     static Action* zuljin_mass_dispel_creeping_paralysis(PlayerbotAI* botAI)
     {
@@ -252,6 +268,11 @@ private:
     static Action* zuljin_position_ranged_for_cyclones(PlayerbotAI* botAI)
     {
         return new ZuljinPositionRangedForCyclonesAction(botAI);
+    }
+    static Action* zuljin_spread_ranged(PlayerbotAI* botAI)
+    {
+        return new ZulAmanSpreadRangedAction(
+            botAI, "zul'jin spread ranged", ZaHelpers::ZULJIN_DRAGONHAWK_RANGED_SPREAD_DISTANCE);
     }
 };
 

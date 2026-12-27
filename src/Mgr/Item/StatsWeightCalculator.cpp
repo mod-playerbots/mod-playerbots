@@ -77,7 +77,7 @@ StatsWeightCalculator::StatsWeightCalculator(Player* player) : player_(player)
     cls = player->getClass();
     lvl = player->GetLevel();
     tab = AiFactory::GetPlayerSpecTab(player);
-    collector_ = std::make_unique<StatsCollector>(type_, cls, lvl);
+    collector_ = std::make_unique<StatsCollector>(type_, cls, lvl, player);
     // By talent spec, like the weights in GenerateBasicWeights(); type_ follows the strategies
     healSpec_ = PlayerbotAI::IsHeal(player, true);
     casterSpec_ = !healSpec_ && PlayerbotAI::IsCaster(player, true);
@@ -553,6 +553,8 @@ void StatsWeightCalculator::GenerateBasicWeights(Player* player)
         stats_weights_[STATS_TYPE_HIT] += 3.0f;
         stats_weights_[STATS_TYPE_CRIT] += 1.3f;
         stats_weights_[STATS_TYPE_HASTE] += 2.3f;
+        stats_weights_[STATS_TYPE_INTELLECT] -= 1.0f;
+        stats_weights_[STATS_TYPE_SPELL_POWER] -= 2.0f;
         stats_weights_[STATS_TYPE_EXPERTISE] += 3.7f;
         // Weapon DPS is taken into account as part of Attack Power for Bear Druids.
     }

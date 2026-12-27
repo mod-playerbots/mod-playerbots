@@ -38,8 +38,8 @@ namespace
 
 std::mutex karaStateMutex;
 std::unordered_map<uint32, KaraInstanceState> karaStates;
-// Per instance: Mana Warp -> War Stomp claim time. Kept out of KaraInstanceState, which the reset
-// erases during trash; claims expire on their own.
+// When each Mana Warp was last claimed for a War Stomp, per instance. This isn't in
+// KaraInstanceState because the reset erases that during trash. Claims expire on their own.
 std::unordered_map<uint32, std::unordered_map<ObjectGuid, uint32>> manaWarpWarStompClaims;
 
 float GetDistanceToSegment2d(Position const& point, Position const& start, Position const& end)
@@ -91,21 +91,25 @@ constexpr std::string_view BossName(KaraBosses boss)
 
 Unit* GetKaraBoss(Player* bot, KaraBosses boss)
 {
-    if (!IsBossInProgress(bot, KARA_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_KARAZHAN, Id(boss)))
         return nullptr;
 
     return FindThreatTarget(bot, BossName(boss));
 }
 
+// Barnes spawns the Opera actors non-attackable, and the flag is removed when each one joins the
+// fight. This returns null until then.
 Unit* GetOperaActor(Player* bot, std::string_view name)
 {
-    if (!IsBossInProgress(bot, KARA_MAP_ID, Id(KaraBosses::DATA_OPERA_PERFORMANCE)))
+    if (!IsBossInProgress(bot, MAP_KARAZHAN, Id(KaraBosses::DATA_OPERA_PERFORMANCE)))
         return nullptr;
 
     Unit* actor = FindThreatTarget(bot, name);
     return actor && !actor->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) ? actor : nullptr;
 }
 
+// Shamans drop Tremor Totem while a Spectral Charger, the Big Bad Wolf, Dorothee, or Roar is
+// fighting, or Nightbane is on the ground.
 bool IsKarazhanFearCasterActive(Player* bot)
 {
     Unit* nightbane = GetKaraBoss(bot, KaraBosses::DATA_NIGHTBANE);
@@ -119,15 +123,16 @@ bool IsKarazhanFearCasterActive(Player* bot)
         GetOperaActor(bot, "roar");
 }
 
-// Trash
+// Trash (Mana Warps)
 
 namespace
 {
 
 bool NeedsComboPointsForManaWarpStun(Player* bot)
 {
-    return bot->getClass() == CLASS_ROGUE ||
-        (bot->getClass() == CLASS_DRUID && bot->GetShapeshiftForm() == FORM_CAT);
+    uint8 const botClass = bot->getClass();
+    return botClass == CLASS_ROGUE ||
+        (botClass == CLASS_DRUID && bot->GetShapeshiftForm() == FORM_CAT);
 }
 
 bool IsManaWarpClaimedForWarStomp(Unit* warp)
@@ -144,10 +149,10 @@ bool IsManaWarpClaimedForWarStomp(Unit* warp)
 
 // First, attempt to stun between 10% and 20% HP because if the mob is stunned at 10%, it will not
 // cast Warp Breach. If that fails, then there is a second opportunity to stun while it is casting.
-bool IsManaWarpToStun(Player* bot, Unit* unit, float reach)
+bool IsManaWarpToStun(Player* bot, Unit* unit, SpellReach const& reach)
 {
     if (!unit || unit->GetEntry() != Id(KaraNpcs::NPC_MANA_WARP) || !unit->IsAlive() ||
-        bot->GetExactDist(unit) > reach || unit->HasUnitState(UNIT_STATE_STUNNED))
+        !IsInSpellReach(bot, unit, reach) || unit->HasUnitState(UNIT_STATE_STUNNED))
     {
         return false;
     }
@@ -159,83 +164,82 @@ bool IsManaWarpToStun(Player* bot, Unit* unit, float reach)
     return isDue && !IsManaWarpClaimedForWarStomp(unit);
 }
 
-} // end anonymous namespace (Trash)
+} // end anonymous namespace (Trash (Mana Warps))
 
 bool IsNearManaWarpPacks(Player* bot)
 {
     return bot->GetExactDist(MANA_WARP_PACKS_CENTER) <= MANA_WARP_PACKS_RADIUS;
 }
 
-float GetManaWarpStunReach(PlayerbotAI* botAI)
+ManaWarpStun GetManaWarpStun(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     // A stun counts only if the bot knows it (some are talents) and it is off cooldown, so bots
     // never stand by with a stun they cannot cast.
-    auto const isReady = [botAI, bot](char const* spell)
+    auto const isReady = [bot](uint32 spellId)
+    {
+        return spellId && bot->HasSpell(spellId) && !bot->GetSpellHistory()->HasCooldown(spellId);
+    };
+    auto const getReadySpell = [botAI, &isReady](char const* name) -> uint32
     {
         uint32 const spellId =
-            botAI->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
-        return spellId && !bot->HasSpellCooldown(spellId);
+            botAI->GetAiObjectContext()->GetValue<uint32>("spell id", name)->Get();
+        return isReady(spellId) ? spellId : 0;
+    };
+    auto const getStun = [bot](uint32 spellId, float approachDistance)
+    {
+        return spellId ? ManaWarpStun{ GetSpellReach(bot, spellId), approachDistance } :
+            ManaWarpStun{};
     };
 
-    float reach = 0.0f;
+    ShapeshiftForm const form = bot->GetShapeshiftForm();
+    bool const isCat = form == FORM_CAT;
+    bool const isBear = form == FORM_BEAR || form == FORM_DIREBEAR;
+
+    // War Stomp can't be cast in cat or bear form.
+    constexpr uint32 warStomp = Id(KaraSpells::SPELL_WAR_STOMP);
+    if (bot->getRace() == RACE_TAUREN && !isCat && !isBear && isReady(warStomp))
+        return getStun(warStomp, WAR_STOMP_RADIUS);
+
     switch (bot->getClass())
     {
         case CLASS_DRUID:
         {
-            ShapeshiftForm const form = bot->GetShapeshiftForm();
-            if (((form == FORM_BEAR || form == FORM_DIREBEAR) && isReady("bash")) ||
-                (form == FORM_CAT && isReady("maim")))
-            {
-                reach = MELEE_STUN_REACH;
-            }
-            break;
+            if (isBear)
+                return getStun(getReadySpell("bash"), MELEE_STUN_REACH);
+
+            return isCat ? getStun(getReadySpell("maim"), MELEE_STUN_REACH) : ManaWarpStun{};
         }
         case CLASS_PALADIN:
-        {
-            if (isReady("hammer of justice"))
-                reach = HAMMER_OF_JUSTICE_REACH;
-            break;
-        }
+            return getStun(getReadySpell("hammer of justice"), HAMMER_OF_JUSTICE_REACH);
         case CLASS_ROGUE:
-        {
-            if (isReady("kidney shot"))
-                reach = MELEE_STUN_REACH;
-            break;
-        }
+            return getStun(getReadySpell("kidney shot"), MELEE_STUN_REACH);
         case CLASS_WARRIOR:
         {
-            if (isReady("concussion blow") || isReady("shockwave"))
-                reach = MELEE_STUN_REACH;
-            break;
+            constexpr uint32 concussionBlow = Id(KaraSpells::SPELL_CONCUSSION_BLOW);
+            constexpr uint32 shockwave = Id(KaraSpells::SPELL_SHOCKWAVE);
+            if (isReady(concussionBlow))
+                return getStun(concussionBlow, MELEE_STUN_REACH);
+
+            return isReady(shockwave) ? getStun(shockwave, MELEE_STUN_REACH) : ManaWarpStun{};
         }
         case CLASS_WARLOCK:
-        {
-            if (isReady("shadowfury"))
-                reach = SHADOWFURY_REACH;
-            break;
-        }
+            return getStun(getReadySpell("shadowfury"), SHADOWFURY_REACH);
         default:
-            break;
+            return {};
     }
-
-    if (bot->getRace() == RACE_TAUREN && isReady("war stomp"))
-        reach = std::max(reach, WAR_STOMP_RADIUS);
-
-    return reach;
 }
 
-// Picks a Mana Warp for this bot to stun: its current target, else any other warp in reach. A warp
-// qualifies at 10-15% health or while casting Warp Breach, unless it is stunned or a War Stomp on
-// it is still casting. Rogues and cat druids stun only their current target, with combo points.
+// Bots stun their current target if it needs it, or else any other Mana Warp in reach. Rogues and
+// cat druids stun only their current target, and only if they have combo points on it.
 Unit* GetManaWarpToStun(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     if (!IsNearManaWarpPacks(bot))
         return nullptr;
 
-    float const reach = GetManaWarpStunReach(botAI);
-    if (reach <= 0.0f)
+    SpellReach const reach = GetManaWarpStun(botAI).reach;
+    if (reach.type == SpellReachType::None)
         return nullptr;
 
     AiObjectContext* context = botAI->GetAiObjectContext();
@@ -249,9 +253,9 @@ Unit* GetManaWarpToStun(PlayerbotAI* botAI)
 
     if (!needsComboPoints)
     {
-        for (auto const& attackers : context->GetValue<GuidVector>("attackers")->RefGet())
+        for (ObjectGuid const& guid : context->GetValue<GuidVector>("attackers")->RefGet())
         {
-            Unit* attacker = botAI->GetUnit(attackers);
+            Unit* attacker = botAI->GetUnit(guid);
             if (IsManaWarpToStun(bot, attacker, reach))
                 return attacker;
         }
@@ -260,19 +264,22 @@ Unit* GetManaWarpToStun(PlayerbotAI* botAI)
     return nullptr;
 }
 
-// Expired claims, in every instance, are purged here.
 void ClaimManaWarpForWarStomp(Unit* warp)
 {
     uint32 const now = getMSTime();
     std::lock_guard lock(karaStateMutex);
-    std::erase_if(manaWarpWarStompClaims, [now](auto& instanceClaims)
+    for (auto it = manaWarpWarStompClaims.begin(); it != manaWarpWarStompClaims.end();)
     {
-        std::erase_if(instanceClaims.second, [now](auto const& claim)
+        std::erase_if(it->second, [now](auto const& claim)
         {
             return getMSTimeDiff(claim.second, now) >= WAR_STOMP_CLAIM_MS;
         });
-        return instanceClaims.second.empty();
-    });
+
+        if (it->second.empty())
+            it = manaWarpWarStompClaims.erase(it);
+        else
+            ++it;
+    }
 
     manaWarpWarStompClaims[warp->GetInstanceId()][warp->GetGUID()] = now;
 }
@@ -281,7 +288,7 @@ Unit* GetManaWarpToStunNext(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     if (!IsNearManaWarpPacks(bot) || PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot) ||
-        GetManaWarpStunReach(botAI) <= 0.0f)
+        GetManaWarpStun(botAI).reach.type == SpellReachType::None)
     {
         return nullptr;
     }
@@ -343,8 +350,8 @@ bool IsAttumenDpsHeld(Player* bot)
         return false;
 
     KaraInstanceState const* state = FindKaraState(bot->GetInstanceId());
-    if (state && state->attumenDpsHoldTimer &&
-        getMSTimeDiff(*state->attumenDpsHoldTimer, getMSTime()) >= ATTUMEN_MOUNTED_DPS_HOLD_MS)
+    if (state && state->attumenDpsHoldStartMs &&
+        getMSTimeDiff(*state->attumenDpsHoldStartMs, getMSTime()) >= ATTUMEN_MOUNTED_DPS_HOLD_MS)
     {
         return false;
     }
@@ -352,12 +359,12 @@ bool IsAttumenDpsHeld(Player* bot)
     return !(PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot));
 }
 
-// Moroes
+// Moroes <Tower Steward>
 
 GuidVector FindMoroesGuestGuids(Player* bot)
 {
     return FindCreatureGuidsAround(
-        bot, MOROES_SPAWN_POSITION, MOROES_GUEST_SEARCH_RADIUS, MOROES_GUESTS_IN_KILL_ORDER);
+        bot, MOROES_ROOM_CENTER, MOROES_GUEST_SEARCH_RADIUS, MOROES_GUEST_ENTRIES);
 }
 
 // Maiden of Virtue
@@ -449,9 +456,9 @@ uint8 GetNextBigBadWolfRunIndex(uint8 index, int32 direction)
     return static_cast<uint8>((index + direction + count) % count);
 }
 
-// BBW runs straight at the bot, cutting inside any route, so a poor start runs into him. This
-// forecasts the chase for every point and direction and returns the one that keeps BBW furthest
-// away from the bot at his closest approach.
+// BBW always runs straight at the bot, so he cuts the corners of any route, and starting the run
+// from the wrong point takes the bot right into him. This simulates the chase from every point in
+// both directions and picks the one in which BBW's closest approach is the farthest away.
 BigBadWolfRunPlan GetBigBadWolfRunPlan(Player* bot, Unit& wolf, float seconds)
 {
     constexpr float forecastStepSeconds = 0.1f;
@@ -498,8 +505,8 @@ Player* GetBigBadWolfRedHood(Unit* wolf)
     return target;
 }
 
-// Human non-tank Hoods only, near the end of Hood or below half health. Bots get the +70% rocket
-// boots buff, and tanks have enough HP to survive, provided they are quickly healed.
+// Paladins use Hand of Protection only on human players who aren't tanks. Bots have the speed
+// cheat, and tanks have enough HP to survive, provided they are quickly healed.
 Player* GetBigBadWolfTargetToProtect(Unit* wolf)
 {
     if (!wolf)
@@ -606,7 +613,8 @@ bool IsFlameWreathInProgress(PlayerbotAI* botAI, Unit* aran)
     if (botAI->GetBot()->HasAura(Id(KaraSpells::SPELL_FLAME_WREATH_AURA)))
         return true;
 
-    // A resurrected bot can't find Aran until zone combat refreshes, but it can see the rings.
+    // A bot that was just resurrected can't find Aran until his next zone combat pulse, but it can
+    // still see the rings.
     if (!aran)
     {
         return !botAI->GetAiObjectContext()
@@ -617,18 +625,15 @@ bool IsFlameWreathInProgress(PlayerbotAI* botAI, Unit* aran)
         aran->GetDynObject(Id(KaraSpells::SPELL_FLAME_WREATH_AURA));
 }
 
-// The only movement allowed during Flame Wreath is a stuck bot moving to its target (for a healer,
-// the party member to heal), and only if the movement does not come close to crossing any ring.
-bool CanReachTargetDuringFlameWreath(PlayerbotAI* botAI, Unit* aran)
+// The only movement allowed during Flame Wreath is a stuck bot moving to its target, and only if it
+// has time to stop before the cast ends or, once the rings are down, the movement does not come
+// close to crossing any of them. Only the line to where the bot will stop is checked, which is at
+// its range plus both combat reaches from the target.
+bool CanReachTargetDuringFlameWreath(
+    PlayerbotAI* botAI, Unit* aran, Unit* target, float range)
 {
     Player* bot = botAI->GetBot();
-    if (!aran || bot->HasAura(Id(KaraSpells::SPELL_FLAME_WREATH_AURA)))
-        return false;
-
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* target = context->GetValue<Unit*>(
-        PlayerbotAI::IsHeal(bot) ? "party member to heal" : "current target")->Get();
-    if (!target)
+    if (!aran || !target || bot->HasAura(Id(KaraSpells::SPELL_FLAME_WREATH_AURA)))
         return false;
 
     if (Spell* cast = aran->FindCurrentSpellBySpellId(Id(KaraSpells::SPELL_FLAME_WREATH_CAST)))
@@ -641,15 +646,34 @@ bool CanReachTargetDuringFlameWreath(PlayerbotAI* botAI, Unit* aran)
     if (ring->GetDuration() > ARAN_FLAME_WREATH_RING_DURATION_MS - ARAN_FLAME_WREATH_SETTLE_MS)
         return false;
 
-    std::vector<Position> const& rings =
-        context->GetValue<std::vector<Position>>("shade of aran flame wreath rings")->RefGet();
+    std::vector<Position> const& rings = botAI->GetAiObjectContext()
+        ->GetValue<std::vector<Position>>("shade of aran flame wreath rings")->RefGet();
     if (rings.empty())
         return false;
 
+    // A bot already in range has nowhere to go, so any movement left over from before gets stopped.
+    float const targetDistance = bot->GetExactDist2d(target);
+    float const stopDistance = range + bot->GetCombatReach() + target->GetCombatReach();
+    if (targetDistance <= stopDistance)
+        return false;
+
+    float const fraction = stopDistance / targetDistance;
+    Position const destination(
+        target->GetPositionX() + (bot->GetPositionX() - target->GetPositionX()) * fraction,
+        target->GetPositionY() + (bot->GetPositionY() - target->GetPositionY()) * fraction);
+
     for (Position const& position : rings)
     {
-        if (GetDistanceToSegment2d(position, *bot, *target) <= ARAN_FLAME_WREATH_REACH_CLEARANCE)
+        float const closestDistance = GetDistanceToSegment2d(position, *bot, destination);
+        if (closestDistance > ARAN_FLAME_WREATH_REACH_CLEARANCE)
+            continue;
+
+        float const currentDistance = position.GetExactDist2d(bot);
+        if (currentDistance <= ARAN_FLAME_WREATH_RING_HAZARD_RADIUS ||
+            closestDistance < currentDistance)
+        {
             return false;
+        }
     }
 
     return true;
@@ -661,10 +685,11 @@ GuidVector FindConjuredElementalGuids(Player* bot)
         bot, ARAN_ROOM_CENTER, ARAN_ROOM_SEARCH_RADIUS, { Id(KaraNpcs::NPC_CONJURED_ELEMENTAL) });
 }
 
-// There is no raid action to banish the Elementals. This condition exists in case a player does it.
+// There is no raid action to banish the elementals. This condition exists in case a player does it
+// or has a warlock bot do it.
 GuidVector GetUnbanishedConjuredElementals(Player* bot)
 {
-    GuidVector const& guids = GetInstanceCreatureList(
+    GuidVector const& guids = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).aranElementals, ARAN_ELEMENTALS_CACHE_INTERVAL_MS, bot,
         FindConjuredElementalGuids);
 
@@ -706,7 +731,7 @@ float GetBeamAngle(Unit& netherspite, KaraInstanceState const& state, Netherspit
     return netherspite.GetAngle(portal.GetPositionX(), portal.GetPositionY());
 }
 
-// The arc between the blue and green beams.
+// The arc between the blue and green beams that doesn't contain the red beam.
 NetherspiteArc GetSideWithoutRed(Unit& netherspite, KaraInstanceState const& state)
 {
     float const red = GetBeamAngle(netherspite, state, NetherspiteBeam::Red);
@@ -730,7 +755,7 @@ NetherspiteArc GetNetherspiteStandingArc(Unit& netherspite, KaraInstanceState co
 }
 
 // How far from Netherspite's center bots stand between the blue and green beams. Melee stay inside
-// his melee range (20.8 yd). Hunters stay outside it, or Auto Shot fails.
+// his melee range (20.8 yd, 21.3 yd with Bloodlust). Hunters stay outside it, or Auto Shot fails.
 NetherspiteRadiusBand GetNetherspiteRadiusBand(Player* bot)
 {
     if (PlayerbotAI::IsHeal(bot))
@@ -770,10 +795,11 @@ bool CrossesBeam(Player* bot, Unit& netherspite, KaraInstanceState const& state,
 bool CrossesBeamAfterStart(
     Player* bot, Unit& netherspite, KaraInstanceState const& state, float x, float y)
 {
-    uint32 const elapsed = state.netherspitePortalPhaseTimer ?
-        getMSTimeDiff(*state.netherspitePortalPhaseTimer, getMSTime()) : NETHERSPITE_BEAMS_START_MS;
+    std::optional<uint32> const& phaseStartMs = state.netherspitePortalPhaseStartMs;
+    uint32 const elapsedMs =
+        phaseStartMs ? getMSTimeDiff(*phaseStartMs, getMSTime()) : NETHERSPITE_BEAMS_START_MS;
     float const travelMs = bot->GetExactDist2d(x, y) / NETHERSPITE_BOT_SPEED * IN_MILLISECONDS;
-    if (elapsed + travelMs < NETHERSPITE_BEAMS_START_MS)
+    if (elapsedMs + travelMs < NETHERSPITE_BEAMS_START_MS)
         return false;
 
     return CrossesBeam(bot, netherspite, state, x, y);
@@ -837,23 +863,24 @@ bool IsManaUser(Player* player)
     return player->getPowerType() == POWER_MANA;
 }
 
-// Threat resets at the beginning of each portal phase.
+// Netherspite's threat resets when the banish phase ends, so there is a hold at the beginning of
+// every portal phase, not just at the pull.
 bool IsNetherspiteDpsHeld(Player* bot, Unit* netherspite)
 {
     if (!netherspite)
         return false;
 
-    if (PlayerbotAI::IsTank(bot) || netherspite->HasAura(Id(KaraSpells::SPELL_VERTEX_SHADE_BLACK)))
+    if (PlayerbotAI::IsTank(bot) || IsBanishPhase(netherspite))
         return false;
 
     KaraInstanceState const* state = FindKaraState(netherspite->GetInstanceId());
-    if (!state || !state->netherspitePortalPhaseTimer)
+    if (!state || !state->netherspitePortalPhaseStartMs)
         return true;
 
-    uint32 const elapsed = getMSTimeDiff(*state->netherspitePortalPhaseTimer, getMSTime());
-    if (elapsed < NETHERSPITE_DPS_HOLD_MS)
+    uint32 const elapsedMs = getMSTimeDiff(*state->netherspitePortalPhaseStartMs, getMSTime());
+    if (elapsedMs < NETHERSPITE_DPS_HOLD_MS)
         return true;
-    if (elapsed >= NETHERSPITE_BEAMS_START_MS)
+    if (elapsedMs >= NETHERSPITE_BEAMS_START_MS)
         return false;
 
     Unit* victim = netherspite->GetVictim();
@@ -1049,16 +1076,18 @@ bool IsClearOfVoidZones(KaraInstanceState const& state, float x, float y, float 
         [x, y, clearance](Position const& zone) { return zone.GetExactDist2d(x, y) < clearance; });
 }
 
-// True if the straight line passes within 3 yd of a void zone. The actual hazard radius is 2 yd,
-// and a bot already between 2 and 3 yd of a void zone may pass it but not enter it.
+// True if the straight line passes within 3 yd of a void zone. The actual hazard radius is 2 yd, so
+// a bot already between 2 and 3 yd of a void zone may pass it but not enter it. A bot already in a
+// void zone may leave it in any direction.
 bool CrossesVoidZone(KaraInstanceState const& state, Position const& from, Position const& to)
 {
     return FindFirstVoidZoneOnPath(state, from, to);
 }
 
-// How far from Netherspite's center the blocker stands on the line: the point closest to 18 yd
-// (hunters 25) that is 2.5 yd clear of void zones. If every point searched is in a zone, it's 18
-// (25) anyway (possible only when the portal is too close to Netherspite).
+// How far from Netherspite's center a blue or green blocker stands on its beam: the point closest
+// to 18 yd (hunters 25) that is 2.5 yd clear of void zones. A hunter goes closer than 25 yd only if
+// no point farther out is clear, since blocking matters more than staying outside his melee range.
+// If no point is clear, it's 18 (25) anyway (possible only when the portal is too close to him).
 float FindNetherspiteBeamPositionDistance(
     Unit& netherspite, Position const& portal, KaraInstanceState const& state, Player* blocker)
 {
@@ -1150,8 +1179,7 @@ bool IsBetweenNetherspiteBeams(
 }
 
 // True if the position passes IsBetweenNetherspiteBeams and a straight move there from the bot
-// crosses no void zone, and no beam that will be up by the time it arrives (i.e., the bot will not
-// cross an active beam on its way to its destination).
+// crosses no void zone, and no beam that will be up by the time it arrives.
 bool CanMoveBetweenNetherspiteBeams(
     Player* bot, Unit* netherspite, KaraInstanceState const& state, float x, float y)
 {
@@ -1160,8 +1188,8 @@ bool CanMoveBetweenNetherspiteBeams(
         !CrossesBeamAfterStart(bot, *netherspite, state, x, y);
 }
 
-// A random position the bot may stand in, or, failing that, the nearest safe position if the bot is
-// in danger. None if it's safe where the bot is.
+// A random position the bot may stand in. If none of the tries work and the bot is in danger, the
+// nearest safe position instead. None if the bot is safe where it is or nothing nearby is safe.
 std::optional<Position> FindPositionBetweenNetherspiteBeams(
     Player* bot, Unit* netherspite, KaraInstanceState const& state)
 {
@@ -1265,10 +1293,14 @@ std::optional<Position> GetStepAroundVoidZones(
 
 // Prince Malchezaar
 
-// Enfeeble lasts a little bit longer than the next Shadow Nova cast, and there is only one cast
-// per Enfeeble.
+// Malchezaar starts casting Shadow Nova 5.5s after Enfeeble, and it lands 2s later, with 1.5s left
+// on Enfeeble. So once he isn't casting it and Enfeeble has less time left than the cast takes, it
+// can't hit an enfeebled bot anymore.
 bool CanShadowNovaHitEnfeebled(Unit* malchezaar, Aura const& enfeeble)
 {
+    if (!malchezaar)
+        return false;
+
     return enfeeble.GetDuration() >= MALC_SHADOW_NOVA_CAST_TIME_MS ||
         malchezaar->FindCurrentSpellBySpellId(Id(KaraSpells::SPELL_SHADOW_NOVA));
 }
@@ -1276,13 +1308,13 @@ bool CanShadowNovaHitEnfeebled(Unit* malchezaar, Aura const& enfeeble)
 GuidVector FindInfernalGuids(Player* bot)
 {
     return FindCreatureGuidsAround(
-        bot, MALCHEZAAR_SPAWN_POSITION, INFERNAL_SEARCH_RADIUS,
+        bot, INFERNAL_SEARCH_CENTER, INFERNAL_SEARCH_RADIUS,
         { Id(KaraNpcs::NPC_NETHERSPITE_INFERNAL) });
 }
 
 std::vector<Position> GetLandedInfernals(Player* bot)
 {
-    GuidVector const& guids = GetInstanceCreatureList(
+    GuidVector const& guids = GetInstanceObjectList(
         KaraState(bot->GetInstanceId()).malchezaarInfernals, INFERNALS_CACHE_INTERVAL_MS, bot,
         FindInfernalGuids);
 
@@ -1309,6 +1341,8 @@ bool IsClearOfInfernals(
     });
 }
 
+// True if the straight line doesn't pass through any landed Infernal's Hellfire. If the line starts
+// inside one, that one doesn't count, so a bot can always leave it.
 bool IsLineClearOfInfernals(
     Position const& from, Position const& to, std::vector<Position> const& infernals)
 {
@@ -1333,21 +1367,18 @@ bool CanWalkStraightTo(Player* bot, Position const& destination)
     if (!bot->GetMap()->CanReachPositionAndGetValidCoords(bot, x, y, z, true, false))
         return false;
 
-    // An incomplete path can cut the point short without counting as a collision. A point the move
-    // stops further short of than the movers' arrival distance is rejected, not clamped.
+    // On an incomplete path, the check moves the point short of the destination without failing. A
+    // point that falls short by more than the movers' arrival distance is rejected, not clamped.
     return std::hypot(x - destination.GetPositionX(), y - destination.GetPositionY()) <=
         MALCHEZAAR_ARRIVAL_DISTANCE;
 }
 
 // The nearest position clear of Hellfire from which the bot can keep fighting or healing. Ranged:
 // just out of Shadow Nova from Malchezaar, and in range of their target. Melee: just inside melee
-// range of their target. A line that passes no infernal comes first, then any straight line.
+// range of their target. Positions the bot can reach without crossing Hellfire come first.
 std::optional<Position> FindPositionInRangeOfTarget(
     PlayerbotAI* botAI, Unit* malchezaar, std::vector<Position> const& infernals)
 {
-    if (!malchezaar)
-        return std::nullopt;
-
     Player* bot = botAI->GetBot();
     bool const isRanged = PlayerbotAI::IsRanged(bot);
     bool const isHealer = PlayerbotAI::IsHeal(bot);
@@ -1357,7 +1388,7 @@ std::optional<Position> FindPositionInRangeOfTarget(
         target = malchezaar;
 
     // How far from the target's center the bot can stand and still reach it. Spell range is edge to
-    // edge, so both reaches are added.
+    // edge, so both combat reaches are added.
     float reach;
     if (isRanged)
     {
@@ -1370,10 +1401,8 @@ std::optional<Position> FindPositionInRangeOfTarget(
     constexpr float rangeInset = 1.0f;
     reach -= rangeInset;
 
-    // Candidates lie on a ring: around Malchezaar just out of Shadow Nova for ranged, around the
-    // target at reach for melee.
     Unit* ringCenter = isRanged ? malchezaar : target;
-    float const ringRadius = isRanged ? MALC_SHADOW_NOVA_CLEARANCE : reach;
+    float const ringRadius = isRanged ? MALC_SHADOW_NOVA_RANGED_DISTANCE : reach;
     Position const origin = bot->GetPosition();
 
     constexpr uint8 angleCount = 72;
@@ -1385,7 +1414,7 @@ std::optional<Position> FindPositionInRangeOfTarget(
             ringCenter->GetPositionX() + ringRadius * std::cos(angle),
             ringCenter->GetPositionY() + ringRadius * std::sin(angle), origin.GetPositionZ());
 
-        bool const isInReach = ringCenter == target || target->GetExactDist2d(candidate) <= reach;
+        bool const isInReach = !isRanged || target->GetExactDist2d(candidate) <= reach;
         if (isInReach && IsClearOfInfernals(candidate, infernals, MALC_HELLFIRE_CLEARANCE))
             candidates.emplace_back(origin.GetExactDist2d(candidate), candidate);
     }
@@ -1417,17 +1446,18 @@ std::optional<Position> FindPositionInRangeOfTarget(
 
 } // end anonymous namespace (Prince Malchezaar)
 
-// The nearest position to origin, searching outward up to maxDistance, that is infernalClearance
-// from every landed infernal, out of Shadow Nova from novaSource if one is given, and reachable in
-// a straight line. Lines that pass no infernal come first; with mayCross, any line after that.
+// The nearest position that is at least infernalClearance from every landed Infernal, out of Shadow
+// Nova from novaSource (if one is given), and reachable in a straight line. Positions the bot can
+// reach without crossing Hellfire come first. The rest are tried only with mayCross.
 std::optional<Position> FindNearestMalchezaarSafePosition(
-    Player* bot, Position const& origin, std::vector<Position> const& infernals,
-    float maxDistance, bool mayCross, float infernalClearance, Unit* novaSource)
+    Player* bot, std::vector<Position> const& infernals, bool mayCross, float infernalClearance,
+    Unit* novaSource)
 {
     constexpr float ringStep = 2.0f;
     constexpr uint8 angleCount = 32;
 
-    int const ringCount = static_cast<int>(maxDistance / ringStep);
+    Position const origin = bot->GetPosition();
+    constexpr int ringCount = static_cast<int>(MALCHEZAAR_SEARCH_RADIUS / ringStep);
     uint8 walkChecks = 0;
     for (bool const clearLine : { true, false })
     {
@@ -1448,7 +1478,7 @@ std::optional<Position> FindNearestMalchezaarSafePosition(
                     (!novaSource ||
                      novaSource->GetExactDist2d(candidate) >= MALC_SHADOW_NOVA_CLEARANCE);
 
-                if (!isGood || (clearLine && !IsLineClearOfInfernals(origin, candidate, infernals)))
+                if (!isGood || IsLineClearOfInfernals(origin, candidate, infernals) != clearLine)
                     continue;
 
                 if (walkChecks >= MALCHEZAAR_MAX_WALK_CHECKS)
@@ -1478,8 +1508,7 @@ std::optional<Position> FindMalchezaarClearPosition(
     Player* bot = botAI->GetBot();
     bool const isRanged = PlayerbotAI::IsRanged(bot);
     return FindNearestMalchezaarSafePosition(
-        bot, bot->GetPosition(), infernals, MALCHEZAAR_SEARCH_RADIUS, true, MALC_HELLFIRE_CLEARANCE,
-        isRanged ? malchezaar : nullptr);
+        bot, infernals, true, MALC_HELLFIRE_CLEARANCE, isRanged ? malchezaar : nullptr);
 }
 
 bool IsClearOfMalchezaarHazards(
@@ -1507,8 +1536,7 @@ std::optional<Position> FindMalchezaarTankPosition(
     for (float const candidateClearance : clearances)
     {
         std::optional<Position> const position = FindNearestMalchezaarSafePosition(
-            bot, bot->GetPosition(), infernals, MALCHEZAAR_SEARCH_RADIUS, true, candidateClearance,
-            nullptr);
+            bot, infernals, true, candidateClearance, nullptr);
 
         if (position)
         {
@@ -1531,9 +1559,10 @@ float GetTerraceAngle(Position const& position)
     return angle < TERRACE_ARC_START ? angle + 2.0f * static_cast<float>(M_PI) : angle;
 }
 
-// The destination, unless the straight line to it would pass through the dome, in which case this
-// is a step along an arc around the dome. The last step goes straight to the destination, because
-// one on the floor's inner edge can measure as inside the dome and would never be reached.
+// Where a bot should move next to get to the destination. This is the destination itself unless the
+// straight line to it passes through the dome, in which case it's a step along an arc around the
+// dome. The last step always goes straight to the destination because one on the inner edge of the
+// floor can measure as inside the dome, and the bot would never get to it along the arc.
 Position GetTerraceWalkPosition(Position const& from, Position const& destination)
 {
     if (GetDistanceToSegment2d(TERRACE_DOME_CENTER, from, destination) >=
@@ -1617,17 +1646,17 @@ bool IsOnNightbaneRangedSide(Position const& position, Unit& nightbane)
     return GetTerraceAngle(position) < GetTerraceAngle(nightbane);
 }
 
-bool IsInNightbaneRangedSight(Player& bot, Position const& from, Position const& to)
+bool IsInNightbaneRangedSight(Player* bot, Position const& from, Position const& to)
 {
-    float const eyeHeight = bot.GetCollisionHeight();
-    return bot.GetMap()->isInLineOfSight(
+    float const eyeHeight = bot->GetCollisionHeight();
+    return bot->GetMap()->isInLineOfSight(
         from.GetPositionX(), from.GetPositionY(), from.GetPositionZ() + eyeHeight,
         to.GetPositionX(), to.GetPositionY(), to.GetPositionZ() + eyeHeight,
-        bot.GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
+        bot->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
 }
 
 std::optional<Position> FindNightbaneRangedPosition(
-    Player& bot, Unit& nightbane, Position const& from, std::vector<Position> const& charredEarths,
+    Player* bot, Unit& nightbane, Position const& from, std::vector<Position> const& charredEarths,
     NightbaneRangedTier tier)
 {
     constexpr float angleStep = 0.0436f; // 2.5°
@@ -1637,7 +1666,7 @@ std::optional<Position> FindNightbaneRangedPosition(
         (TERRACE_FLOOR_OUTER_RADIUS - TERRACE_FLOOR_INNER_RADIUS) / (ringCount - 1);
 
     float const minBossDist = tier == NightbaneRangedTier::Forward ?
-        nightbane.GetMeleeRange(&bot) : NIGHTBANE_RANGED_MIN_DIST;
+        nightbane.GetMeleeRange(bot) : NIGHTBANE_RANGED_MIN_DIST;
     uint8 const firstRing = tier == NightbaneRangedTier::Parapet ? ringCount - 1 : 0;
 
     float const bossAngle = GetTerraceAngle(nightbane);
@@ -1720,6 +1749,8 @@ bool IsOutsideNightbaneTerrace(Unit* unit)
     if (unit->GetPositionZ() < NIGHTBANE_GROUND_Z - belowTerraceLeeway)
         return true;
 
+    // Past the end of the arc, the floor runs as far as 67 yd from the dome center, so the distance
+    // doesn't show whether a unit there is out of bounds.
     return unit->GetExactDist2d(TERRACE_DOME_CENTER) > TERRACE_OUTER_RADIUS &&
         GetTerraceAngle(*unit) <= TERRACE_ARC_END;
 }
@@ -1747,8 +1778,8 @@ bool IsNightbaneDpsHeld(Player* bot, Unit* nightbane)
         return true;
 
     KaraInstanceState const* state = FindKaraState(nightbane->GetInstanceId());
-    if (state && state->nightbaneDpsHoldTimer &&
-        getMSTimeDiff(*state->nightbaneDpsHoldTimer, getMSTime()) >= NIGHTBANE_DPS_HOLD_MS)
+    if (state && state->nightbaneDpsHoldStartMs &&
+        getMSTimeDiff(*state->nightbaneDpsHoldStartMs, getMSTime()) >= NIGHTBANE_DPS_HOLD_MS)
     {
         return false;
     }
@@ -1756,15 +1787,20 @@ bool IsNightbaneDpsHeld(Player* bot, Unit* nightbane)
     return !PlayerbotAI::IsMainTank(bot);
 }
 
-// Where the current Rain of Bones channel is aimed, read after RAIN_OF_BONES_REACTION_MS has passed
-// (or bots unrealistically react before the visual lands). Rain of Bones doesn't follow its target.
+// The center of the current Rain of Bones, once its channel has lasted RAIN_OF_BONES_REACTION_MS.
+// Rain of Bones stays where it was cast and doesn't follow its target.
 Position const* GetRainOfBonesCenter(Unit* nightbane)
 {
     if (!nightbane)
         return nullptr;
 
     Spell* channel = nightbane->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-    if (!channel || channel->m_spellInfo->Id != Id(KaraSpells::SPELL_RAIN_OF_BONES) ||
+    if (!channel || channel->m_spellInfo->Id != Id(KaraSpells::SPELL_RAIN_OF_BONES))
+        return nullptr;
+
+    // The channel doesn't start until Nightbane's next update after the cast. Until then, the time
+    // remaining is 0, which would look like the end of the channel.
+    if (channel->getState() != SPELL_STATE_CASTING ||
         channel->m_spellInfo->GetDuration() - channel->GetCastTimeRemaining() <
             RAIN_OF_BONES_REACTION_MS)
     {
@@ -1797,9 +1833,9 @@ bool KaraResetInstance(uint32 instanceId)
         return false;
 
     KaraInstanceState const& state = it->second;
-    bool const wasSet = state.attumenDpsHoldTimer || state.netherspitePortalPhaseTimer ||
+    bool const wasSet = state.attumenDpsHoldStartMs || state.netherspitePortalPhaseStartMs ||
         AreNetherspitePortalsKnown(state) || !state.netherspiteVoidZones.empty() ||
-        !state.netherspiteBanishSlots.empty() || state.nightbaneDpsHoldTimer ||
+        !state.netherspiteBanishSlots.empty() || state.nightbaneDpsHoldStartMs ||
         state.nightbaneFlightStage || state.nightbaneFlightStackPosition ||
         state.nightbaneRainOfBonesCenter || state.nightbaneMeleePosition ||
         state.nightbaneRangedPosition;

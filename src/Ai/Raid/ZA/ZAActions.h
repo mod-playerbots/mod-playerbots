@@ -10,6 +10,7 @@
 #include "Action.h"
 #include "AttackAction.h"
 #include "MovementActions.h"
+#include "ZAHelpers.h"
 #include <string>
 
 // Shared
@@ -22,29 +23,37 @@ public:
     bool Execute(Event event) override;
 };
 
+class ZulAmanRingStrangeGongAction : public MovementAction
+{
+public:
+    ZulAmanRingStrangeGongAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "zul'aman ring strange gong") {}
+    bool Execute(Event event) override;
+};
+
 class ZulAmanMisdirectBossToMainTankAction : public Action
 {
 public:
     ZulAmanMisdirectBossToMainTankAction(
-        PlayerbotAI* botAI, std::string const& name, std::string const& bossName)
-        : Action(botAI, name), _bossName(bossName) {}
+        PlayerbotAI* botAI, std::string const& name, ZaHelpers::ZaBosses boss)
+        : Action(botAI, name), _boss(boss) {}
     bool Execute(Event event) override;
 
 private:
-    std::string const _bossName;
+    ZaHelpers::ZaBosses const _boss;
 };
 
 class ZulAmanTanksPositionBossAction : public AttackAction
 {
 public:
     ZulAmanTanksPositionBossAction(
-        PlayerbotAI* botAI, std::string const& name, std::string const& bossName,
+        PlayerbotAI* botAI, std::string const& name, ZaHelpers::ZaBosses boss,
         Position const& position)
-        : AttackAction(botAI, name), _bossName(bossName), _position(position) {}
+        : AttackAction(botAI, name), _boss(boss), _position(position) {}
     bool Execute(Event event) override;
 
 private:
-    std::string const _bossName;
+    ZaHelpers::ZaBosses const _boss;
     Position const _position;
 };
 
@@ -64,12 +73,12 @@ class ZulAmanRunAwayFromWhirlwindAction : public MovementAction
 {
 public:
     ZulAmanRunAwayFromWhirlwindAction(
-        PlayerbotAI* botAI, std::string const& name, std::string const& bossName)
-        : MovementAction(botAI, name), _bossName(bossName) {}
+        PlayerbotAI* botAI, std::string const& name, ZaHelpers::ZaBosses boss)
+        : MovementAction(botAI, name), _boss(boss) {}
     bool Execute(Event event) override;
 
 private:
-    std::string const _bossName;
+    ZaHelpers::ZaBosses const _boss;
 };
 
 // Trash
@@ -101,6 +110,14 @@ public:
 };
 
 // Nalorakk <Bear Avatar>
+
+class NalorakkMisdirectBossToFirstAssistTankAction : public Action
+{
+public:
+    NalorakkMisdirectBossToFirstAssistTankAction(PlayerbotAI* botAI)
+        : Action(botAI, "nalorakk misdirect boss to first assist tank") {}
+    bool Execute(Event event) override;
+};
 
 class NalorakkTanksPositionBossAction : public AttackAction
 {
@@ -156,11 +173,11 @@ public:
 
 // Hex Lord Malacrass
 
-class HexLordMalacrassAssignDpsPriorityAction : public AttackAction
+class HexLordMalacrassMarkTargetAction : public Action
 {
 public:
-    HexLordMalacrassAssignDpsPriorityAction(PlayerbotAI* botAI)
-        : AttackAction(botAI,  "hex lord malacrass assign dps priority") {}
+    HexLordMalacrassMarkTargetAction(PlayerbotAI* botAI)
+        : Action(botAI, "hex lord malacrass mark target") {}
     bool Execute(Event event) override;
 };
 
@@ -173,6 +190,14 @@ public:
 };
 
 // Zul'jin
+
+class ZuljinHealGrievousThrowTargetToFullAction : public Action
+{
+public:
+    ZuljinHealGrievousThrowTargetToFullAction(PlayerbotAI* botAI)
+        : Action(botAI, "zul'jin heal grievous throw target to full") {}
+    bool Execute(Event event) override;
+};
 
 class ZuljinMassDispelCreepingParalysisAction : public Action
 {

@@ -8,9 +8,9 @@
 #define PLAYERBOTS_AQ40ACTIONS_H
 
 #include "Action.h"
-#include "Aq40Helpers.h"
 #include "AttackAction.h"
 #include "MovementActions.h"
+#include "Position.h"
 #include <string>
 
 // Shared

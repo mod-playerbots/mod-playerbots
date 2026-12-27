@@ -5,10 +5,10 @@
  */
 
 #include "LootAction.h"
-
 #include "BroadcastHelper.h"
 #include "ChatHelper.h"
 #include "Event.h"
+#include "Group.h"
 #include "GuildMgr.h"
 #include "GuildTaskMgr.h"
 #include "ItemUsageValue.h"
@@ -19,6 +19,65 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 #include "UseItemAction.h"
+#include <algorithm>
+
+namespace
+{
+// Blood of Innocents is a quest item, so the item class is ignored. Troll Sweat (gray) is listed for a lock.
+std::unordered_set<uint32> const& GetLockKeyItems()
+{
+    static std::unordered_set<uint32> const items = []
+    {
+        std::unordered_set<uint32> keys;
+        for (LockEntry const* lock : sLockStore)
+            for (uint8 i = 0; i < MAX_LOCK_CASE; ++i)
+            {
+                if (lock->Type[i] != LOCK_KEY_ITEM || !lock->Index[i])
+                    continue;
+
+                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(lock->Index[i]);
+                if (proto && proto->Quality > ITEM_QUALITY_POOR)
+                    keys.insert(lock->Index[i]);
+            }
+
+        return keys;
+    }();
+
+    return items;
+}
+
+// A SelfBot is its own master and loots keys for itself.
+bool HasOtherGameClientMaster(PlayerbotAI* botAI)
+{
+    return botAI->HasGameClientMaster() && botAI->GetMaster() != botAI->GetBot();
+}
+
+// Unique keys cannot be taken by someone who already holds one.
+bool CanTakeKey(Player* player, uint32 itemId)
+{
+    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+    return proto && (!proto->MaxCount || !player->HasItemCount(itemId, proto->MaxCount, true));
+}
+
+// A dungeon key that a player with a game client in the bot's group can still take.
+bool IsKeyForHuman(uint32 itemId, PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    Group* group = bot->GetGroup();
+    if (!group || !bot->GetMap()->IsNonRaidDungeon() || !HasOtherGameClientMaster(botAI) ||
+        !GetLockKeyItems().contains(itemId))
+        return false;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && (IsRealPlayer(member) || IsSelfBot(member)) && CanTakeKey(member, itemId))
+            return true;
+    }
+
+    return false;
+}
+}  // namespace
 
 bool LootAction::Execute(Event /*event*/)
 {
@@ -29,6 +88,12 @@ bool LootAction::Execute(Event /*event*/)
     LootObject lootObject = AI_VALUE(LootObject, "nearest loot");
     if (lootObject.IsEmpty() || !AI_VALUE(LootObjectStack*, "available loot")->CanAttemptLoot(lootObject.guid))
         return false;
+
+    if (!lootObject.IsLootPossible(bot))
+    {
+        AI_VALUE(LootObjectStack*, "available loot")->DeferLoot(lootObject.guid);
+        return false;
+    }
 
     LootObject prevLoot = AI_VALUE(LootObject, "loot target");
     if (!prevLoot.IsEmpty() && prevLoot.guid != lootObject.guid)
@@ -363,6 +428,36 @@ proto->Name1.c_str(), 1, bidPrice, buyoutPrice);
 }
 */
 
+// Only what the receiver can still take: an item left for nobody keeps the corpse lootable.
+static bool ShouldLeaveForReceiver(ItemTemplate const* proto, Player* receiver)
+{
+    // Every group member gets its own copy of a multi-drop item.
+    if (proto->HasFlag(ITEM_FLAG_MULTI_DROP))
+        return false;
+
+    if (receiver->HasQuestForItem(proto->ItemId))
+        return true;
+
+    if (!proto->StartQuest)
+        return false;
+
+    // Same conditions as LootItem::AllowedForPlayer.
+    uint32 prevQuestId = 0;
+    if (Quest const* startQuest = sObjectMgr->GetQuestTemplate(proto->StartQuest))
+        prevQuestId = startQuest->GetPrevQuestId();
+
+    return receiver->GetQuestStatus(proto->StartQuest) == QUEST_STATUS_NONE &&
+           !receiver->GetQuestRewardStatus(proto->StartQuest) &&
+           !(proto->MaxCount && receiver->HasItemCount(proto->ItemId, proto->MaxCount, true)) &&
+           (!prevQuestId || receiver->GetQuestRewardStatus(prevQuestId));
+}
+
+static bool ShouldLeaveForReceivers(ItemTemplate const* proto, std::vector<Player*> const& receivers)
+{
+    return std::any_of(receivers.begin(), receivers.end(),
+                       [proto](Player* receiver) { return ShouldLeaveForReceiver(proto, receiver); });
+}
+
 bool StoreLootAction::Execute(Event event)
 {
     WorldPacket p(event.getPacket());  // (8+1+4+1+1+4+4+4+4+4+1)
@@ -408,6 +503,8 @@ bool StoreLootAction::Execute(Event event)
     if (!currentLoot)
         bot->SetLootGUID(guid);
 
+    std::vector<Player*> const questLootReceivers = LootObject::GetQuestLootReceivers(bot, guid.IsCreatureOrVehicle());
+
     if (gold > 0)
     {
         WorldPacket* packet = new WorldPacket(CMSG_LOOT_MONEY, 0);
@@ -438,6 +535,10 @@ bool StoreLootAction::Execute(Event event)
 
         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemid);
         if (!proto)
+            continue;
+
+        // Opening spells deliver gameobject loot as LOOT_SKINNING, which skips IsLootAllowed above.
+        if (loot_type == LOOT_SKINNING && ShouldLeaveForReceivers(proto, questLootReceivers))
             continue;
 
         // Skip loot that isn't useful when bags are nearly full.
@@ -506,8 +607,9 @@ bool StoreLootAction::Execute(Event event)
         BroadcastHelper::BroadcastLootingItem(botAI, bot, proto);
     }
 
-    // Nothing storable: defer instead of reopening the window in a loop.
-    if (autostored == 0 && guid.IsGameObject())
+    // Nothing storable: defer instead of reopening the window in a loop. Corpses too: a key
+    // left for a human stays on the corpse, and a removed corpse is re-added at once.
+    if (autostored == 0)
         availableLoot->DeferLoot(guid);
     else
         availableLoot->Remove(guid);
@@ -536,6 +638,13 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
     if (lootItems.find(itemid) != lootItems.end())
         return true;
 
+    // Loot from an item in the bot's own bags can't go to anyone else.
+    ObjectGuid const lootTargetGuid = AI_VALUE(LootObject, "loot target").guid;
+    if (!lootTargetGuid.IsItem() &&
+        ShouldLeaveForReceivers(
+            proto, LootObject::GetQuestLootReceivers(botAI->GetBot(), lootTargetGuid.IsCreatureOrVehicle())))
+        return false;
+
     uint32 max = proto->MaxCount;
     if (max > 0 && botAI->GetBot()->HasItemCount(itemid, max, true))
         return false;
@@ -556,12 +665,6 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
         {
             if (quest->RequiredItemId[i] == itemid)
             {
-                // if (AI_VALUE2(uint32, "item count", proto->Name1) < quest->RequiredItemCount[i])
-                // {
-                //     if (botAI->GetMaster() && sPlayerbotAIConfig.SyncQuestWithPlayer)
-                //         return false; //Quest is autocomplete for the bot so no item needed.
-                // }
-
                 return true;
             }
         }
@@ -572,11 +675,67 @@ bool StoreLootAction::IsLootAllowed(uint32 itemid, PlayerbotAI* botAI)
     //     proto->Class == ITEM_CLASS_QUEST)
     //{
 
+    if (IsKeyForHuman(itemid, botAI))
+        return false;
+
     bool canLoot = lootStrategy->CanLoot(proto, context);
     // if (canLoot && proto->Bonding == BIND_WHEN_PICKED_UP && IsRealPlayer(botAI->GetMaster()))
     // canLoot = sPlayerbotAIConfig.IsInRandomAccountList(botAI->GetBot()->GetSession()->GetAccountId());
 
     return canLoot;
+}
+
+// A white key is visible only to the round-robin looter until they release the corpse, which a busy bot may do late.
+void StoreLootAction::HandOffKeyClaim(Creature* creature)
+{
+    if (!creature || !creature->GetMap()->IsNonRaidDungeon() || !creature->loot.roundRobinPlayer)
+        return;
+
+    Player* holder = ObjectAccessor::FindPlayer(creature->loot.roundRobinPlayer);
+    PlayerbotAI* botAI = holder ? GET_PLAYERBOT_AI(holder) : nullptr;
+    if (!botAI || !HasOtherGameClientMaster(botAI))
+        return;
+
+    // Under master loot a white key stays behind the round-robin claim too.
+    Group* group = holder->GetGroup();
+    if (!group || group->GetLootMethod() == FREE_FOR_ALL)
+        return;
+
+    bool const roundRobin = group->GetLootMethod() == ROUND_ROBIN;
+    uint32 keyId = 0;
+    for (LootItem const& item : creature->loot.items)
+    {
+        // Free-for-all keys (Crescent Key) give every player their own copy.
+        if (!item.is_looted && !item.freeforall && (item.is_underthreshold || roundRobin) &&
+            GetLockKeyItems().contains(item.itemid) && !IsLootAllowed(item.itemid, botAI))
+        {
+            keyId = item.itemid;
+            break;
+        }
+    }
+
+    if (!keyId)
+        return;
+
+    Player* newLooter = nullptr;
+    Player* master = botAI->GetMaster();
+    if (master->GetGroup() == group && master->IsAtLootRewardDistance(creature) && CanTakeKey(master, keyId))
+        newLooter = master;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref && !newLooter; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && (IsRealPlayer(member) || IsSelfBot(member)) && member->IsAtLootRewardDistance(creature) &&
+            CanTakeKey(member, keyId))
+            newLooter = member;
+    }
+
+    if (!newLooter)
+        return;
+
+    creature->loot.roundRobinPlayer = newLooter->GetGUID();
+    group->SendLooter(creature, newLooter);
+    creature->ForceValuesUpdateAtIndex(UNIT_DYNAMIC_FLAGS);
 }
 
 bool ReleaseLootAction::Execute(Event /*event*/)

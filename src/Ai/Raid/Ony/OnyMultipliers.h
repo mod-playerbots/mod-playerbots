@@ -9,7 +9,6 @@
 
 #include "EncounterHelpers.h"
 #include "Multiplier.h"
-#include "OnyHelpers.h"
 #include <string>
 
 class OnyxiasLairEncounterMultiplier : public Multiplier
@@ -20,7 +19,7 @@ public:
 
     float GetValue(Action* action) final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, OnyxiaHelpers::ONYXIAS_LAIR_MAP_ID) ?
+        return EncounterHelpers::IsEncounterInProgress(bot, MAP_ONYXIAS_LAIR) ?
             GetValueInEncounter(action) : 1.0f;
     }
 

@@ -8,7 +8,6 @@
 #define PLAYERBOTS_AQ40ACTIONCONTEXT_H
 
 #include "Aq40Actions.h"
-#include "Aq40Helpers.h"
 #include "NamedObjectContext.h"
 
 class RaidAq40ActionContext : public NamedObjectContext<Action>

@@ -30,6 +30,7 @@
 #include "WarriorActions.h"
 #include "WipeAction.h"
 #include <array>
+#include <cmath>
 
 using namespace KaraHelpers;
 using namespace EncounterHelpers;
@@ -39,18 +40,18 @@ using namespace EncounterHelpers;
 namespace
 {
 
-bool IsRepositionAction(Player* bot, Action* action)
+// How far from its target a standard reach action stops, edge to edge. The actions don't expose
+// their range.
+float GetReachActionRange(PlayerbotAI* botAI, Action* action)
 {
-    return (bot->getClass() == CLASS_HUNTER && dynamic_cast<CastDisengageAction*>(action)) ||
-        (bot->getClass() == CLASS_MAGE && dynamic_cast<CastBlinkBackAction*>(action));
+    if (dynamic_cast<ReachMeleeAction*>(action))
+        return sPlayerbotAIConfig.MeleeDistance;
+
+    return botAI->GetRange(
+        dynamic_cast<ReachPartyMemberToHealAction*>(action) ? "heal" : "spell");
 }
 
-bool IsKillingSpree(Player* bot, Action* action)
-{
-    return bot->getClass() == CLASS_ROGUE && dynamic_cast<CastKillingSpreeAction*>(action);
-}
-
-}
+} // end anonymous namespace (Shared)
 
 float KarazhanKeepTremorTotemMultiplier::GetValue(Action* action)
 {
@@ -79,22 +80,43 @@ float KarazhanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     bool const isBloodlust = bot->getClass() == CLASS_SHAMAN &&
         (dynamic_cast<CastBloodlustAction*>(action) || dynamic_cast<CastHeroismAction*>(action));
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, KARA_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_KARAZHAN);
     if (!bossId)
         return 1.0f;
 
+    KaraBosses const bossInProgress = static_cast<KaraBosses>(*bossId);
     Unit* boss = nullptr;
-    switch (static_cast<KaraBosses>(*bossId))
+    switch (bossInProgress)
     {
-        case KaraBosses::DATA_ATTUMEN:
-            boss = FindThreatTarget(bot, "midnight");
+        case KaraBosses::DATA_NIGHTBANE:
+        {
+            boss = GetKaraBoss(bot, KaraBosses::DATA_NIGHTBANE);
+            if (IsNightbaneDpsHeld(bot, boss))
+                return 0.0f;
             break;
-        case KaraBosses::DATA_MOROES:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_MOROES);
+        }
+        case KaraBosses::DATA_NETHERSPITE:
+        {
+            boss = GetKaraBoss(bot, KaraBosses::DATA_NETHERSPITE);
+            if (IsBanishPhase(boss))
+                return 0.0f;
             break;
-        case KaraBosses::DATA_MAIDEN:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_MAIDEN);
+        }
+        case KaraBosses::DATA_MALCHEZAAR:
+        {
+            constexpr float finalPhaseHealthPct = 30.0f;
+            boss = GetKaraBoss(bot, KaraBosses::DATA_MALCHEZAAR);
+            if (boss && isBloodlust)
+                return boss->GetHealthPct() > finalPhaseHealthPct ? 0.0f : 1.0f;
             break;
+        }
+        case KaraBosses::DATA_CURATOR:
+        {
+            boss = GetKaraBoss(bot, KaraBosses::DATA_CURATOR);
+            if (boss && isBloodlust)
+                return !boss->HasAura(Id(KaraSpells::SPELL_CURATOR_EVOCATION)) ? 0.0f : 1.0f;
+            break;
+        }
         case KaraBosses::DATA_OPERA_PERFORMANCE:
         {
             static constexpr std::array operaLeads = {
@@ -110,7 +132,8 @@ float KarazhanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
                     break;
             }
 
-            // For Wizard of Oz, Dorothee's HP is used for the initial cooldown hold.
+            // In the Wizard of Oz, only Dorothee's HP is used for the hold. After she dies, there's
+            // no hold for the other actors or the Crone.
             static constexpr std::array ozActors = { "roar", "strawman", "tinhead", "the crone" };
             for (char const* name : ozActors)
             {
@@ -119,55 +142,26 @@ float KarazhanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
             }
             break;
         }
-        case KaraBosses::DATA_CURATOR:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_CURATOR);
+        case KaraBosses::DATA_ATTUMEN:
+        {
+            boss = FindThreatTarget(bot, "midnight");
             break;
+        }
+        case KaraBosses::DATA_MOROES:
+        case KaraBosses::DATA_MAIDEN:
         case KaraBosses::DATA_TERESTIAN:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_TERESTIAN);
-            break;
         case KaraBosses::DATA_ARAN:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_ARAN);
+        {
+            boss = GetKaraBoss(bot, bossInProgress);
             break;
-        case KaraBosses::DATA_NETHERSPITE:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_NETHERSPITE);
-            break;
-        case KaraBosses::DATA_MALCHEZAAR:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_MALCHEZAAR);
-            break;
-        case KaraBosses::DATA_NIGHTBANE:
-            boss = GetKaraBoss(bot, KaraBosses::DATA_NIGHTBANE);
-            break;
-        default:
+        }
+        default: // Exempt Chess, if it were to set IN_PROGRESS in AC (it currently never does).
             return 1.0f;
     }
 
-    // If the boss cannot be found but the encounter is in progress, it is probably because the bot
-    // was battle rezzed and zone combat hasn't reapplied, so block cooldowns.
-    if (!boss)
-        return 0.0f;
-
-    if (isBloodlust)
-    {
-        if (boss->GetEntry() == Id(KaraNpcs::NPC_PRINCE_MALCHEZAAR))
-        {
-            constexpr float finalPhaseHealthPct = 30.0f;
-            return boss->GetHealthPct() > finalPhaseHealthPct ? 0.0f : 1.0f;
-        }
-
-        if (boss->GetEntry() == Id(KaraNpcs::NPC_THE_CURATOR))
-            return !boss->HasAura(Id(KaraSpells::SPELL_CURATOR_EVOCATION)) ? 0.0f : 1.0f;
-    }
-
-    if (boss->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT)
-        return 0.0f;
-
-    if (boss->GetEntry() == Id(KaraNpcs::NPC_NIGHTBANE))
-        return IsNightbaneFlying(boss) ? 0.0f : 1.0f;
-
-    if (boss->GetEntry() == Id(KaraNpcs::NPC_NETHERSPITE))
-        return IsBanishPhase(boss) ? 0.0f : 1.0f;
-
-    return 1.0f;
+    // Hold cooldowns until the boss is at 95% HP. Also hold if the boss is not on the bot's threat
+    // list, which likely means the bot was just resurrected.
+    return !boss || boss->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT ? 0.0f : 1.0f;
 }
 
 float KarazhanDisableCombatFormationMoveMultiplier::GetValueInEncounter(Action* action)
@@ -178,11 +172,11 @@ float KarazhanDisableCombatFormationMoveMultiplier::GetValueInEncounter(Action* 
     return dynamic_cast<SetBehindTargetAction*>(action) ? 1.0f : 0.0f;
 }
 
-// Trash
+// Trash (Mana Warps)
 
 // Block all stuns used by the stun action for as long as a Mana Warp is among the attackers. Some
-// of these are not currently part of standard rotations but are included anyway in case they are
-// eventually added to class strategies.
+// of these stuns are not currently part of standard rotations but are included anyway in case they
+// are eventually added to class strategies.
 float ManaWarpSaveStunsMultiplier::GetValue(Action* action)
 {
     if (botAI->GetState() == BOT_STATE_NON_COMBAT || !IsNearManaWarpPacks(bot))
@@ -241,7 +235,7 @@ float ManaWarpSaveStunsMultiplier::GetValue(Action* action)
 
 // Attumen the Huntsman
 
-float AttumenTheHuntsmanDisableAutoTargetingMultiplier::GetValueInEncounter(Action* action)
+float AttumenTheHuntsmanFocusMidnightMultiplier::GetValueInEncounter(Action* action)
 {
     if (botAI->GetState() == BOT_STATE_NON_COMBAT)
         return 1.0f;
@@ -267,7 +261,7 @@ float AttumenTheHuntsmanStayStackedMultiplier::GetValueInEncounter(Action* actio
         return 1.0f;
     }
 
-    if (!dynamic_cast<MovementAction*>(action) && !IsRepositionAction(bot, action))
+    if (!dynamic_cast<MovementAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
 
     Unit* midnight = FindThreatTarget(bot, "midnight");
@@ -322,17 +316,15 @@ float BigBadWolfRedHoodHunterStayDownMultiplier::GetValueInEncounter(Action* act
 
 float TheCuratorDisableTankAssistMultiplier::GetValueInEncounter(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_NON_COMBAT)
-        return 1.0f;
-
-    return dynamic_cast<TankAssistAction*>(action) ? 0.0f : 1.0f;
+    return botAI->GetState() == BOT_STATE_COMBAT &&
+        dynamic_cast<TankAssistAction*>(action) ? 0.0f : 1.0f;
 }
 
 // Terestian Illhoof
 
 float TerestianIllhoofDisableDotsOnFiendishImpsMultiplier::GetValueInEncounter(Action* action)
 {
-    // Also the on-attacker DoTs, which pick their own target.
+    // This includes the DoTs that bots put on attackers other than their current target.
     if (!dynamic_cast<CastDebuffSpellAction*>(action))
         return 1.0f;
 
@@ -344,8 +336,8 @@ float TerestianIllhoofDisableDotsOnFiendishImpsMultiplier::GetValueInEncounter(A
 
 float ShadeOfAranArcaneExplosionDisableMovementMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!dynamic_cast<MovementAction*>(action) && !IsRepositionAction(bot, action) &&
-        !IsKillingSpree(bot, action) && !dynamic_cast<CastReachTargetSpellAction*>(action))
+    if (!dynamic_cast<MovementAction*>(action) && !IsKillingSpree(bot, action) &&
+        !dynamic_cast<CastReachTargetSpellAction*>(action))
     {
         return 1.0f;
     }
@@ -362,22 +354,17 @@ float ShadeOfAranArcaneExplosionDisableMovementMultiplier::GetValueInEncounter(A
 
 float ShadeOfAranDisableReactiveMovementMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!dynamic_cast<MovementAction*>(action))
-        return 1.0f;
-
-    // Don't add the typical carveout for set behind. Aran faces a random player with each cast.
-    bool const isReactiveMovement =
+    // Don't add the typical carve-out for set behind. Aran faces a random player with each cast.
+    return dynamic_cast<CombatFormationMoveAction*>(action) ||
         dynamic_cast<AvoidAoeAction*>(action) || dynamic_cast<FleeAction*>(action) ||
-        dynamic_cast<CombatFormationMoveAction*>(action);
-
-    return isReactiveMovement ? 0.0f : 1.0f;
+        IsBlinkOrDisengage(bot, action) ? 0.0f : 1.0f;
 }
 
 // I will not move when Flame Wreath is cast or the raid blows up.
 float ShadeOfAranFlameWreathDisableMovementMultiplier::GetValueInEncounter(Action* action)
 {
-    if (!dynamic_cast<MovementAction*>(action) && !IsRepositionAction(bot, action) &&
-        !IsKillingSpree(bot, action) && !dynamic_cast<CastReachTargetSpellAction*>(action))
+    if (!dynamic_cast<MovementAction*>(action) && !IsKillingSpree(bot, action) &&
+        !dynamic_cast<CastReachTargetSpellAction*>(action))
     {
         return 1.0f;
     }
@@ -397,13 +384,16 @@ float ShadeOfAranFlameWreathDisableMovementMultiplier::GetValueInEncounter(Actio
     if (!dynamic_cast<ReachTargetAction*>(action))
         return 0.0f;
 
-    return CanReachTargetDuringFlameWreath(botAI, aran) ? 1.0f : 0.0f;
+    // Check the action's own target because the bot could be moving to somebody else, such as a
+    // healer moving to attack Aran.
+    return CanReachTargetDuringFlameWreath(
+        botAI, aran, action->GetTarget(), GetReachActionRange(botAI, action)) ? 1.0f : 0.0f;
 }
 
 namespace
 {
 
-// Hammer of Justice and Bash are left out: they interrupt by stunning, and Aran is immune to stuns.
+// Hammer of Justice and Bash are left out because they're stuns, and Aran is immune to stuns.
 bool IsAranInterruptAction(Player* bot, Action* action)
 {
     switch (bot->getClass())
@@ -440,7 +430,10 @@ bool IsAranInterruptAction(Player* bot, Action* action)
 
 } // end anonymous namespace (Shade of Aran)
 
-// Arcane Missiles is never interrupted. Fireball and Frostbolt are, near the end of the cast.
+// Fireball and Frostbolt are interrupted late in the cast to waste as much of Aran's time as
+// possible. This also saves his mana because he doesn't spend it until the cast finishes. If he
+// runs low, he casts Mass Polymorph and then Pyroblasts the whole raid. Arcane Missiles is never
+// interrupted because it spends his mana and starts doing damage as soon as he starts channeling.
 float ShadeOfAranDelayInterruptsMultiplier::GetValueInEncounter(Action* action)
 {
     if (!IsAranInterruptAction(bot, action))
@@ -468,32 +461,46 @@ float ShadeOfAranDelayInterruptsMultiplier::GetValueInEncounter(Action* action)
 namespace
 {
 
-// Where a standard reach toward the target stops, worked out the way ReachCombatTo does it: range
-// plus both combat reaches from the target. The reach action doesn't expose that position, and the
-// void zone hold needs it before the reach runs.
-Position GetNetherspiteReachEndPosition(Unit& bot, Unit& target, float range)
+// Where a standard reach or charge toward the target ends. The actions don't expose that position,
+// and the void zone hold needs it before they run.
+Position GetNetherspiteReachEndPosition(PlayerbotAI* botAI, Action* action, Unit& target)
 {
-    float const distance = bot.GetExactDist2d(target);
-    float const end = range + bot.GetCombatReach() + target.GetCombatReach();
-    if (distance <= end)
-        return bot.GetPosition();
+    Player* bot = botAI->GetBot();
+    if (bot->getClass() == CLASS_DRUID && dynamic_cast<CastFeralChargeCatAction*>(action))
+    {
+        float const landingDistance =
+            FERAL_CHARGE_CAT_LANDING_DISTANCE + target.GetFloatValue(UNIT_FIELD_BOUNDINGRADIUS);
+        return Position(
+            target.GetPositionX() - std::cos(target.GetOrientation()) * landingDistance,
+            target.GetPositionY() - std::sin(target.GetOrientation()) * landingDistance);
+    }
 
-    float const fraction = end / distance;
+    // Other charges stop at the target's combat reach. Reaches stop farther out, at the action's
+    // range plus both combat reaches.
+    float stopDistance = target.GetCombatReach();
+    if (dynamic_cast<ReachTargetAction*>(action))
+        stopDistance += bot->GetCombatReach() + GetReachActionRange(botAI, action);
+
+    float const distance = bot->GetExactDist2d(target);
+    if (distance <= stopDistance)
+        return bot->GetPosition();
+
+    float const fraction = stopDistance / distance;
     return Position(
-        target.GetPositionX() + (bot.GetPositionX() - target.GetPositionX()) * fraction,
-        target.GetPositionY() + (bot.GetPositionY() - target.GetPositionY()) * fraction);
+        target.GetPositionX() + (bot->GetPositionX() - target.GetPositionX()) * fraction,
+        target.GetPositionY() + (bot->GetPositionY() - target.GetPositionY()) * fraction);
 }
 
 } // end anonymous namespace (Netherspite)
 
 // Positioning in and around the beams decides the outcome of the fight, and a tight formation is
-// kept during the Banish phase, so reactive and unpredictable movement is blocked.
+// kept during the banish phase, so reactive and unpredictable movement is blocked.
 float NetherspiteDisableReactiveMovementMultiplier::GetValueInEncounter(Action* action)
 {
     bool const isReactiveMovement =
         dynamic_cast<CombatFormationMoveAction*>(action) || dynamic_cast<AvoidAoeAction*>(action) ||
         dynamic_cast<FleeAction*>(action) || dynamic_cast<FollowAction*>(action);
-    if (isReactiveMovement || IsKillingSpree(bot, action) || IsRepositionAction(bot, action))
+    if (isReactiveMovement || IsKillingSpree(bot, action) || IsBlinkOrDisengage(bot, action))
         return 0.0f;
 
     if (!dynamic_cast<ReachTargetAction*>(action) &&
@@ -521,15 +528,7 @@ float NetherspiteDisableReactiveMovementMultiplier::GetValueInEncounter(Action* 
         return 1.0f;
 
     // A void zone past where the move stops, between that point and the target, doesn't count.
-    float range = 0.0f; // Charges go all the way to the target.
-    if (dynamic_cast<ReachMeleeAction*>(action))
-        range = sPlayerbotAIConfig.MeleeDistance;
-    else if (dynamic_cast<ReachPartyMemberToHealAction*>(action))
-        range = botAI->GetRange("heal");
-    else if (dynamic_cast<ReachTargetAction*>(action))
-        range = botAI->GetRange("spell");
-
-    Position const end = GetNetherspiteReachEndPosition(*bot, *target, range);
+    Position const end = GetNetherspiteReachEndPosition(botAI, action, *target);
     return CrossesVoidZone(*state, bot->GetPosition(), end) ? 0.0f : 1.0f;
 }
 
@@ -582,14 +581,16 @@ float PrinceMalchezaarEnfeebledBotFocusOnEscapeMultiplier::GetValueInEncounter(A
         return 1.0f;
     }
 
-    // Disable movement other than escaping Shadow Nova range.
+    // Hold all movement other than the run to safety.
     if (dynamic_cast<MovementAction*>(action) ||
-        dynamic_cast<CastReachTargetSpellAction*>(action) || IsRepositionAction(bot, action))
+        dynamic_cast<CastReachTargetSpellAction*>(action) || IsBlinkOrDisengage(bot, action) ||
+        IsKillingSpree(bot, action))
     {
         return 0.0f;
     }
 
-    // Hold cooldowns used at low or critical health.
+    // Hold cooldowns meant for low health survival because Malchezaar restores the bot's health
+    // after Enfeeble ends.
     bool isHeld = false;
     switch (bot->getClass())
     {
@@ -602,6 +603,7 @@ float PrinceMalchezaarEnfeebledBotFocusOnEscapeMultiplier::GetValueInEncounter(A
         case CLASS_PALADIN:
         {
             isHeld = dynamic_cast<CastDivineShieldAction*>(action) ||
+                dynamic_cast<CastDivineProtectionAction*>(action) ||
                 dynamic_cast<CastLayOnHandsAction*>(action);
             break;
         }
@@ -633,7 +635,8 @@ float PrinceMalchezaarEnfeebledBotFocusOnEscapeMultiplier::GetValueInEncounter(A
         }
         case CLASS_DRUID:
         {
-            isHeld = dynamic_cast<CastSurvivalInstinctsAction*>(action);
+            isHeld = dynamic_cast<CastSurvivalInstinctsAction*>(action) ||
+                dynamic_cast<CastFrenziedRegenerationAction*>(action);
             break;
         }
         case CLASS_HUNTER:
@@ -657,9 +660,25 @@ float PrinceMalchezaarEnfeebledBotFocusOnEscapeMultiplier::GetValueInEncounter(A
     return isHeld || dynamic_cast<UseItemAction*>(action) ? 0.0f : 1.0f;
 }
 
+float PrinceMalchezaarDisableHealingOnEnfeebledMultiplier::GetValueInEncounter(Action* action)
+{
+    if (!dynamic_cast<CastHealingSpellAction*>(action))
+        return 1.0f;
+
+    // Enfeeble makes healing useless but not absorbs.
+    if (dynamic_cast<CastPowerWordShieldOnPartyAction*>(action) ||
+        dynamic_cast<CastPowerWordShieldOnNotFullAction*>(action))
+    {
+        return 1.0f;
+    }
+
+    Unit* target = action->GetTarget();
+    return target && target->HasAura(Id(KaraSpells::SPELL_ENFEEBLE)) ? 0.0f : 1.0f;
+}
+
 // Nightbane
 
-// A unique multiplier to manage pet issues with Nightbane (see NightbaneSetPetStanceAction).
+// A bespoke multiplier to manage pet issues with Nightbane (see NightbaneSetPetStanceAction).
 float NightbaneDelaySummonsAndPetAttacksMultiplier::GetValueInEncounter(Action* action)
 {
     bool isFireElementalTotem = false;
@@ -699,8 +718,8 @@ float NightbaneDelaySummonsAndPetAttacksMultiplier::GetValueInEncounter(Action* 
     if (IsNightbaneDpsHeld(bot, nightbane))
         return 0.0f;
 
-    // The Fire Elemental is the only summon that cannot be called back to the summoner, so it is
-    // held until the final ground phase.
+    // Unlike the other summons, the Fire Elemental is controlled by its totem, so the shaman can't
+    // call it back. It has to wait for the final ground phase.
     return (!isFireElementalTotem ||
         nightbane->GetHealthPct() <= NIGHTBANE_FINAL_PHASE_HEALTH_PCT) ? 1.0f : 0.0f;
 }
@@ -721,14 +740,16 @@ float NightbaneHoldDpsMultiplier::GetValueInEncounter(Action* action)
     if (dynamic_cast<CastHealingSpellAction*>(action) || !IsNightbaneDpsHeld(bot, nightbane))
         return 1.0f;
 
-    return action && action->GetTarget() == nightbane ? GetDpsHoldValue(bot, action) : 1.0f;
+    return action->GetTarget() == nightbane ? GetDpsHoldValue(bot, action) : 1.0f;
 }
 
 // Movement is highly controlled on Nightbane. The most important note is that during the ground
 // phase, melee targeting Nightbane (other than the tank) and ranged move only via raid actions.
 float NightbaneDisableMovementMultiplier::GetValueInEncounter(Action* action)
 {
-    bool const isReposition = IsRepositionAction(bot, action);
+    // Killing Spree puts a rogue right behind Nightbane, which can cause a Charred Earth to drop
+    // in between both melee positions, forcing all melee out.
+    bool const isReposition = IsBlinkOrDisengage(bot, action) || IsKillingSpree(bot, action);
     bool const isReachTargetSpell = dynamic_cast<CastReachTargetSpellAction*>(action);
     if (!dynamic_cast<MovementAction*>(action) && !isReachTargetSpell && !isReposition)
         return 1.0f;

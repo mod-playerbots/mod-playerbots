@@ -430,7 +430,7 @@ void AppendIllidanMeleeExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 // Zerevor will be out of range anyway).
 void AppendZerevorDebuffExclusion(Player* bot, GuidSet& exclusions)
 {
-    if (!IsBossInProgress(bot, BT_MAP_ID, Id(BtBosses::DATA_ILLIDARI_COUNCIL)))
+    if (!IsBossInProgress(bot, MAP_BLACK_TEMPLE, Id(BtBosses::DATA_ILLIDARI_COUNCIL)))
         return;
 
     Player* mageTank = GetZerevorMageTank(bot);
@@ -447,7 +447,7 @@ void RaidBlackTempleStrategy::AppendTargetExclusions(
     GuidSet& exclusions, TargetValueExclusionType type)
 {
     Player* bot = botAI->GetBot();
-    if (bot->GetMapId() != BT_MAP_ID)
+    if (bot->GetMapId() != MAP_BLACK_TEMPLE)
         return;
 
     if (type != TargetValueExclusionType::TankTarget)
@@ -456,7 +456,7 @@ void RaidBlackTempleStrategy::AppendTargetExclusions(
         AppendShadowmoonReaverExclusions(botAI, exclusions);
     }
 
-    if (!IsEncounterInProgress(bot, BT_MAP_ID))
+    if (!IsEncounterInProgress(bot, MAP_BLACK_TEMPLE))
         return;
 
     if (type == TargetValueExclusionType::TankTarget || type == TargetValueExclusionType::DpsTarget)

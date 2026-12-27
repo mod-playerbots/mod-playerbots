@@ -46,9 +46,10 @@ bool NoPetTrigger::IsActive()
            !bot->GetFirstControlled() && !AI_VALUE2(bool, "mounted", "self target");
 }
 
+// Covers controllable guardians as well as real pets, unlike the "pet target" value.
 bool HasPetTrigger::IsActive()
 {
-    return AI_VALUE(Unit*, "pet target") && !AI_VALUE2(bool, "mounted", "self target");
+    return bot->GetGuardianPet() && !AI_VALUE2(bool, "mounted", "self target");
 }
 
 bool PetAttackTrigger::IsActive()
@@ -253,7 +254,7 @@ bool SpellNoCooldownTrigger::IsActive()
     if (!spellId)
         return false;
 
-    return !bot->HasSpellCooldown(spellId);
+    return !bot->GetSpellHistory()->HasCooldown(spellId);
 }
 
 bool SpellCooldownTrigger::IsActive()
@@ -262,7 +263,7 @@ bool SpellCooldownTrigger::IsActive()
     if (!spellId)
         return false;
 
-    return bot->HasSpellCooldown(spellId);
+    return bot->GetSpellHistory()->HasCooldown(spellId);
 }
 
 RandomTrigger::RandomTrigger(PlayerbotAI* botAI, std::string const name, int32 probability)

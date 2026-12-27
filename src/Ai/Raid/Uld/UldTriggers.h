@@ -10,7 +10,6 @@
 #include "EventMap.h"
 #include "GenericTriggers.h"
 #include "Trigger.h"
-#include "UldBossHelper.h"
 
 //
 // Flame Levi

@@ -5,8 +5,10 @@
  */
 
 #include "NewRpgOutdoorPvP.h"
+#include "LastMovementValue.h"
 #include "OutdoorPvP.h"
 #include "OutdoorPvPMgr.h"
+#include "Playerbots.h"
 
 bool NewRpgOutdoorPvpAction::Execute(Event)
 {
@@ -15,7 +17,7 @@ bool NewRpgOutdoorPvpAction::Execute(Event)
         botAI->rpgInfo.ChangeToIdle();
         return false;
     }
-    if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL) || !bot->IsOutdoorPvPActive())
+    if (!bot->IsOutdoorPvPActive())
         return false;
 
     uint32 zoneId = bot->GetZoneId();
@@ -119,16 +121,22 @@ OPvPCapturePoint* NewRpgOutdoorPvpAction::SelectNewObjective(OutdoorPvP::OPvPCap
 
 bool NewRpgOutdoorPvpAction::PatrolCapturePoint(GameObject* objectiveGO, float radius)
 {
-    if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
-        return false;
+    if (AI_VALUE(LastMovement&, "last movement").IsHoldActive())
+        return true;
 
-    // Randomly pause at the current spot before picking a new patrol point
+    // Pause at random at the current spot before the bot selects a new patrol point. This is a
+    // movement hold with NORMAL priority, not an AI delay. Combat movement stops it immediately.
     if (urand(0, 2) == 0)
-        return ForceToWait(urand(3000, 6000));
+    {
+        SetNextMovementDelay(urand(3000, 6000), MovementPriority::MOVEMENT_NORMAL);
+        return true;
+    }
 
     float patrolRadius = radius * 0.8f;
     if (MoveRandomNear(patrolRadius, MovementPriority::MOVEMENT_NORMAL, objectiveGO))
         return true;
 
-    return ForceToWait(urand(3000, 6000));
+    // When the bot finds no patrol spot in this tick, pause. Do not try again at each tick.
+    SetNextMovementDelay(urand(3000, 6000), MovementPriority::MOVEMENT_NORMAL);
+    return true;
 }

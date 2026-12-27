@@ -14,6 +14,8 @@ PRs target `test-staging`, never `master`. `master` only receives promotion PRs 
   (`git log --oneline -- <paths>`).
 - Blank line, then the why (what was wrong, what changes), wrapped at 72 columns.
 - Links to issues, upstream commits, or references last.
+- Subject and body follow ASD-STE100 Simplified Technical English, per the rules in the
+  "Comments" section of `cpp-playerbots.md`.
 
 ## Upstream credit
 
@@ -32,7 +34,8 @@ from CMaNGOS, MaNGOS, or another GPLv2 project:
 Fill in `PULL_REQUEST_TEMPLATE.md` completely; do not delete sections. Strip only the
 instructional `<!-- -->` comments.
 
-- **Description**: what the problem is today and what they do after the change. - **How to Test**: steps, required setup (bot count, config), expected behaviour.
+- **Description**: what the problem is today and what they do after the change.
+- **How to Test**: steps, required setup (bot count, config), expected behaviour.
 - **Impact Assessment**: two questions, performance cost and default behaviour. Any answer other
   than "None" or "No" gets an explanation. Small fixes can tick "None" and skip it. Otherwise,
   say what runs per bot and how often; a high impact also needs a reason the change is worth

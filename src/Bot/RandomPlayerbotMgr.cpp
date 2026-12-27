@@ -1712,6 +1712,14 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
         idleBot = true;
     }
 
+    // The new RPG strategy does not set the travel target, so the test above always finds the bot idle.
+    if (sPlayerbotAIConfig.EnableNewRpgStrategy)
+    {
+        NewRpgStatus const status = botAI->rpgInfo.GetStatus();
+        idleBot = !bot->GetTransport() &&
+                  (status == RPG_IDLE || status == RPG_REST || status == RPG_WANDER_RANDOM || status == RPG_WANDER_NPC);
+    }
+
     if (idleBot)
     {
         // randomize
@@ -1907,14 +1915,7 @@ void RandomPlayerbotMgr::RandomTeleport(Player* bot, std::vector<WorldLocation>&
             break;
         }
 
-        bot->GetMotionMaster()->Clear();
-        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-        if (botAI)
-            botAI->Reset(true);
-        bot->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED | AURA_INTERRUPT_FLAG_CHANGE_MAP);
-        bot->TeleportTo(loc.GetMapId(), x, y, z, 0);
-        bot->SendMovementFlagUpdate();
-
+        botAI->TeleportTo(WorldLocation(loc.GetMapId(), x, y, z, loc.GetOrientation()), true);
         if (pmo)
             pmo->finish();
 

@@ -6,13 +6,18 @@
 
 #include "HyjalHelpers.h"
 #include "EncounterHelpers.h"
+#include "HyjalActions.h"
 #include "Playerbots.h"
+#include "SpellHistory.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "ThreatHelpers.h"
+#include "Timer.h"
 #include <algorithm>
-#include <cmath>
+#include <iterator>
 #include <limits>
-#include <list>
 #include <mutex>
-#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -20,6 +25,8 @@ using namespace EncounterHelpers;
 
 namespace HyjalHelpers
 {
+
+// Shared
 
 namespace
 {
@@ -34,8 +41,8 @@ std::vector<Position> const& GetCachedHazardPositions(PlayerbotAI* botAI, char c
 
 // The span of a ring that a circular ground hazard covers.
 bool GetHazardBlockedArc(
-    Position const& ringCenter, float ringRadius, Position const& hazard,
-    float hazardRadius, BlockedArc& arc)
+    Position const& ringCenter, float ringRadius, Position const& hazard, float hazardRadius,
+    BlockedArc& arc)
 {
     float const centerToHazard =
         hazard.GetExactDist2d(ringCenter.GetPositionX(), ringCenter.GetPositionY());
@@ -116,11 +123,10 @@ bool FindNearestUnblockedAngle(
     return found;
 }
 
-// A step towards a point on a circle, at the angle nearest to preferred that the bot can reach.
+// A step toward a point on a circle, at the angle nearest to preferred that the bot can reach.
 bool FindStepToCircle(
     Player* bot, Position const& center, float radius, float preferredAngle, float moveDist,
-    float& stepX, float& stepY, float& stepZ, std::function<bool(float, float)> const& isAcceptable,
-    float* chosenX, float* chosenY)
+    float& stepX, float& stepY, float& stepZ, std::function<bool(float, float)> const& isAcceptable)
 {
     float const centerX = center.GetPositionX();
     float const centerY = center.GetPositionY();
@@ -147,11 +153,6 @@ bool FindStepToCircle(
             if (isAcceptable && !isAcceptable(stepX, stepY))
                 continue;
 
-            if (chosenX)
-                *chosenX = targetX;
-            if (chosenY)
-                *chosenY = targetY;
-
             return true;
         }
     }
@@ -159,7 +160,7 @@ bool FindStepToCircle(
     return false;
 }
 
-// The same search, except aimed straight out of a hazard.
+// A step out of a hazard, at the heading nearest to straight out that the bot can reach.
 bool GetHazardEscapeStep(
     Player* bot, Position const& hazard, float escapeRadius, float moveDist, float& stepX,
     float& stepY, float& stepZ, std::function<bool(float, float)> const& isAcceptable)
@@ -173,8 +174,7 @@ bool GetHazardEscapeStep(
         escapeAngle = bot->GetOrientation();
 
     return FindStepToCircle(
-        bot, hazard, escapeRadius, escapeAngle, moveDist, stepX, stepY, stepZ,
-        isAcceptable, nullptr, nullptr);
+        bot, hazard, escapeRadius, escapeAngle, moveDist, stepX, stepY, stepZ, isAcceptable);
 }
 
 struct RangedGroups
@@ -206,9 +206,34 @@ std::pair<size_t, size_t> GetBotCircleIndexAndCount(Player* bot, RangedGroups co
     return {index, vec.size()};
 }
 
-} // end anonymous namespace
+constexpr std::string_view BossName(HyjalBosses boss)
+{
+    switch (boss)
+    {
+        case HyjalBosses::DATA_RAGE_WINTERCHILL:
+            return "rage winterchill";
+        case HyjalBosses::DATA_ANETHERON:
+            return "anetheron";
+        case HyjalBosses::DATA_KAZROGAL:
+            return "kaz'rogal";
+        case HyjalBosses::DATA_AZGALOR:
+            return "azgalor";
+        case HyjalBosses::DATA_ARCHIMONDE:
+            return "archimonde";
+        default:
+            return {};
+    }
+}
 
-// Shared
+} // end anonymous namespace (Shared)
+
+Unit* GetHyjalBoss(Player* bot, HyjalBosses boss)
+{
+    if (!IsBossInProgress(bot, HYJAL_MAP_ID, Id(boss)))
+        return nullptr;
+
+    return FindThreatTarget(bot, BossName(boss));
+}
 
 bool GetMeleeHazardManeuverStep(
     Player* bot, Unit* boss, std::vector<Position> const& hazards, float hazardRadius,
@@ -282,7 +307,7 @@ std::vector<Player*> GetRangedMembers(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == HYJAL_MAP_ID && GET_PLAYERBOT_AI(member) &&
+        if (member && bot->IsInMap(member) && GET_PLAYERBOT_AI(member) &&
             PlayerbotAI::IsRanged(member))
         {
             members.push_back(member);
@@ -292,40 +317,57 @@ std::vector<Player*> GetRangedMembers(Player* bot)
     return members;
 }
 
+// Moves a healer or ranged DPS to its position on its ring in straight steps. Each bot's position
+// is set once per pull. A position can be inside a hole in the navmesh, such as one under a
+// ballista, so a bot whose step is blocked stops there and counts as arrived.
 bool GetRangedRingStep(
-    Player* bot, Position const& center, float healerRadius, float dpsRadius, float& stepX,
-    float& stepY, float& stepZ, bool& reached)
+    Player* bot, Position const& center, float healerRadius, float dpsRadius,
+    std::optional<Position>& ringPoint, float& stepX, float& stepY, float& stepZ, bool& reached)
 {
-    RangedGroups const groups = GetRangedGroups(bot);
-    auto const [botIndex, count] = GetBotCircleIndexAndCount(bot, groups);
-    if (count == 0)
-        return false;
-
-    constexpr float arcSpan = 2.0f * static_cast<float>(M_PI);
-    constexpr float arcCenter = 0.0f;
-    constexpr float arcStart = arcCenter - arcSpan / 2.0f;
-    float const angle = (count == 1) ? arcCenter :
-        (arcStart + arcSpan * static_cast<float>(botIndex) / static_cast<float>(count));
-
-    float const radius = PlayerbotAI::IsHeal(bot) ? healerRadius : dpsRadius;
-    constexpr float moveDist = 3.5f;
-    float chosenX;
-    float chosenY;
-    if (!FindStepToCircle(
-            bot, center, radius, angle, moveDist, stepX, stepY, stepZ, {}, &chosenX, &chosenY))
+    if (!ringPoint)
     {
-        reached = true;
-        return false;
+        RangedGroups const groups = GetRangedGroups(bot);
+        auto const [botIndex, count] = GetBotCircleIndexAndCount(bot, groups);
+        if (count == 0)
+            return false;
+
+        constexpr float arcSpan = 2.0f * static_cast<float>(M_PI);
+        constexpr float arcCenter = 0.0f;
+        constexpr float arcStart = arcCenter - arcSpan / 2.0f;
+        float const angle = (count == 1) ? arcCenter :
+            (arcStart + arcSpan * static_cast<float>(botIndex) / static_cast<float>(count));
+
+        float const radius = PlayerbotAI::IsHeal(bot) ? healerRadius : dpsRadius;
+        ringPoint = Position(
+            center.GetPositionX() + std::cos(angle) * radius,
+            center.GetPositionY() + std::sin(angle) * radius, center.GetPositionZ());
     }
 
-    constexpr float arrivalDist = 2.0f;
-    if (bot->GetExactDist2d(chosenX, chosenY) <= arrivalDist)
+    constexpr float moveDist = 3.5f;
+    if (bot->GetExactDist2d(*ringPoint) <= HYJAL_ARRIVAL_DISTANCE ||
+        !CanTakeStepTowards(
+            bot, ringPoint->GetPositionX(), ringPoint->GetPositionY(), moveDist, stepX, stepY,
+            stepZ))
     {
         reached = true;
         return false;
     }
 
     return true;
+}
+
+// A mage, paladin, or rogue can clear a debuff with Ice Block, Divine Shield, or Cloak of Shadows
+// now. The global cooldown is left out, because a bot held only by it can cast a moment later.
+bool CanCastSelfImmunity(Player* bot)
+{
+    uint32 const spellId = GetSelfImmunitySpell(bot);
+    if (!spellId || !bot->HasSpell(spellId) || bot->GetSpellHistory()->HasCooldown(spellId))
+        return false;
+
+    // Forbearance blocks Divine Shield, and Hypothermia Ice Block.
+    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+    return spellInfo &&
+        !(spellInfo->ExcludeCasterAuraSpell && bot->HasAura(spellInfo->ExcludeCasterAuraSpell));
 }
 
 // Rage Winterchill
@@ -350,7 +392,7 @@ bool IsNearDeathAndDecay(PlayerbotAI* botAI, float radius)
 
 bool IsInDeathAndDecay(PlayerbotAI* botAI)
 {
-    return IsNearDeathAndDecay(botAI, DEATH_AND_DECAY_RADIUS);
+    return IsNearDeathAndDecay(botAI, DEATH_AND_DECAY_HAZARD_RADIUS);
 }
 
 // Anetheron
@@ -368,45 +410,36 @@ Player* GetInfernoTarget(Unit* anetheron)
     return target ? target->ToPlayer() : nullptr;
 }
 
+// Every living Towering Infernal, oldest first.
 GuidVector FindInfernalGuids(Player* bot)
 {
-    std::list<Creature*> infernals;
-    bot->GetCreatureListWithEntryInGrid(
-        infernals, Id(HyjalNpcs::NPC_TOWERING_INFERNAL), INFERNAL_SEARCH_RADIUS);
+    GuidVector guids = FindCreatureGuidsAround(
+        bot, ANETHERON_TANK_POSITION, INFERNAL_SEARCH_RADIUS,
+        { Id(HyjalNpcs::NPC_TOWERING_INFERNAL) });
 
-    std::vector<Creature*> alive;
-    alive.reserve(infernals.size());
-    for (Creature* infernal : infernals)
+    std::sort(guids.begin(), guids.end(), [](ObjectGuid const& first, ObjectGuid const& second)
     {
-        if (infernal && infernal->IsAlive())
-            alive.push_back(infernal);
-    }
-
-    std::sort(alive.begin(), alive.end(), [](Creature const* first, Creature const* second)
-    {
-        return first->GetGUID().GetCounter() < second->GetGUID().GetCounter();
+        return first.GetCounter() < second.GetCounter();
     });
-
-    GuidVector guids;
-    guids.reserve(alive.size());
-    for (Creature* infernal : alive)
-        guids.push_back(infernal->GetGUID());
 
     return guids;
 }
 
-GuidVector const& GetInfernalGuids(PlayerbotAI* botAI)
+GuidVector const& GetInfernalGuids(Player* bot)
 {
-    return botAI->GetAiObjectContext()->GetValue<GuidVector>("hyjal infernals")->RefGet();
+    return GetInstanceObjectList(
+        HyjalState(bot->GetInstanceId()).anetheronInfernals, INFERNAL_CACHE_INTERVAL_MS, bot,
+        FindInfernalGuids);
 }
 
+// The first Infernal that the Infernal tank does not have aggro on.
 Unit* GetLooseInfernal(PlayerbotAI* botAI)
 {
     Player* infernalTank = GetInfernalTank(botAI->GetBot());
     if (!infernalTank)
         return nullptr;
 
-    for (ObjectGuid const guid : GetInfernalGuids(botAI))
+    for (ObjectGuid const guid : GetInfernalGuids(botAI->GetBot()))
     {
         Unit* infernal = botAI->GetUnit(guid);
         if (infernal && infernal->IsAlive() && infernal->GetVictim() != infernalTank)
@@ -421,7 +454,7 @@ Unit* GetNearestInfernal(PlayerbotAI* botAI)
     Player* bot = botAI->GetBot();
     Unit* nearest = nullptr;
     float nearestDistance = std::numeric_limits<float>::max();
-    for (ObjectGuid const guid : GetInfernalGuids(botAI))
+    for (ObjectGuid const guid : GetInfernalGuids(bot))
     {
         Unit* infernal = botAI->GetUnit(guid);
         if (!infernal || !infernal->IsAlive())
@@ -438,13 +471,15 @@ Unit* GetNearestInfernal(PlayerbotAI* botAI)
     return nearest;
 }
 
+// The Infernal a ranged bot should attack instead of the boss, if any. It is the oldest Infernal
+// alive within engage range, but in practice, a raid should have only one up at a time.
 Unit* GetInfernalToAttack(PlayerbotAI* botAI, Unit* anetheron)
 {
     if (!anetheron || anetheron->GetHealthPct() <= BOSS_BURN_HEALTH_PCT)
         return nullptr;
 
     Player* bot = botAI->GetBot();
-    for (ObjectGuid const guid : GetInfernalGuids(botAI))
+    for (ObjectGuid const guid : GetInfernalGuids(bot))
     {
         Unit* infernal = botAI->GetUnit(guid);
         if (!infernal || !infernal->IsAlive())
@@ -460,7 +495,7 @@ Unit* GetInfernalToAttack(PlayerbotAI* botAI, Unit* anetheron)
 Unit* GetInfernalTargetingBot(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    for (ObjectGuid const guid : GetInfernalGuids(botAI))
+    for (ObjectGuid const guid : GetInfernalGuids(bot))
     {
         Unit* infernal = botAI->GetUnit(guid);
         if (infernal && infernal->GetVictim() == bot)
@@ -470,6 +505,7 @@ Unit* GetInfernalTargetingBot(PlayerbotAI* botAI)
     return nullptr;
 }
 
+// This and GetInfernalTank both pick the first living assist tank, so keep them in step.
 bool IsInfernalTank(Player* bot)
 {
     return PlayerbotAI::IsAssistTankOfIndex(bot, 0, true);
@@ -480,6 +516,7 @@ Player* GetInfernalTank(Player* bot)
     return GetGroupAssistTank(bot, 0);
 }
 
+// Whichever of the two positions the Infernal tank stands nearer.
 Position const& GetInfernalTankPosition(Player* bot)
 {
     Player* infernalTank = GetInfernalTank(bot);
@@ -505,6 +542,29 @@ float GetKazrogalRangedArcSpan(float radius)
     return 2.0f * std::asin(ratio < 1.0f ? ratio : 1.0f);
 }
 
+// This bot's slot, with the ranged spread evenly along the arc in group order.
+bool GetKazrogalRangedArcSlot(Player* bot, Unit* kazrogal, float& x, float& y)
+{
+    std::vector<Player*> const rangedMembers = GetRangedMembers(bot);
+    auto const findIt = std::find(rangedMembers.begin(), rangedMembers.end(), bot);
+    if (findIt == rangedMembers.end())
+        return false;
+
+    size_t const count = rangedMembers.size();
+    size_t const botIndex = std::distance(rangedMembers.begin(), findIt);
+
+    float const arcRadius = GetKazrogalRangedArcRadius(kazrogal);
+    float const arcSpan = GetKazrogalRangedArcSpan(arcRadius);
+    float const arcStart = KAZROGAL_RANGED_ARC_CENTER - arcSpan / 2.0f;
+
+    float const angle = (count == 1) ? KAZROGAL_RANGED_ARC_CENTER :
+        (arcStart + arcSpan * static_cast<float>(botIndex) / static_cast<float>(count - 1));
+
+    x = kazrogal->GetPositionX() + arcRadius * std::cos(angle);
+    y = kazrogal->GetPositionY() + arcRadius * std::sin(angle);
+    return true;
+}
+
 bool IsKazrogalManaUser(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
@@ -514,10 +574,8 @@ bool IsKazrogalManaUser(PlayerbotAI* botAI)
         case CLASS_ROGUE:
         case CLASS_DEATH_KNIGHT:
             return false;
-
         case CLASS_DRUID:
             return PlayerbotAI::IsRanged(bot);
-
         default:
             return true;
     }
@@ -528,49 +586,87 @@ bool HasMarkOfKazrogal(Player* bot)
     return bot->HasAura(Id(HyjalSpells::SPELL_MARK_OF_KAZROGAL));
 }
 
+// The heal target a healer on the arc may leave its slot to reach, or an empty guid if it may not.
+// The target has to be in heal range from a point within KAZROGAL_HEALER_LEASH_DISTANCE of the
+// slot, and that point has to be clear of War Stomp and of bots running from the group.
+ObjectGuid GetKazrogalHealerReachTarget(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    Unit* kazrogal = GetHyjalBoss(bot, HyjalBosses::DATA_KAZROGAL);
+    float slotX;
+    float slotY;
+    if (!kazrogal || !GetKazrogalRangedArcSlot(bot, kazrogal, slotX, slotY))
+        return ObjectGuid::Empty;
+
+    if (bot->GetExactDist2d(slotX, slotY) > KAZROGAL_HEALER_LEASH_DISTANCE + HYJAL_ARRIVAL_DISTANCE)
+        return ObjectGuid::Empty;
+
+    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("party member to heal")->Get();
+    if (!target)
+        return ObjectGuid::Empty;
+
+    float const toTarget = target->GetExactDist2d(slotX, slotY);
+    float const shortfall = toTarget - bot->GetCombatReach() - target->GetCombatReach() -
+        botAI->GetRange("heal");
+    if (shortfall <= 0.0f || shortfall > KAZROGAL_HEALER_LEASH_DISTANCE)
+        return ObjectGuid::Empty;
+
+    // Where the reach stops: on the line from the slot to the target, just in heal range.
+    float const stopX = slotX + (target->GetPositionX() - slotX) * shortfall / toTarget;
+    float const stopY = slotY + (target->GetPositionY() - slotY) * shortfall / toTarget;
+    if (kazrogal->GetExactDist2d(stopX, stopY) < GetKazrogalRangedArcRadius(kazrogal))
+        return ObjectGuid::Empty;
+
+    Group* group = bot->GetGroup();
+    if (!group)
+        return target->GetGUID();
+
+    // A bot running from the group moves away from anybody this close, so the healer would push it
+    // farther out.
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == bot || !member->IsAlive() || !bot->IsInMap(member))
+            continue;
+
+        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
+        if (!memberAI ||
+            !KazrogalMoveAwayFromGroupAction::IsBelowManaThreshold(memberAI->GetAiObjectContext()))
+        {
+            continue;
+        }
+
+        if (member->GetExactDist2d(stopX, stopY) < MARK_EXPLOSION_CLEARANCE)
+            return ObjectGuid::Empty;
+    }
+
+    return target->GetGUID();
+}
+
 // Azgalor
 
-bool IsSafeFromAzgalorCleave(Unit* azgalor, float x, float y)
+bool IsSafeFromAzgalorCleave(Unit* azgalor, float x, float y, float radius)
 {
     Unit* victim = azgalor->GetVictim();
     if (!victim)
         return true;
 
-    if (victim->GetExactDist2d(x, y) > CLEAVE_CHAIN_RADIUS)
+    if (victim->GetExactDist2d(x, y) > radius)
         return true;
 
     Position const candidate(x, y, azgalor->GetPositionZ());
-    return !azgalor->HasInArc(CLEAVE_DANGER_ARC, &candidate);
+    return !azgalor->HasInArc(CLEAVE_ARC_CLEARANCE, &candidate);
 }
 
-std::vector<Position> GetRainOfFirePositions(PlayerbotAI* botAI)
+std::vector<Position> const& GetRainOfFirePositions(PlayerbotAI* botAI)
 {
     return GetCachedHazardPositions(botAI, "hyjal rain of fire");
-}
-
-bool GetNearestRainOfFirePosition(PlayerbotAI* botAI, Position& pool)
-{
-    Player* bot = botAI->GetBot();
-    bool found = false;
-    float nearestDistance = std::numeric_limits<float>::max();
-    for (Position const& position : GetCachedHazardPositions(botAI, "hyjal rain of fire"))
-    {
-        float const distance = bot->GetExactDist2d(position);
-        if (distance < nearestDistance)
-        {
-            nearestDistance = distance;
-            pool = position;
-            found = true;
-        }
-    }
-
-    return found;
 }
 
 bool IsNearRainOfFire(PlayerbotAI* botAI, float radius)
 {
     Player* bot = botAI->GetBot();
-    for (Position const& position : GetCachedHazardPositions(botAI, "hyjal rain of fire"))
+    for (Position const& position : GetRainOfFirePositions(botAI))
     {
         if (bot->GetExactDist2d(position) < radius)
             return true;
@@ -581,7 +677,7 @@ bool IsNearRainOfFire(PlayerbotAI* botAI, float radius)
 
 bool IsInRainOfFire(PlayerbotAI* botAI)
 {
-    return IsNearRainOfFire(botAI, RAIN_OF_FIRE_RADIUS);
+    return IsNearRainOfFire(botAI, RAIN_OF_FIRE_HAZARD_RADIUS);
 }
 
 bool IsDoomed(Player* bot)
@@ -589,6 +685,8 @@ bool IsDoomed(Player* bot)
     return bot->HasAura(Id(HyjalSpells::SPELL_DOOM));
 }
 
+// The first assist tank picks up Doomguards. If it gets Doom, the second assist tank joins it and
+// then takes over when the first dies.
 bool IsDoomguardTank(Player* bot)
 {
     if (!PlayerbotAI::IsTank(bot))
@@ -620,14 +718,74 @@ bool AnyGroupMemberHasDoom(Player* bot)
     return false;
 }
 
+GuidVector FindLesserDoomguardGuids(Player* bot)
+{
+    GuidVector guids = FindCreatureGuidsAround(
+        bot, AZGALOR_TANK_POSITION, DOOMGUARD_SEARCH_RADIUS,
+        { Id(HyjalNpcs::NPC_LESSER_DOOMGUARD) });
+
+    std::sort(guids.begin(), guids.end(), [](ObjectGuid const& first, ObjectGuid const& second)
+    {
+        return first.GetCounter() < second.GetCounter();
+    });
+
+    return guids;
+}
+
+// The oldest living Lesser Doomguard, so every bot picks the same one.
+Unit* GetLesserDoomguard(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    GuidVector const& guids = GetInstanceObjectList(
+        HyjalState(bot->GetInstanceId()).azgalorDoomguards, DOOMGUARD_CACHE_INTERVAL_MS, bot,
+        FindLesserDoomguardGuids);
+    for (ObjectGuid const& guid : guids)
+    {
+        Unit* doomguard = botAI->GetUnit(guid);
+        if (doomguard && doomguard->IsAlive() && doomguard->IsInWorld())
+            return doomguard;
+    }
+
+    return nullptr;
+}
+
+Unit* GetAzgalorRangedTarget(PlayerbotAI* botAI, Unit* azgalor)
+{
+    if (!azgalor || azgalor->GetHealthPct() <= BOSS_BURN_HEALTH_PCT)
+        return azgalor;
+
+    Unit* doomguard = GetLesserDoomguard(botAI);
+    if (doomguard &&
+        botAI->GetBot()->GetExactDist2d(doomguard) < DOOMGUARD_RANGED_ENGAGE_DISTANCE)
+    {
+        return doomguard;
+    }
+
+    return azgalor;
+}
+
+// Every pet follows the ranged priority, including the pets of melee.
+Unit* GetAzgalorPetTarget(PlayerbotAI* botAI, Creature* pet)
+{
+    if (!pet)
+        return nullptr;
+
+    Unit* azgalor = GetHyjalBoss(botAI->GetBot(), HyjalBosses::DATA_AZGALOR);
+    Unit* target = GetAzgalorRangedTarget(botAI, azgalor);
+    return target && pet->IsValidAttackTarget(target) ? target : nullptr;
+}
+
 // Archimonde
 
+// When Archimonde reaches 10% health, Tyrande gives everybody Protection of Elune (38528), which
+// makes them immune to all damage for 60s while Ancient Wisps finish him off. The fight is over at
+// that point, so the boss strategies stop.
 bool HasProtectionOfElune(Player* bot)
 {
     return bot->HasAura(Id(HyjalSpells::SPELL_PROTECTION_OF_ELUNE));
 }
 
-std::vector<Position> GetDoomfirePositions(PlayerbotAI* botAI)
+std::vector<Position> const& GetDoomfirePositions(PlayerbotAI* botAI)
 {
     return GetCachedHazardPositions(botAI, "hyjal doomfire trail");
 }
@@ -635,9 +793,9 @@ std::vector<Position> GetDoomfirePositions(PlayerbotAI* botAI)
 bool IsNearDoomfire(PlayerbotAI* botAI, float radius)
 {
     Player* bot = botAI->GetBot();
-    for (Position const& patch : GetCachedHazardPositions(botAI, "hyjal doomfire trail"))
+    for (Position const& position : GetDoomfirePositions(botAI))
     {
-        if (bot->GetExactDist2d(patch) < radius)
+        if (bot->GetExactDist2d(position) < radius)
             return true;
     }
 
@@ -646,31 +804,44 @@ bool IsNearDoomfire(PlayerbotAI* botAI, float radius)
 
 bool IsPositionNearDoomfire(PlayerbotAI* botAI, float x, float y, float radius)
 {
-    for (Position const& patch : GetCachedHazardPositions(botAI, "hyjal doomfire trail"))
+    for (Position const& position : GetDoomfirePositions(botAI))
     {
-        if (patch.GetExactDist2d(x, y) < radius)
+        if (position.GetExactDist2d(x, y) < radius)
             return true;
     }
 
     return false;
 }
 
-bool GetPendingAirBurstCast(uint32 instanceId, AirBurstData& airBurst)
+// The player Archimonde aims Air Burst at, for the 1.7s he casts it.
+Player* GetAirBurstTarget(Unit* archimonde)
 {
-    std::optional<AirBurstData>& pending = HyjalState(instanceId).archimondeAirBurstTarget;
-    if (!pending)
+    if (!archimonde)
+        return nullptr;
+
+    Spell* airBurst = archimonde->FindCurrentSpellBySpellId(Id(HyjalSpells::SPELL_AIR_BURST));
+    if (!airBurst)
+        return nullptr;
+
+    Unit* target = airBurst->m_targets.GetUnitTarget();
+    return target ? target->ToPlayer() : nullptr;
+}
+
+// A bot moves from Air Burst when it or Archimonde's tank is the target and it stands within
+// AIR_BURST_CLEARANCE of the tank. The tank itself stays put.
+bool ShouldMoveFromAirBurst(Player* bot, Unit* archimonde, Unit* target)
+{
+    if (!archimonde || !target)
         return false;
 
-    constexpr uint32 airBurstReactionWindow = 2000;
-    uint32 const now = getMSTime();
-    if (getMSTimeDiff(pending->castTime, now) >= airBurstReactionWindow)
-    {
-        pending.reset();
+    Unit* tank = archimonde->GetVictim();
+    if (!tank || tank == bot)
         return false;
-    }
 
-    airBurst = *pending;
-    return true;
+    if (target != bot && target != tank)
+        return false;
+
+    return bot->GetExactDist2d(tank) < AIR_BURST_CLEARANCE;
 }
 
 // Shared encounter state
@@ -681,14 +852,32 @@ HyjalInstanceState& HyjalState(uint32 instanceId)
     return hyjalStates[instanceId];
 }
 
+HyjalInstanceState const* FindHyjalState(uint32 instanceId)
+{
+    std::lock_guard lock(hyjalStateMutex);
+    auto const it = hyjalStates.find(instanceId);
+    return it != hyjalStates.end() ? &it->second : nullptr;
+}
+
+bool IsAssistTankPullHoldActive(Player* bot)
+{
+    if (!PlayerbotAI::IsAssistTank(bot))
+        return false;
+
+    HyjalInstanceState const* state = FindHyjalState(bot->GetInstanceId());
+    return !state || !state->bossPullMs ||
+        getMSTimeDiff(*state->bossPullMs, getMSTime()) < ASSIST_TANK_PULL_HOLD_MS;
+}
+
 bool HyjalResetInstance(uint32 instanceId)
 {
     std::lock_guard lock(hyjalStateMutex);
-    auto it = hyjalStates.find(instanceId);
+    auto const it = hyjalStates.find(instanceId);
     if (it == hyjalStates.end())
         return false;
 
-    bool const wasSet = it->second.archimondeAirBurstTarget.has_value();
+    // The creature lists are cleared but not counted. See ResetInstanceObjectList.
+    bool const wasSet = it->second.bossPullMs.has_value();
     hyjalStates.erase(it);
     return wasSet;
 }

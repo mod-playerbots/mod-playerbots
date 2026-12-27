@@ -44,7 +44,7 @@ bool CastRaiseDeadAction::Execute(Event event)
 
     const uint32_t spellId = AI_VALUE2(uint32_t, "spell id", spell);
 
-    bot->AddSpellCooldown(spellId, 0, 3 * MINUTE * IN_MILLISECONDS);
+    bot->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(3 * MINUTE * IN_MILLISECONDS));
 
     return true;
 }

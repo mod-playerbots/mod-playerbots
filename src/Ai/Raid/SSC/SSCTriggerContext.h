@@ -48,6 +48,9 @@ public:
         creators["hydross the unstable should manage phase timers"] =
             &RaidSscTriggerContext::hydross_the_unstable_should_manage_phase_timers;
 
+        creators["hydross the unstable should manage pet aggression"] =
+            &RaidSscTriggerContext::hydross_the_unstable_should_manage_pet_aggression;
+
         // The Lurker Below
         creators["the lurker below spout is active"] =
             &RaidSscTriggerContext::the_lurker_below_spout_is_active;
@@ -101,12 +104,21 @@ public:
         creators["leotheras the blind should manage dps hold timers"] =
             &RaidSscTriggerContext::leotheras_the_blind_should_manage_dps_hold_timers;
 
+        creators["leotheras the blind should manage pet aggression"] =
+            &RaidSscTriggerContext::leotheras_the_blind_should_manage_pet_aggression;
+
+        creators["leotheras the blind pet should switch target"] =
+            &RaidSscTriggerContext::leotheras_the_blind_pet_should_switch_target;
+
         // Fathom-Lord Karathress
         creators["fathom-lord karathress targets should be tanked"] =
             &RaidSscTriggerContext::fathom_lord_karathress_targets_should_be_tanked;
 
-        creators["fathom-lord karathress should heal caribdis tank"] =
-            &RaidSscTriggerContext::fathom_lord_karathress_should_heal_caribdis_tank;
+        creators["fathom-lord karathress caribdis tank healer should position"] =
+            &RaidSscTriggerContext::fathom_lord_karathress_caribdis_tank_healer_should_position;
+
+        creators["fathom-lord karathress caribdis tank should be healed"] =
+            &RaidSscTriggerContext::fathom_lord_karathress_caribdis_tank_should_be_healed;
 
         creators["fathom-lord karathress hunter should misdirect"] =
             &RaidSscTriggerContext::fathom_lord_karathress_hunter_should_misdirect;
@@ -114,17 +126,26 @@ public:
         creators["fathom-lord karathress should assign dps priority"] =
             &RaidSscTriggerContext::fathom_lord_karathress_should_assign_dps_priority;
 
-        creators["fathom-lord karathress pets should be held"] =
-            &RaidSscTriggerContext::fathom_lord_karathress_pets_should_be_held;
+        creators["fathom-lord karathress dps hold is active"] =
+            &RaidSscTriggerContext::fathom_lord_karathress_dps_hold_is_active;
 
         creators["fathom-lord karathress should manage dps timer"] =
             &RaidSscTriggerContext::fathom_lord_karathress_should_manage_dps_timer;
+
+        creators["fathom-lord karathress should manage pet aggression"] =
+            &RaidSscTriggerContext::fathom_lord_karathress_should_manage_pet_aggression;
+
+        creators["fathom-lord karathress pet should switch target"] =
+            &RaidSscTriggerContext::fathom_lord_karathress_pet_should_switch_target;
 
         creators["fathom-lord karathress ranged should spread"] =
             &RaidSscTriggerContext::fathom_lord_karathress_ranged_should_spread;
 
         creators["fathom-lord karathress stuck midair after cyclone"] =
             &RaidSscTriggerContext::fathom_lord_karathress_stuck_midair_after_cyclone;
+
+        creators["fathom-lord karathress stranded on pillar ledge"] =
+            &RaidSscTriggerContext::fathom_lord_karathress_stranded_on_pillar_ledge;
 
         // Morogrim Tidewalker
         creators["morogrim tidewalker should be tanked"] =
@@ -200,6 +221,9 @@ public:
         creators["lady vashj should destroy tainted core"] =
             &RaidSscTriggerContext::lady_vashj_should_destroy_tainted_core;
 
+        creators["lady vashj should manage pet aggression"] =
+            &RaidSscTriggerContext::lady_vashj_should_manage_pet_aggression;
+
         creators["lady vashj pet should switch target"] =
             &RaidSscTriggerContext::lady_vashj_pet_should_switch_target;
 
@@ -228,7 +252,6 @@ private:
     {
         return new SscNoEncounterInProgressTrigger(botAI);
     }
-
     static Trigger* ssc_class_roles_should_be_assigned(PlayerbotAI* botAI)
     {
         return new SscClassRolesShouldBeAssignedTrigger(botAI);
@@ -268,6 +291,10 @@ private:
     static Trigger* hydross_the_unstable_should_manage_phase_timers(PlayerbotAI* botAI)
     {
         return new HydrossTheUnstableShouldManagePhaseTimersTrigger(botAI);
+    }
+    static Trigger* hydross_the_unstable_should_manage_pet_aggression(PlayerbotAI* botAI)
+    {
+        return new HydrossTheUnstableShouldManagePetAggressionTrigger(botAI);
     }
 
     // The Lurker Below
@@ -341,32 +368,53 @@ private:
     {
         return new LeotherasTheBlindShouldManageDpsHoldTimersTrigger(botAI);
     }
+    static Trigger* leotheras_the_blind_should_manage_pet_aggression(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindShouldManagePetAggressionTrigger(botAI);
+    }
+    static Trigger* leotheras_the_blind_pet_should_switch_target(PlayerbotAI* botAI)
+    {
+        return new LeotherasTheBlindPetShouldSwitchTargetTrigger(botAI);
+    }
 
     // Fathom-Lord Karathress
     static Trigger* fathom_lord_karathress_targets_should_be_tanked(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressTargetsShouldBeTankedTrigger(botAI);
     }
-    static Trigger* fathom_lord_karathress_should_heal_caribdis_tank(PlayerbotAI* botAI)
+    static Trigger* fathom_lord_karathress_caribdis_tank_healer_should_position(PlayerbotAI* botAI)
     {
-        return new FathomLordKarathressShouldHealCaribdisTankTrigger(botAI);
+        return new FathomLordKarathressCaribdisTankHealerShouldPositionTrigger(botAI);
+    }
+    static Trigger* fathom_lord_karathress_caribdis_tank_should_be_healed(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressCaribdisTankShouldBeHealedTrigger(botAI);
     }
     static Trigger* fathom_lord_karathress_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new SscHunterShouldMisdirectTrigger(
-            botAI, "fathom-lord karathress hunter should misdirect", "fathom-guard tidalvess");
+            botAI, "fathom-lord karathress hunter should misdirect",
+            SscHelpers::SscBosses::DATA_FATHOM_LORD_KARATHRESS);
     }
     static Trigger* fathom_lord_karathress_should_assign_dps_priority(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressShouldAssignDpsPriorityTrigger(botAI);
     }
-    static Trigger* fathom_lord_karathress_pets_should_be_held(PlayerbotAI* botAI)
+    static Trigger* fathom_lord_karathress_dps_hold_is_active(PlayerbotAI* botAI)
     {
-        return new FathomLordKarathressPetsShouldBeHeldTrigger(botAI);
+        return new FathomLordKarathressDpsHoldIsActiveTrigger(botAI);
     }
     static Trigger* fathom_lord_karathress_should_manage_dps_timer(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressShouldManageDpsTimerTrigger(botAI);
+    }
+    static Trigger* fathom_lord_karathress_should_manage_pet_aggression(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressShouldManagePetAggressionTrigger(botAI);
+    }
+    static Trigger* fathom_lord_karathress_pet_should_switch_target(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressPetShouldSwitchTargetTrigger(botAI);
     }
     static Trigger* fathom_lord_karathress_ranged_should_spread(PlayerbotAI* botAI)
     {
@@ -375,6 +423,10 @@ private:
     static Trigger* fathom_lord_karathress_stuck_midair_after_cyclone(PlayerbotAI* botAI)
     {
         return new FathomLordKarathressStuckMidairAfterCycloneTrigger(botAI);
+    }
+    static Trigger* fathom_lord_karathress_stranded_on_pillar_ledge(PlayerbotAI* botAI)
+    {
+        return new FathomLordKarathressStrandedOnPillarLedgeTrigger(botAI);
     }
 
     // Morogrim Tidewalker
@@ -393,7 +445,8 @@ private:
     static Trigger* morogrim_tidewalker_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new SscHunterShouldMisdirectTrigger(
-            botAI, "morogrim tidewalker hunter should misdirect", "morogrim tidewalker");
+            botAI, "morogrim tidewalker hunter should misdirect",
+            SscHelpers::SscBosses::DATA_MOROGRIM_TIDEWALKER);
     }
 
     // Lady Vashj <Coilfang Matron>
@@ -436,7 +489,7 @@ private:
     static Trigger* lady_vashj_hunter_should_misdirect(PlayerbotAI* botAI)
     {
         return new SscHunterShouldMisdirectTrigger(
-            botAI, "lady vashj hunter should misdirect", "lady vashj");
+            botAI, "lady vashj hunter should misdirect", SscHelpers::SscBosses::DATA_LADY_VASHJ);
     }
     static Trigger* lady_vashj_should_assign_target_priority(PlayerbotAI* botAI)
     {
@@ -477,6 +530,10 @@ private:
     static Trigger* lady_vashj_should_destroy_tainted_core(PlayerbotAI* botAI)
     {
         return new LadyVashjShouldDestroyTaintedCoreTrigger(botAI);
+    }
+    static Trigger* lady_vashj_should_manage_pet_aggression(PlayerbotAI* botAI)
+    {
+        return new LadyVashjShouldManagePetAggressionTrigger(botAI);
     }
     static Trigger* lady_vashj_pet_should_switch_target(PlayerbotAI* botAI)
     {

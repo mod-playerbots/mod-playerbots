@@ -208,8 +208,6 @@ enum class BtObjects : uint32
     GO_FROST_TRAP                   = 164639, // dropped by 13809, despawns once sprung
 };
 
-inline constexpr uint32 BT_MAP_ID = 564;
-
 // DungeonEncounter.dbc encounterIndex, map 564
 enum class BtBosses : uint32
 {

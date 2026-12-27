@@ -41,22 +41,6 @@ using namespace EncounterHelpers;
 
 // Shared
 
-namespace
-{
-
-bool IsRepositionAction(Player* bot, Action* action)
-{
-    return (bot->getClass() == CLASS_HUNTER && dynamic_cast<CastDisengageAction*>(action)) ||
-        (bot->getClass() == CLASS_MAGE && dynamic_cast<CastBlinkBackAction*>(action));
-}
-
-bool IsKillingSpree(Player* bot, Action* action)
-{
-    return bot->getClass() == CLASS_ROGUE && dynamic_cast<CastKillingSpreeAction*>(action);
-}
-
-} // end anonymous namespace (Shared)
-
 // Held for each boss's first 5% (excluding Shade of Akama and Illidan), and also through Supremus's
 // kite phase and between Reliquary essences. See below for Illidan's rules. In all cases, a boss
 // not on a threat list means hold (it probably means the bot was just battle rezzed).
@@ -65,7 +49,7 @@ float BlackTempleDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, BT_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_BLACK_TEMPLE);
     if (!bossId)
         return 1.0f;
 
@@ -347,7 +331,7 @@ float TeronGorefiendControlMovementMultiplier::GetValueInEncounter(Action* actio
 
     if (!isRangedReach && !dynamic_cast<CombatFormationMoveAction*>(action) &&
         !dynamic_cast<FollowAction*>(action) && !dynamic_cast<FleeAction*>(action) &&
-        !IsRepositionAction(bot, action))
+        !IsBlinkOrDisengage(bot, action))
     {
         return 1.0f;
     }
@@ -393,7 +377,7 @@ float GurtoggBloodboilControlMovementMultiplier::GetValueInEncounter(Action* act
 
     if (!dynamic_cast<CombatFormationMoveAction*>(action) &&
         !dynamic_cast<FollowAction*>(action) &&
-        !dynamic_cast<FleeAction*>(action) && !IsRepositionAction(bot, action))
+        !dynamic_cast<FleeAction*>(action) && !IsBlinkOrDisengage(bot, action))
     {
         return 1.0f;
     }
@@ -445,9 +429,7 @@ float ReliquaryOfSoulsDoNotWasteHealingMultiplier::GetValueInEncounter(Action* a
         return 1.0f;
     }
 
-    if (dynamic_cast<CastPowerWordShieldOnAlmostFullHealthBelowAction*>(action) ||
-        dynamic_cast<CastPowerWordShieldOnNotFullAction*>(action) ||
-        dynamic_cast<CastPowerWordShieldAction*>(action) ||
+    if (dynamic_cast<CastPowerWordShieldOnNotFullAction*>(action) ||
         dynamic_cast<CastPowerWordShieldOnPartyAction*>(action))
     {
         return 1.0f;
@@ -518,7 +500,7 @@ float MotherShahrazControlMovementMultiplier::GetValueInEncounter(Action* action
         return IsShahrazBeingPositioned(GetEncounterBoss()) ? 0.0f : 1.0f;
     }
 
-    if (!dynamic_cast<CombatFormationMoveAction*>(action) && !IsRepositionAction(bot, action))
+    if (!dynamic_cast<CombatFormationMoveAction*>(action) && !IsBlinkOrDisengage(bot, action))
         return 1.0f;
 
     return dynamic_cast<SetBehindTargetAction*>(action) ? 1.0f : 0.0f;
@@ -649,7 +631,7 @@ float IllidariCouncilControlMovementAndTargetingMultiplier::GetNonTankValue(Acti
             0.0f : 1.0f;
     }
 
-    if (!dynamic_cast<CombatFormationMoveAction*>(action) && !IsRepositionAction(bot, action) &&
+    if (!dynamic_cast<CombatFormationMoveAction*>(action) && !IsBlinkOrDisengage(bot, action) &&
         !dynamic_cast<FollowAction*>(action) && !dynamic_cast<FleeAction*>(action))
     {
         // Healers are subject to stricter rules.
@@ -923,7 +905,7 @@ bool IsTargetingIllidanAdd(PlayerbotAI* botAI)
 // starts as the speech ends.
 float IllidanStormrageHoldPullPositionsMultiplier::GetValue(Action* action)
 {
-    if (botAI->GetState() == BOT_STATE_COMBAT || bot->GetMapId() != BT_MAP_ID)
+    if (botAI->GetState() == BOT_STATE_COMBAT || bot->GetMapId() != MAP_BLACK_TEMPLE)
         return 1.0f;
 
     if (!dynamic_cast<MovementAction*>(action))
@@ -1139,7 +1121,7 @@ float IllidanStormrageControlMovementAndTargetingMultiplier::GetNonTankMovementV
         (dynamic_cast<CombatFormationMoveAction*>(action) &&
          !dynamic_cast<SetBehindTargetAction*>(action)) ||
         dynamic_cast<FollowAction*>(action) || dynamic_cast<FleeAction*>(action) ||
-        IsRepositionAction(bot, action);
+        IsBlinkOrDisengage(bot, action);
     bool const isPhaseMove = !isBlockedMove &&
         (dynamic_cast<ReachTargetAction*>(action) ||
          dynamic_cast<SetBehindTargetAction*>(action) ||
