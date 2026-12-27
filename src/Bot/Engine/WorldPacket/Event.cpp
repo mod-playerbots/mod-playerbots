@@ -20,13 +20,13 @@ Event::Event(std::string const source, WorldPacket& packet, Player* owner)
 {
 }
 
-Event::Event(std::string const source, ObjectGuid object, Player* owner) : source(source), ownerGuid(GuidOf(owner))
+Event::Event(std::string const source, ObjectGuid object, Player* owner) : source(source), OwnerGuid(GuidOf(owner))
 {
     packet << object;
 }
 
 // Not FindPlayer(): an owner behind a loading screen is still online.
-Player* Event::getOwner() const { return HasOwner() ? ObjectAccessor::FindConnectedPlayer(ownerGuid) : nullptr; }
+Player* Event::getOwner() const { return HasOwner() ? ObjectAccessor::FindConnectedPlayer(OwnerGuid) : nullptr; }
 
 ObjectGuid Event::getObject()
 {

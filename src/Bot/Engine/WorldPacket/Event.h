@@ -22,11 +22,11 @@ public:
     Event(std::string const source, std::string const param, Player* owner = nullptr);
     Event(std::string const source, WorldPacket& packet, Player* owner = nullptr);
     Event(std::string const source, std::string const param, ObjectGuid ownerGuid)
-        : source(source), param(param), ownerGuid(ownerGuid)
+        : source(source), param(param), OwnerGuid(ownerGuid)
     {
     }
     Event(std::string const source, WorldPacket& packet, ObjectGuid ownerGuid)
-        : source(source), packet(packet), ownerGuid(ownerGuid)
+        : source(source), packet(packet), OwnerGuid(ownerGuid)
     {
     }
     Event(std::string const source, ObjectGuid object, Player* owner = nullptr);
@@ -36,7 +36,7 @@ public:
     std::string const getParam() { return param; }
     WorldPacket& getPacket() { return packet; }
     ObjectGuid getObject();
-    bool HasOwner() const { return !ownerGuid.IsEmpty(); }
+    bool HasOwner() const { return !OwnerGuid.IsEmpty(); }
     // Null when there is no owner, or when the owner logged out.
     Player* getOwner() const;
     bool operator!() const { return source.empty(); }
@@ -45,7 +45,7 @@ protected:
     std::string source;
     std::string param;
     WorldPacket packet;
-    ObjectGuid ownerGuid;
+    ObjectGuid OwnerGuid;
 };
 
 #endif

@@ -15,7 +15,7 @@ ChatCommandTrigger::ChatCommandTrigger(PlayerbotAI* botAI, std::string const com
 void ChatCommandTrigger::ExternalEvent(std::string const paramName, Player* eventPlayer)
 {
     param = paramName;
-    ownerGuid = eventPlayer ? eventPlayer->GetGUID() : ObjectGuid::Empty;
+    _ownerGuid = eventPlayer ? eventPlayer->GetGUID() : ObjectGuid::Empty;
     triggered = true;
 }
 
@@ -24,7 +24,7 @@ Event ChatCommandTrigger::Check()
     if (!triggered)
         return Event();
 
-    return Event(getName(), param, ownerGuid);
+    return Event(getName(), param, _ownerGuid);
 }
 
 void ChatCommandTrigger::Reset() { triggered = false; }

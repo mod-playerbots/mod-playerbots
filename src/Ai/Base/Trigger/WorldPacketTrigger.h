@@ -28,7 +28,7 @@ public:
 private:
     WorldPacket packet;
     bool triggered;
-    ObjectGuid ownerGuid;
+    ObjectGuid _ownerGuid;
 };
 
 #endif
