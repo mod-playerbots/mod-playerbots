@@ -18,17 +18,24 @@
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 
 #include "AreaDefines.h"
+#include "CellImpl.h"
+#include "CombatManager.h"
 #include "Corpse.h"
+#include "Creature.h"
 #include "DisableMgr.h"
 #include "EncounterHelpers.h"
 #include "Event.h"
 #include "FleeManager.h"
 #include "GameObject.h"
 #include "GameObjectModel.h"
+#include "GridNotifiers.h"
+#include "Group.h"
+#include "IdleAggroPath.h"
 #include "LastMovementValue.h"
 #include "LootObjectStack.h"
 #include "Map.h"
@@ -57,6 +64,7 @@
 #include "Unit.h"
 #include "Vehicle.h"
 #include "WaypointMovementGenerator.h"
+#include "World.h"
 #include "G3D/Vector3.h"
 
 namespace
@@ -609,6 +617,100 @@ bool MovementAction::MoveTo(WorldObject* target, float distance, MovementPriorit
     return MoveTo(target->GetMapId(), dx, dy, dz, false, false, false, false, priority);
 }
 
+namespace
+{
+// True while the bot or a party member on its map is fighting an engaged creature.
+bool HasLivePartyFight(Player const* bot)
+{
+    Map const* map = bot->GetMap();
+    auto const isFighting = [map](Player const* member)
+    {
+        if (!member->IsAlive() || !member->IsInWorld() || member->GetMap() != map)
+            return false;
+
+        for (auto const& [guid, ref] : member->GetCombatManager().GetPvECombatRefs())
+        {
+            Creature const* enemy = ref->GetOther(member)->ToCreature();
+            if (enemy && enemy->IsAlive() && enemy->IsInWorld() && enemy->IsEngaged() && !enemy->IsInEvadeMode() &&
+                !enemy->IsTrigger())
+                return true;
+        }
+        return false;
+    };
+    if (isFighting(bot))
+        return true;
+
+    if (Group const* group = bot->GetGroup())
+        for (GroupReference const* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (Player const* member = ref->GetSource(); member && member != bot && isFighting(member))
+                return true;
+
+    return false;
+}
+
+// An idle hostile creature that would start a fight with the bot if it came close enough.
+struct IdleHostileCreatureCheck
+{
+    Player const* bot;
+    Unit const* target;
+
+    bool operator()(Creature* creature) const
+    {
+        return creature != target && creature->IsAlive() && creature->IsAIEnabled &&
+               creature->HasReactState(REACT_AGGRESSIVE) && !creature->IsEngaged() && !creature->IsInCombat() &&
+               !creature->IsInEvadeMode() && !creature->IsCivilian() && !creature->IsNeutralToAll() &&
+               !creature->IsImmuneToPC() && !creature->IsCombatDisallowed() && creature->IsHostileTo(bot) &&
+               creature->IsValidAttackTarget(bot);
+    }
+};
+
+// Whether walking this combat path would bring the bot into the aggro range of a creature that is not yet
+// part of the fight.
+bool CombatPathPullsIdlePack(Player* bot, Unit const* target, Movement::PointsArray const& path)
+{
+    G3D::Vector3 const origin(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    G3D::Vector3 low = origin;
+    G3D::Vector3 high = origin;
+    for (G3D::Vector3 const& point : path)
+    {
+        low = low.min(point);
+        high = high.max(point);
+    }
+    G3D::Vector3 const center = (low + high) * 0.5f;
+    // Some creatures extend their aggro range by their combat distance (for example archers), so search as
+    // far as the bot can see rather than only the largest level-based aggro range.
+    float const searchRadius =
+        (high - low).xy().length() * 0.5f +
+        std::max(bot->GetMap()->GetVisibilityRange(), MAX_AGGRO_RADIUS * sWorld->getRate(RATE_CREATURE_AGGRO));
+
+    std::list<Creature*> creatures;
+    IdleHostileCreatureCheck check{bot, target};
+    Acore::CreatureListSearcher<IdleHostileCreatureCheck> searcher(bot, creatures, check);
+    Cell::VisitObjects(center.x, center.y, bot->GetMap(), searcher, searchRadius);
+
+    for (Creature const* creature : creatures)
+    {
+        float const radius = creature->GetAggroRange(bot) + creature->m_CombatDistance;
+        if (radius <= 0.0f || creature->GetPositionX() < low.x - radius || creature->GetPositionX() > high.x + radius ||
+            creature->GetPositionY() < low.y - radius || creature->GetPositionY() > high.y + radius)
+            continue;
+
+        float const verticalReach = creature->CanFly() ? std::numeric_limits<float>::infinity()
+                                                       : CREATURE_Z_ATTACK_RANGE + creature->m_CombatDistance +
+                                                             creature->GetObjectSize() + bot->GetObjectSize();
+        playerbots::movement::IdleAggroReach<G3D::Vector3> const reach{
+            {creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ()}, radius, verticalReach};
+        // IsWithinLOS raises the given point by the creature's own height; aim at the bot's head instead, as
+        // the creature's own sight check does.
+        float const heightOffset = bot->GetCollisionHeight() - creature->GetCollisionHeight();
+        if (playerbots::movement::PathEntersIdleAggro(path, origin, reach, [&](float x, float y, float z)
+                                                      { return creature->IsWithinLOS(x, y, z + heightOffset); }))
+            return true;
+    }
+    return false;
+}
+}  // namespace
+
 // Moves into attack range of a combat target that can move. It predicts the position of the
 // target, finds a path, and shortens it, so two units that move to each other do not overshoot.
 bool MovementAction::ReachCombatTo(Unit* target, float distance)
@@ -661,6 +763,13 @@ bool MovementAction::ReachCombatTo(Unit* target, float distance)
 
     path.ShortenPathUntilDist(G3D::Vector3(tx, ty, tz), shortenTo);
     G3D::Vector3 endPos = path.GetPath().back();
+
+    // During a fight in a dungeon, do not walk through another pack to reach the target. The extra pack
+    // joins the fight and can wipe the group. Wait instead; the target usually comes to the tank.
+    Map const* map = bot->GetMap();
+    if (map->IsDungeon() && !map->IsRaid() && !bot->isSwimming() && bot->IsHostileTo(target) &&
+        HasLivePartyFight(bot) && CombatPathPullsIdlePack(bot, target, path.GetPath()))
+        return false;
 
     bool moved = MoveTo(target->GetMapId(), endPos.x, endPos.y, endPos.z, false, false, false, false,
                         MovementPriority::MOVEMENT_COMBAT, true, false, true);
