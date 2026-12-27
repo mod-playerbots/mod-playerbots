@@ -126,6 +126,17 @@ void RaidBwlStrategy::AppendWyrmguardTankExclusions(GuidSet& exclusions)
     if (owners.empty())
         return;
 
+    // The player's attack order wins. A target that is not valid is not in "attackers".
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    GuidVector const attackers = AI_VALUE(GuidVector, "attackers");
+    Unit const* order = BlackwingLairHelpers::GetAttackOrderTarget(botAI);
+    if (order && std::find(attackers.begin(), attackers.end(), order->GetGUID()) != attackers.end())
+    {
+        exclusions.insert(attackers.begin(), attackers.end());
+        exclusions.erase(order->GetGUID());
+        return;
+    }
+
     // A tank without its own Wyrmguard attacks the DPS kill target.
     Player* bot = botAI->GetBot();
     bool hasOwn = false;
@@ -147,8 +158,7 @@ void RaidBwlStrategy::AppendWyrmguardTankExclusions(GuidSet& exclusions)
         return;
 
     // Krixix and other attackers must not take a tank off its own Wyrmguard.
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    for (ObjectGuid const guid : AI_VALUE(GuidVector, "attackers"))
+    for (ObjectGuid const guid : attackers)
     {
         if (std::none_of(wyrmguards.begin(), wyrmguards.end(),
                          [guid](Unit const* wyrmguard) { return wyrmguard->GetGUID() == guid; }))

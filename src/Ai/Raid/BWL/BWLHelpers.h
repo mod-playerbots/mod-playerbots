@@ -189,8 +189,12 @@ namespace BlackwingLairHelpers
     // True for an unengaged pack Wyrmguard or Krixix while Ebonroc can reach the pack: the bot does not open on it,
     // unless the player ordered it to with `attack` or `pull`.
     bool IsWyrmguardTagHeld(PlayerbotAI* botAI, Unit const* target);
+    // The living unit that the player told the bot to attack, also while it is not the bot's target. Else null.
+    Unit* GetAttackOrderTarget(PlayerbotAI* botAI);
     // The pack Wyrmguard or Krixix that the player told the bot to attack, while it is the bot's target. Else null.
     Unit* GetWyrmguardAttackOrder(PlayerbotAI* botAI);
+    // True under an attack order for another unit than the tank's own Wyrmguard.
+    bool IsWyrmguardTankOrderedAway(PlayerbotAI* botAI);
     // Ebonroc is dead or gone, or walks up his ramp clear of the foot, so that a pull may start.
     bool IsEbonrocClearForPull(Player* bot);
     // The call that the main tank owes the leader now, or None. Only this and NoteWyrmguardEbonrocCall write the

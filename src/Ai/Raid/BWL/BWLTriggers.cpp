@@ -170,7 +170,7 @@ bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
 
     WyrmguardOwners const owners = GetWyrmguardOwners(botAI);
     Unit const* wyrmguard = GetAssignedWyrmguard(bot, owners);
-    if (!wyrmguard)
+    if (!wyrmguard || IsWyrmguardTankOrderedAway(botAI))
         return false;
 
     // An owner taunts its Wyrmguard as soon as it is in reach, whoever it attacks, and does not walk to it.
@@ -187,7 +187,8 @@ bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()
         return false;
 
     Unit const* wyrmguard = GetAssignedWyrmguard(botAI);
-    return wyrmguard && wyrmguard->GetVictim() == bot && FindWyrmguardToSpreadFrom(botAI, wyrmguard);
+    return wyrmguard && wyrmguard->GetVictim() == bot && !IsWyrmguardTankOrderedAway(botAI) &&
+           FindWyrmguardToSpreadFrom(botAI, wyrmguard);
 }
 
 bool BwlDeathTalonWyrmguardRangedTrigger::IsActive()

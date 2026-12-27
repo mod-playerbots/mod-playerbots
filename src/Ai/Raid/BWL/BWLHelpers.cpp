@@ -734,7 +734,15 @@ namespace BlackwingLairHelpers
 
             state.lastSeenMs = now;
             if (!state.packEngaged)
+            {
                 state.engagedMs = now;
+                // An order from before the fight was for the pull. Only a later one wins over the tank rules.
+                for (Player* tank : GetWyrmguardTanks(botAI))
+                {
+                    if (PlayerbotAI* tankAI = tank && tank->IsAlive() ? GET_PLAYERBOT_AI(tank) : nullptr)
+                        tankAI->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Reset();
+                }
+            }
 
             if (!state.puller && view.victim)
                 state.puller = view.victim->GetGUID();
@@ -1116,16 +1124,27 @@ namespace BlackwingLairHelpers
     }
 
     // `attack` stores its target as prioritized and as pull target. `follow` clears the first, death the second.
-    Unit* GetWyrmguardAttackOrder(PlayerbotAI* botAI)
+    Unit* GetAttackOrderTarget(PlayerbotAI* botAI)
     {
         AiObjectContext* context = botAI->GetAiObjectContext();
-        Unit* target = context->GetValue<Unit*>("current target")->Get();
-        if ((!IsPackWyrmguard(target) && !IsWyrmguardPackKrixix(target)) ||
-            context->GetValue<ObjectGuid>("pull target")->Get() != target->GetGUID())
-            return nullptr;
-
+        ObjectGuid const guid = context->GetValue<ObjectGuid>("pull target")->Get();
         GuidVector const ordered = context->GetValue<GuidVector>("prioritized targets")->Get();
-        return std::find(ordered.begin(), ordered.end(), target->GetGUID()) != ordered.end() ? target : nullptr;
+        Unit* target =
+            std::find(ordered.begin(), ordered.end(), guid) != ordered.end() ? botAI->GetUnit(guid) : nullptr;
+        return target && target->IsAlive() ? target : nullptr;
+    }
+
+    Unit* GetWyrmguardAttackOrder(PlayerbotAI* botAI)
+    {
+        Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+        bool const onPack = IsPackWyrmguard(target) || IsWyrmguardPackKrixix(target);
+        return onPack && GetAttackOrderTarget(botAI) == target ? target : nullptr;
+    }
+
+    bool IsWyrmguardTankOrderedAway(PlayerbotAI* botAI)
+    {
+        Unit const* order = GetAttackOrderTarget(botAI);
+        return order && order != GetAssignedWyrmguard(botAI);
     }
 
     // No bot opens on the pack by itself while Ebonroc can walk into it; Krixix calls the pack. The player's order wins.
@@ -1314,6 +1333,9 @@ namespace BlackwingLairHelpers
     // The nearest Wyrmguard that is on the bot and within WYRMGUARD_PULL_BACK_DISTANCE of the foot.
     Unit* FindWyrmguardToPullBack(PlayerbotAI* botAI)
     {
+        if (IsWyrmguardTankOrderedAway(botAI))
+            return nullptr;
+
         Player* bot = botAI->GetBot();
         Unit* nearest = nullptr;
         for (Unit* wyrmguard : GetWyrmguardAttackers(botAI))
