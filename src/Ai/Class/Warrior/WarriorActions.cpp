@@ -7,7 +7,6 @@
 #include "WarriorActions.h"
 #include "AiFactory.h"
 #include "Playerbots.h"
-#include "SpellAuraEffects.h"
 
 namespace
 {
@@ -19,7 +18,8 @@ constexpr uint32 SPELL_VIGILANCE = 50720;
 constexpr uint32 SPELL_SHATTERING_THROW = 64382;
 }
 
-// Used for trigger and isUseful: true if the bot's Battle Shout is stronger than any Blessing of Might on it.
+// Return false if another buff on the bot, such as Blessing of Might, would block Battle Shout.
+// CheckCast does not test this for area spells, so the shout would use rage and not land.
 bool CastBattleShoutAction::CanApply(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
@@ -31,25 +31,20 @@ bool CastBattleShoutAction::CanApply(PlayerbotAI* botAI)
     if (!spellInfo)
         return false;
 
+    uint8 auraMask = 0;
     for (uint8 eff = 0; eff < MAX_SPELL_EFFECTS; ++eff)
     {
-        if (!spellInfo->Effects[eff].ApplyAuraName)
-            continue;
+        if (spellInfo->Effects[eff].IsAura())
+            auraMask |= 1 << eff;
+    }
 
-        int32 const amount = spellInfo->Effects[eff].CalcValue(bot);
-        AuraType const auraType = AuraType(spellInfo->Effects[eff].ApplyAuraName);
-        for (AuraEffect const* existing : bot->GetAuraEffectsByType(auraType))
+    for (uint8 eff = 0; eff < MAX_SPELL_EFFECTS; ++eff)
+    {
+        SpellEffectInfo const& effect = spellInfo->Effects[eff];
+        if (effect.IsAura() && !bot->IsHighestExclusiveAuraEffect(
+                spellInfo, effect.ApplyAuraName, effect.CalcValue(bot), auraMask))
         {
-            SpellInfo const* existingInfo = existing->GetSpellInfo();
-            if (existing->GetCasterGUID() == bot->GetGUID() && existingInfo->IsRankOf(spellInfo))
-                continue;
-
-            SpellGroupStackRule const rule = sSpellMgr->CheckSpellGroupStackRules(spellInfo, existingInfo);
-            if (rule != SPELL_GROUP_STACK_RULE_EXCLUSIVE_HIGHEST)
-                continue;
-
-            if (std::abs(amount) <= std::abs(existing->GetAmount()))
-                return false;
+            return false;
         }
     }
 
