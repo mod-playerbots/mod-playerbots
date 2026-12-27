@@ -980,7 +980,9 @@ void PlayerbotAI::HandleTeleportAck()
         }
 
         // simulate near teleport latency
-        SetNextCheckDelay(urand(1000, 2000));
+        if (!bot->IsInCombat())
+            SetNextCheckDelay(urand(1000, 2000));
+
         return;
     }
 }
