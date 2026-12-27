@@ -76,7 +76,7 @@ bool CastRitualOfSoulsAction::Execute(Event event)
 
 bool RitualOfSoulsCommandAction::Execute(Event event)
 {
-    // A command runs one update after isUseful(). Check here, or two warlocks can both cast.
+    // Another warlock is already casting it. Return here, or this one replies that it can't.
     Group* group = bot->GetGroup();
     if (group && IsRitualCastReserved(group->GetGUID()))
         return false;

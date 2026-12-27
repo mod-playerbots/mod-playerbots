@@ -21,6 +21,8 @@ namespace
 {
     constexpr uint32 RITUAL_SLOT_RESERVATION_MS = 10000;
     constexpr uint32 RITUAL_TRIGGER_INTERVAL_MS = 2000;
+    // GetInteractionDistance() is too far for a soulwell, its healthstone spell only reaches 5 yards
+    constexpr float SOULWELL_USE_RANGE = 5.0f;
 
     // One slot per helper, so a whole raid doesn't run at one portal. A slot runs out if
     // its bot never reaches the portal.
@@ -134,9 +136,9 @@ bool UseSoulwellAction::Execute(Event /*event*/)
     if (!soulwell)
         return false;
 
-    if (!InUseRange(bot, soulwell))
+    if (!soulwell->IsWithinDistInMap(bot, SOULWELL_USE_RANGE))
     {
-        if (!MoveTo(soulwell, UseDistance(soulwell)))
+        if (!MoveTo(soulwell, SOULWELL_USE_RANGE - 1.0f))
             return false;
 
         SetNextMovementDelay(WalkHoldMs(bot, soulwell), MovementPriority::MOVEMENT_NORMAL);
