@@ -50,6 +50,7 @@ public:
     void HandleBotPackets(WorldSession* session);
     static void UpdatePendingLogins();  // world thread, once per tick
     static void ClearPendingLogins();   // shutdown, outside any callback
+    static void AbandonPendingLogin(ObjectGuid guid);
 
     void LogoutAllBots();
     void OnBotLogin(Player* const bot);
@@ -68,7 +69,6 @@ protected:
     virtual void OnBotLoginInternal(Player* const bot) = 0;
 
     PlayerBotMap playerBots;
-    static void AbandonPendingLogin(ObjectGuid guid);
     static std::unordered_map<ObjectGuid, PendingBotLogin> botLoading;
 };
 
