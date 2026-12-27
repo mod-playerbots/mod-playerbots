@@ -7,6 +7,7 @@
 #include "UseItemAction.h"
 #include "AcceptQuestAction.h"
 #include "ChatHelper.h"
+#include "Creature.h"
 #include "Event.h"
 #include "ItemPackets.h"
 #include "ItemUsageValue.h"
@@ -41,6 +42,36 @@ bool CanUseOnTheMove(ItemTemplate const* proto)
     }
 
     return hasSpell;
+}
+
+Item* FindOffensivePotion(Player* bot)
+{
+    for (uint32 itemId : GetOffensivePotionLadder(bot))
+    {
+        Item* potion = bot->GetItemByEntry(itemId);
+        if (potion && bot->CanUseItem(potion) == EQUIP_ERR_OK)
+            return potion;
+    }
+
+    return nullptr;
+}
+
+bool IsFightingBoss(Player* bot)
+{
+    for (auto const& [guid, combatRef] : bot->GetCombatManager().GetPvECombatRefs())
+    {
+        Creature* creature = combatRef->GetOther(bot)->ToCreature();
+        if (creature && (creature->IsDungeonBoss() || creature->isWorldBoss()))
+            return true;
+    }
+
+    return false;
+}
+
+bool SavesPotionForDamage(Player* bot)
+{
+    return sPlayerbotAIConfig.OffensivePotions && PlayerbotAI::IsDps(bot) && IsFightingBoss(bot) &&
+           FindOffensivePotion(bot);
 }
 }  // namespace
 
@@ -562,13 +593,16 @@ bool UseItemAction::isPossible() { return getName() == "use" || AI_VALUE2(uint32
 
 bool UseSpellItemAction::isUseful() { return AI_VALUE2(bool, "spell cast useful", getName()); }
 
-bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId(); }
 
-bool UseManaPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseManaPotion::isUseful()
+{
+    return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId() && !SavesPotionForDamage(bot);
+}
 
 bool UseOffensivePotion::Execute(Event /*event*/)
 {
-    Item* potion = FindPotion();
+    Item* potion = FindOffensivePotion(bot);
     return potion && UseItemAuto(potion);
 }
 
@@ -576,21 +610,9 @@ bool UseOffensivePotion::isUseful() { return AI_VALUE2(bool, "combat", "self tar
 
 bool UseOffensivePotion::isPossible()
 {
-    Item* potion = FindPotion();
+    Item* potion = FindOffensivePotion(bot);
     return potion &&
            !bot->GetSpellHistory()->HasCooldown(potion->GetTemplate()->Spells[0].SpellId, potion->GetEntry());
-}
-
-Item* UseOffensivePotion::FindPotion() const
-{
-    for (uint32 itemId : GetOffensivePotionLadder(bot))
-    {
-        Item* potion = bot->GetItemByEntry(itemId);
-        if (potion && bot->CanUseItem(potion) == EQUIP_ERR_OK)
-            return potion;
-    }
-
-    return nullptr;
 }
 
 bool UseHearthStone::Execute(Event event)
