@@ -15,13 +15,17 @@ class Unit;
 class PartyMemberToResurrect : public PartyMemberValue
 {
 public:
-    PartyMemberToResurrect(PlayerbotAI* botAI, std::string const name = "party member to resurrect")
-        : PartyMemberValue(botAI, name)
+    PartyMemberToResurrect(PlayerbotAI* botAI, std::string const name = "party member to resurrect",
+                           bool battleResurrect = false)
+        : PartyMemberValue(botAI, name), _battleResurrect(battleResurrect)
     {
     }
 
 protected:
     Unit* Calculate() override;
+
+private:
+    bool _battleResurrect;
 };
 
 #endif

@@ -9,6 +9,7 @@
 #include "Event.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "Spell.h"
 #include "TargetValue.h"
 
 constexpr uint32 SPELL_ECLIPSE_SOLAR = 48517;
@@ -27,6 +28,30 @@ namespace
 
         target->RemoveOwnedAura(existingThorns, AURA_REMOVE_BY_CANCEL);
         return true;
+    }
+
+    bool LeavesFormForRebirth(Player* bot)
+    {
+        ShapeshiftForm const form = bot->GetShapeshiftForm();
+        return (form == FORM_MOONKIN || form == FORM_CAT) && !PlayerbotAI::IsTank(bot);
+    }
+
+    bool CanRebirthOutOfForm(PlayerbotAI* botAI, Unit* corpse)
+    {
+        Player* bot = botAI->GetBot();
+        uint32 const spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", "rebirth")->Get();
+        SpellInfo const* spellInfo = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+        if (!corpse || !spellInfo ||
+            int32(bot->GetPower(POWER_MANA)) < spellInfo->CalcPowerCost(bot, spellInfo->GetSchoolMask()) ||
+            !botAI->CanCastSpell(spellId, corpse))
+            return false;
+
+        Spell* spell = new Spell(bot, spellInfo, TRIGGERED_IGNORE_SHAPESHIFT);
+        spell->m_targets.SetUnitTarget(corpse);
+        SpellCastResult const result = spell->CheckCast(true);
+        delete spell;
+
+        return result == SPELL_CAST_OK;
     }
 }
 
@@ -202,14 +227,32 @@ std::vector<NextAction> CastReviveAction::getPrerequisites()
 
 std::vector<NextAction> CastRebirthAction::getPrerequisites()
 {
-    return NextAction::merge({ NextAction("caster form") },
-                             ResurrectPartyMemberAction::getPrerequisites());
+    if (LeavesFormForRebirth(bot))
+        return {};
+
+    return { NextAction("caster form") };
+}
+
+bool CastRebirthAction::Execute(Event event)
+{
+    if (LeavesFormForRebirth(bot))
+        botAI->RemoveShapeshift();
+
+    return ResurrectPartyMemberAction::Execute(event);
 }
 
 bool CastRebirthAction::isUseful()
 {
     return CastSpellAction::isUseful() &&
            AI_VALUE2(float, "distance", GetTargetName()) <= sPlayerbotAIConfig.SpellDistance;
+}
+
+bool CastRebirthAction::isPossible()
+{
+    if (LeavesFormForRebirth(bot))
+        return CanRebirthOutOfForm(botAI, GetTarget());
+
+    return ResurrectPartyMemberAction::isPossible();
 }
 
 bool CastInnervateOnHealerAction::isPossible()
