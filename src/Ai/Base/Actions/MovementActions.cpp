@@ -2252,8 +2252,8 @@ bool TankFaceAction::Execute(Event /*event*/)
     float goodAngle2 = Position::NormalizeOrientation(averageAngle - M_PI * 3 / 5);
 
     // if dist < bot->GetMeleeRange(target) / 2, target will move backward
-    float dist = std::max(bot->GetExactDist(target), bot->GetMeleeRange(target) / 2) - bot->GetCombatReach() -
-                 target->GetCombatReach();
+    // GetNearPoint adds only the target's combat reach back.
+    float dist = std::max(bot->GetExactDist2d(target), bot->GetMeleeRange(target) / 2) - target->GetCombatReach();
     std::vector<Position> availablePos;
     float x, y, z;
     target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
@@ -2541,8 +2541,8 @@ bool SetBehindTargetAction::Execute(Event /*event*/)
     float goodAngle1 = Position::NormalizeOrientation(target->GetOrientation() + M_PI * 3 / 5);
     float goodAngle2 = Position::NormalizeOrientation(target->GetOrientation() - M_PI * 3 / 5);
 
-    float dist = std::max(bot->GetExactDist(target), bot->GetMeleeRange(target) / 2) - bot->GetCombatReach() -
-                 target->GetCombatReach();
+    // GetNearPoint adds only the target's combat reach back.
+    float dist = std::max(bot->GetExactDist2d(target), bot->GetMeleeRange(target) / 2) - target->GetCombatReach();
     std::vector<Position> availablePos;
     float x, y, z;
     target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
