@@ -8,6 +8,7 @@
 #include "BWLHelpers.h"
 #include "BWLMultipliers.h"
 #include "Playerbots.h"
+#include <algorithm>
 
 void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
@@ -140,6 +141,18 @@ void RaidBwlStrategy::AppendWyrmguardTankExclusions(GuidSet& exclusions)
     {
         if (wyrmguard != killTarget && owner && owner != bot)
             exclusions.insert(wyrmguard->GetGUID());
+    }
+
+    if (!hasOwn)
+        return;
+
+    // Krixix and other attackers must not take a tank off its own Wyrmguard.
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    for (ObjectGuid const guid : AI_VALUE(GuidVector, "attackers"))
+    {
+        if (std::none_of(wyrmguards.begin(), wyrmguards.end(),
+                         [guid](Unit const* wyrmguard) { return wyrmguard->GetGUID() == guid; }))
+            exclusions.insert(guid);
     }
 }
 

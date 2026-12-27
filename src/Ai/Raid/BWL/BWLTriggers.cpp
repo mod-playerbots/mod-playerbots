@@ -178,7 +178,7 @@ bool BwlDeathTalonWyrmguardTakeTrigger::IsActive()
         return bot->GetExactDist(wyrmguard) <= WYRMGUARD_TAKE_RANGE;
 
     Unit const* target = AI_VALUE(Unit*, "current target");
-    return !target || (IsPackWyrmguard(target) && IsAssignedToOtherTank(bot, target, owners));
+    return !target || !IsPackWyrmguard(target) || IsAssignedToOtherTank(bot, target, owners);
 }
 
 bool BwlDeathTalonWyrmguardTankSpreadTrigger::IsActive()
