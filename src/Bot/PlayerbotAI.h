@@ -232,6 +232,19 @@ enum ManaOilId
     SUPERIOR_MANA_OIL     = 22521
 };
 
+enum OffensivePotionId
+{
+    ITEM_INSANE_STRENGTH_POTION = 22828,
+    ITEM_HASTE_POTION           = 22838,
+    ITEM_DESTRUCTION_POTION     = 22839,
+    ITEM_INDESTRUCTIBLE_POTION  = 40093,
+    ITEM_POTION_OF_SPEED        = 40211,
+    ITEM_POTION_OF_WILD_MAGIC   = 40212
+};
+
+// The offensive potions that the bot's spec uses, best first. A tank uses its potion only before a counted pull.
+std::vector<uint32> const& GetOffensivePotionLadder(Player* bot, bool bySpec = false);
+
 enum class BotTypeNumber : uint8
 {
     ACTIVITY_TYPE_NUMBER = 1,
@@ -654,6 +667,8 @@ private:
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
     void UpdateAIGroupMaster();
+    // Gives the reaction engine the instance strategies that the combat or non-combat engine has, and no others.
+    void SyncReactionInstanceStrategies();
     Item* FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const;
     void ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const;
     Item* FindHighestRankPoison(bool deadly) const;

@@ -67,6 +67,16 @@ public:
     bool isUseful() override;
 };
 
+class UseOffensivePotion : public UseItemAction
+{
+public:
+    UseOffensivePotion(PlayerbotAI* botAI) : UseItemAction(botAI, "offensive potion") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool isPossible() override;
+};
+
 class UseHearthStone : public UseItemAction
 {
 public:

@@ -211,6 +211,7 @@ public:
     [[nodiscard]] std::vector<uint32> GetTokenRewardsFor(uint32 tokenId, Player const* bot) const;
     [[nodiscard]] bool IsRewardToken(ItemTemplate const* proto) const;
 
+    [[nodiscard]] static bool IsAllowedForLevelExpansion(uint32 itemId, uint32 level);
     [[nodiscard]] static bool IsInternalItem(ItemTemplate const* proto);
     [[nodiscard]] static bool IsValidItem(ItemTemplate const* proto);
     [[nodiscard]] static bool IsUsedBySkill(ItemTemplate const* proto, uint32 skillId);

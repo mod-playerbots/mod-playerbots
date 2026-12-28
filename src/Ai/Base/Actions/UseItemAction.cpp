@@ -7,6 +7,7 @@
 #include "UseItemAction.h"
 #include "AcceptQuestAction.h"
 #include "ChatHelper.h"
+#include "Creature.h"
 #include "Event.h"
 #include "ItemPackets.h"
 #include "ItemUsageValue.h"
@@ -14,7 +15,66 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "RaidPrePull.h"
 #include "ServerFacade.h"
+
+namespace
+{
+bool CanUseOnTheMove(ItemTemplate const* proto)
+{
+    if (proto->Class != ITEM_CLASS_CONSUMABLE)
+        return false;
+
+    constexpr uint32 brokenByMovement =
+        AURA_INTERRUPT_FLAG_MOVE | AURA_INTERRUPT_FLAG_TURNING | AURA_INTERRUPT_FLAG_NOT_SEATED;
+
+    bool hasSpell = false;
+    for (auto const& itemSpell : proto->Spells)
+    {
+        if (itemSpell.SpellId <= 0)
+            continue;
+
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(itemSpell.SpellId);
+        if (!spellInfo || spellInfo->CalcCastTime() || spellInfo->IsChanneled() ||
+            (spellInfo->AuraInterruptFlags & brokenByMovement))
+            return false;
+
+        hasSpell = true;
+    }
+
+    return hasSpell;
+}
+
+Item* FindOffensivePotion(Player* bot)
+{
+    for (uint32 itemId : GetOffensivePotionLadder(bot))
+    {
+        Item* potion = bot->GetItemByEntry(itemId);
+        if (potion && bot->CanUseItem(potion) == EQUIP_ERR_OK)
+            return potion;
+    }
+
+    return nullptr;
+}
+
+bool IsFightingBoss(Player* bot)
+{
+    for (auto const& [guid, combatRef] : bot->GetCombatManager().GetPvECombatRefs())
+    {
+        Creature* creature = combatRef->GetOther(bot)->ToCreature();
+        if (creature && (creature->IsDungeonBoss() || creature->isWorldBoss()))
+            return true;
+    }
+
+    return false;
+}
+
+bool SavesPotionForDamage(Player* bot)
+{
+    return sPlayerbotAIConfig.OffensivePotions && PlayerbotAI::IsDps(bot) && IsFightingBoss(bot) &&
+           FindOffensivePotion(bot);
+}
+}  // namespace
 
 static constexpr uint32 SPELL_LEARNING_1 = 483;
 static constexpr uint32 SPELL_LEARNING_2 = 55884;
@@ -155,7 +215,8 @@ bool UseItemAction::UseItem(Item* item, ObjectGuid goGuid, Item* itemTarget, Uni
     if (bot->CanUseItem(item) != EQUIP_ERR_OK)
         return false;
 
-    if (bot->IsNonMeleeSpellCast(false))
+    // Skip the autorepeat slot: Auto Shot and wand Shoot stay in it between shots.
+    if (bot->IsNonMeleeSpellCast(false, false, true))
         return false;
 
     uint8 bagIndex = item->GetBagSlot();
@@ -307,7 +368,7 @@ bool UseItemAction::UseItem(Item* item, ObjectGuid goGuid, Item* itemTarget, Uni
     bot->ClearUnitState(UNIT_STATE_CHASE);
     bot->ClearUnitState(UNIT_STATE_FOLLOW);
 
-    if (bot->isMoving())
+    if (bot->isMoving() && !CanUseOnTheMove(itemProto))
     {
         bot->StopMoving();
         botAI->SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
@@ -533,9 +594,30 @@ bool UseItemAction::isPossible() { return getName() == "use" || AI_VALUE2(uint32
 
 bool UseSpellItemAction::isUseful() { return AI_VALUE2(bool, "spell cast useful", getName()); }
 
-bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId(); }
 
-bool UseManaPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseManaPotion::isUseful()
+{
+    return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId() && !SavesPotionForDamage(bot);
+}
+
+bool UseOffensivePotion::Execute(Event /*event*/)
+{
+    Item* potion = FindOffensivePotion(bot);
+    return potion && UseItemAuto(potion);
+}
+
+bool UseOffensivePotion::isUseful()
+{
+    return AI_VALUE2(bool, "combat", "self target") || IsRaidPrePullPotionDue(botAI);
+}
+
+bool UseOffensivePotion::isPossible()
+{
+    Item* potion = FindOffensivePotion(bot);
+    return potion &&
+           !bot->GetSpellHistory()->HasCooldown(potion->GetTemplate()->Spells[0].SpellId, potion->GetEntry());
+}
 
 bool UseHearthStone::Execute(Event event)
 {

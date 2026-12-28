@@ -6,16 +6,17 @@
 
 #include "ReadyCheckAction.h"
 #include "Event.h"
+#include "ObjectAccessor.h"
 #include "Playerbots.h"
+#include "RaidWaitingPlaces.h"
 #include <memory>
 #include <mutex>
 #include <vector>
 
-static void SendReadyConfirm(Player* bot)
+void SendReadyCheckReply(Player* bot, bool ready)
 {
     WorldPacket packet(MSG_RAID_READY_CHECK);
-    packet << bot->GetGUID();
-    packet << uint8(1);
+    packet << uint8(ready ? 1 : 0);
     bot->GetSession()->HandleRaidReadyCheckOpcode(packet);
 }
 
@@ -168,6 +169,8 @@ bool ReadyCheckAction::Execute(Event event)
         if (player == bot->GetGUID())
             return false;
 
+        OnRaidReadyCheck(bot, ObjectAccessor::FindPlayer(player));
+
         // Defer the ready reply until buffs are topped off.
         if (sPlayerbotAIConfig.ForceRebuffOnReadyCheck && !bot->IsInCombat() &&
             botAI->HasStrategy("force rebuff", BOT_STATE_NON_COMBAT))
@@ -237,7 +240,8 @@ bool ReadyCheckAction::ReadyCheck()
 {
     ReportReadinessToMaster();
 
-    SendReadyConfirm(bot);
+    if (!AnswerRaidReadyCheck(botAI))
+        SendReadyCheckReply(bot, true);
 
     botAI->forceRebuff.End();
 
@@ -268,8 +272,8 @@ bool ReadyReplyAction::isUseful()
 
 bool ReadyReplyAction::Execute(Event /*event*/)
 {
-    if (botAI->forceRebuff.ShouldReplyToReadyCheck())
-        SendReadyConfirm(bot);
+    if (botAI->forceRebuff.ShouldReplyToReadyCheck() && !AnswerRaidReadyCheck(botAI))
+        SendReadyCheckReply(bot, true);
 
     botAI->forceRebuff.End();
     return true;
