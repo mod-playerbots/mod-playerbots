@@ -990,15 +990,6 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     if (HoldForLoot(data))
         return false;
 
-    if (botAI->rpgInfo.HasStatusPersisted(questStayTime + data.longestTravelTime))
-    {
-        botAI->lowPriorityQuest.insert(questId);
-        botAI->RecordQuestAbandoned(questId, QuestAbandonReason::NoProgress);
-        LOG_DEBUG("playerbots", "[New RPG] {} marked as abandoned quest {} (quest budget)", bot->GetName(), questId);
-        botAI->rpgInfo.ChangeToIdle();
-        return true;
-    }
-
     if (data.pos == WorldPosition())
     {
         if (!SelectObjectiveSpawn(data))

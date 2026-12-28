@@ -225,6 +225,23 @@ bool TellRpgStatusAction::Execute(Event event)
     return false;
 }
 
+bool NewRpgStatusUpdateAction::HasQuestProgress(uint32 questId) const
+{
+    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+    auto const it = bot->getQuestStatusMap().find(questId);
+    if (!quest || it == bot->getQuestStatusMap().end())
+        return false;
+
+    QuestStatusData const& status = it->second;
+    for (uint32 i = 0; i < QUEST_OBJECTIVES_COUNT; ++i)
+        if (quest->RequiredNpcOrGoCount[i] && status.CreatureOrGOCount[i])
+            return true;
+    for (uint32 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
+        if (quest->RequiredItemCount[i] && status.ItemCount[i])
+            return true;
+    return false;
+}
+
 bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
 {
     NewRpgInfo& info = botAI->rpgInfo;
@@ -287,6 +304,13 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             auto const& data = std::get<NewRpgInfo::DoQuest>(info.data);
             if (info.HasStatusPersisted(statusDoQuestDuration + data.longestTravelTime))
             {
+                if (bot->GetQuestStatus(data.questId) == QUEST_STATUS_INCOMPLETE && !HasQuestProgress(data.questId))
+                {
+                    botAI->lowPriorityQuest.insert(data.questId);
+                    botAI->RecordQuestAbandoned(data.questId, QuestAbandonReason::NoProgress);
+                    LOG_DEBUG("playerbots", "[New RPG] {} marked as abandoned quest {} (quest budget)", bot->GetName(),
+                              data.questId);
+                }
                 info.ChangeToIdle();
                 return true;
             }

@@ -98,8 +98,6 @@ protected:
     // The quest giver search covers 80 yd on each tick. After this time, the ender is not there.
     const uint32 enderWaitTime = 30 * IN_MILLISECONDS;
     const uint32 writeOffTime = poiStayTime;
-    // The time limit for the full quest. The spawn rotation has no end of its own.
-    const uint32 questStayTime = 30 * MINUTE * IN_MILLISECONDS;
     const uint32 scanInterval = 2 * IN_MILLISECONDS;
     const float objectiveScanRange = 150.0f;
     uint32 lastExecuteMs = 0;

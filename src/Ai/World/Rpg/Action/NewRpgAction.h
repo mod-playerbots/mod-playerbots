@@ -55,6 +55,9 @@ public:
     bool Execute(Event event) override;
 
 protected:
+    // True when any objective of the quest has a count above zero.
+    bool HasQuestProgress(uint32 questId) const;
+
     // static NewRpgStatusTransitionProb transitionMat;
     const int32 statusWanderNpcDuration = 5 * MINUTE  * IN_MILLISECONDS ;
     const int32 statusWanderRandomDuration = 5 * MINUTE  * IN_MILLISECONDS ;
