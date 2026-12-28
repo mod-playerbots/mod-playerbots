@@ -44,8 +44,7 @@ bool IsEncounterInProgress(Player* bot, uint32 mapId);
 bool IsBossInProgress(WorldObject* object, uint32 mapId, uint32 bossId);
 // The lowest bossId on mapId that is IN_PROGRESS, if any.
 std::optional<uint32> GetBossInProgress(Player* bot, uint32 mapId);
-// A living healer fighting on foot in any raid's boss encounter. It stays in its combat engine
-// without a target, since the non-combat engine has no shields, mana cooldowns, or potions.
+// Drop target and the engine switch must both ask this, or a healer flips engines every tick.
 bool IsHealerInRaidEncounter(Player* bot);
 
 // Class Roles
