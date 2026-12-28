@@ -621,8 +621,9 @@ float KaelthasSunstriderKeepMeleeOffCapernianMultiplier::GetValueInEncounter(Act
         0.0f : 1.0f;
 }
 
-// In the weapons phase, the main tank holds Devastation away from the raid and must not pull any
-// other weapon to it. It may taunt the axe back, but it uses no AoE taunt or AoE threat.
+// Until the transition into phase 3 ends, the main tank holds Devastation away from the raid and
+// must not pull any other weapon to it. It may taunt the axe back, but it uses no AoE taunt or AoE
+// threat.
 float KaelthasSunstriderManageWeaponTankingMultiplier::GetValueInEncounter(Action* action)
 {
     bool const isTaunt = IsTauntAction(bot, action);
@@ -633,7 +634,11 @@ float KaelthasSunstriderManageWeaponTankingMultiplier::GetValueInEncounter(Actio
         return 1.0f;
 
     Unit* kaelthas = GetEncounterBoss();
-    if (!kaelthas || GetKaelthasTkPhase(kaelthas) != PHASE_WEAPONS)
+    if (!kaelthas)
+        return 1.0f;
+
+    uint32 const phase = GetKaelthasTkPhase(kaelthas);
+    if (phase != PHASE_WEAPONS && phase != PHASE_TRANSITION)
         return 1.0f;
 
     // Challenging Shout and Challenging Roar target the axe but taunt every weapon nearby.
@@ -831,7 +836,8 @@ float KaelthasSunstriderSuppressAdvisorTankAoeThreatMultiplier::GetValueInEncoun
         isNearOtherAdvisor(AI_VALUE(Unit*, "current target")) ? 0.0f : 1.0f;
 }
 
-// Only the legendary weapons can be taunted. Kael, his advisors, and Phoenixes are immune.
+// Only the legendary weapons can be taunted, and tanks hold them until the transition into phase 3
+// ends. Kael, his advisors, and Phoenixes are immune.
 float KaelthasSunstriderDisableUselessTauntsMultiplier::GetValueInEncounter(Action* action)
 {
     if (!IsTauntAction(bot, action))
@@ -840,7 +846,11 @@ float KaelthasSunstriderDisableUselessTauntsMultiplier::GetValueInEncounter(Acti
     // A bot that was just resurrected may not be on Kael's threat list yet. Until it is, it can't
     // find him or tell the phase, so let it taunt in case the weapons are up.
     Unit* kaelthas = GetEncounterBoss();
-    return kaelthas && GetKaelthasTkPhase(kaelthas) != PHASE_WEAPONS ? 0.0f : 1.0f;
+    if (!kaelthas)
+        return 1.0f;
+
+    uint32 const phase = GetKaelthasTkPhase(kaelthas);
+    return phase == PHASE_WEAPONS || phase == PHASE_TRANSITION ? 1.0f : 0.0f;
 }
 
 float KaelthasSunstriderStaySpreadDuringGravityLapseMultiplier::GetValueInEncounter(Action* action)
