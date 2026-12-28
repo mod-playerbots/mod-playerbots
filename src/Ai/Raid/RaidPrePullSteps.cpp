@@ -91,8 +91,9 @@ constexpr StepRow STEP_ROWS[] = {
 };
 
 constexpr uint32 ROW_COUNT = static_cast<uint32>(std::size(STEP_ROWS));
-constexpr uint32 LONG_CAST_DONE = 1u << ROW_COUNT;
-static_assert(ROW_COUNT + 1 <= 32, "one bit per step row");
+constexpr uint32 POTION_DONE = 1u << ROW_COUNT;
+constexpr uint32 LONG_CAST_DONE = 1u << (ROW_COUNT + 1);
+static_assert(ROW_COUNT + 2 <= 32, "one bit per step row");
 
 bool StepOff(RaidPrePullJob const& job, Step step) { return job.stepsOff & StepBit(step); }
 
@@ -182,6 +183,11 @@ LongCast ReadLongCast(PlayerbotAI* botAI, RaidPrePullState const& state, RaidPre
 
     cast.castMs = info->CalcCastTime(bot);
     return cast.castMs ? cast : LongCast();
+}
+
+bool DrinksPotion(Player* bot, RaidPrePullJob const& job)
+{
+    return sPlayerbotAIConfig.OffensivePotions && !StepOff(job, Step::Potion) && PlayerbotAI::IsDps(bot);
 }
 
 bool ArmyWakesBoss(Player* bot, RaidPrePullState const& state, RaidPrePullJob const& job)
@@ -293,6 +299,16 @@ bool CastThreatSpell(PlayerbotAI* botAI, RaidPrePullBot& record)
 }
 }  // namespace
 
+bool IsRaidPrePullPotionDue(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    RaidPrePullState* state = FindRaidPrePull(bot);
+    RaidPrePullBot const* record = RecordOf(bot, state);
+    return record && state->phase == RaidPrePullPhase::Counting && !(record->stepsDone & POTION_DONE) &&
+           DrinksPotion(bot, record->job) &&
+           WindowOf(Step::Potion, ReadLongCast(botAI, *state, record->job).castMs).Holds(state->UntilZeroMs());
+}
+
 bool RaidPrePullStepTrigger::IsActive()
 {
     RaidPrePullState* state = TickRaidPrePull(botAI);
@@ -315,6 +331,10 @@ bool RaidPrePullStepTrigger::IsActive()
         if (!(record->stepsDone & (1u << row)) && RowFits(bot, *state, STEP_ROWS[row], record->job) &&
             RowWindow(STEP_ROWS[row], cast.castMs).Holds(until))
             return true;
+
+    if (!(record->stepsDone & POTION_DONE) && DrinksPotion(bot, record->job) &&
+        WindowOf(Step::Potion, cast.castMs).Holds(until))
+        return true;
 
     return !(record->stepsDone & LONG_CAST_DONE) && WindowOf(Step::LongCast, cast.castMs).Holds(until);
 }
@@ -348,6 +368,14 @@ bool RaidPrePullStepAction::Execute(Event /*event*/)
             continue;
 
         record->stepsDone |= 1u << row;
+        return true;
+    }
+
+    if (!(record->stepsDone & POTION_DONE) && DrinksPotion(bot, record->job) &&
+        WindowOf(Step::Potion, cast.castMs).Holds(until) &&
+        botAI->DoSpecificAction("offensive potion", Event(), true))
+    {
+        record->stepsDone |= POTION_DONE;
         return true;
     }
 

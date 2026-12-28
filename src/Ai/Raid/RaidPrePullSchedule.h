@@ -85,6 +85,7 @@ enum class Step : std::uint8_t
     TankCare,
     MirrorImage,
     Redirect,
+    Potion,
     LongCast,
     OwnBuff
 };
@@ -99,6 +100,7 @@ struct Window
     constexpr bool Holds(std::int32_t untilZeroMs) const { return untilZeroMs <= openMs && untilZeroMs >= closeMs; }
 };
 
+constexpr std::int32_t POTION_BEFORE_CAST_MS = 700;
 constexpr std::int32_t BUFF_BEFORE_CAST_MS = 2300;
 constexpr std::int32_t GLOBAL_COOLDOWN_MS = 1500;
 
@@ -136,6 +138,8 @@ constexpr Window WindowOf(Step step, std::uint32_t longCastMs = 0)
             return BeforeCast({3000, 1000}, longCastMs);
         case Step::Redirect:
             return {3000, 500};
+        case Step::Potion:
+            return {longCastMs ? std::max(1500, CastStartMs(longCastMs) + POTION_BEFORE_CAST_MS) : 1500, 200};
         case Step::LongCast:
             return longCastMs ? Window{CastStartMs(longCastMs), 0} : Window{-1, 0};
         case Step::OwnBuff:

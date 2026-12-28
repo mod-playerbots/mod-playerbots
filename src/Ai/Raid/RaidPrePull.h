@@ -99,6 +99,7 @@ RaidPrePullConfig const* RaidPrePullConfigFor(uint32 mapId);
 RaidPrePullState* TickRaidPrePull(PlayerbotAI* botAI);
 RaidPrePullState* FindRaidPrePull(Player* bot);
 std::optional<RaidPrePullClock> GetRaidPrePullClock(Player* bot);
+bool IsRaidPrePullPotionDue(PlayerbotAI* botAI);
 
 std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force);
 std::string RaidPrePullCancel(Player* leader);

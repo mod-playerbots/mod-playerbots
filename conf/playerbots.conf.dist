@@ -545,7 +545,7 @@ Playerbots.ForceRebuffOnReadyCheck = 0
 Playerbots.ForceRebuffMarginSecs = 60
 
 # Let raid bots prepare in the last seconds before a boss fight. They use Army of the Dead, totems, Mirror Image,
-# Misdirection, Tricks of the Trade and their own buffs, and put shields and heals on the main tank.
+# Misdirection, Tricks of the Trade, a potion and their own buffs, and put shields and heals on the main tank.
 # Long casts hit the boss just after the tank has him. The raid leader or an assistant starts it with a raid
 # warning. Raid chat and party chat work too:
 #   /rw pull 10          count down from 10 seconds (3 to 30), the main tank bot pulls at zero
@@ -604,6 +604,8 @@ Playerbots.AltMaintenanceKeyring = 1
 # Enable/Disable offensive potions for DPS bots
 # When a bot gets potions, a DPS bot also gets the best offensive potion for its spec and level.
 # The bot drinks one in each dungeon boss or world boss fight.
+# With Playerbots.RaidPrePull, it also drinks one just before zero when the raid counts down a pull. The cooldown
+# of that potion starts at once, so the bot can still drink one in the fight.
 # The core does not flag some dungeon bosses as bosses. The bot does not drink in those fights.
 # The potion is a DPS cooldown: a raid strategy that holds DPS cooldowns also holds the potion.
 # The game permits one potion per fight. Thus the bot cannot drink a mana or healing potion in the same fight.

@@ -15,6 +15,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "RaidPrePull.h"
 #include "ServerFacade.h"
 
 namespace
@@ -606,7 +607,10 @@ bool UseOffensivePotion::Execute(Event /*event*/)
     return potion && UseItemAuto(potion);
 }
 
-bool UseOffensivePotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseOffensivePotion::isUseful()
+{
+    return AI_VALUE2(bool, "combat", "self target") || IsRaidPrePullPotionDue(botAI);
+}
 
 bool UseOffensivePotion::isPossible()
 {
