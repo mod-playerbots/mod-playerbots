@@ -423,9 +423,12 @@ WorldObject* NewRpgDoQuestAction::ScanEntryObjectives(NewRpgInfo::DoQuest const&
 
 WorldObject* NewRpgDoQuestAction::ScanItemObjective(NewRpgInfo::DoQuest const& data, float scanRange) const
 {
-    std::vector<int32> const* craftSources = nullptr;
-    if (!sTravelMgr.GetQuestCraftReagents(data.questId, uint32(data.objectiveIdx) - QUEST_OBJECTIVES_COUNT).empty())
-        craftSources = &sTravelMgr.GetQuestObjectiveEntries(data.questId, 1u << data.objectiveIdx);
+    std::vector<QuestCraftReagent> const& reagents =
+        sTravelMgr.GetQuestCraftReagents(data.questId, uint32(data.objectiveIdx) - QUEST_OBJECTIVES_COUNT);
+    bool const reagentShort = std::any_of(reagents.begin(), reagents.end(), [this](QuestCraftReagent const& reagent)
+                                          { return bot->GetItemCount(reagent.item, false) < reagent.count; });
+    std::vector<int32> const* craftSources =
+        reagentShort ? &sTravelMgr.GetQuestObjectiveEntries(data.questId, 1u << data.objectiveIdx) : nullptr;
 
     WorldObject* nearest = nullptr;
     float nearestDist = scanRange;
