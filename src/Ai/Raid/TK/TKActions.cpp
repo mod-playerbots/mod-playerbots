@@ -2562,8 +2562,12 @@ bool KaelthasSunstriderSpreadOutInMidairAction::Execute(Event /*event*/)
     return HoverAndSpread();
 }
 
+// The drop is a jump spline with the timing of a free fall. Clients are told that the bot can't fly
+// anymore only once it lands, because telling them in midair may put it straight on the ground.
 bool KaelthasSunstriderSpreadOutInMidairAction::DropToGround()
 {
+    // The falling flag marks a drop in progress. Bots have to clear it themselves when they land,
+    // because otherwise only a client does.
     if (bot->HasUnitMovementFlag(MOVEMENTFLAG_FALLING))
     {
         if (!bot->movespline->Finalized())
@@ -2577,40 +2581,72 @@ bool KaelthasSunstriderSpreadOutInMidairAction::DropToGround()
         return true;
     }
 
-    if (!bot->movespline->Finalized())
+    if (!bot->IsFlying() && !bot->CanFly())
         return false;
 
-    float const x = bot->GetPositionX();
-    float const y = bot->GetPositionY();
+    bot->StopMoving();
+
+    // A spline that goes straight down turns the bot to face north, so land slightly ahead of it.
+    constexpr float forwardOffset = 0.2f;
+    float const orientation = bot->GetOrientation();
+    float const x = bot->GetPositionX() + std::cos(orientation) * forwardOffset;
+    float const y = bot->GetPositionY() + std::sin(orientation) * forwardOffset;
     float const floorZ = bot->GetMapHeight(x, y, bot->GetPositionZ(), true, MAX_FALL_DISTANCE);
 
-    if (floorZ <= INVALID_HEIGHT)
-        return false;
+    bot->RemoveUnitMovementFlag(
+        MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY | MOVEMENTFLAG_FLYING);
 
     float const heightAboveFloor = bot->GetPositionZ() - floorZ;
-    if (heightAboveFloor <= 1.0f && !bot->IsFlying() && !bot->CanFly())
-        return false;
-
-    if (bot->IsFlying() || bot->CanFly())
+    if (floorZ > INVALID_HEIGHT && heightAboveFloor > 1.0f)
     {
-        bot->RemoveUnitMovementFlag(
-            MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY | MOVEMENTFLAG_FLYING);
+        bot->AddUnitMovementFlag(MOVEMENTFLAG_FALLING);
 
-        if (!bot->IsRooted())
-            bot->SendMovementFlagUpdate();
+        // With this value for both the average and the upward speed, the jump is a free fall from
+        // rest.
+        float const speed = std::sqrt(
+            static_cast<float>(Movement::gravity) * heightAboveFloor / 2.0f);
+        bot->GetMotionMaster()->Clear();
+        bot->GetMotionMaster()->MoveJump(x, y, floorZ, speed, speed);
+
+        return true;
     }
 
-    if (heightAboveFloor <= 0.5f)
-        return false;
+    if (!bot->IsRooted())
+        bot->SendMovementFlagUpdate();
 
-    bot->GetMotionMaster()->Clear();
-    bot->GetMotionMaster()->MoveFall();
-
-    return true;
+    return false;
 }
 
 bool KaelthasSunstriderSpreadOutInMidairAction::HoverAndSpread()
 {
+    // Each bot turns its push up to 11.5° either way, so that bots pushed apart by the same players
+    // don't all move along the same line.
+    constexpr float maxAimBias = 0.20f;
+
+    // The knockback is a single spline up and back down, so stop the bot at the peak, halfway
+    // through, before it spreads out. Until then, leave the knockback's movement generator alone,
+    // because Attack can stop a moving bot that doesn't have one.
+    if (bot->IsOnParabolicSpline())
+    {
+        if (bot->movespline->timePassed() < bot->movespline->Duration() / 2)
+            return false;
+
+        bot->StopMoving();
+        _aimBias = frand(-maxAimBias, maxAimBias);
+
+        // A bot thrown above the hover heights glides down. Others stay at the height they reached.
+        // Each glide ends at its own height, or else most of the raid would stop at the max.
+        _glideHeading.reset();
+        float const peakFloorZ = bot->GetMapHeight(
+            bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), true, MAX_FALL_DISTANCE);
+        if (bot->GetPositionZ() - peakFloorZ > GRAVITY_LAPSE_MAX_HOVER_HEIGHT)
+        {
+            _glideHeading = bot->GetOrientation();
+            _glideEndHeight =
+                frand(GRAVITY_LAPSE_MIN_HOVER_HEIGHT, GRAVITY_LAPSE_MAX_HOVER_HEIGHT);
+        }
+    }
+
     if (!bot->IsFlying() || !bot->CanFly())
     {
         bot->AddUnitMovementFlag(
@@ -2620,51 +2656,14 @@ bool KaelthasSunstriderSpreadOutInMidairAction::HoverAndSpread()
             bot->SendMovementFlagUpdate();
     }
 
+    // MoveTo refuses to move a bot that still has the knockback's movement generator.
     MotionMaster* motionMaster = bot->GetMotionMaster();
     if (motionMaster->GetMotionSlotType(MOTION_SLOT_CONTROLLED) != NULL_MOTION_TYPE)
         motionMaster->MovementExpiredOnSlot(MOTION_SLOT_CONTROLLED);
 
-    auto const roll = [](uint32 value, uint32 salt)
-    {
-        uint32 hash = value + salt;
-        hash ^= hash >> 16;
-        hash *= 0x85EBCA6Bu;
-        hash ^= hash >> 13;
-        hash *= 0xC2B2AE35u;
-        hash ^= hash >> 16;
-        return (hash >> 8) / static_cast<float>(1 << 24);
-    };
-
-    Aura const* lapse = bot->GetAura(Id(TkSpells::SPELL_GRAVITY_LAPSE_AURA));
-    if (!lapse)
-        return false;
-
-    uint32 const seed = bot->GetGUID().GetCounter() ^ static_cast<uint32>(lapse->GetApplyTime());
-
-    constexpr uint32 heightSalt = 1u;
-    float const desiredHeight = GRAVITY_LAPSE_MIN_HOVER_HEIGHT + roll(seed, heightSalt) *
-        (GRAVITY_LAPSE_MAX_HOVER_HEIGHT - GRAVITY_LAPSE_MIN_HOVER_HEIGHT);
-
-    // Each bot waits 0.25 to 1.6s after it is lifted before it starts to spread out, which makes
-    // the movement look better.
-    constexpr int32 minReactionMs = 250;
-    constexpr int32 maxReactionMs = 1600;
-    constexpr uint32 reactionSalt = 2u;
-    int32 const reactionDelayMs = minReactionMs + static_cast<int32>(roll(seed, reactionSalt) *
-        (maxReactionMs - minReactionMs));
-
-    if (lapse->GetMaxDuration() - lapse->GetDuration() < reactionDelayMs)
-        return false;
-
     Group* group = bot->GetGroup();
     if (!group)
         return false;
-
-    // Each bot turns its push up to 11.5° either way, so that bots pushed apart by the same players
-    // don't all move along the same line.
-    constexpr float maxAimBias = 0.20f;
-    constexpr uint32 aimSalt = 3u;
-    float const aimBias = (roll(seed, aimSalt) * 2.0f - 1.0f) * maxAimBias;
 
     float const botX = bot->GetPositionX();
     float const botY = bot->GetPositionY();
@@ -2672,25 +2671,42 @@ bool KaelthasSunstriderSpreadOutInMidairAction::HoverAndSpread()
 
     float pushX = 0.0f;
     float pushY = 0.0f;
-    float pushZ = 0.0f;
     float closestDist = std::numeric_limits<float>::max();
+    Player* nearestHealer = nullptr;
+    Player* secondHealer = nullptr;
 
+    // The push is flat. If bots pushed each other up and down too, they would pile up at the min
+    // and max heights.
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
         if (!member || member == bot || !member->IsAlive() || !bot->IsInMap(member))
             continue;
 
-        float const distToMember = bot->GetExactDist(member);
+        if (PlayerbotAI::IsHeal(member))
+        {
+            if (!nearestHealer || bot->GetExactDist(member) < bot->GetExactDist(nearestHealer))
+            {
+                secondHealer = nearestHealer;
+                nearestHealer = member;
+            }
+            else if (!secondHealer || bot->GetExactDist(member) < bot->GetExactDist(secondHealer))
+            {
+                secondHealer = member;
+            }
+        }
+
+        float const distToMember = bot->GetExactDist2d(member);
         closestDist = std::min(closestDist, distToMember);
         if (distToMember >= GRAVITY_LAPSE_SPREAD_DISTANCE)
             continue;
 
         float const violation = GRAVITY_LAPSE_SPREAD_DISTANCE - distToMember;
 
+        // Bots straight above or below each other each pick their own direction.
         if (distToMember < 0.1f)
         {
-            float const bearing = bot->GetAngle(member) + M_PI;
+            float const bearing = _aimBias / maxAimBias * static_cast<float>(M_PI);
             pushX += std::cos(bearing) * violation;
             pushY += std::sin(bearing) * violation;
             continue;
@@ -2698,31 +2714,25 @@ bool KaelthasSunstriderSpreadOutInMidairAction::HoverAndSpread()
 
         pushX += (botX - member->GetPositionX()) / distToMember * violation;
         pushY += (botY - member->GetPositionY()) / distToMember * violation;
-        pushZ += (botZ - member->GetPositionZ()) / distToMember * violation;
     }
 
     float const floorZ = bot->GetMapHeight(botX, botY, botZ, true, MAX_FALL_DISTANCE);
     if (floorZ <= INVALID_HEIGHT)
         return false;
 
-    float const cosBias = std::cos(aimBias);
-    float const sinBias = std::sin(aimBias);
+    float const cosBias = std::cos(_aimBias);
+    float const sinBias = std::sin(_aimBias);
     float const biasedPushX = pushX * cosBias - pushY * sinBias;
     pushY = pushX * sinBias + pushY * cosBias;
     pushX = biasedPushX;
-
-    // How strongly a bot is pulled back to its hover height, as a share of how far off it is.
-    constexpr float heightPull = 0.35f;
-    pushZ += (desiredHeight - (botZ - floorZ)) * heightPull;
 
     Unit* kaelthas = GetTkBoss(bot, TkBosses::DATA_KAELTHAS_SUNSTRIDER);
     if (!kaelthas)
         return false;
 
-    // Bots move sideways away from any Nether Vapor within 12 yd and keep their hover height. The
-    // distance is measured flat, so that no bot is above a vapor when Gravity Lapse ends and falls
-    // onto it. A vapor pushes twice as hard as a player, so a bot between the two moves away from
-    // the vapor.
+    // Bots move away from any Nether Vapor within 12 yd. The distance is measured flat, so that no
+    // bot is above a vapor when Gravity Lapse ends and falls onto it. A vapor pushes twice as hard
+    // as a player, so a bot between the two moves away from the vapor.
     constexpr float vaporPushWeight = 2.0f;
     bool isNearVapor = false;
     for (Unit* vapor : GetTkAdds(botAI, TkNpcs::NPC_NETHER_VAPOR))
@@ -2741,54 +2751,162 @@ bool KaelthasSunstriderSpreadOutInMidairAction::HoverAndSpread()
         pushY += std::sin(bearing) * push;
     }
 
-    float const anchorX = kaelthas->GetPositionX();
-    float const anchorY = kaelthas->GetPositionY();
-    float const anchorDist = bot->GetExactDist2d(anchorX, anchorY);
-
-    if (anchorDist > GRAVITY_LAPSE_MAX_KAELTHAS_DISTANCE)
+    Position const anchor = GetNearestAnchor(kaelthas);
+    float const anchorDist = bot->GetExactDist2d(anchor);
+    if (anchorDist > GRAVITY_LAPSE_MAX_ANCHOR_DISTANCE)
     {
-        float const pull = anchorDist - GRAVITY_LAPSE_MAX_KAELTHAS_DISTANCE;
-        pushX += (anchorX - botX) / anchorDist * pull;
-        pushY += (anchorY - botY) / anchorDist * pull;
+        float const pull = anchorDist - GRAVITY_LAPSE_MAX_ANCHOR_DISTANCE;
+        pushX += (anchor.GetPositionX() - botX) / anchorDist * pull;
+        pushY += (anchor.GetPositionY() - botY) / anchorDist * pull;
     }
 
-    // A bot clear of Nether Beam's jumps and of every Nether Vapor skips any push under 4 yd.
+    // Lean toward the second-nearest healer when that healer is too far away, so that each bot
+    // stays in range of two. Staying clear of Nether Beam's jumps comes first, or else the raid
+    // would bunch up when few healers are alive. The lean starts at minMoveDistance because bots
+    // skip smaller pushes.
     constexpr float minMoveDistance = 4.0f;
+    Player* healer = secondHealer ? secondHealer : nearestHealer;
+    if (healer && closestDist > NETHER_BEAM_HAZARD_RADIUS &&
+        bot->GetExactDist(healer) > GRAVITY_LAPSE_HEALER_DISTANCE)
+    {
+        constexpr float maxLean = 12.0f;
+        float const lean = std::min(
+            bot->GetExactDist(healer) - GRAVITY_LAPSE_HEALER_DISTANCE + minMoveDistance,
+            maxLean);
+        float const bearing = bot->GetAngle(healer);
+        pushX += std::cos(bearing) * lean;
+        pushY += std::sin(bearing) * lean;
+    }
+
+    // Crowded bots drift south, where the room is open. South is toward negative X.
+    constexpr float southDrift = 4.0f;
+    constexpr float crowdedDistance = GRAVITY_LAPSE_SPREAD_DISTANCE - 2.0f;
+    if (closestDist < crowdedDistance &&
+        botX > kaelthas->GetPositionX() - GRAVITY_LAPSE_ANCHOR_LINE_LENGTH)
+    {
+        pushX -= southDrift;
+    }
+
+    // MoveInMidair ignores moves of 1 yd or less, so the glide is over once the bot is that close
+    // to its end height.
+    if (_glideHeading)
+    {
+        if (botZ - floorZ > _glideEndHeight + 1.0f)
+            return GlideDown(kaelthas, pushX, pushY, isNearVapor, floorZ + _glideEndHeight);
+
+        _glideHeading.reset();
+    }
+
+    // A bot clear of Nether Beam's jumps and of every Nether Vapor skips any push under 4 yd,
+    // unless it is too low.
     if (closestDist > NETHER_BEAM_CLEARANCE && !isNearVapor &&
-        std::sqrt(pushX * pushX + pushY * pushY + pushZ * pushZ) < minMoveDistance)
+        botZ - floorZ >= GRAVITY_LAPSE_MIN_HOVER_HEIGHT &&
+        std::hypot(pushX, pushY) < minMoveDistance)
     {
         return false;
     }
 
     // A bot covers 40% of its push in each move, so the raid spreads out over several moves.
     constexpr float stepFraction = 0.4f;
-    float targetX = botX + pushX * stepFraction;
-    float targetY = botY + pushY * stepFraction;
-    float targetZ = botZ + pushZ * stepFraction;
-
+    float const targetX = botX + pushX * stepFraction;
+    float const targetY = botY + pushY * stepFraction;
     float const targetFloorZ = bot->GetMapHeight(
-        targetX, targetY, targetZ, true, MAX_FALL_DISTANCE);
+        targetX, targetY, botZ, true, MAX_FALL_DISTANCE);
     if (targetFloorZ <= INVALID_HEIGHT ||
         !IsOverRoomFloor(targetX, targetY, targetFloorZ, kaelthas->GetPositionZ()))
     {
         return false;
     }
 
-    targetZ = std::clamp(
-        targetZ, targetFloorZ + GRAVITY_LAPSE_MIN_HOVER_HEIGHT,
+    float const targetZ = std::clamp(
+        botZ, targetFloorZ + GRAVITY_LAPSE_MIN_HOVER_HEIGHT,
         targetFloorZ + GRAVITY_LAPSE_MAX_HOVER_HEIGHT);
 
+    return MoveInMidair(targetX, targetY, targetZ);
+}
+
+// Return the point nearest the bot on the line running south from Kael. The raid spreads out around
+// that line instead of around Kael, because the room is open to the south but not to the north.
+Position KaelthasSunstriderSpreadOutInMidairAction::GetNearestAnchor(Unit* kaelthas) const
+{
+    float const kaelthasX = kaelthas->GetPositionX();
+    float const x = std::clamp(
+        bot->GetPositionX(), kaelthasX - GRAVITY_LAPSE_ANCHOR_LINE_LENGTH, kaelthasX);
+    return Position(x, kaelthas->GetPositionY(), kaelthas->GetPositionZ());
+}
+
+// Bring a bot thrown above the hover heights down to its own height at a 50° angle, the way a
+// player would fly, instead of nearly straight down.
+bool KaelthasSunstriderSpreadOutInMidairAction::GlideDown(
+    Unit* kaelthas, float pushX, float pushY, bool isNearVapor, float desiredZ)
+{
+    constexpr float pi = static_cast<float>(M_PI);
+
+    // Head where the push points, or keep going the same way if there is hardly any push.
+    constexpr float minPushDistance = 2.5f;
+    float const heading = *_glideHeading;
+    float newHeading = heading;
+    if (std::hypot(pushX, pushY) >= minPushDistance)
+        newHeading = std::atan2(pushY, pushX);
+
+    // Near a Nether Vapor, turn away at once. Otherwise, turn gradually, and curve around before
+    // reaching the edge of the raid's area instead of flying farther out.
+    if (!isNearVapor)
+    {
+        constexpr float curveDistance = GRAVITY_LAPSE_MAX_ANCHOR_DISTANCE - 10.0f;
+        Position const anchor = GetNearestAnchor(kaelthas);
+        if (bot->GetExactDist2d(anchor) > curveDistance)
+        {
+            float const awayAngle = anchor.GetAngle(bot);
+            float const offset = std::remainder(newHeading - awayAngle, 2.0f * pi);
+            if (std::fabs(offset) < pi / 2.0f)
+                newHeading = awayAngle + std::copysign(pi / 2.0f, offset);
+        }
+
+        constexpr float maxTurn = pi / 9.0f; // 20°
+        float const turn = std::remainder(newHeading - heading, 2.0f * pi);
+        newHeading = heading + std::clamp(turn, -maxTurn, maxTurn);
+    }
+
+    _glideHeading = newHeading;
+
+    constexpr float maxDrop = 7.0f;
+    constexpr float glideAngle = pi / 3.6f; // 50°
+    float const botX = bot->GetPositionX();
+    float const botY = bot->GetPositionY();
+    float const botZ = bot->GetPositionZ();
+    float const drop = std::min(maxDrop, botZ - desiredZ);
+    float const forward = drop / std::tan(glideAngle);
+    float targetX = botX + std::cos(newHeading) * forward;
+    float targetY = botY + std::sin(newHeading) * forward;
+    float const targetZ = botZ - drop;
+
+    // Drop straight down where the glide would leave the room.
+    float const targetFloorZ = bot->GetMapHeight(
+        targetX, targetY, targetZ, true, MAX_FALL_DISTANCE);
+    if (targetFloorZ <= INVALID_HEIGHT ||
+        !IsOverRoomFloor(targetX, targetY, targetFloorZ, kaelthas->GetPositionZ()))
+    {
+        targetX = botX;
+        targetY = botY;
+    }
+
+    return MoveInMidair(targetX, targetY, targetZ);
+}
+
+bool KaelthasSunstriderSpreadOutInMidairAction::MoveInMidair(float x, float y, float z)
+{
     if (!bot->GetMap()->CheckCollisionAndGetValidCoords(
-            bot, botX, botY, botZ, targetX, targetY, targetZ, false))
+            bot, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), x, y, z, false))
     {
         return false;
     }
 
-    if (bot->GetExactDist(targetX, targetY, targetZ) <= 1.0f)
+    if (bot->GetExactDist(x, y, z) <= 1.0f)
         return false;
 
     return MoveTo(
-        MAP_TEMPEST_KEEP, targetX, targetY, targetZ, false, false, false, true,
+        MAP_TEMPEST_KEEP, x, y, z, false, false, false, true,
         MovementPriority::MOVEMENT_FORCED, false, false);
 }
 

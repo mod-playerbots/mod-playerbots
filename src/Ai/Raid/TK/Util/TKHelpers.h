@@ -685,18 +685,22 @@ inline constexpr uint32 GRAVITY_LAPSE_DURATION_MS = 30 * IN_MILLISECONDS;
 // center to center.
 inline constexpr float NETHER_BEAM_HAZARD_RADIUS = 13.0f;
 inline constexpr float NETHER_BEAM_CLEARANCE = NETHER_BEAM_HAZARD_RADIUS + 2.0f;
-// During Gravity Lapse, bots push away from anybody this close to them, measured in 3D.
+// During Gravity Lapse, bots push away from anybody this close to them, measured flat.
 inline constexpr float GRAVITY_LAPSE_SPREAD_DISTANCE = 18.0f;
-// Each bot hovers at its own height above the floor, so that bots spread out up and down too. Any
-// player within 4 yd of the floor during Gravity Lapse is thrown back up (35938), so bots stay well
-// above that. The heights span the spread distance, so that stacked bots have room to separate, and
-// the max is low enough that fall damage would be reasonable if bots took any.
+// Bots hover between these heights above the floor. Any player within 4 yd of the floor during
+// Gravity Lapse is thrown back up (35938), so bots stay well above that. The max is low enough that
+// fall damage would be reasonable if bots took any.
 inline constexpr float GRAVITY_LAPSE_MIN_HOVER_HEIGHT = 10.0f;
-inline constexpr float GRAVITY_LAPSE_MAX_HOVER_HEIGHT =
-    GRAVITY_LAPSE_MIN_HOVER_HEIGHT + GRAVITY_LAPSE_SPREAD_DISTANCE;
-// A bot that drifts farther than this from Kael, measured flat, is pulled back toward him. That
-// keeps bots clear of the statues while leaving them room to spread out.
-inline constexpr float GRAVITY_LAPSE_MAX_KAELTHAS_DISTANCE = 40.0f;
+inline constexpr float GRAVITY_LAPSE_MAX_HOVER_HEIGHT = 28.0f;
+// The raid spreads out around a line this long, running south from Kael. A bot that drifts farther
+// than the max distance from the line, measured flat, is pulled back toward it. With Kael at his
+// tank position, that keeps bots about as far north as the giant crystals on either side of the
+// dais, while leaving them room to spread out.
+inline constexpr float GRAVITY_LAPSE_ANCHOR_LINE_LENGTH = 40.0f;
+inline constexpr float GRAVITY_LAPSE_MAX_ANCHOR_DISTANCE = 35.0f;
+// Bots lean toward a healer farther away than this. Healing spells reach 40 yd plus both players'
+// combat reach, or 43 yd center to center.
+inline constexpr float GRAVITY_LAPSE_HEALER_DISTANCE = 38.0f;
 // Nether Vapor (35859) hits everybody within 8 yd of the object, center to center in 3D, every 2s.
 // Each hit deals 875 to 1,125 shadow damage and cuts max health by 10% for 60s, up to 9 stacks.
 // Vapors fly at random players at 3 yd/s, so the margin gives bots time to move in lieu of a

@@ -24,6 +24,7 @@
 #include "ShamanActions.h"
 #include "TKActions.h"
 #include "TKHelpers.h"
+#include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include <algorithm>
@@ -844,8 +845,26 @@ float KaelthasSunstriderDisableUselessTauntsMultiplier::GetValueInEncounter(Acti
 
 float KaelthasSunstriderStaySpreadDuringGravityLapseMultiplier::GetValueInEncounter(Action* action)
 {
+    // After Gravity Lapse, bots don't do anything until they land, except charge, because players
+    // can charge in midair too.
     if (!bot->HasAura(Id(TkSpells::SPELL_GRAVITY_LAPSE_AURA)))
-        return 1.0f;
+    {
+        bool const isDropping =
+            bot->HasUnitMovementFlag(MOVEMENTFLAG_FALLING) && bot->IsOnParabolicSpline();
+        if (!isDropping && !bot->IsFlying())
+            return 1.0f;
+
+        Unit* kaelthas = GetEncounterBoss();
+        if (!kaelthas || kaelthas->GetHealthPct() > KAELTHAS_GRAVITY_LAPSE_PHASE_HEALTH_PCT)
+            return 1.0f;
+
+        return dynamic_cast<KaelthasSunstriderSpreadOutInMidairAction*>(action) ||
+            (isDropping && dynamic_cast<CastReachTargetSpellAction*>(action)) ? 1.0f : 0.0f;
+    }
+
+    // Using an item, such as a potion, stops a moving bot, which would cut its knockback short.
+    if (bot->IsOnParabolicSpline() && dynamic_cast<UseItemAction*>(action))
+        return 0.0f;
 
     if (!dynamic_cast<MovementAction*>(action) &&
         !dynamic_cast<CastReachTargetSpellAction*>(action) && !IsKillingSpree(bot, action))

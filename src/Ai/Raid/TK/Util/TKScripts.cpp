@@ -13,6 +13,7 @@
 #include "Spell.h"
 #include "Timer.h"
 #include "TKHelpers.h"
+#include "UnitScript.h"
 #include <list>
 #include <vector>
 
@@ -114,9 +115,33 @@ public:
     }
 };
 
+// Interrupt a bot's cast when Gravity Lapse ends. Without this, the bot hangs in the air until the
+// cast is finished, while players have their casts interrupted and fall immediately.
+class KaelthasGravityLapseEndUnitScript : public UnitScript
+{
+public:
+    KaelthasGravityLapseEndUnitScript()
+        : UnitScript("KaelthasGravityLapseEndUnitScript", true, { UNITHOOK_ON_AURA_REMOVE }) {}
+
+    void OnAuraRemove(Unit* unit, AuraApplication* aurApp, AuraRemoveMode /*mode*/) override
+    {
+        if (aurApp->GetBase()->GetId() != Id(TkSpells::SPELL_GRAVITY_LAPSE_AURA))
+            return;
+
+        Player* player = unit->ToPlayer();
+        if (!player || !player->IsFlying())
+            return;
+
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+        if (botAI && botAI->HasStrategy("tempestkeep", BOT_STATE_COMBAT))
+            botAI->RequestSpellInterrupt();
+    }
+};
+
 void AddSC_TempestKeepBotScripts()
 {
     new VoidReaverArcaneOrbSpellListenerScript();
     new ThaladredTargetChangeCreatureScript();
     new KaelthasGravityLapseSpellListenerScript();
+    new KaelthasGravityLapseEndUnitScript();
 }
