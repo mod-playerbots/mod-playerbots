@@ -38,6 +38,7 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "Timer.h"
 #include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
@@ -47,6 +48,7 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <unordered_set>
 
 namespace EncounterHelpers
 {
@@ -1108,6 +1110,9 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
         return true;
     }
 
+    if (botClass == CLASS_DEATH_KNIGHT && dynamic_cast<CastHysteriaAction*>(action)) // Same for Blood tanks
+        return true;
+
     if (!PlayerbotAI::IsDps(bot))
         return false;
 
@@ -1204,6 +1209,89 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
         default:
             return false;
     }
+}
+
+bool TankHasHeldBoss(Player* bot, Unit* boss, BurstHoldState& state, uint32 dwellMs)
+{
+    if (!bot || !boss)
+    {
+        state.Reset();
+        return false;
+    }
+
+    Group* group = bot->GetGroup();
+    if (!group)
+    {
+        state.Reset();
+        return false;
+    }
+
+    Unit* victim = boss->GetVictim();
+    Player* holder = victim ? victim->ToPlayer() : nullptr;
+    if (!holder || holder->GetGroup() != group || !PlayerbotAI::IsTank(holder))
+    {
+        state.Reset();
+        return false;
+    }
+
+    uint32 now = getMSTime();
+    if (state.boss != boss->GetGUID() || !state.sinceMs)
+    {
+        state.boss = boss->GetGUID();
+        state.sinceMs = now;
+    }
+
+    return getMSTimeDiff(state.sinceMs, now) >= dwellMs;
+}
+
+bool IsBossCreature(Unit* unit)
+{
+    Creature* creature = unit ? unit->ToCreature() : nullptr;
+    return creature && (creature->IsDungeonBoss() || creature->isWorldBoss());
+}
+
+bool NoTankCanHoldBoss(Unit const* boss)
+{
+    constexpr uint32 YOGG_SARON = 33288;
+    constexpr uint32 VX_001 = 33651;
+    constexpr uint32 BRAIN_OF_YOGG_SARON = 33890;
+    static std::unordered_set<uint32> const factionChampions = {
+        34441, 34444, 34445, 34447, 34448, 34449, 34450, 34451, 34453, 34454, 34455, 34456, 34458, 34459,
+        34460, 34461, 34463, 34465, 34466, 34467, 34468, 34469, 34470, 34471, 34472, 34473, 34474, 34475,
+    };
+
+    if (!boss)
+        return false;
+
+    uint32 const entry = boss->GetEntry();
+    return boss->GetVehicle() || entry == YOGG_SARON || entry == VX_001 || entry == BRAIN_OF_YOGG_SARON ||
+        factionChampions.count(entry);
+}
+
+Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers)
+{
+    Player* bot = botAI->GetBot();
+    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    Group* group = bot->GetGroup();
+    if (!buffsOthers || !group || IsBossCreature(target))
+        return target;
+
+    Player* mainTank = ObjectAccessor::GetPlayer(*bot, PlayerbotAI::GetMainTankGuid(group));
+    return mainTank ? mainTank->GetVictim() : target;
+}
+
+bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers)
+{
+    Player* bot = botAI->GetBot();
+    BurstHoldState& state = botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
+    if (!IsBossCreature(target) || !bot->GetGroup() || (PlayerbotAI::IsMainTank(bot) && !buffsOthers) ||
+        NoTankCanHoldBoss(target))
+    {
+        state.Reset();
+        return true;
+    }
+
+    return TankHasHeldBoss(bot, target, state, isLust ? LUST_TANK_HOLD_MS : BURST_TANK_HOLD_MS);
 }
 
 bool IsBlinkOrDisengage(Player* bot, Action* action)
