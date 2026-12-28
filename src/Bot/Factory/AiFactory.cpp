@@ -39,7 +39,9 @@ constexpr uint32 SPELL_DRUID_THICK_HIDE = 16931;
 // Without Cat Form the talents of a cat and a bear can be equal, so only the chosen spec tells them apart.
 bool AiFactory::IsCatWithoutCatForm(Player* player)
 {
-    return !player->HasSpell(SPELL_CAT_FORM) && sRandomPlayerbotMgr.IsSpecCat(player->GetGUID().GetCounter());
+    // Only a bot has a chosen spec. The test of the session also works before the bot has its AI.
+    return player->getClass() == CLASS_DRUID && player->GetSession()->IsHeadless() &&
+           !player->HasSpell(SPELL_CAT_FORM) && sRandomPlayerbotMgr.IsSpecCat(player->GetGUID().GetCounter());
 }
 
 AiObjectContext* AiFactory::createAiObjectContext(Player* player, PlayerbotAI* botAI)
