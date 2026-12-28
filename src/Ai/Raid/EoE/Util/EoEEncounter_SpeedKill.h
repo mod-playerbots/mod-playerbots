@@ -54,6 +54,7 @@ struct ActionFacts
     bool summon = false;
     bool cooldown = false;
     bool control = false;
+    std::optional<uint32> cooldownMs;
     CastSpellAction* cast = nullptr;
     RaidSpellIdRef spellId;
 };

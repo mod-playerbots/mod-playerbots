@@ -80,6 +80,8 @@ struct MalygosView
     std::map<uint32, std::vector<Unit*>> creatures;
     std::optional<std::vector<Unit*>> sparks;
     std::optional<Unit*> sparkToKill;
+    std::optional<Unit*> sparkToGrip;
+    std::optional<Unit*> sparkToSnare;
     std::array<std::optional<MalygosP1Hold>, 2> holds;
     std::optional<std::vector<Unit*>> adds;
     std::optional<bool> shieldsSparks;
@@ -104,6 +106,8 @@ struct MalygosMemory
     std::optional<Point> drakeStack;
     std::optional<Point> drakeSentTo;
     std::unordered_map<ObjectGuid, PetStuns> petStuns;
+    bool petStunsAllowed = false;
+    uint32 petStunsAtMs = 0;
 };
 
 MalygosView& ViewOf(Player* bot);

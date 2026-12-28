@@ -299,7 +299,10 @@ bool BurnMalygos(Player* bot, Unit* drake, Unit* boss)
 
     PlayerbotAI* botAI = AiOf(bot);
     auto const cast = [&](uint32 spellId)
-    { return botAI->CanCastVehicleSpell(spellId, boss) && botAI->CastVehicleSpell(spellId, boss); };
+    {
+        return Affords(drake, spellId, false) && botAI->CanCastVehicleSpell(spellId, boss) &&
+               botAI->CastVehicleSpell(spellId, boss);
+    };
 
     bool const fixated = IsFixated(bot);
     if (SpeedKillFinishes(bot))

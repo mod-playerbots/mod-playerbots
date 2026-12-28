@@ -28,6 +28,13 @@ bool OnInstanceOf(Player const* player, Player const* bot)
     return player && player->IsInWorld() && player->GetMapId() == bot->GetMapId() &&
            player->GetInstanceId() == bot->GetInstanceId();
 }
+
+bool HasTankSpec(Player* player)
+{
+    bool const tankClass = player->IsClass(CLASS_WARRIOR) || player->IsClass(CLASS_PALADIN) ||
+                           player->IsClass(CLASS_DEATH_KNIGHT) || player->IsClass(CLASS_DRUID);
+    return tankClass && PlayerbotAI::IsTank(player, true);
+}
 }  // namespace
 
 bool IsRaidDpsBot(Player* bot)
@@ -36,13 +43,10 @@ bool IsRaidDpsBot(Player* bot)
         return false;
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (botAI ? botAI->ContainsStrategy(STRATEGY_TYPE_TANK) : PlayerbotAI::IsTank(bot, true))
+    if (botAI && (botAI->ContainsStrategy(STRATEGY_TYPE_TANK) || botAI->ContainsStrategy(STRATEGY_TYPE_HEAL)))
         return false;
 
-    if (PlayerbotAI::IsTank(bot, true))
-        return false;
-
-    return botAI ? !botAI->ContainsStrategy(STRATEGY_TYPE_HEAL) : !PlayerbotAI::IsHeal(bot, true);
+    return !HasTankSpec(bot) && (botAI || !PlayerbotAI::IsHeal(bot, true));
 }
 
 Player* GetRaidLeaderOnInstance(PlayerbotAI* botAI)

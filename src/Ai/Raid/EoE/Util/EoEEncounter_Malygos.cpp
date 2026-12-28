@@ -27,7 +27,6 @@ namespace
 constexpr uint32 EOE_PHASE_CACHE_MS = 500;
 constexpr uint32 EOE_CREATURE_CACHE_MS = 300;
 constexpr float EOE_CACHE_SWEEP_RADIUS = 120.0f;
-constexpr float EOE_BOSS_FALLBACK_SWEEP = 250.0f;
 constexpr float MALYGOS_BEARING_DEADZONE = 1.0f;
 
 struct MainTankLook
@@ -246,16 +245,25 @@ bool IsGripKnight(Player* bot)
 
 Unit* SparkToGrip(Player* bot)
 {
-    Unit* boss = BossOf(bot);
-    if (!IsGripKnight(bot) || PlayerbotAI::IsTank(bot) || !SpellReady(bot, SpellIdOf(bot, "death grip")) || !boss)
+    if (!IsGripKnight(bot))
         return nullptr;
 
-    Point const grip = P1LayoutOf(bot).grip;
-    if (boss->GetExactDist2d(grip.x, grip.y) < POWER_SPARK_GRIP_SAFE_BOSS_DISTANCE)
-        return nullptr;
+    return Once(ViewOf(bot).sparkToGrip,
+                [bot]() -> Unit*
+                {
+                    Unit* boss = BossOf(bot);
+                    if (!boss || PlayerbotAI::IsTank(bot) || !SpellReady(bot, SPELL_DEATH_GRIP))
+                        return nullptr;
 
-    Unit* spark = SparkNearestTo(bot, grip);
-    return spark && spark->GetExactDist2d(grip.x, grip.y) <= POWER_SPARK_GRIP_ENGAGE_RADIUS ? spark : nullptr;
+                    Point const grip = P1LayoutOf(bot).grip;
+                    if (boss->GetExactDist2d(grip.x, grip.y) < POWER_SPARK_GRIP_SAFE_BOSS_DISTANCE)
+                        return nullptr;
+
+                    Unit* spark = SparkNearestTo(bot, grip);
+                    bool const close =
+                        spark && spark->GetExactDist2d(grip.x, grip.y) <= POWER_SPARK_GRIP_ENGAGE_RADIUS;
+                    return close ? spark : nullptr;
+                });
 }
 
 Unit* SparkToSnare(Player* bot)
@@ -263,14 +271,19 @@ Unit* SparkToSnare(Player* bot)
     if (!IsGripKnight(bot))
         return nullptr;
 
-    uint32 const chainsId = SpellIdOf(bot, "chains of ice");
-    if (!SpellReady(bot, chainsId))
-        return nullptr;
+    return Once(ViewOf(bot).sparkToSnare,
+                [bot]() -> Unit*
+                {
+                    if (!SpellReady(bot, SPELL_CHAINS_OF_ICE))
+                        return nullptr;
 
-    auto const apart = [bot](Unit* spark) { return bot->GetExactDist2d(spark); };
-    return Lowest(
-        LiveSparks(bot),
-        [&](Unit* spark) { return !spark->HasAura(chainsId) && apart(spark) < POWER_SPARK_SNARE_RADIUS; }, apart);
+                    auto const apart = [bot](Unit* spark) { return bot->GetExactDist2d(spark); };
+                    return Lowest(
+                        LiveSparks(bot),
+                        [&](Unit* spark)
+                        { return !spark->HasAura(SPELL_CHAINS_OF_ICE) && apart(spark) < POWER_SPARK_SNARE_RADIUS; },
+                        apart);
+                });
 }
 
 Unit* SparkToKill(Player* bot)
@@ -371,8 +384,6 @@ Unit* GetMalygos(Player* bot)
 
     InstanceScript* instance = bot->GetInstanceScript();
     Unit* boss = instance ? instance->GetCreature(EOE_DATA_MALYGOS) : nullptr;
-    if (!boss)
-        boss = bot->FindNearestCreature(NPC_MALYGOS, EOE_BOSS_FALLBACK_SWEEP, true);
     if (!boss || !boss->IsAlive())
         return nullptr;
 
@@ -627,12 +638,13 @@ bool PullPowerSpark(Player* bot)
     {
         Point const grip = P1LayoutOf(bot).grip;
         if (bot->GetDistance2d(grip.x, grip.y) <= POWER_SPARK_GRIP_TOLERANCE &&
-            botAI->CanCastSpell("death grip", gripped))
-            return botAI->CastSpell("death grip", gripped);
+            botAI->CanCastSpell(SPELL_DEATH_GRIP, gripped))
+            return botAI->CastSpell(SPELL_DEATH_GRIP, gripped);
     }
 
     Unit* snared = SparkToSnare(bot);
-    return snared && botAI->CanCastSpell("chains of ice", snared) && botAI->CastSpell("chains of ice", snared);
+    return snared && botAI->CanCastSpell(SPELL_CHAINS_OF_ICE, snared) &&
+           botAI->CastSpell(SPELL_CHAINS_OF_ICE, snared);
 }
 
 bool OwesSparkKill(Player* bot)
@@ -648,12 +660,12 @@ void UpdateThreatBrake(Player* bot)
     MalygosView& view = ViewOf(bot);
     bool const held = view.braked;
     view.braked = false;
-    if (!bot->GetVehicle() && view.phase == MalygosPhase::P1 && IsRaidDpsBot(bot))
+    if (!bot->GetVehicle() && view.phase == MalygosPhase::P1)
     {
         Unit* boss = BossOf(bot);
         Player* tank = MainTankOf(bot);
         if (boss && tank && tank != bot && boss->GetHealthPct() >= MALYGOS_PHASE_2_HEALTH_PCT &&
-            !SpeedKillReleased(bot))
+            !SpeedKillReleased(bot) && IsRaidDpsBot(bot))
         {
             float const top = boss->GetThreatMgr().GetThreat(tank);
             float const own = boss->GetThreatMgr().GetThreat(bot);
@@ -688,9 +700,9 @@ bool BrakeVetoes(Player* bot, Action* action, RaidSplashCache& splash)
 
 bool TricksVetoes(Player* bot, Action* action, RaidSplashCache& /*splash*/)
 {
-    if (!bot->IsClass(CLASS_ROGUE) || !dynamic_cast<CastTricksOfTheTradeOnMainTankAction*>(action))
-        return false;
-    if (!InPhase<MalygosPhase::P1>(bot) && !InPhase<MalygosPhase::Transition>(bot))
+    if (!bot->IsClass(CLASS_ROGUE) ||
+        (!InPhase<MalygosPhase::P1>(bot) && !InPhase<MalygosPhase::Transition>(bot)) ||
+        !dynamic_cast<CastTricksOfTheTradeOnMainTankAction*>(action))
         return false;
 
     Player* tank = MainTankOf(bot);
