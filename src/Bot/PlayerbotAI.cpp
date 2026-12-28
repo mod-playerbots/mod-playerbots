@@ -75,6 +75,7 @@ constexpr uint32 SPELL_DK_FROST_PRESENCE = 48263;
 constexpr uint32 SPELL_GRAVITY_LAPSE_TK = 39432;
 constexpr uint32 SPELL_GRAVITY_LAPSE_MGT = 44226;
 constexpr uint32 VEHICLE_FLAG_FIXED_POSITION = 0x00200000;
+constexpr uint32 HEALER_TARGET_WAIT_MS = 2000;
 }
 
 std::vector<std::string> PlayerbotAI::dispel_whitelist = {
@@ -1706,10 +1707,18 @@ void PlayerbotAI::DoNextAction(bool min)
         {
             aiObjectContext->GetValue<Unit*>("current target")->Set(nullptr);
         }
+    }
 
-        if (EncounterHelpers::IsHealerInRaidEncounter(bot))
+    // don't switch at once, some raids let healers pick a target only in the non-combat engine
+    if (currentEngine == engines[BOT_STATE_NON_COMBAT] && EncounterHelpers::KeepsHealerInCombat(bot))
+    {
+        if (!_healerWaitStartMs)
+            _healerWaitStartMs = getMSTime();
+        else if (GetMSTimeDiffToNow(_healerWaitStartMs) >= HEALER_TARGET_WAIT_MS)
             ChangeEngine(BOT_STATE_COMBAT);
     }
+    else
+        _healerWaitStartMs = 0;
 
     bool minimal = !this->AllowActivity();
 

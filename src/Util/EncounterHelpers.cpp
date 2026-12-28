@@ -61,12 +61,24 @@ bool IsEncounterInProgress(Player* bot, uint32 mapId)
     return instance && instance->IsEncounterInProgress();
 }
 
-bool IsHealerInRaidEncounter(Player* bot)
+bool KeepsHealerInCombat(Player* bot)
 {
-    if (!bot->IsInCombat() || !bot->IsAlive() || bot->GetVehicle() || !bot->GetMap()->IsRaid())
+    if (!bot->IsInCombat() || !bot->IsAlive() || bot->GetVehicle() || !bot->GetMap()->IsRaid() ||
+        !PlayerbotAI::IsHeal(bot) || !IsEncounterInProgress(bot, bot->GetMapId()))
         return false;
 
-    return PlayerbotAI::IsHeal(bot) && IsEncounterInProgress(bot, bot->GetMapId());
+    // only the non-combat engine follows, so a healer who sees no fighter has to leave the combat engine
+    Group* group = bot->GetGroup();
+    for (GroupReference* ref = group ? group->GetFirstMember() : nullptr; ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member != bot && member->IsAlive() &&
+            bot->IsWithinDistInMap(member, sPlayerbotAIConfig.HealDistance) && !PlayerbotAI::IsHeal(member) &&
+            bot->IsWithinLOSInMap(member))
+            return true;
+    }
+
+    return false;
 }
 
 bool IsBossInProgress(WorldObject* object, uint32 mapId, uint32 bossId)

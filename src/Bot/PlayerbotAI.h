@@ -697,6 +697,7 @@ protected:
     BotCheatMask cheatMask = BotCheatMask::none;
     Position jumpDestination = Position();
     uint32 nextTransportCheck = 0;
+    uint32 _healerWaitStartMs = 0;
     bool spellInterruptRequested = false;
 };
 

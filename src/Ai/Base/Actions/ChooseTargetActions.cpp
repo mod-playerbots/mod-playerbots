@@ -56,7 +56,7 @@ bool AggressiveTargetAction::isUseful()
 
 bool DropTargetAction::isUseful()
 {
-    return AI_VALUE(Unit*, "current target") || !EncounterHelpers::IsHealerInRaidEncounter(bot);
+    return AI_VALUE(Unit*, "current target") || !EncounterHelpers::KeepsHealerInCombat(bot);
 }
 
 bool DropTargetAction::Execute(Event /*event*/)
@@ -81,9 +81,7 @@ bool DropTargetAction::Execute(Event /*event*/)
 
     bot->SetTarget(ObjectGuid::Empty);
     bot->SetSelection(ObjectGuid());
-    if (!EncounterHelpers::IsHealerInRaidEncounter(bot))
-        botAI->ChangeEngine(BOT_STATE_NON_COMBAT);
-
+    botAI->ChangeEngine(BOT_STATE_NON_COMBAT);
     if (bot->getClass() == CLASS_HUNTER) // Check for Hunter Class
     {
         Spell const* spell = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL); // Get the current spell being cast by the bot
