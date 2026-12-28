@@ -660,6 +660,10 @@ bool StatsCollector::ApplyScriptedProcValues(uint32 spellId)
 
 void StatsCollector::CollectStackTriggerProc(uint32 procSpellId, uint32 triggerSpellId)
 {
+    // Only direct spell crits add a stack. The cycle below assumes one per cooldown, which only casters approach.
+    if (!(type_ & CollectorType::SPELL_DMG))
+        return;
+
     SpellInfo const* procInfo = sSpellMgr->GetSpellInfo(procSpellId);
     if (!procInfo)
         return;
