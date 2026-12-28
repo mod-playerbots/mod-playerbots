@@ -37,8 +37,8 @@ public:
     virtual std::string const GetTargetName() { return "self target"; }
 
     bool needCheck(uint32 now);
-    // For a wrapper that has to reproduce the cadence of the trigger it holds: checkInterval is
-    // protected, and protected access does not reach another instance through a base pointer.
+    // For a wrapper that must check as often as the trigger it holds. checkInterval is protected, and a base
+    // pointer does not give access to it in another object.
     [[nodiscard]] int32_t getCheckInterval() const { return checkInterval; }
 
 protected:

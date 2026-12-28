@@ -7,26 +7,26 @@
 #include "RaidEncounter.h"
 
 #include <algorithm>
-#include <cassert>
+#include <atomic>
 #include <typeinfo>
 
 #include "AttackAction.h"
 #include "ChooseTargetActions.h"
-#include "DKActions.h"
-#include "DruidBearActions.h"
+#include "EncounterHelpers.h"
+#include "Errors.h"
 #include "FollowActions.h"
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
 #include "InstanceScript.h"
 #include "MageActions.h"
 #include "MovementActions.h"
-#include "PaladinActions.h"
 #include "PetsAction.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "RaidInstanceState.h"
 #include "ReachTargetActions.h"
 #include "Timer.h"
+#include "WarlockActions.h"
 #include "WarriorActions.h"
 
 namespace Rules = RaidEncounterRules;
@@ -46,9 +46,9 @@ namespace
 
     thread_local GatePass gatePass;  // a bot's whole tick runs on one map thread
 
-    // Kept out of GatePass: ending a pass overwrites it, and an id that restarts would hand a new pass
-    // the previous one's cached reads.
-    thread_local uint32 gatePassCounter = 0;
+    // A repeated id would give a new pass the cached reads of an old one. So the end of a pass must not
+    // reset this, and all map threads share it, as a raid can move between them.
+    std::atomic<uint32> gatePassCounter = 0;
 
     uint32 CurrentGatePass(PlayerbotAI* botAI)
     {
@@ -117,8 +117,7 @@ namespace
         return states;
     }
 
-    // Boss state only moves on a pull, a wipe or a kill, so one read of all of them serves every gate the
-    // pass asks. Ulduar alone asks for about 180 triggers.
+    // A boss state changes only on a pull, a wipe or a kill, so one read serves every gate of the pass.
     Rules::BossStates const& PassBossStates(PlayerbotAI* botAI)
     {
         thread_local uint32 readInPass = 0;
@@ -193,9 +192,8 @@ namespace
         bool _hasLast = false;
     };
 
-    // Which of one definition's multipliers care about each action, for one bot. Actions live as long as
-    // the bot's AI and multipliers are rebuilt with every strategy change, so an Action* never goes stale
-    // inside one of these.
+    // Which multipliers of one definition care about each action of one bot. Actions live as long as the AI of
+    // the bot, and each strategy change rebuilds the multipliers. So an Action* in here is never stale.
     class CaresTable
     {
     public:
@@ -217,7 +215,8 @@ namespace
                 Bits& bits = _bits[index];
                 if (!bits.known)
                 {
-                    bits.value = Rules::CaresBits(_slots, ClassifyAction(action), action->getName());
+                    Rules::FamilyMask const families = ClassifyAction(_index->Owner()->GetBot(), action);
+                    bits.value = Rules::CaresBits(_slots, families, action->getName());
                     bits.known = true;
                 }
 
@@ -348,12 +347,12 @@ namespace
 
 bool BossStateGateOpen(PlayerbotAI* botAI, uint32 encounterId)
 {
-    return !botAI || Rules::FightLive(PassBossStates(botAI), encounterId);
+    return Rules::FightLive(PassBossStates(botAI), encounterId);
 }
 
 bool BossStateGateBetweenPulls(PlayerbotAI* botAI, uint32 encounterId)
 {
-    return !botAI || Rules::BetweenPulls(PassBossStates(botAI), encounterId);
+    return Rules::BetweenPulls(PassBossStates(botAI), encounterId);
 }
 
 bool BossStateGateLive(PlayerbotAI* botAI, uint32 encounterId)
@@ -370,8 +369,8 @@ uint32 EncounterTriggerPassId(PlayerbotAI* botAI)
     return botAI && checkScope.botAI == botAI ? checkScope.passId : 0;
 }
 
-// Name and check interval come off the inner trigger: Engine::ProcessTriggers calls needCheck on this
-// object, so the default interval of 1 would quietly run every throttled trigger every tick.
+// The name and the check interval come from the inner trigger. Engine::ProcessTriggers calls needCheck on this
+// object, so with the default interval of 1 it would check each throttled trigger on every tick.
 EncounterGatedTrigger::EncounterGatedTrigger(PlayerbotAI* botAI, Trigger* inner, EncounterGate gate,
                                              uint32 encounterId, bool (*where)(PlayerbotAI*))
     : Trigger(botAI, inner ? inner->getName() : "trigger", inner ? inner->getCheckInterval() : 1),
@@ -439,7 +438,7 @@ void EncounterGatedTrigger::ExternalEvent(WorldPacket& packet, Player* owner)
         _inner->ExternalEvent(packet, owner);
 }
 
-Rules::FamilyMask ClassifyAction(Action* action)
+Rules::FamilyMask ClassifyAction(Player* bot, Action* action)
 {
     if (!action)
         return 0;
@@ -505,7 +504,7 @@ Rules::FamilyMask ClassifyAction(Action* action)
     {
         mask |= Family::Spell;
 
-        if (dynamic_cast<CastReachTargetSpellAction*>(action))
+        if (dynamic_cast<CastReachTargetSpellAction*>(action) || dynamic_cast<DemonChargeAction*>(action))
             mask |= Family::Charge;
         else if (dynamic_cast<CastBlinkBackAction*>(action))
             mask |= Family::Blink;
@@ -513,12 +512,7 @@ Rules::FamilyMask ClassifyAction(Action* action)
             mask |= Family::Disengage;
         else if (dynamic_cast<CastDebuffSpellOnAttackerAction*>(action))
             mask |= Family::DebuffOnAttacker;
-        else if (dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastTauntOnSnareTargetAction*>(action) ||
-                 dynamic_cast<CastChallengingShoutAction*>(action) ||
-                 dynamic_cast<CastGrowlAction*>(action) || dynamic_cast<CastChallengingRoarAction*>(action) ||
-                 dynamic_cast<CastHandOfReckoningAction*>(action) ||
-                 dynamic_cast<CastRighteousDefenseAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
-                 dynamic_cast<CastDeathGripAction*>(action) || dynamic_cast<CastMockingBlowAction*>(action))
+        else if (EncounterHelpers::IsTauntAction(bot, action) || dynamic_cast<CastTauntOnSnareTargetAction*>(action))
             mask |= Family::Taunt;
 
         return mask;
@@ -538,14 +532,13 @@ EncounterDefinition::EncounterDefinition(uint32 encounterId, EncounterGate gate,
     EncounterBuilder builder(*this);
     define(builder);
 
-#ifndef NDEBUG
     std::unordered_map<std::string, Predicate> whereOf;
     for (Row const& row : _rows)
     {
         auto const [found, added] = whereOf.try_emplace(row.trigger, row.where);
-        assert(added || found->second == row.where);
+        ASSERT(added || found->second == row.where, "Raid boss {} gives the trigger '{}' two BetweenPulls conditions",
+               _encounterId, row.trigger);
     }
-#endif
 
     std::vector<std::string> movers;
     for (Row const& row : _rows)
@@ -558,6 +551,9 @@ EncounterDefinition::EncounterDefinition(uint32 encounterId, EncounterGate gate,
 
 void EncounterDefinition::RegisterTriggers(std::unordered_map<std::string, TriggerCreator>& creators) const
 {
+    for (Row const& row : _rows)
+        ASSERT(!creators.contains(row.trigger), "Two raid bosses declare the trigger '{}'", row.trigger);
+
     for (Row const& row : _rows)
     {
         TriggerCreator inner = row.makeTrigger;
@@ -572,13 +568,17 @@ void EncounterDefinition::RegisterTriggers(std::unordered_map<std::string, Trigg
 void EncounterDefinition::RegisterActions(std::unordered_map<std::string, ActionCreator>& creators) const
 {
     for (Row const& row : _rows)
+        ASSERT(!row.makeAction || !creators.contains(row.action), "Two raid bosses register the action '{}'",
+               row.action);
+
+    for (Row const& row : _rows)
         if (row.makeAction)
             creators[row.action] = row.makeAction;
 }
 
 void EncounterDefinition::AddTriggerNodes(std::vector<TriggerNode*>& triggers) const
 {
-    // One node per run of rows: ProcessTriggers checks a quiet trigger again for every node naming it.
+    // One node per run of rows: ProcessTriggers checks a quiet trigger again for every node that names it.
     for (std::size_t first = 0; first < _rows.size();)
     {
         std::vector<NextAction> actions;
@@ -683,10 +683,10 @@ void EncounterBuilder::Block(char const* name, RoleMask roles, Predicate predica
     AddRule(name, roles, predicate, Rules::Block(families, std::move(names)), false);
 }
 
-void EncounterBuilder::Exclusive(char const* name, RoleMask roles, Predicate predicate, FamilyMask families,
-                                 std::vector<std::string> names)
+void EncounterBuilder::Exclusive(char const* name, RoleMask roles, Predicate predicate, FamilyMask keep,
+                                 std::vector<std::string> keepNames)
 {
-    AddRule(name, roles, predicate, Rules::Exclusive(families, std::move(names)), false);
+    AddRule(name, roles, predicate, Rules::Exclusive(keep, std::move(keepNames)), false);
 }
 
 void EncounterBuilder::Tick(EncounterDefinition::TickFn tick)
@@ -697,7 +697,9 @@ void EncounterBuilder::Tick(EncounterDefinition::TickFn tick)
 
 void EncounterBuilder::BetweenPulls(Predicate where, EncounterDefinition::Define define)
 {
-    assert(where && !_where && _definition._gate.betweenPulls);
+    ASSERT(where && !_where && _definition._gate.betweenPulls,
+           "Raid boss {}: BetweenPulls needs a condition and a gate with a between-pulls check, and cannot be nested",
+           _definition._encounterId);
 
     _where = where;
     define(*this);
@@ -722,7 +724,8 @@ void EncounterBuilder::AddRule(char const* name, RoleMask roles, Predicate predi
 
 void EncounterBuilder::HandWritten(FamilyMask families, EncounterDefinition::MultiplierCreator make, bool live)
 {
-    assert(!live || !_where);
+    ASSERT(!live || !_where, "Raid boss {}: a LiveMultiplier inside BetweenPulls never runs between pulls",
+           _definition._encounterId);
 
     EncounterGate const gate = _definition._gate;
     uint32 const encounterId = _definition._encounterId;

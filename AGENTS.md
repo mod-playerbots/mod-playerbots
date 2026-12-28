@@ -19,7 +19,8 @@ The fork's SQL placement, `--author` attribution, and e2e rules do not apply her
   needed for code changes. Verify without a build instead: run
   `python apps/codestyle/codestyle-cpp.py` from the module root (the CI check),
   `clang-format --dry-run --Werror <file>` on touched files, and grep the creator
-  tables for every new action, trigger, or strategy name.
+  tables for every new action, trigger, or strategy name (raid boss definitions
+  register theirs in `Node` rows: `.agents/docs/ai-engine.md`).
 - Only build inside the custom core,
   [mod-playerbots/azerothcore-wotlk](https://github.com/mod-playerbots/azerothcore-wotlk); upstream
   AzerothCore will not compile this module. Branches pair up: module `test-staging` builds against core `test-staging`, module `master` against core `Playerbot`.
