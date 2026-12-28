@@ -3,36 +3,25 @@
  * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
  * or (at your option) any later version.
  */
-
 #include "EoEEncounter_Drakes.h"
 #include "CreatureAI.h"
-#include "EoEEncounter_Malygos.h"
+#include "EoEEncounter_SpeedKill.h"
+#include "MotionMaster.h"
 #include "Playerbots.h"
 #include "RaidDifficulty.h"
-#include "RaidInstanceState.h"
-#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
+#include "SpellMgr.h"
 #include "Timer.h"
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <unordered_map>
 
+namespace EyeOfEternity
+{
 namespace
 {
 constexpr uint32 EOE_HEALER_ROSTER_CACHE_MS = 2000;
-
-struct DrakeStackAngle
-{
-    uint32 at = 0;
-    float angle = DRAKE_STACK_ANGLE;
-};
-
-struct HealerRosterEntry
-{
-    uint32 at = 0;
-    std::vector<ObjectGuid> guids;
-};
 
 struct DrakeFixate
 {
@@ -40,326 +29,382 @@ struct DrakeFixate
     uint32 seen = 0;
 };
 
+struct Flyer
+{
+    ObjectGuid rider;
+    Unit* drake = nullptr;
+    bool heals = false;
+};
+
 struct DrakeInstanceState
 {
-    DrakeStackAngle stackAngle;
-    HealerRosterEntry healerRoster;
+    uint32 stackAt = 0;
+    float stackAngle = DRAKE_STACK_ANGLE;
+    uint32 healersAt = 0;
+    std::vector<ObjectGuid> healers;
+    uint32 flightTick = 0;
+    Group* flightGroup = nullptr;
+    std::vector<Flyer> flight;
     std::unordered_map<ObjectGuid, DrakeFixate> fixates;
 };
 
 RaidInstanceState<DrakeInstanceState> drakeStates;
 
-DrakeInstanceState& DrakeStateFor(Player* bot) { return drakeStates.For(bot->GetInstanceId()); }
+DrakeInstanceState& StateFor(Player* bot) { return drakeStates.For(bot->GetInstanceId()); }
 
-bool GetDrakeSpellCost(Unit* drake, uint32 spellId, int32& cost, int32& available)
+std::optional<Point> FindDrakeStack(Player* bot, Unit* drake)
 {
-    cost = -1;
-    available = -1;
-
-    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
-    if (!spellInfo)
-        return false;
-
-    if (spellInfo->PowerType >= static_cast<uint32>(MAX_POWERS))
-        return true;
-
-    int32 const needed = spellInfo->CalcPowerCost(drake, spellInfo->GetSchoolMask());
-    if (needed <= 0)
-        return true;
-
-    cost = needed;
-    available = static_cast<int32>(drake->GetPower(Powers(spellInfo->PowerType)));
-    return true;
-}
-}
-
-void GetStaticFields(Player* bot, std::vector<Unit*>& fields)
-{
-    GetEoECreatures(bot, NPC_STATIC_FIELD, fields);
-}
-
-bool IsClearOfStaticFields(float x, float y, std::vector<Unit*> const& fields, float safeRadius)
-{
-    for (Unit* field : fields)
-    {
-        if (field->GetExactDist2d(x, y) < safeRadius)
-            return false;
-    }
-    return true;
-}
-
-bool GetDrakeStackPoint(Player* bot, std::vector<Unit*> const& fields, float& x, float& y, float& z)
-{
-    if (!bot->GetVehicleBase())
-        return false;
-
-    Unit* boss = GetMalygos(bot);
+    Unit* boss = BossOf(bot);
     if (!boss)
-        return false;
+        return std::nullopt;
 
-    float const bossX = boss->GetPositionX();
-    float const bossY = boss->GetPositionY();
-    z = MALYGOS_P3_BOSS_Z;
-
-    DrakeStackAngle& cachedAngle = DrakeStateFor(bot).stackAngle;
-    uint32 const nowMs = getMSTime();
-    if (cachedAngle.at && getMSTimeDiff(cachedAngle.at, nowMs) >= EOE_LATCH_STALE_MS)
-        cachedAngle.angle = DRAKE_STACK_ANGLE;
-    cachedAngle.at = nowMs;
-
-    float& held = cachedAngle.angle;
-
-    x = bossX + std::cos(held) * DRAKE_STACK_RADIUS;
-    y = bossY + std::sin(held) * DRAKE_STACK_RADIUS;
-
-    if (IsClearOfStaticFields(x, y, fields, STATIC_FIELD_CLEARANCE))
-        return true;
-
-    float const step = EOE_TWO_PI / DRAKE_RING_HEADINGS;
-
-    float bestClearance = 0.0f;
-    float bestAngle = held;
-    float bestX = x;
-    float bestY = y;
-
-    for (uint8 i = 1; i <= DRAKE_RING_HEADINGS; ++i)
+    DrakeInstanceState& state = StateFor(bot);
+    uint32 const now = getMSTime();
+    if (state.stackAt && getMSTimeDiff(state.stackAt, now) >= EOE_LATCH_STALE_MS)
     {
-        float const angle = held + static_cast<float>(i) * step;
-        float const cx = bossX + std::cos(angle) * DRAKE_STACK_RADIUS;
-        float const cy = bossY + std::sin(angle) * DRAKE_STACK_RADIUS;
+        state.stackAt = 0;
+        state.stackAngle = DRAKE_STACK_ANGLE;
+    }
+    if (!state.stackAt && ViewOf(bot).burned)
+        state.stackAngle = Bearing(At(boss), At(drake));
+    state.stackAt = now;
 
+    std::vector<Unit*> const& fields = CreaturesOf(bot, NPC_STATIC_FIELD);
+    float widest = 0.0f;
+    float best = state.stackAngle;
+    for (uint8 i = 0; i <= DRAKE_RING_HEADINGS; ++i)
+    {
+        float const angle = state.stackAngle + static_cast<float>(i) * (EOE_TWO_PI / DRAKE_RING_HEADINGS);
+        Point const spot = Ahead(At(boss), angle, DRAKE_STACK_RADIUS);
         float clearance = std::numeric_limits<float>::max();
         for (Unit* field : fields)
-            clearance = std::min(clearance, field->GetExactDist2d(cx, cy));
+            clearance = std::min(clearance, field->GetExactDist2d(spot.x, spot.y));
 
+        if (clearance > widest)
+        {
+            widest = clearance;
+            best = angle;
+        }
         if (clearance >= STATIC_FIELD_CLEARANCE)
-        {
-            held = std::remainder(angle, EOE_TWO_PI);
-            x = cx;
-            y = cy;
-            return true;
-        }
-
-        if (clearance > bestClearance)
-        {
-            bestClearance = clearance;
-            bestAngle = angle;
-            bestX = cx;
-            bestY = cy;
-        }
+            break;
     }
 
-    held = std::remainder(bestAngle, EOE_TWO_PI);
-    x = bestX;
-    y = bestY;
+    state.stackAngle = std::remainder(best, EOE_TWO_PI);
+    return Ahead(At(boss), best, DRAKE_STACK_RADIUS);
+}
+
+Point NextLeg(Unit* drake, Unit* boss, Point to)
+{
+    if (!boss)
+        return to;
+
+    Point const center = At(boss);
+    float const from = Bearing(center, At(drake));
+    float turn = std::remainder(Bearing(center, to) - from, EOE_TWO_PI);
+    bool const onRing = std::fabs(Distance(At(drake), center) - DRAKE_STACK_RADIUS) <= DRAKE_STACK_TOLERANCE;
+    if (onRing && turn < -DRAKE_APPROACH_ARC)
+        turn += EOE_TWO_PI;
+
+    return std::fabs(turn) <= DRAKE_APPROACH_ARC
+               ? to
+               : Ahead(center, from + std::copysign(DRAKE_APPROACH_ARC, turn), DRAKE_STACK_RADIUS);
+}
+
+bool FormUpOnMaster(Player* bot, Unit* drake)
+{
+    Player* master = AiOf(bot)->GetMaster();
+    Unit* lead = master && master->IsInMap(bot) ? master->GetVehicleBase() : nullptr;
+    if (!lead || drake->GetExactDist(lead) <= DRAKE_FORMUP_RADIUS)
+        return false;
+
+    uint8 const raiders = IsRaid25Man(bot) ? EOE_RAID_SIZE_25MAN : EOE_RAID_SIZE_10MAN;
+    float const quarter = static_cast<float>(M_PI_2);
+    float const angle = static_cast<float>(AiOf(bot)->GetGroupSlotIndex(bot)) * (EOE_TWO_PI - quarter) /
+                            static_cast<float>(raiders) + quarter;
+    drake->SetCanFly(true);
+    drake->GetMotionMaster()->MoveFollow(lead, DRAKE_FORMUP_SPREAD, angle);
+    drake->SendMovementFlagUpdate();
     return true;
 }
 
-void GetDrakeApproachPoint(Unit* drake, Unit* boss, float destX, float destY, float& x, float& y)
+int32 PowerCost(Unit* drake, SpellInfo const* info)
 {
-    x = destX;
-    y = destY;
-    if (!boss)
-        return;
-
-    float const bossX = boss->GetPositionX();
-    float const bossY = boss->GetPositionY();
-
-    float const from = std::atan2(drake->GetPositionY() - bossY, drake->GetPositionX() - bossX);
-    float const to = std::atan2(destY - bossY, destX - bossX);
-    float delta = std::remainder(to - from, EOE_TWO_PI);
-
-    bool const onRing =
-        std::fabs(drake->GetExactDist2d(bossX, bossY) - DRAKE_STACK_RADIUS) <= DRAKE_STACK_TOLERANCE;
-    if (onRing && delta < -DRAKE_APPROACH_ARC)
-        delta += EOE_TWO_PI;
-
-    if (std::fabs(delta) <= DRAKE_APPROACH_ARC)
-        return;
-
-    float const angle = from + std::copysign(DRAKE_APPROACH_ARC, delta);
-    x = bossX + std::cos(angle) * DRAKE_STACK_RADIUS;
-    y = bossY + std::sin(angle) * DRAKE_STACK_RADIUS;
+    return info && info->PowerType < static_cast<uint32>(MAX_POWERS)
+               ? std::max(0, info->CalcPowerCost(drake, info->GetSchoolMask()))
+               : 0;
 }
 
-void GetDrakeHealerGuids(PlayerbotAI* botAI, std::vector<ObjectGuid>& out)
+bool Affords(Unit* drake, uint32 spellId, bool keepsShield)
 {
-    out.clear();
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    int32 const cost = PowerCost(drake, info);
+    int32 const kept = keepsShield ? PowerCost(drake, sSpellMgr->GetSpellInfo(SPELL_FLAME_SHIELD)) : 0;
+    return info && (!cost || static_cast<int32>(drake->GetPower(Powers(info->PowerType))) >= cost + kept);
+}
 
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    if (!group)
-    {
-        if (PlayerbotAI::IsHeal(bot))
-            out.push_back(bot->GetGUID());
-        return;
-    }
+uint32 LifeBurstLeftMs(Unit* drake)
+{
+    Aura* burst = drake->GetAura(SPELL_LIFE_BURST);
+    return burst ? static_cast<uint32>(std::max(0, burst->GetDuration())) : 0;
+}
 
-    HealerRosterEntry& cached = DrakeStateFor(bot).healerRoster;
+std::optional<uint32> SurgeElapsedMs(Player* bot)
+{
+    if (!IsSurgeTarget(bot))
+        return std::nullopt;
+
+    DrakeFixate& fixate = StateFor(bot).fixates[bot->GetGUID()];
     uint32 const now = getMSTime();
-    if (cached.at && getMSTimeDiff(cached.at, now) < EOE_HEALER_ROSTER_CACHE_MS)
-    {
-        out = cached.guids;
-        return;
-    }
-    cached.at = now;
-    cached.guids.clear();
-
-    uint8 const wanted = IsRaid25Man(bot) ? DRAKE_HEALERS_25MAN : DRAKE_HEALERS_10MAN;
-
-    std::vector<ObjectGuid> healers;
-    std::vector<ObjectGuid> others;
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-    {
-        Player* member = itr->GetSource();
-        if (!member)
-            continue;
-
-        (PlayerbotAI::IsHeal(member) ? healers : others).push_back(member->GetGUID());
-    }
-
-    std::sort(healers.begin(), healers.end());
-    std::sort(others.begin(), others.end());
-
-    for (size_t i = 0; i < wanted && i < healers.size(); ++i)
-        cached.guids.push_back(healers[i]);
-
-    if (cached.guids.size() < wanted)
-    {
-        size_t const shortfall = wanted - cached.guids.size();
-        for (size_t i = 0; i < shortfall && i < others.size(); ++i)
-            cached.guids.push_back(others[i]);
-    }
-
-    out = cached.guids;
-}
-
-bool IsDrakeHealer(PlayerbotAI* botAI, std::vector<ObjectGuid> const& healers)
-{
-    return std::find(healers.begin(), healers.end(), botAI->GetBot()->GetGUID()) != healers.end();
-}
-
-void GetDrakeFlightAndHealerRank(PlayerbotAI* botAI, std::vector<ObjectGuid> const& healers,
-    std::vector<Unit*>& drakes, uint8& rank)
-{
-    drakes.clear();
-    rank = 0;
-
-    Player* bot = botAI->GetBot();
-    Unit* own = bot->GetVehicleBase();
-
-    Group* group = bot->GetGroup();
-    if (!group)
-    {
-        if (own && own->GetEntry() == NPC_WYRMREST_SKYTALON)
-            drakes.push_back(own);
-        return;
-    }
-
-    ObjectGuid const ownGuid = bot->GetGUID();
-    uint32 const ownEnergy = own ? own->GetPower(POWER_ENERGY) : 0;
-
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-    {
-        Player* member = itr->GetSource();
-        if (!member)
-            continue;
-
-        Unit* drake = member->GetVehicleBase();
-        if (!drake || !drake->IsAlive() || drake->GetEntry() != NPC_WYRMREST_SKYTALON)
-            continue;
-
-        drakes.push_back(drake);
-
-        if (!own || member->GetGUID() == ownGuid)
-            continue;
-
-        if (std::find(healers.begin(), healers.end(), member->GetGUID()) == healers.end())
-            continue;
-
-        uint32 const energy = drake->GetPower(POWER_ENERGY);
-        if (energy > ownEnergy || (energy == ownEnergy && member->GetGUID() < ownGuid))
-            ++rank;
-    }
-}
-
-bool DrakeCanAfford(Unit* drake, uint32 spellId)
-{
-    int32 cost = 0;
-    int32 available = 0;
-    if (!GetDrakeSpellCost(drake, spellId, cost, available))
-        return false;
-
-    return cost < 0 || available >= cost;
-}
-
-bool DrakeCanAffordWithShield(Unit* drake, uint32 spellId)
-{
-    int32 cost = 0;
-    int32 available = 0;
-    if (!GetDrakeSpellCost(drake, spellId, cost, available))
-        return false;
-    if (cost < 0)
-        return true;
-
-    int32 shieldCost = 0;
-    int32 shieldAvailable = 0;
-    GetDrakeSpellCost(drake, SPELL_FLAME_SHIELD, shieldCost, shieldAvailable);
-
-    return available >= cost + std::max(shieldCost, 0);
-}
-
-uint32 DrakeAuraRemainingMs(Unit* drake, uint32 spellId)
-{
-    if (!drake)
-        return 0;
-
-    Aura* aura = drake->GetAura(spellId);
-    if (!aura)
-        return 0;
-
-    int32 const remaining = aura->GetDuration();
-    return remaining > 0 ? static_cast<uint32>(remaining) : 0;
-}
-
-bool IsDrakeSurgeTarget(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    Unit* drake = bot->GetVehicleBase();
-    if (!drake)
-        return false;
-
-    Unit* boss = GetMalygos(bot);
-    if (!boss)
-        return false;
-
-    Creature* bossCreature = boss->ToCreature();
-    if (!bossCreature || !bossCreature->AI())
-        return false;
-
-    for (uint8 i = 0; i < EOE_NUM_MAX_SURGE_TARGETS; ++i)
-    {
-        if (bossCreature->AI()->GetGUID(EOE_DATA_FIRST_SURGE_TARGET_GUID + i) == drake->GetGUID())
-            return true;
-    }
-    return false;
-}
-
-bool GetDrakeSurgeElapsedMs(PlayerbotAI* botAI, uint32& elapsedMs)
-{
-    elapsedMs = 0;
-    if (!IsDrakeSurgeTarget(botAI))
-        return false;
-
-    Player* const fixateBot = botAI->GetBot();
-    DrakeFixate& fixate = DrakeStateFor(fixateBot).fixates[fixateBot->GetGUID()];
-    uint32 const now = getMSTime();
-
     if (!fixate.at || getMSTimeDiff(fixate.seen, now) > DRAKE_FIXATE_GAP_MS ||
         getMSTimeDiff(fixate.at, now) >= SURGE_CYCLE_MS)
         fixate.at = now;
     fixate.seen = now;
+    return getMSTimeDiff(fixate.at, now);
+}
 
-    elapsedMs = getMSTimeDiff(fixate.at, now);
-    return true;
+bool IsFixated(Player* bot)
+{
+    std::optional<uint32> const elapsed = SurgeElapsedMs(bot);
+    return elapsed && *elapsed < SURGE_BEAM_END_MS;
+}
+
+std::vector<ObjectGuid> const& DrakeHealers(Player* bot)
+{
+    DrakeInstanceState& state = StateFor(bot);
+    uint32 const now = getMSTime();
+    if (state.healersAt && getMSTimeDiff(state.healersAt, now) < EOE_HEALER_ROSTER_CACHE_MS)
+        return state.healers;
+
+    std::vector<ObjectGuid> healers;
+    std::vector<ObjectGuid> others;
+    for (Player* member : Raiders(bot))
+        (PlayerbotAI::IsHeal(member) ? healers : others).push_back(member->GetGUID());
+
+    std::sort(healers.begin(), healers.end());
+    std::sort(others.begin(), others.end());
+    healers.insert(healers.end(), others.begin(), others.end());
+    std::size_t const wanted = IsRaid25Man(bot) ? DRAKE_HEALERS_25MAN : DRAKE_HEALERS_10MAN;
+    healers.resize(std::min(wanted, healers.size()));
+
+    state.healersAt = now;
+    state.healers = healers;
+    return state.healers;
+}
+
+bool HealsDrakes(Player* bot, Player* member)
+{
+    if (!bot->GetGroup())
+        return PlayerbotAI::IsHeal(member);
+
+    std::vector<ObjectGuid> const& healers = DrakeHealers(bot);
+    return std::find(healers.begin(), healers.end(), member->GetGUID()) != healers.end();
+}
+
+std::vector<Flyer> const& FlightOf(Player* bot)
+{
+    DrakeInstanceState& state = StateFor(bot);
+    Group* group = bot->GetGroup();
+    if (group && state.flightGroup == group && state.flightTick == WorldTick())
+        return state.flight;
+
+    state.flightTick = WorldTick();
+    state.flightGroup = group;
+    state.flight.clear();
+    for (Player* rider : group ? Raiders(bot) : std::vector<Player*>{bot})
+        if (Unit* drake = MountOf(rider, NPC_WYRMREST_SKYTALON))
+            state.flight.push_back({rider->GetGUID(), drake, HealsDrakes(bot, rider)});
+    return state.flight;
+}
+
+struct FlightNeeds
+{
+    uint8 worstPct = 100;
+    uint32 worstMissing = 0;
+    bool freshBurst = false;
+    uint32 healersAhead = 0;
+};
+
+FlightNeeds LookOverFlight(Player* bot, Unit* own)
+{
+    FlightNeeds needs;
+    for (auto const& [rider, drake, heals] : FlightOf(bot))
+    {
+        if (!drake->IsAlive())
+            continue;
+
+        uint32 const max = drake->GetMaxHealth();
+        uint8 const pct = max ? static_cast<uint8>(drake->GetHealth() * 100 / max) : 100;
+        if (pct < needs.worstPct)
+        {
+            needs.worstPct = pct;
+            needs.worstMissing = max - drake->GetHealth();
+        }
+        if (drake == own)
+            continue;
+
+        if (LifeBurstLeftMs(drake) > DRAKE_LIFE_BURST_BUFF_MS - DRAKE_BURST_STAGGER_MS)
+            needs.freshBurst = true;
+
+        uint32 const energy = drake->GetPower(POWER_ENERGY);
+        uint32 const ownEnergy = own->GetPower(POWER_ENERGY);
+        if (heals && (energy > ownEnergy || (energy == ownEnergy && rider < bot->GetGUID())))
+            ++needs.healersAhead;
+    }
+    return needs;
+}
+
+bool BurstsNow(Player* bot, Unit* drake)
+{
+    if (!Affords(drake, SPELL_LIFE_BURST, false))
+        return false;
+
+    FlightNeeds const needs = LookOverFlight(bot, drake);
+    if (needs.worstPct <= DRAKE_BURST_EMERGENCY_PCT)
+        return true;
+    if (needs.freshBurst)
+        return false;
+    if (LifeBurstLeftMs(drake) < DRAKE_LIFE_BURST_REFRESH_MS)
+        return true;
+
+    uint32 const wanted = (needs.worstMissing + DRAKE_LIFE_BURST_HEAL - 1) / DRAKE_LIFE_BURST_HEAL;
+    return needs.worstPct <= DRAKE_BURST_HEALTH_PCT && needs.healersAhead < wanted;
+}
+
+bool HealFlight(Player* bot, Unit* drake)
+{
+    PlayerbotAI* botAI = AiOf(bot);
+    bool const fixated = IsFixated(bot);
+    uint8 const combo = drake->GetComboPoints();
+    if (fixated && !drake->HasAura(SPELL_FLAME_SHIELD))
+    {
+        if (combo >= DRAKE_LIFE_BURST_COMBO && Affords(drake, SPELL_LIFE_BURST, true))
+            return botAI->CastVehicleSpell(SPELL_LIFE_BURST, drake);
+
+        return combo < DRAKE_SHIELD_RESERVE_COMBO && botAI->CastVehicleSpell(SPELL_REVIVIFY, drake);
+    }
+
+    if (combo < DRAKE_LIFE_BURST_COMBO)
+        return Affords(drake, SPELL_REVIVIFY, fixated) && botAI->CastVehicleSpell(SPELL_REVIVIFY, drake);
+    if (BurstsNow(bot, drake))
+        return botAI->CastVehicleSpell(SPELL_LIFE_BURST, drake);
+
+    return drake->GetPower(POWER_ENERGY) >= DRAKE_HOLD_ENERGY_FLOOR &&
+           botAI->CastVehicleSpell(SPELL_REVIVIFY, drake);
+}
+
+bool BurnMalygos(Player* bot, Unit* drake, Unit* boss)
+{
+    if (drake->GetExactDist(boss) > DRAKE_ATTACK_RANGE)
+        return false;
+
+    PlayerbotAI* botAI = AiOf(bot);
+    auto const cast = [&](uint32 spellId)
+    { return botAI->CanCastVehicleSpell(spellId, boss) && botAI->CastVehicleSpell(spellId, boss); };
+
+    bool const fixated = IsFixated(bot);
+    if (SpeedKillFinishes(bot))
+        return (!fixated || !drake->GetComboPoints() || Affords(drake, SPELL_FLAME_SPIKE, true)) &&
+               cast(SPELL_FLAME_SPIKE);
+
+    uint8 const combo = drake->GetComboPoints(boss);
+    if (!fixated)
+        return cast(combo >= DRAKE_ENGULF_COMBO ? SPELL_ENGULF_IN_FLAMES : SPELL_FLAME_SPIKE);
+    if (drake->HasAura(SPELL_FLAME_SHIELD))
+        return Affords(drake, SPELL_FLAME_SPIKE, true) && cast(SPELL_FLAME_SPIKE);
+    if (combo >= DRAKE_ENGULF_SURGE_COMBO && Affords(drake, SPELL_ENGULF_IN_FLAMES, true))
+        return cast(SPELL_ENGULF_IN_FLAMES);
+
+    return combo < DRAKE_SHIELD_RESERVE_COMBO && cast(SPELL_FLAME_SPIKE);
+}
+}
+
+bool FlyDrake(RaidWalkAction& /*act*/, Player* bot)
+{
+    Unit* drake = MountOf(bot, NPC_WYRMREST_SKYTALON);
+    if (!drake)
+        return false;
+
+    MalygosMemory& memory = MemoryOf(bot);
+    if (!memory.drakeStackAtMs || GetMSTimeDiffToNow(memory.drakeStackAtMs) >= DRAKE_STACK_RECALC_MS)
+    {
+        memory.drakeStack = FindDrakeStack(bot, drake);
+        memory.drakeStackAtMs = getMSTime();
+    }
+    if (!memory.drakeStack)
+        return FormUpOnMaster(bot, drake);
+
+    Unit* boss = BossOf(bot);
+    MotionMaster* mm = drake->GetMotionMaster();
+    Point const stack = *memory.drakeStack;
+    std::optional<Point>& sentTo = memory.drakeSentTo;
+    if (drake->GetExactDist(stack.x, stack.y, MALYGOS_P3_BOSS_Z) > DRAKE_STACK_TOLERANCE)
+    {
+        bool const underWay = sentTo && std::fabs(stack.x - sentTo->x) < DRAKE_DESTINATION_EPSILON &&
+                              std::fabs(stack.y - sentTo->y) < DRAKE_DESTINATION_EPSILON &&
+                              mm->GetCurrentMovementGeneratorType() == POINT_MOTION_TYPE;
+        if (!underWay)
+        {
+            Point const leg = NextLeg(drake, boss, stack);
+            drake->SetCanFly(true);
+            mm->Clear(false);
+            mm->MovePoint(0, leg.x, leg.y, MALYGOS_P3_BOSS_Z, FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
+                          /*generatePath*/ false, /*forceDestination*/ true);
+            drake->SendMovementFlagUpdate();
+            sentTo = stack;
+        }
+        return true;
+    }
+
+    sentTo.reset();
+    if (mm->GetCurrentMovementGeneratorType() != IDLE_MOTION_TYPE)
+    {
+        mm->Clear(false);
+        mm->MoveIdle();
+        drake->SendMovementFlagUpdate();
+    }
+    if (boss && !drake->HasInArc(CAST_ANGLE_IN_FRONT, boss))
+        drake->SetFacingToObject(boss);
+    return false;
+}
+
+bool FightFromDrake(Player* bot)
+{
+    Unit* boss = BossOf(bot);
+    Unit* drake = MountOf(bot, NPC_WYRMREST_SKYTALON);
+    if (!boss || !drake)
+        return false;
+
+    return !SpeedKillFinishes(bot) && HealsDrakes(bot, bot) ? HealFlight(bot, drake) : BurnMalygos(bot, drake, boss);
+}
+
+bool IsSurgeTarget(Player* bot)
+{
+    Unit* drake = MountOf(bot, NPC_WYRMREST_SKYTALON);
+    Creature* boss = drake && BossOf(bot) ? BossOf(bot)->ToCreature() : nullptr;
+    if (!boss || !boss->AI())
+        return false;
+
+    for (uint8 i = 0; i < EOE_NUM_MAX_SURGE_TARGETS; ++i)
+        if (boss->AI()->GetGUID(EOE_DATA_FIRST_SURGE_TARGET_GUID + i) == drake->GetGUID())
+            return true;
+
+    return false;
+}
+
+bool ShieldFromSurge(Player* bot)
+{
+    Unit* drake = MountOf(bot, NPC_WYRMREST_SKYTALON);
+    // keep above the shield check, it restamps the fixate clock or the next pick reads as this one
+    std::optional<uint32> const elapsed = drake ? SurgeElapsedMs(bot) : std::nullopt;
+    if (!elapsed || drake->HasAura(SPELL_FLAME_SHIELD))
+        return false;
+
+    uint8 const combo = drake->GetComboPoints();
+    uint32 const cover = DRAKE_SHIELD_BASE_MS + combo * DRAKE_SHIELD_MS_PER_COMBO;
+    uint32 const castAt = std::min(cover >= SURGE_BEAM_END_MS ? 0u : SURGE_BEAM_END_MS - cover, SURGE_BEAM_DELAY_MS);
+    bool const waits = *elapsed < castAt || (combo > DRAKE_SHIELD_MAX_COMBO && *elapsed < SURGE_BEAM_DELAY_MS);
+    if (combo && !waits && Affords(drake, SPELL_FLAME_SHIELD, false))
+        AiOf(bot)->CastVehicleSpell(SPELL_FLAME_SHIELD, drake);
+    return false;
+}
 }

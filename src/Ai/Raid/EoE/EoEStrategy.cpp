@@ -6,6 +6,7 @@
 
 #include "EoEStrategy.h"
 #include "EoEDefinitions.h"
+#include "RaidBurstWindow.h"
 
 void RaidEoEStrategy::OnTick() { EoEMalygosDefinition().OnTick(botAI); }
 
@@ -16,5 +17,6 @@ void RaidEoEStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
 void RaidEoEStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
+    multipliers.push_back(new RaidTankHoldMultiplier(botAI));
     EoEMalygosDefinition().AddMultipliers(botAI, multipliers);
 }

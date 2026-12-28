@@ -487,6 +487,7 @@ bool PlayerbotAIConfig::Initialize()
     RandomBotReactStrategies = sConfigMgr->GetOption<std::string>("Playerbots.RandomBotReactStrategies", "");
     ApplyInstanceStrategies = sConfigMgr->GetOption<bool>("Playerbots.ApplyInstanceStrategies", true);
     RaidPrePull = ApplyInstanceStrategies && sConfigMgr->GetOption<bool>("Playerbots.RaidPrePull", true);
+    MalygosSpeedKill = sConfigMgr->GetOption<bool>("Playerbots.MalygosSpeedKill", false);
 
     CommandPrefix = sConfigMgr->GetOption<std::string>("Playerbots.CommandPrefix", "");
     CommandSeparator = sConfigMgr->GetOption<std::string>("Playerbots.CommandSeparator", "\\\\");

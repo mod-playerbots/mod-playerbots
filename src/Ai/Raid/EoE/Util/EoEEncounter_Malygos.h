@@ -6,21 +6,22 @@
 
 #ifndef PLAYERBOTS_EOEENCOUNTER_MALYGOS_H
 #define PLAYERBOTS_EOEENCOUNTER_MALYGOS_H
-
 #include "EoEData.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Unit.h"
-
+#include "RaidFight.h"
+#include "RaidRows.h"
+#include <array>
 #include <limits>
-#include <utility>
+#include <map>
+#include <optional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
-void GetEoECreatures(Player* bot, uint32 entry, std::vector<Unit*>& out);
-Unit* GetNearestEoECreature(Player* bot, uint32 entry, float maxDist = std::numeric_limits<float>::max());
-bool AnyEoECreature(Player* bot, uint32 entry);
+namespace EyeOfEternity
+{
+using namespace RaidRows;
 
-Unit* GetMalygos(Player* bot);
+struct SpeedKill;
 
 enum class MalygosPhase : uint8
 {
@@ -30,28 +31,6 @@ enum class MalygosPhase : uint8
     P3,
     Transition,
 };
-
-MalygosPhase GetMalygosPhase(Player* bot);
-
-struct MalygosAggro
-{
-    bool mainTank = false;
-    bool victim = false;
-    bool victimIsTank = false;
-};
-
-MalygosAggro const& GetMalygosAggro(PlayerbotAI* botAI);
-
-struct MalygosP1Layout
-{
-    std::pair<float, float> tank;
-    std::pair<float, float> stack;
-    std::pair<float, float> hunter;
-    std::pair<float, float> grip;
-    std::pair<float, float> flank;
-};
-
-MalygosP1Layout const& GetMalygosP1Layout(Player* bot);
 
 enum class MalygosP1Job : uint8
 {
@@ -63,45 +42,115 @@ enum class MalygosP1Job : uint8
     Hunter,
     Pool,
     Stack,
+    Forward,
 };
 
 struct MalygosP1Hold
 {
-    float x = 0.0f;
-    float y = 0.0f;
+    Point at;
     float tolerance = MALYGOS_P1_POSITION_TOLERANCE;
     MalygosP1Job job = MalygosP1Job::Stack;
 };
 
-MalygosP1Hold ResolveMalygosP1Hold(PlayerbotAI* botAI, bool intro);
+struct MalygosP1Layout
+{
+    Point tank;
+    Point stack;
+    Point hunter;
+    Point grip;
+    Point flank;
+};
 
-bool IsMalygosBreathCarrier(Player* bot);
+struct MalygosAggro
+{
+    bool mainTank = false;
+    bool victim = false;
+    bool victimIsTank = false;
+    bool unheld = false;
+};
 
-bool MalygosOwesFlank(PlayerbotAI* botAI);
+struct MalygosView
+{
+    std::optional<Unit*> boss;
+    MalygosPhase phase = MalygosPhase::None;
+    SpeedKill* speedKill = nullptr;
+    SpeedKill* burned = nullptr;
+    bool braked = false;
+    std::optional<MalygosAggro> aggro;
+    std::map<uint32, std::vector<Unit*>> creatures;
+    std::optional<std::vector<Unit*>> sparks;
+    std::optional<Unit*> sparkToKill;
+    std::array<std::optional<MalygosP1Hold>, 2> holds;
+    std::optional<std::vector<Unit*>> adds;
+    std::optional<bool> shieldsSparks;
+};
 
-void UpdateMalygosThreatBrake(Player* bot);
-bool MalygosThreatBraked(Player* bot);
-void ReleaseMalygosThreatBrake(Player* bot);
+struct PetStuns
+{
+    std::size_t known = 0;
+    std::vector<uint32> spells;
+};
 
-void GetLivePowerSparks(Player* bot, std::vector<Unit*>& out);
-bool AnyLivePowerSpark(Player* bot);
+struct MalygosMemory
+{
+    std::optional<Point> follow;
+    ObjectGuid pool;
+    ObjectGuid bubble;
+    bool diskDescends = false;
+    bool petOnLord = false;
+    uint32 summonTriedMs = 0;
+    std::map<std::string, uint32> burstTriedMs;
+    uint32 drakeStackAtMs = 0;
+    std::optional<Point> drakeStack;
+    std::optional<Point> drakeSentTo;
+    std::unordered_map<ObjectGuid, PetStuns> petStuns;
+};
 
-Unit* GetNearestPowerSparkTo(PlayerbotAI* botAI, float x, float y);
+MalygosView& ViewOf(Player* bot);
+void ForgetView(Player* bot);
+MalygosMemory& MemoryOf(Player* bot);
 
-Unit* GetPowerSparkToKill(PlayerbotAI* botAI, Unit* currentTarget);
+Unit* GetMalygos(Player* bot);
+Unit* BossOf(Player* bot);
+MalygosPhase GetMalygosPhase(Player* bot);
+Unit* MountOf(Player* bot, uint32 entry);
+Player* MainTankOf(Player* bot);
+MalygosAggro const& AggroOf(Player* bot);
+uint32 SpellIdOf(Player* bot, char const* spell);
+Unit* AimOf(Player* bot, Action* action);
+bool InAreaThreatReach(Player* bot, Unit* boss, Unit* aimed);
+bool GoTo(RaidWalkAction& act, Player* bot, Point at, MovementPriority priority = MovementPriority::MOVEMENT_COMBAT);
 
-Unit* GetPowerSparkToSnare(PlayerbotAI* botAI);
+template <MalygosPhase Phase>
+bool InPhase(Player* bot)
+{
+    return ViewOf(bot).phase == Phase;
+}
 
-bool IsOnPowerSparkGripDuty(PlayerbotAI* botAI);
+std::vector<Unit*> FindCreatures(Player* bot, uint32 entry);
+std::vector<Unit*> const& CreaturesOf(Player* bot, uint32 entry);
+Unit* NearestCreature(Player* bot, uint32 entry, float reach = std::numeric_limits<float>::max());
 
-float GetBubbleShrinkFactor(Unit* bubble);
+Point MalygosP1Spot(float angle, float offset, float lateral = 0.0f);
+MalygosP1Layout const& P1LayoutOf(Player* bot);
+MalygosP1Hold const& P1HoldOf(Player* bot, bool intro);
+bool IsBreathCarrier(Player* bot);
+bool OwesFlank(Player* bot);
+bool HoldMalygosSpot(RaidWalkAction& act, Player* bot);
+bool FightMalygos(RaidTankAction& act, Player* bot);
 
-bool IsSafelySheltered(Player* bot);
+bool IsLivePowerSpark(Unit* spark);
+bool SparkInReach(Player* bot, Unit* spark, Unit* current);
+bool AnyLiveSpark(Player* bot);
+bool OwesSparkPull(Player* bot);
+bool PullPowerSpark(Player* bot);
+bool OwesSparkKill(Player* bot);
+bool KillPowerSpark(RaidTankAction& act, Player* bot);
 
-Unit* FindFreeHoverDisk(Player* bot);
-
-bool IsEligibleDiskRider(Player* bot);
-
-bool AnyScionAlive(Player* bot);
+void UpdateThreatBrake(Player* bot);
+void ReleaseThreatBrake(Player* bot);
+bool BrakeVetoes(Player* bot, Action* action, RaidSplashCache& splash);
+bool TricksVetoes(Player* bot, Action* action, RaidSplashCache& splash);
+}
 
 #endif

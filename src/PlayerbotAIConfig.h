@@ -284,6 +284,7 @@ public:
     std::string ReactStrategies, RandomBotReactStrategies;
     bool ApplyInstanceStrategies;
     bool RaidPrePull;
+    bool MalygosSpeedKill;
     uint32 RandomBotMinLevel, RandomBotMaxLevel;
     float RandomChangeMultiplier;
 
