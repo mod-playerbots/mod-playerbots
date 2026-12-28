@@ -68,7 +68,7 @@ void CombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // Pets will automatically attack the bot's enemy if they are in "defensive" or "aggressive"
     // stance, or if the master issues an attack command.
 
-    // Racials and on-use trinkets
+    // Racials, on-use trinkets and tinkers
     Player* bot = botAI->GetBot();
 
     if (bot->HasSpell(SPELL_ARCANE_TORRENT_MANA))
@@ -116,6 +116,9 @@ void CombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         triggers.push_back(new TriggerNode("medium health", {NextAction("lifeblood", ACTION_LIGHT_HEAL + 5)}));
 
     triggers.push_back(new TriggerNode("generic boost", {NextAction("use trinket", ACTION_NORMAL + 4)}));
+
+    if (bot->HasSkill(SKILL_ENGINEERING))
+        triggers.push_back(new TriggerNode("generic boost", {NextAction("use tinker", ACTION_NORMAL + 4)}));
 }
 
 AvoidAoeStrategy::AvoidAoeStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
