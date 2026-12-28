@@ -100,7 +100,7 @@ float AlgalonTargetGuardMultiplier::GetValue(Action* action)
     {
         Aim aim = Aim::None;
         CastSpellAction* spell = dynamic_cast<CastSpellAction*>(action);
-        if (dynamic_cast<MeleeAction*>(action) || (ClassifyAction(action) & Family::PetAttack))
+        if (dynamic_cast<MeleeAction*>(action) || (ClassifyAction(bot, action) & Family::PetAttack))
             aim = Aim::Current;
         else if (spell && !dynamic_cast<CastHealingSpellAction*>(action))
             aim = spell->GetTargetName() != "current target" && CastsPositiveSpell(botAI, action) ? Aim::None
