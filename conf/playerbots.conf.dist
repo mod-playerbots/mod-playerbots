@@ -555,7 +555,8 @@ Playerbots.ForceRebuffMarginSecs = 60
 # The bots walk to their waiting places and answer the ready check when they stand there. When no countdown
 # runs, /rw pull 0 lets them leave these places.
 # This works at bosses that stand still and that the raid can attack. Before the bots are in place, there is no
-# countdown. The setting has no effect when Playerbots.ApplyInstanceStrategies is off.
+# countdown. Gluth and Kel'Thuzad have no countdown, because they attack all players within 50 yards.
+# The setting has no effect when Playerbots.ApplyInstanceStrategies is off.
 # Default: 1 (enabled)
 Playerbots.RaidPrePull = 1
 
