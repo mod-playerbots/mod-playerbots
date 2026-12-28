@@ -372,7 +372,8 @@ inline constexpr float VOID_REAVER_MELEE_RANGE_INSET = 1.0f;
 // moves up to about 8 yd each time.
 inline constexpr float VOID_REAVER_DRAG_MARGIN = 0.3f;
 // This must be more than 0.2 yd smaller than the margin, or the tank could stop before Void Reaver
-// follows, because he ignores a victim that has moved less than that since he last checked.
+// follows, because he ignores a victim until it is more than 0.2 yd from where he last reacted
+// to it.
 inline constexpr float VOID_REAVER_DRAG_ARRIVAL_DISTANCE = 0.05f;
 // The tank stops dragging once Void Reaver is this close to the center. If this were much smaller,
 // he could run past the center and out the other side, and the tank would drag him back and forth.
