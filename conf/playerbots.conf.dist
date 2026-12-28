@@ -605,7 +605,8 @@ Playerbots.AltMaintenanceKeyring = 1
 # When a bot gets potions, a DPS bot also gets the best offensive potion for its spec and level.
 # The bot drinks one in each dungeon boss or world boss fight.
 # With Playerbots.RaidPrePull, it also drinks one just before zero when the raid counts down a pull. The cooldown
-# of that potion starts at once, so the bot can still drink one in the fight.
+# of that potion starts at once, so the bot can still drink one in the fight. Tanks also get a potion for the
+# countdown, the Indestructible Potion.
 # The core does not flag some dungeon bosses as bosses. The bot does not drink in those fights.
 # The potion is a DPS cooldown: a raid strategy that holds DPS cooldowns also holds the potion.
 # The game permits one potion per fight. Thus the bot cannot drink a mana or healing potion in the same fight.

@@ -103,7 +103,8 @@ ItemUsage ItemUsageValue::Calculate()
         }
     }
 
-    if (proto->IsPotion() && sPlayerbotAIConfig.OffensivePotions && PlayerbotAI::IsDps(bot))
+    if (proto->IsPotion() && sPlayerbotAIConfig.OffensivePotions &&
+        (PlayerbotAI::IsDps(bot) || (sPlayerbotAIConfig.RaidPrePull && PlayerbotAI::IsTank(bot))))
     {
         std::vector<uint32> const& ladder = GetOffensivePotionLadder(bot);
         if (std::find(ladder.begin(), ladder.end(), itemId) != ladder.end())

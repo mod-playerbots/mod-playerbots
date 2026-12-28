@@ -4275,10 +4275,11 @@ void PlayerbotFactory::InitPotions()
 
 void PlayerbotFactory::InitOffensivePotions()
 {
-    if (!sPlayerbotAIConfig.OffensivePotions || !PlayerbotAI::IsDps(bot, true))
+    bool const drinksBeforePull = sPlayerbotAIConfig.RaidPrePull && PlayerbotAI::IsTank(bot, true);
+    if (!sPlayerbotAIConfig.OffensivePotions || (!PlayerbotAI::IsDps(bot, true) && !drinksBeforePull))
         return;
 
-    for (uint32 itemId : GetOffensivePotionLadder(bot))
+    for (uint32 itemId : GetOffensivePotionLadder(bot, true))
     {
         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
         if (!proto || proto->RequiredLevel > level || !RandomItemMgr::IsAllowedForLevelExpansion(itemId, level))

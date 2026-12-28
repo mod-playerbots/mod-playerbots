@@ -7256,13 +7256,17 @@ void PlayerbotAI::AddTimedEvent(std::function<void()> callback, uint32 delayMs)
     bot->m_Events.AddEvent(new LambdaEvent(std::move(callback)), bot->m_Events.CalculateTime(delayMs));
 }
 
-std::vector<uint32> const& GetOffensivePotionLadder(Player* bot)
+std::vector<uint32> const& GetOffensivePotionLadder(Player* bot, bool bySpec)
 {
     static std::vector<uint32> const spellPowerLadder = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
                                                          ITEM_HASTE_POTION};
     static std::vector<uint32> const strengthLadder = {ITEM_POTION_OF_SPEED, ITEM_INSANE_STRENGTH_POTION,
                                                        ITEM_HASTE_POTION};
     static std::vector<uint32> const hasteLadder = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+    static std::vector<uint32> const tankLadder = {ITEM_INDESTRUCTIBLE_POTION};
+
+    if (sPlayerbotAIConfig.RaidPrePull && PlayerbotAI::IsTank(bot, bySpec))
+        return tankLadder;
 
     uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
     switch (bot->getClass())

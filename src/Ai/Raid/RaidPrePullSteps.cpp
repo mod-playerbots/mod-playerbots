@@ -187,7 +187,7 @@ LongCast ReadLongCast(PlayerbotAI* botAI, RaidPrePullState const& state, RaidPre
 
 bool DrinksPotion(Player* bot, RaidPrePullJob const& job)
 {
-    return sPlayerbotAIConfig.OffensivePotions && !StepOff(job, Step::Potion) && PlayerbotAI::IsDps(bot);
+    return sPlayerbotAIConfig.OffensivePotions && !StepOff(job, Step::Potion) && !PlayerbotAI::IsHeal(bot);
 }
 
 bool ArmyWakesBoss(Player* bot, RaidPrePullState const& state, RaidPrePullJob const& job)
