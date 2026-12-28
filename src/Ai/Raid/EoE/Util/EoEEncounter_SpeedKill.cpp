@@ -659,8 +659,12 @@ void EndSpeedKill(Player* bot)
 
     if (SpeedKill* kill = FindSpeedKill(bot))
         *kill = SpeedKill();
-    if (SpeedKillChosen(bot))
-        AllowPetStuns(bot, true);
+    if (!SpeedKillChosen(bot))
+        return;
+
+    for (Player* member : Raiders(bot))
+        if (IsDutyBot(member) && member->IsInMap(bot))
+            AllowPetStuns(member, true);
 }
 
 bool SpeedKillReleased(Player* bot)

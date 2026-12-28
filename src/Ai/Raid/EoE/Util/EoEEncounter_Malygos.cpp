@@ -405,10 +405,12 @@ MalygosPhase GetMalygosPhase(Player* bot)
 
     uint32 const now = getMSTime();
     MalygosInstanceState& state = StateFor(bot);
-    if (state.phaseAt && getMSTimeDiff(state.phaseAt, now) < EOE_PHASE_CACHE_MS)
+    Unit* boss = GetMalygos(bot);
+    if (state.phase == MalygosPhase::P1 && boss && boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE))
+        ResetInstanceObjectList(state.creatures);
+    else if (state.phaseAt && getMSTimeDiff(state.phaseAt, now) < EOE_PHASE_CACHE_MS)
         return state.phase;
 
-    Unit* boss = GetMalygos(bot);
     state.phaseAt = now;
     if (!boss || !boss->IsInCombat())
         state.phase = MalygosPhase::None;

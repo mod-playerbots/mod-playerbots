@@ -43,7 +43,20 @@ Unit* SurgeToDodge(Player* bot)
         return nullptr;
 
     Unit* surge = NearestCreature(bot, NPC_SURGE_OF_POWER, EOE_SURGE_SEARCH_RADIUS);
-    return surge && bot->GetExactDist2d(surge) < SURGE_BEAM_CLEAR_DISTANCE && !OwesBubble(bot) ? surge : nullptr;
+    bool const inBeam = surge && bot->GetExactDist2d(surge) < SURGE_BEAM_CLEAR_DISTANCE;
+    return inBeam && !OwesBubble(bot) && !OwesDisk(bot) ? surge : nullptr;
+}
+
+bool WalksThroughBeam(Player* bot, Unit* disk, Point beam)
+{
+    float const walk = bot->GetDistance2d(disk) - INTERACTION_DISTANCE;
+    if (walk <= 0.0f)
+        return false;
+
+    Point const from = At(bot);
+    float const bearing = Bearing(from, At(disk));
+    float const abreast = Distance(from, beam) * std::cos(Bearing(from, beam) - bearing);
+    return Distance(Ahead(from, bearing, std::clamp(abreast, 0.0f, walk)), beam) < SURGE_BEAM_CLEAR_DISTANCE;
 }
 
 class AvoidSurgeAction : public MovementAction
@@ -62,12 +75,14 @@ public:
 Unit* FreeDisk(Player* bot)
 {
     auto const apart = [bot](Unit* disk) { return bot->GetExactDist2d(disk); };
+    Unit* surge = NearestCreature(bot, NPC_SURGE_OF_POWER, EOE_SURGE_SEARCH_RADIUS);
     return Lowest(
         CreaturesOf(bot, NPC_HOVER_DISK),
         [&](Unit* disk)
         {
             Vehicle* kit = Selectable(disk) ? disk->GetVehicleKit() : nullptr;
-            return kit && kit->GetAvailableSeatCount() && apart(disk) < DISK_MAX_WALK_DISTANCE;
+            return kit && kit->GetAvailableSeatCount() && apart(disk) < DISK_MAX_WALK_DISTANCE &&
+                   !(surge && WalksThroughBeam(bot, disk, At(surge)));
         },
         apart);
 }
@@ -156,10 +171,20 @@ Unit* PickAdd(Player* bot, uint32 entry, bool inReach)
         [bot](Unit* unit) { return bot->GetExactDist(unit); });
 }
 
+bool IsLord(Unit* unit) { return unit && unit->IsAlive() && unit->GetEntry() == NPC_NEXUS_LORD; }
+
+bool IsGroundedLord(Unit* unit)
+{
+    return IsLord(unit) && unit->GetPositionZ() <= MALYGOS_PLATFORM_Z + NEXUS_LORD_GROUNDED_HEIGHT;
+}
+
 void SendPetToLord(Player* bot)
 {
     bool& sent = MemoryOf(bot).petOnLord;
+    Unit* held = bot->GetGuardianPet()->GetVictim();
     Unit* lord = NearestCreature(bot, NPC_NEXUS_LORD);
+    if (IsLord(held) && (IsGroundedLord(held) || !IsGroundedLord(lord)))
+        lord = held;
     if (lord)
         CommandPetAttack(AiOf(bot), lord);
     else if (sent)
@@ -186,12 +211,6 @@ bool OwesSummon(Player* bot)
     char const* summon = LordSummon(bot);
     uint32 const spellId = summon ? SpellIdOf(bot, summon) : 0;
     return spellId && bot->HasSpell(spellId) && !bot->GetSpellHistory()->HasCooldown(spellId);
-}
-
-bool IsGroundedLord(Unit* unit)
-{
-    return unit && unit->IsAlive() && unit->GetEntry() == NPC_NEXUS_LORD &&
-           unit->GetPositionZ() <= MALYGOS_PLATFORM_Z + NEXUS_LORD_GROUNDED_HEIGHT;
 }
 }
 
@@ -326,17 +345,20 @@ bool FightAdds(RaidTankAction& act, Player* bot)
         return false;
 
     bool const ranged = PlayerbotAI::IsRanged(bot);
+    Unit* current = CurrentTargetOf(bot);
     Unit* lord = PickAdd(bot, NPC_NEXUS_LORD, ranged);
     Unit* scion = PickAdd(bot, NPC_SCION_OF_ETERNITY, ranged);
     if (!lord && !scion)
     {
+        if (std::ranges::count(AttackableAdds(bot), current))
+            return false;
+
         lord = PickAdd(bot, NPC_NEXUS_LORD, false);
         scion = PickAdd(bot, NPC_SCION_OF_ETERNITY, false);
     }
 
     bool const scionFirst = scion && SpeedKillTakesScionFirst(bot) && !(lord && OwesSummon(bot));
     Unit* target = scionFirst || (!lord && PlayerbotAI::IsRangedDps(bot)) ? scion : lord;
-    Unit* current = CurrentTargetOf(bot);
     return target && current != target && !KeepsAdd(bot, current, target) && act.Attack(target);
 }
 
