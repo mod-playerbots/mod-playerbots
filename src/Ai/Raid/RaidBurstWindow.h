@@ -24,7 +24,7 @@ struct RaidBurstWindow
     bool allowLust = true;
 };
 
-// Push it before every other multiplier: behind a closed window its timer only starts once that opens.
+// needs EncounterHelpers::TrackTankHold in the strategy's OnTick, without it the hold never releases
 class RaidTankHoldMultiplier : public Multiplier
 {
 public:

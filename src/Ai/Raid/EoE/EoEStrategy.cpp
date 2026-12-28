@@ -5,10 +5,15 @@
  */
 
 #include "EoEStrategy.h"
+#include "EncounterHelpers.h"
 #include "EoEDefinitions.h"
 #include "RaidBurstWindow.h"
 
-void RaidEoEStrategy::OnTick() { EoEMalygosDefinition().OnTick(botAI); }
+void RaidEoEStrategy::OnTick()
+{
+    EncounterHelpers::TrackTankHold(botAI);
+    EoEMalygosDefinition().OnTick(botAI);
+}
 
 void RaidEoEStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {

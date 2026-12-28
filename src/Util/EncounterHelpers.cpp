@@ -1280,18 +1280,26 @@ Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers)
     return mainTank ? mainTank->GetVictim() : target;
 }
 
+void TrackTankHold(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    bool const buffsOthers = bot->IsClass(CLASS_SHAMAN) || bot->IsClass(CLASS_DEATH_KNIGHT);
+    Unit* target = bot->IsInCombat() && bot->GetGroup() ? GetBurstTarget(botAI, buffsOthers) : nullptr;
+    BurstHoldState& state = botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
+    TankHasHeldBoss(bot, IsBossCreature(target) ? target : nullptr, state, 0);
+}
+
 bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers)
 {
     Player* bot = botAI->GetBot();
-    BurstHoldState& state = botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
-    if (!IsBossCreature(target) || !bot->GetGroup() || (PlayerbotAI::IsMainTank(bot) && !buffsOthers) ||
-        NoTankCanHoldBoss(target))
-    {
-        state.Reset();
+    if (!IsBossCreature(target) || !bot->GetGroup() || NoTankCanHoldBoss(target))
         return true;
-    }
 
-    return TankHasHeldBoss(bot, target, state, isLust ? LUST_TANK_HOLD_MS : BURST_TANK_HOLD_MS);
+    BurstHoldState const& state =
+        botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
+    bool const held = state.boss == target->GetGUID() && state.sinceMs &&
+                      GetMSTimeDiffToNow(state.sinceMs) >= (isLust ? LUST_TANK_HOLD_MS : BURST_TANK_HOLD_MS);
+    return held || (!buffsOthers && PlayerbotAI::IsMainTank(bot));
 }
 
 bool IsBlinkOrDisengage(Player* bot, Action* action)

@@ -335,7 +335,8 @@ inline constexpr uint32 BURST_TANK_HOLD_MS = 5000;
 bool IsBossCreature(Unit* unit);
 bool NoTankCanHoldBoss(Unit const* boss);
 Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers);
-// Every hold must use this one timer. A second one would only start after it and double the wait.
+// call it in the OnTick of every strategy that holds burst, without it the hold never releases
+void TrackTankHold(PlayerbotAI* botAI);
 bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers);
 // Blink and Disengage can break formations, send bots into hazards, and pull adds.
 bool IsBlinkOrDisengage(Player* bot, Action* action);
