@@ -531,7 +531,7 @@ inline constexpr float SHAHRAZ_TANK_POSITION_TOLERANCE = 0.5f;
 // Each of the tank's steps ends at most this far past the distance at which Shahraz stops chasing
 // (5.75 yd, center to center). If the tank went farther before stopping, she could run past it or
 // get stuck evading. This must be more than 0.2 yd, or she might not follow, because she ignores a
-// victim that has moved less than that since she last checked.
+// victim until it is more than 0.2 yd from where she last reacted to it.
 inline constexpr float SHAHRAZ_DRAG_MARGIN = 0.3f;
 // Shahraz counts as positioned, so melee DPS join the fight, once her victim is this close to the
 // tank position.
