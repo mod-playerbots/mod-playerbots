@@ -86,9 +86,13 @@ public:
 
     std::string const GetTargetName() override { return "party member to battle resurrect"; }
     std::vector<NextAction> getPrerequisites() override;
+    std::vector<NextAction> getContinuers() override;
     bool Execute(Event event) override;
     bool isUseful() override;
     bool isPossible() override;
+
+private:
+    std::string _formToReturnTo;
 };
 
 class CastMarkOfTheWildAction : public GroupBuffSpellAction
