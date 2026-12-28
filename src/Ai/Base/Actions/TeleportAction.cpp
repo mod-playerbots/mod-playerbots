@@ -73,10 +73,16 @@ bool TeleportAction::Execute(Event /*event*/)
             continue;
 
         GameObjectTemplate const* goInfo = go->GetGOInfo();
-        if (goInfo->type != GAMEOBJECT_TYPE_SPELLCASTER && goInfo->type != GAMEOBJECT_TYPE_GOOBER)
+        // Each type keeps the spell id in its own field.
+        uint32 spellId;
+        if (goInfo->type == GAMEOBJECT_TYPE_SPELLCASTER)
+            spellId = goInfo->spellcaster.spellId;
+        // The cast skips the click, so do the click checks here: a portal can be off until a boss dies.
+        else if (goInfo->type == GAMEOBJECT_TYPE_GOOBER && go->CanBeUsedDirectlyBy(bot))
+            spellId = goInfo->goober.spellId;
+        else
             continue;
 
-        uint32 spellId = goInfo->spellcaster.spellId;
         SpellInfo const* spellInfo = SpellMgr::instance()->GetSpellInfo(spellId);
         if (!spellInfo || !spellInfo->HasEffect(SPELL_EFFECT_TELEPORT_UNITS))
             continue;
