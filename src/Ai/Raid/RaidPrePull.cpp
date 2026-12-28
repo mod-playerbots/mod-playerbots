@@ -350,18 +350,12 @@ std::optional<RaidPrePullClock> GetRaidPrePullClock(Player* bot)
 
 std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
 {
-    if (!leader || !IsRaidPrePullOn(leader->GetInstanceId()))
+    RaidPrePullConfig const* config =
+        leader && IsRaidPrePullOn(leader->GetInstanceId()) ? RaidPrePullConfigFor(leader->GetMapId()) : nullptr;
+    Player* bot = config ? AnyBotWith(leader) : nullptr;
+    if (!bot)
         return Text("raid_prepull_off", "There is no pull countdown here");
 
-    RaidPrePullConfig const* config = RaidPrePullConfigFor(leader->GetMapId());
-    if (!config)
-        return Text("raid_prepull_no_config", "Only raids have a pull countdown");
-
-    Player* bot = AnyBotWith(leader);
-    if (!bot)
-        return Text("raid_prepull_no_bots", "There are no bots here");
-
-    OpenRaidWaitingForCount(leader);
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     RaidPrePullArrival const arrival = config->arrival(botAI);
     if (!arrival.id)
@@ -378,12 +372,6 @@ std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
         config->missing ? config->missing(botAI, arrival.id, leader->GetSelectedUnit()) : std::string();
     if (!missing.empty())
         return missing;
-
-    if (std::optional<uint32> const stands = config->walksOff ? config->walksOff(leader, seconds) : std::nullopt)
-        return Text("raid_prepull_walks_off",
-                    "The boss would walk off before zero. Start the count right after he stops near the raid, he "
-                    "stands there for %seconds seconds",
-                    {{"%seconds", std::to_string(*stands)}});
 
     if (!force)
     {
