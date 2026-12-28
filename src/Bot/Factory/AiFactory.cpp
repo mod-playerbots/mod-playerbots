@@ -34,12 +34,12 @@ constexpr uint32 SPELL_ICE_SHARDS = 15047;
 constexpr uint32 SPELL_WHIRLWIND = 1680;
 constexpr uint32 SPELL_CAT_FORM = 768;
 constexpr uint32 SPELL_DRUID_THICK_HIDE = 16931;
+}
 
 // Without Cat Form the talents of a cat and a bear can be equal, so only the chosen spec tells them apart.
-bool IsCatWithoutCatForm(Player* player)
+bool AiFactory::IsCatWithoutCatForm(Player* player)
 {
     return !player->HasSpell(SPELL_CAT_FORM) && sRandomPlayerbotMgr.IsSpecCat(player->GetGUID().GetCounter());
-}
 }
 
 AiObjectContext* AiFactory::createAiObjectContext(Player* player, PlayerbotAI* botAI)
