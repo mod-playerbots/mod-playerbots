@@ -1124,6 +1124,7 @@ namespace BlackwingLairHelpers
     }
 
     // `attack` stores its target as prioritized and as pull target. `follow` clears the first, death the second.
+    // For a tank the start of the pack fight also clears the first (see TrackWyrmguardPack).
     Unit* GetAttackOrderTarget(PlayerbotAI* botAI)
     {
         AiObjectContext* context = botAI->GetAiObjectContext();
@@ -1155,7 +1156,7 @@ namespace BlackwingLairHelpers
             return false;
 
         PullStrategy const* pull = PullStrategy::Get(botAI);
-        return !(pull && pull->GetTarget() == target) && GetWyrmguardAttackOrder(botAI) != target;
+        return !(pull && pull->GetTarget() == target) && GetAttackOrderTarget(botAI) != target;
     }
 
     WyrmguardEbonrocCall GetDueWyrmguardEbonrocCall(PlayerbotAI* botAI)
