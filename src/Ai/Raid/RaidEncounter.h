@@ -175,7 +175,7 @@ public:
                                            RaidEncounterRules::Family::TankAssist);
     void Block(char const* name, RoleMask roles, Predicate predicate, FamilyMask families,
                std::vector<std::string> names = {});
-    // Blocks all movement actions except what keep or keepNames covers. This includes the Mover rows.
+    // Blocks all movement actions, the Mover rows too, except what keep or keepNames covers.
     void Exclusive(char const* name, RoleMask roles, Predicate predicate, FamilyMask keep = 0,
                    std::vector<std::string> keepNames = {});
 
