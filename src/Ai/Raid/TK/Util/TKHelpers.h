@@ -370,8 +370,9 @@ inline constexpr float VOID_REAVER_MELEE_RANGE_INSET = 1.0f;
 // (17 yd, center to center). That's still in melee range, where he runs at the tank itself until he
 // is back in range and the tank has stopped. He checks for that every 400ms, so at 20 yd/s, he
 // moves up to about 8 yd each time.
-inline constexpr float VOID_REAVER_DRAG_MARGIN = 0.1f;
-// This must be smaller than the margin, or the tank could stop before Void Reaver follows.
+inline constexpr float VOID_REAVER_DRAG_MARGIN = 0.3f;
+// This must be more than 0.2 yd smaller than the margin, or the tank could stop before Void Reaver
+// follows, because he ignores a victim that has moved less than that since he last checked.
 inline constexpr float VOID_REAVER_DRAG_ARRIVAL_DISTANCE = 0.05f;
 // The tank stops dragging once Void Reaver is this close to the center. If this were much smaller,
 // he could run past the center and out the other side, and the tank would drag him back and forth.
