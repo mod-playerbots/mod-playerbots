@@ -8,6 +8,7 @@
 
 #include "Battleground.h"
 #include "ChooseRpgTargetAction.h"
+#include "EncounterHelpers.h"
 #include "Event.h"
 #include "LootObjectStack.h"
 #include "NewRpgStrategy.h"
@@ -53,6 +54,11 @@ bool AggressiveTargetAction::isUseful()
     return true;
 }
 
+bool DropTargetAction::isUseful()
+{
+    return AI_VALUE(Unit*, "current target") || !EncounterHelpers::IsHealerInRaidEncounter(bot);
+}
+
 bool DropTargetAction::Execute(Event /*event*/)
 {
     Unit* target = context->GetValue<Unit*>("current target")->Get();
@@ -75,7 +81,9 @@ bool DropTargetAction::Execute(Event /*event*/)
 
     bot->SetTarget(ObjectGuid::Empty);
     bot->SetSelection(ObjectGuid());
-    botAI->ChangeEngine(BOT_STATE_NON_COMBAT);
+    if (!EncounterHelpers::IsHealerInRaidEncounter(bot))
+        botAI->ChangeEngine(BOT_STATE_NON_COMBAT);
+
     if (bot->getClass() == CLASS_HUNTER) // Check for Hunter Class
     {
         Spell const* spell = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL); // Get the current spell being cast by the bot

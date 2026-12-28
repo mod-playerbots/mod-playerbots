@@ -44,6 +44,9 @@ bool IsEncounterInProgress(Player* bot, uint32 mapId);
 bool IsBossInProgress(WorldObject* object, uint32 mapId, uint32 bossId);
 // The lowest bossId on mapId that is IN_PROGRESS, if any.
 std::optional<uint32> GetBossInProgress(Player* bot, uint32 mapId);
+// A living healer fighting on foot in any raid's boss encounter. It stays in its combat engine
+// without a target, since the non-combat engine has no shields, mana cooldowns, or potions.
+bool IsHealerInRaidEncounter(Player* bot);
 
 // Class Roles
 // A job given to one raid member of a class, such as a mage tank.
@@ -287,6 +290,7 @@ float GetDpsHoldValue(Player* bot, Action* action);
 //
 // Except for SelectTarget, none of these helpers decides the bot's engine. In a fight, a bot leaves
 // its combat engine through drop target, which runs when its current target is missing or invalid.
+// A healer in a raid encounter stays in it (see IsHealerInRaidEncounter).
 // - Hold and keep the target (StopAttackingAndChanneling or StopAttackingTarget): The hold lasts
 //   one tick, so a multiplier is needed to prevent the bot from attacking again. If the multiplier
 //   blocks every attack and spell, call StopAttackingAndChanneling. If it blocks attacks on only

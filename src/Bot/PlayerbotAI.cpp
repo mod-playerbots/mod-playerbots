@@ -16,6 +16,7 @@
 #include "CreatureData.h"
 #include "DBCStores.h"
 #include "EmoteAction.h"
+#include "EncounterHelpers.h"
 #include "Engine.h"
 #include "EventProcessor.h"
 #include "ExternalEventHelper.h"
@@ -1705,6 +1706,9 @@ void PlayerbotAI::DoNextAction(bool min)
         {
             aiObjectContext->GetValue<Unit*>("current target")->Set(nullptr);
         }
+
+        if (EncounterHelpers::IsHealerInRaidEncounter(bot))
+            ChangeEngine(BOT_STATE_COMBAT);
     }
 
     bool minimal = !this->AllowActivity();

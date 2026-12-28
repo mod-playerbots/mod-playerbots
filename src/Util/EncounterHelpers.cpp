@@ -61,6 +61,14 @@ bool IsEncounterInProgress(Player* bot, uint32 mapId)
     return instance && instance->IsEncounterInProgress();
 }
 
+bool IsHealerInRaidEncounter(Player* bot)
+{
+    if (!bot->IsInCombat() || !bot->IsAlive() || bot->GetVehicle() || !bot->GetMap()->IsRaid())
+        return false;
+
+    return PlayerbotAI::IsHeal(bot) && IsEncounterInProgress(bot, bot->GetMapId());
+}
+
 bool IsBossInProgress(WorldObject* object, uint32 mapId, uint32 bossId)
 {
     if (!object || object->GetMapId() != mapId)
