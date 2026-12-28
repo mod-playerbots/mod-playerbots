@@ -764,7 +764,8 @@ bool AnswerRaidReadyCheck(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     WaitingState* state = OpenState(bot);
-    if (!state || state->row.ownPlaceReady || IsSelfBot(bot))
+    if (!state || state->row.ownPlaceReady || IsSelfBot(bot) ||
+        !botAI->HasStrategy("raid prepull", BOT_STATE_NON_COMBAT))
         return false;
 
     if (bot->IsAlive() && !bot->IsInCombat())
@@ -783,10 +784,10 @@ void TickRaidWaiting(PlayerbotAI* botAI)
         return;
 
     WaitingBot& record = state->bots[bot->GetGUID()];
-    if (botAI->forceRebuff.IsPending() || RunsAtZero(*state, bot))
+    Creature* boss = ObjectAccessor::GetCreature(*bot, state->boss);
+    if (!boss || botAI->forceRebuff.IsPending() || RunsAtZero(*state, bot))
         return;
 
-    Creature* boss = ObjectAccessor::GetCreature(*bot, state->boss);
     if (!record.lookedMs || getMSTimeDiff(record.lookedMs, state->memoMs) >= LOOK_AGAIN_MS << record.failedLooks)
     {
         record.lookedMs = state->memoMs;
