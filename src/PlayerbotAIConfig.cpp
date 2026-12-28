@@ -675,6 +675,8 @@ bool PlayerbotAIConfig::Initialize()
     AddClassRandomCharacter = sConfigMgr->GetOption<bool>("Playerbots.AddClassRandomCharacter", false);
     MaintenanceCommand = sConfigMgr->GetOption<int32>("Playerbots.MaintenanceCommand", 1);
 
+    OffensivePotions = sConfigMgr->GetOption<bool>("Playerbots.OffensivePotions", true);
+
     AltMaintenanceAttunementQs = sConfigMgr->GetOption<bool>("Playerbots.AltMaintenanceAttunementQuests", true);
     AltMaintenanceBags = sConfigMgr->GetOption<bool>("Playerbots.AltMaintenanceBags", true);
     AltMaintenanceAmmo = sConfigMgr->GetOption<bool>("Playerbots.AltMaintenanceAmmo", true);
