@@ -267,6 +267,12 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 info.ChangeToWanderRandom();
                 return true;
             }
+
+            if (info.HasStatusPersisted(statusTravelDuration))
+            {
+                info.ChangeToIdle();
+                return true;
+            }
             break;
         }
         case RPG_GO_CAMP:
@@ -278,6 +284,12 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             if (bot->GetExactDist(originalPos) < 10.0f)
             {
                 info.ChangeToWanderNpc();
+                return true;
+            }
+
+            if (info.HasStatusPersisted(statusTravelDuration))
+            {
+                info.ChangeToIdle();
                 return true;
             }
             break;
@@ -321,6 +333,12 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                     info.ChangeToIdle();
                     return true;
                 }
+            }
+
+            if (!bot->IsInFlight() && info.HasStatusPersisted(statusTravelDuration))
+            {
+                info.ChangeToIdle();
+                return true;
             }
             break;
         }
@@ -705,7 +723,6 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
 
     if (bot->IsInFlight())
     {
-        data.inFlight = true;
         ContinueCrossMapTaxi();
         return false;
     }
@@ -729,8 +746,7 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
     std::vector<uint32> nodes = data.path;
 
     botAI->RemoveShapeshift();
-    if (bot->IsMounted())
-        bot->Dismount();
+    bot->RemoveAurasByType(SPELL_AURA_MOUNTED);
 
     bot->GetSession()->SendLearnNewTaxiNode(flightMaster);
 
@@ -741,6 +757,9 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
         info.ChangeToIdle();
         return true;
     }
+
+    // MoveFarTo can also take a taxi on the way to the flight master. That flight does not end this status.
+    data.inFlight = true;
     return true;
 }
 
