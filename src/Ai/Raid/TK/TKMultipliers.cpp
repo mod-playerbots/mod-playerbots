@@ -797,6 +797,18 @@ float KaelthasSunstriderSuppressAdvisorTankAoeThreatMultiplier::GetValueInEncoun
         isNearOtherAdvisor(AI_VALUE(Unit*, "current target")) ? 0.0f : 1.0f;
 }
 
+// Only the legendary weapons can be taunted. Kael, his advisors, and Phoenixes are immune.
+float KaelthasSunstriderDisableUselessTauntsMultiplier::GetValueInEncounter(Action* action)
+{
+    if (!IsTauntAction(bot, action))
+        return 1.0f;
+
+    // A bot that was just resurrected may not be on Kael's threat list yet. Until it is, it can't
+    // find him or tell the phase, so let it taunt in case the weapons are up.
+    Unit* kaelthas = GetEncounterBoss();
+    return kaelthas && GetKaelthasTkPhase(kaelthas) != PHASE_WEAPONS ? 0.0f : 1.0f;
+}
+
 float KaelthasSunstriderStaySpreadDuringGravityLapseMultiplier::GetValueInEncounter(Action* action)
 {
     if (!bot->HasAura(Id(TkSpells::SPELL_GRAVITY_LAPSE_AURA)))

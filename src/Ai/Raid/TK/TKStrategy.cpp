@@ -225,6 +225,7 @@ void RaidTempestKeepStrategy::InitMultipliers(std::vector<Multiplier*>& multipli
     multipliers.push_back(new KaelthasSunstriderPrepareForPhase3Multiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderSuppressAssistTankPullThreatMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderSuppressAdvisorTankAoeThreatMultiplier(botAI));
+    multipliers.push_back(new KaelthasSunstriderDisableUselessTauntsMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderStaySpreadDuringGravityLapseMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderHoldMeleeNearHazardsMultiplier(botAI));
 }

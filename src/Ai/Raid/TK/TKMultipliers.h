@@ -400,6 +400,18 @@ protected:
     float GetValueInEncounter(Action* action) override;
 };
 
+class KaelthasSunstriderDisableUselessTauntsMultiplier : public TempestKeepEncounterMultiplier
+{
+public:
+    KaelthasSunstriderDisableUselessTauntsMultiplier(PlayerbotAI* botAI)
+        : TempestKeepEncounterMultiplier(
+            botAI, "kael'thas sunstrider disable useless taunts",
+            TkHelpers::TkBosses::DATA_KAELTHAS_SUNSTRIDER) {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
+};
+
 class KaelthasSunstriderStaySpreadDuringGravityLapseMultiplier
     : public TempestKeepEncounterMultiplier
 {

@@ -352,16 +352,27 @@ bool KaelthasSunstriderAssignedTankShouldBeHealedTrigger::IsActiveInEncounter()
     return tank && tank->GetHealthPct() < ADVISOR_TANK_HEAL_PCT;
 }
 
+// Sanguinar's and Telonicus's tanks help kill the other advisors except when they have their own
+// advisor, or Kael, to tank.
 bool KaelthasSunstriderShouldAssignAdvisorDpsPriorityTrigger::IsActiveInEncounter()
 {
-    if (IsKaelthasTank(bot) || IsTelonicusTank(bot))
+    if (IsTelonicusTank(bot) &&
+        IsAdvisorActive(GetKaelthasAdvisor(bot, TkNpcs::NPC_MASTER_ENGINEER_TELONICUS)))
+    {
         return false;
+    }
 
     Unit* kaelthas = GetEncounterBoss();
     if (!kaelthas)
         return false;
 
     uint32 const phase = GetKaelthasTkPhase(kaelthas);
+    if (IsKaelthasTank(bot) && (phase == PHASE_FINAL ||
+        IsAdvisorActive(GetKaelthasAdvisor(bot, TkNpcs::NPC_LORD_SANGUINAR))))
+    {
+        return false;
+    }
+
     return phase == PHASE_SINGLE_ADVISOR || phase == PHASE_ALL_ADVISORS ||
         (phase == PHASE_FINAL && IsAnyAdvisorAlive(bot));
 }
