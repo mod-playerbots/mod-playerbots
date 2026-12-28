@@ -12,7 +12,6 @@
 #include <mutex>
 
 #include "Event.h"
-#include "Group.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
@@ -118,6 +117,13 @@ void AbandonRitual(PlayerbotAI* botAI)
     // "follow" does not stop a channel, and the bot stays at the portal.
     if (state.channelSpell)
         botAI->GetBot()->CastStop();
+    // The walk to a stone outranks follow, so end it.
+    if (state.stone)
+    {
+        botAI->GetBot()->StopMoving();
+        botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get().clear();
+    }
+
     targetClaims.Release(state.target, botAI->GetBot()->GetGUID());
     state.Clear();
 }
@@ -152,6 +158,12 @@ GameObject* FindRitualPortalToJoin(PlayerbotAI* botAI)
     }
 
     return nullptr;
+}
+
+bool RitualWalkAction::WalkTo(GameObject* go)
+{
+    // Above the priority of stay and follow. True while the bot walks, so that no lower action runs.
+    return MoveTo(go, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT) || bot->isMoving();
 }
 
 bool RitualSummonAction::Execute(Event event)
@@ -281,9 +293,8 @@ bool UseRitualStoneAction::Execute(Event /*event*/)
         return false;
     }
 
-    // Above the priority of stay and follow, so that they do not pull the bot back on the way.
     if (!bot->IsWithinDistInMap(stone, stone->GetInteractionDistance()))
-        return MoveTo(stone, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT);
+        return WalkTo(stone);
 
     StopForCast(bot);
     // GameObject::Use() summons the player that the user has selected.
@@ -305,7 +316,7 @@ bool UseRitualPortalAction::Execute(Event /*event*/)
         return false;
 
     if (!bot->IsWithinDistInMap(portal, portal->GetInteractionDistance()))
-        return MoveTo(portal, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT);
+        return WalkTo(portal);
 
     StopForCast(bot);
     WorldPacket use(CMSG_GAMEOBJ_USE, 8);

@@ -22,18 +22,27 @@ public:
     bool Execute(Event event) override;
 };
 
-class UseRitualStoneAction : public MovementAction
+class RitualWalkAction : public MovementAction
 {
 public:
-    UseRitualStoneAction(PlayerbotAI* botAI) : MovementAction(botAI, "use ritual stone") {}
+    RitualWalkAction(PlayerbotAI* botAI, std::string const name) : MovementAction(botAI, name) {}
+
+protected:
+    bool WalkTo(GameObject* go);
+};
+
+class UseRitualStoneAction : public RitualWalkAction
+{
+public:
+    UseRitualStoneAction(PlayerbotAI* botAI) : RitualWalkAction(botAI, "use ritual stone") {}
 
     bool Execute(Event event) override;
 };
 
-class UseRitualPortalAction : public MovementAction
+class UseRitualPortalAction : public RitualWalkAction
 {
 public:
-    UseRitualPortalAction(PlayerbotAI* botAI) : MovementAction(botAI, "use ritual portal") {}
+    UseRitualPortalAction(PlayerbotAI* botAI) : RitualWalkAction(botAI, "use ritual portal") {}
 
     bool Execute(Event event) override;
 };

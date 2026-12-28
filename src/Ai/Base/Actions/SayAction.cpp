@@ -50,7 +50,7 @@ static const std::unordered_set<std::string> noReplyMsgs = {
 };
 static const std::unordered_set<std::string> noReplyMsgParts = {
     "+", "-", "@", "follow target", "focus heal", "cast ", "accept [", "e [", "destroy [", "go zone"};
-static const std::unordered_set<std::string> noReplyMsgStarts = {"e ", "accept ", "cast ", "destroy "};
+static const std::unordered_set<std::string> noReplyMsgStarts = {"e ", "accept ", "cast ", "destroy ", "ritual "};
 
 SayAction::SayAction(PlayerbotAI* botAI) : Action(botAI, "say"), Qualified() {}
 
