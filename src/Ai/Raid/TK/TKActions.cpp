@@ -2163,7 +2163,11 @@ bool KaelthasSunstriderUseLegendaryWeaponsAction::Execute(Event /*event*/)
 bool KaelthasSunstriderUseLegendaryWeaponsAction::UseEquippedItem(uint8 slot, TkItems itemId)
 {
     Item* item = GetEquippedItemInSlot(bot, slot, Id(itemId));
-    if (!item || bot->CanUseItem(item) != EQUIP_ERR_OK || bot->IsNonMeleeSpellCast(true))
+    if (!item || bot->CanUseItem(item) != EQUIP_ERR_OK)
+        return false;
+
+    // Skip autorepeat spells, or hunters could never make Nether Spikes while Auto Shot is on.
+    if (bot->IsNonMeleeSpellCast(true, false, true))
         return false;
 
     ItemTemplate const* proto = item->GetTemplate();

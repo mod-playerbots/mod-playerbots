@@ -642,9 +642,8 @@ inline constexpr float DEVASTATION_BOW_CLEARANCE = DEVASTATION_CLEARANCE + 6.0f;
 // Phaseshift Bulwark's Arcane Barrier (36481) absorbs 100,000 damage for 4s. Kael's tank uses the
 // shield with 3s or less of the cast left so the barrier can absorb Pyroblast.
 inline constexpr int32 PYROBLAST_TIME_LEFT_FOR_ARCANE_BARRIER_MS = 3 * IN_MILLISECONDS;
-// The Netherstrand Longbow makes a Bundle of Nether Spikes, which hunters open on their own for
-// 1,200 Nether Spikes. They check every 10s and make a bundle when fewer than 200 are left, so they
-// don't run out while the next one is made and opened.
+// Hunters check every 10s how many Nether Spikes they have left. If they have fewer than 200, they
+// use the Netherstrand Longbow to make a Bundle of Nether Spikes, then open it for 200 more.
 inline constexpr int32 NETHER_SPIKES_CHECK_INTERVAL_MS = 10 * IN_MILLISECONDS;
 inline constexpr uint32 NETHER_SPIKES_REFILL_COUNT = 200;
 
