@@ -19,6 +19,7 @@
 #include "LastMovementValue.h"
 #include "PathGenerator.h"
 #include "PlayerbotAIConfig.h"
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -293,8 +294,8 @@ public:
 class AvoidAoeAction : public MovementAction
 {
 public:
-    AvoidAoeAction(PlayerbotAI* botAI, int moveInterval = 1000)
-        : MovementAction(botAI, "avoid aoe"), moveInterval(moveInterval)
+    AvoidAoeAction(PlayerbotAI* botAI, uint32 moveInterval = 1000)
+        : MovementAction(botAI, "avoid aoe"), MoveInterval(moveInterval)
     {
     }
 
@@ -306,15 +307,17 @@ protected:
     bool AvoidGameObjectWithDamage();
     bool AvoidUnitWithDamageAura();
     time_t lastTellTimer = 0;
-    int lastMoveTimer = 0;
-    int moveInterval;
+    bool HasLastMove = false;
+    std::chrono::steady_clock::time_point LastMoveTime;
+    uint32 MoveInterval;
 };
 
 class CombatFormationMoveAction : public MovementAction
 {
 public:
-    CombatFormationMoveAction(PlayerbotAI* botAI, std::string name = "combat formation move", int moveInterval = 1000)
-        : MovementAction(botAI, name), moveInterval(moveInterval)
+    CombatFormationMoveAction(PlayerbotAI* botAI, std::string name = "combat formation move",
+                              uint32 moveInterval = 1000)
+        : MovementAction(botAI, name), MoveInterval(moveInterval)
     {
     }
 
@@ -326,8 +329,9 @@ protected:
     Player* NearestGroupMember(float dis = sPlayerbotAIConfig.SightDistance);
     float AverageGroupAngle(Unit* from, bool ranged = false, bool self = false);
     Position GetNearestPosition(std::vector<Position> const& positions);
-    int lastMoveTimer = 0;
-    int moveInterval;
+    bool HasLastMove = false;
+    std::chrono::steady_clock::time_point LastMoveTime;
+    uint32 MoveInterval;
 };
 
 class TankFaceAction : public CombatFormationMoveAction
