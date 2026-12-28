@@ -105,6 +105,9 @@ public:
         creators["kael'thas sunstrider kite thaladred"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_kite_thaladred;
 
+        creators["kael'thas sunstrider use speed boost"] =
+            &RaidTempestKeepActionContext::kaelthas_sunstrider_use_speed_boost;
+
         creators["kael'thas sunstrider ranged move away from thaladred"] =
             &RaidTempestKeepActionContext::kaelthas_sunstrider_ranged_move_away_from_thaladred;
 
@@ -298,6 +301,10 @@ private:
     static Action* kaelthas_sunstrider_kite_thaladred(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderKiteThaladredAction(botAI);
+    }
+    static Action* kaelthas_sunstrider_use_speed_boost(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderUseSpeedBoostAction(botAI);
     }
     static Action* kaelthas_sunstrider_ranged_move_away_from_thaladred(PlayerbotAI* botAI)
     {

@@ -258,6 +258,34 @@ bool KaelthasSunstriderChasedByThaladredTrigger::IsActiveInEncounter()
     return kaelthas && ShouldKiteThaladred(bot, kaelthas);
 }
 
+// Only rogues, cat druids, and enhancement shamans have a speed boost. In phase 1, the raid waits
+// for Thaladred through his first gaze, so bots save theirs until they are free to move.
+bool KaelthasSunstriderThaladredIsClosingInTrigger::IsActiveInEncounter()
+{
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_ROGUE && botClass != CLASS_SHAMAN &&
+        (botClass != CLASS_DRUID || bot->GetShapeshiftForm() != FORM_CAT))
+    {
+        return false;
+    }
+
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas || !ShouldKiteThaladred(bot, kaelthas) ||
+        ShouldWaitForThaladredToApproach(kaelthas))
+    {
+        return false;
+    }
+
+    // Speed Infusion doesn't stack with other speed boosts (see
+    // KaelthasSunstriderSaveSpeedBoostsMultiplier).
+    if (bot->HasAura(Id(TkSpells::SPELL_SPEED_INFUSION)))
+        return false;
+
+    // The bot doesn't run until Thaladred is this close.
+    Unit* thaladred = GetKaelthasAdvisor(bot, TkNpcs::NPC_THALADRED_THE_DARKENER);
+    return thaladred && bot->GetExactDist2d(thaladred) < THALADRED_SILENCE_CLEARANCE;
+}
+
 bool KaelthasSunstriderRangedShouldStandClearOfThaladredTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsRanged(bot))

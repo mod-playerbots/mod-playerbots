@@ -306,6 +306,14 @@ private:
     std::optional<uint32> _lastStepMs;
 };
 
+class KaelthasSunstriderUseSpeedBoostAction : public Action
+{
+public:
+    KaelthasSunstriderUseSpeedBoostAction(PlayerbotAI* botAI)
+        : Action(botAI, "kael'thas sunstrider use speed boost") {}
+    bool Execute(Event event) override;
+};
+
 class KaelthasSunstriderRangedMoveAwayFromThaladredAction : public MovementAction
 {
 public:

@@ -334,6 +334,18 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
+class KaelthasSunstriderThaladredIsClosingInTrigger : public TempestKeepEncounterTrigger
+{
+public:
+    KaelthasSunstriderThaladredIsClosingInTrigger(PlayerbotAI* botAI)
+        : TempestKeepEncounterTrigger(
+            botAI, "kael'thas sunstrider thaladred is closing in",
+            TkHelpers::TkBosses::DATA_KAELTHAS_SUNSTRIDER) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
 class KaelthasSunstriderRangedShouldStandClearOfThaladredTrigger
     : public TempestKeepEncounterTrigger
 {

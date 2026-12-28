@@ -66,6 +66,7 @@ enum class TkSpells : uint32
     SPELL_PERMANENT_FEIGN_DEATH     = 29266,
     SPELL_EMBER_BLAST               = 34341, // For Phoenixes. Al'ar has this same aura.
     SPELL_GRAVITY_LAPSE             = 35941, // Kael's cast
+    SPELL_SPEED_INFUSION            = 36479, // Warp Slicer and Devastation
     SPELL_MENTAL_PROTECTION_FIELD   = 36480, // Staff of Disintegration
     SPELL_ARCANE_BARRIER            = 36481, // Phaseshift Bulwark
     SPELL_FLAME_STRIKE_COUNTDOWN    = 36730, // On the marker for the 5s before the blast
@@ -96,6 +97,7 @@ enum class TkSpells : uint32
     // Shaman
     SPELL_TREMOR_TOTEM              = 8143,
     SPELL_STORMSTRIKE               = 17364,
+    SPELL_SPIRIT_WALK               = 58875,
     SPELL_LAVA_LASH                 = 60103,
 
     // Warlock

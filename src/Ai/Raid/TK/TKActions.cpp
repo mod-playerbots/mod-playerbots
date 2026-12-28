@@ -1209,6 +1209,42 @@ KaelthasSunstriderKiteThaladredAction::FindKiteStep(
     return best;
 }
 
+bool KaelthasSunstriderUseSpeedBoostAction::Execute(Event /*event*/)
+{
+    auto const castOnSelf = [this](uint32 spellId)
+    {
+        return botAI->CanCastSpell(spellId, bot) && botAI->CastSpell(spellId, bot);
+    };
+
+    switch (bot->getClass())
+    {
+        case CLASS_DRUID:
+            return castOnSelf(AI_VALUE2(uint32, "spell id", "dash"));
+        case CLASS_ROGUE:
+            return castOnSelf(AI_VALUE2(uint32, "spell id", "sprint"));
+        case CLASS_SHAMAN:
+        {
+            constexpr uint32 spiritWalk = Id(TkSpells::SPELL_SPIRIT_WALK);
+            if (bot->HasAura(spiritWalk))
+                return false;
+
+            // The wolves cast Spirit Walk, which speeds up the shaman too.
+            for (Unit* unit : bot->m_Controlled)
+            {
+                if (unit->GetEntry() == NPC_FERAL_SPIRIT && unit->IsAlive() &&
+                    unit->CastSpell(unit, spiritWalk) == SPELL_CAST_OK)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        default:
+            return false;
+    }
+}
+
 // If the bot is between Thaladred and the player he is chasing, it steps aside to let him go by,
 // because running straight away would only keep it in front of him. Otherwise, it moves
 // straight away from him.

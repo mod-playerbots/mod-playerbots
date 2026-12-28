@@ -8,6 +8,7 @@
 #include "ChooseTargetActions.h"
 #include "DruidActions.h"
 #include "DruidBearActions.h"
+#include "DruidCatActions.h"
 #include "DruidShapeshiftActions.h"
 #include "EncounterHelpers.h"
 #include "EquipAction.h"
@@ -19,6 +20,7 @@
 #include "Playerbots.h"
 #include "PriestActions.h"
 #include "ReachTargetActions.h"
+#include "RogueActions.h"
 #include "ShamanActions.h"
 #include "TKActions.h"
 #include "TKHelpers.h"
@@ -394,8 +396,8 @@ float KaelthasSunstriderKiteThaladredMultiplier::GetValueInEncounter(Action* act
 {
     bool const isMovementAction = dynamic_cast<MovementAction*>(action);
 
-    // When gazed by Thaladred, melee can only kite, call Attack to stay in the combat engine, or
-    // break Sanguinar's fear.
+    // When gazed by Thaladred, melee can only kite, use a speed boost, call Attack to stay in the
+    // combat engine, or break Sanguinar's fear.
     if (PlayerbotAI::IsMelee(bot))
     {
         if (!isMovementAction && !dynamic_cast<CastSpellAction*>(action))
@@ -496,6 +498,37 @@ float KaelthasSunstriderKiteThaladredMultiplier::GetValueInEncounter(Action* act
 
     Unit* kaelthas = GetEncounterBoss();
     return kaelthas && ShouldKiteThaladred(bot, kaelthas) ? 0.0f : 1.0f;
+}
+
+// Until Thaladred dies in phase 3, bots save speed boosts to get away from him, which they do
+// through KaelthasSunstriderUseSpeedBoostAction. From 50% health, they save them until the first
+// Gravity Lapse ends, and during each later one, as with DPS cooldowns. Warp Slicer procs Speed
+// Infusion (36479), which increases run speed by 50% for 30s and doesn't stack with Sprint, so
+// rogues wait for it to end.
+float KaelthasSunstriderSaveSpeedBoostsMultiplier::GetValueInEncounter(Action* action)
+{
+    if (!dynamic_cast<CastSprintAction*>(action) && !dynamic_cast<CastDashAction*>(action) &&
+        !dynamic_cast<CastSpiritWalkAction*>(action))
+    {
+        return 1.0f;
+    }
+
+    Unit* kaelthas = GetEncounterBoss();
+    if (!kaelthas)
+        return 1.0f;
+
+    if (bot->HasAura(Id(TkSpells::SPELL_SPEED_INFUSION)))
+        return 0.0f;
+
+    uint32 const phase = GetKaelthasTkPhase(kaelthas);
+    if (phase == PHASE_NONE)
+        return 1.0f;
+
+    if (phase == PHASE_FINAL)
+        return ShouldHoldCooldownsForGravityLapse(kaelthas) ? 0.0f : 1.0f;
+
+    return phase == PHASE_ALL_ADVISORS &&
+        !GetKaelthasAdvisor(bot, TkNpcs::NPC_THALADRED_THE_DARKENER) ? 1.0f : 0.0f;
 }
 
 float KaelthasSunstriderControlMisdirectionMultiplier::GetValueInEncounter(Action* action)

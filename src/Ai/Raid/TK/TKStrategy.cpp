@@ -107,6 +107,10 @@ void RaidTempestKeepStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("kael'thas sunstrider chased by thaladred",
         { NextAction("kael'thas sunstrider kite thaladred", ACTION_EMERGENCY + 6) }));
 
+    // Below kiting, so that the bot is already running when it uses its speed boost.
+    triggers.push_back(new TriggerNode("kael'thas sunstrider thaladred is closing in",
+        { NextAction("kael'thas sunstrider use speed boost", ACTION_EMERGENCY + 5) }));
+
     triggers.push_back(new TriggerNode(
         "kael'thas sunstrider ranged should stand clear of thaladred",
         { NextAction("kael'thas sunstrider ranged move away from thaladred", ACTION_RAID + 2) }));
@@ -211,6 +215,7 @@ void RaidTempestKeepStrategy::InitMultipliers(std::vector<Multiplier*>& multipli
     multipliers.push_back(new KaelthasSunstriderHoldDpsMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderWaitForThaladredToApproachMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderKiteThaladredMultiplier(botAI));
+    multipliers.push_back(new KaelthasSunstriderSaveSpeedBoostsMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderControlMisdirectionMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderDisableWarlockTankSoulshatterMultiplier(botAI));
     multipliers.push_back(new KaelthasSunstriderKeepDistanceFromCapernianMultiplier(botAI));

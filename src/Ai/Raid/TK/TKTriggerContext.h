@@ -101,6 +101,9 @@ public:
         creators["kael'thas sunstrider chased by thaladred"] =
             &RaidTempestKeepTriggerContext::kaelthas_sunstrider_chased_by_thaladred;
 
+        creators["kael'thas sunstrider thaladred is closing in"] =
+            &RaidTempestKeepTriggerContext::kaelthas_sunstrider_thaladred_is_closing_in;
+
         creators["kael'thas sunstrider ranged should stand clear of thaladred"] =
             &RaidTempestKeepTriggerContext::
                 kaelthas_sunstrider_ranged_should_stand_clear_of_thaladred;
@@ -286,6 +289,10 @@ private:
     static Trigger* kaelthas_sunstrider_chased_by_thaladred(PlayerbotAI* botAI)
     {
         return new KaelthasSunstriderChasedByThaladredTrigger(botAI);
+    }
+    static Trigger* kaelthas_sunstrider_thaladred_is_closing_in(PlayerbotAI* botAI)
+    {
+        return new KaelthasSunstriderThaladredIsClosingInTrigger(botAI);
     }
     static Trigger* kaelthas_sunstrider_ranged_should_stand_clear_of_thaladred(PlayerbotAI* botAI)
     {
