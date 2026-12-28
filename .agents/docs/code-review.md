@@ -17,9 +17,10 @@ Any new feature needs maintainer approval and a clear understanding of runtime c
   special-casing of shared code.
 - The minimal implementation for the feature implemented.
 - Run cost is known: what now runs per bot per tick, and what gates it.
-- No existing mechanism already covers it, orphaned ones included. Grep `creators["..."]` for
-  names in the same area, then grep for their consumers; zero consumers is an orphan the PR must
-  wire up, remove, or explain. Check the base classes the new code inherits, too.
+- No existing mechanism already covers it, orphaned ones included. Grep `creators["..."]` (in
+  `Raid/` also `Name = "` and, with `-A7`, `\bNode(`) for names in the same area, then grep for
+  their consumers; zero consumers is an orphan the PR must wire up, remove, or explain. Check the
+  base classes the new code inherits, too.
 - Built at the right layer: a per-class rotation fix belongs in that class's directory, an
   encounter fix in `Dungeon/` or `Raid/`, shared behaviour in `Base/`.
 - It does not defeat an exclusive mechanism (sibling strategy groups, `ApplyInstanceStrategies`).

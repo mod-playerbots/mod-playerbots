@@ -38,8 +38,9 @@ constexpr FamilyMask MoveOutOfEnemyContact = 1ull << 11;
 constexpr FamilyMask AvoidAoe = 1ull << 12;
 constexpr FamilyMask AnyMovement = 1ull << 13;
 
-// Spells that move the caster.
-constexpr FamilyMask Charge = 1ull << 14;  // CastReachTargetSpellAction
+// Spells that move the caster. OwnMovement and Exclusive do not block them, so a boss blocks them itself.
+// Killing Spree has no family: block it by name.
+constexpr FamilyMask Charge = 1ull << 14;  // any CastReachTargetSpellAction, and Demon Charge
 constexpr FamilyMask Blink = 1ull << 15;
 constexpr FamilyMask Disengage = 1ull << 16;
 
@@ -77,10 +78,10 @@ constexpr RoleMask Any = 0;
 constexpr RoleMask Tank = 1 << 0;
 constexpr RoleMask MainTank = 1 << 1;
 constexpr RoleMask Heal = 1 << 2;
-constexpr RoleMask Ranged = 1 << 3;
-constexpr RoleMask Melee = 1 << 4;
+constexpr RoleMask Ranged = 1 << 3;   // healers too
+constexpr RoleMask Melee = 1 << 4;    // tanks too
 constexpr RoleMask NonTank = 1 << 5;  // healers and dps alike: every bot but a tank
-constexpr RoleMask Dps = 1 << 6;       // PlayerbotAI::IsDps, which reads the bot's dps strategy
+constexpr RoleMask Dps = 1 << 6;      // PlayerbotAI::IsDps, which reads the bot's dps strategy
 }  // namespace Role
 
 // A rule zeroes an action it cares about while the gate is open, the bot has one of its roles and the
@@ -120,13 +121,13 @@ inline Rule Block(FamilyMask families, std::vector<std::string> names = {})
     return rule;
 }
 
-// Like OwnMovement with nothing kept, attacks included: only what it names moves the bot.
-inline Rule Exclusive(FamilyMask families = 0, std::vector<std::string> names = {})
+// Like OwnMovement, but it keeps no family by default. So it also blocks attacks.
+inline Rule Exclusive(FamilyMask keep = 0, std::vector<std::string> keepNames = {})
 {
     Rule rule;
     rule.blockMovement = true;
-    rule.passFamilies = families;
-    rule.passNames = std::move(names);
+    rule.passFamilies = keep;
+    rule.passNames = std::move(keepNames);
     return rule;
 }
 
@@ -144,8 +145,8 @@ inline bool RuleCares(Rule const& rule, FamilyMask action, std::string const& na
     return blocked && !(action & rule.passFamilies) && !Listed(rule.passNames, name);
 }
 
-// One multiplier of a definition as far as what it cares about goes: a rule, or for a hand-written
-// multiplier (rule null) the families it sees.
+// What one multiplier of a definition cares about: its rule, or for a hand-written multiplier (null rule) the
+// families it sees.
 struct CaresSlot
 {
     Rule const* rule = nullptr;
@@ -183,8 +184,8 @@ bool RoleMatches(RoleMask roles, HasRole&& hasRole)
     return false;
 }
 
-// Cheapest first, and each step runs only if the one before it passed: the predicate can sweep the
-// map, and every rule sees every action a bot considers.
+// The cheapest check comes first, and each check runs only if the one before it passed. The predicate can search
+// the whole map, and each rule sees every action that a bot considers.
 template <class GateOpen, class RoleMatch, class Predicate>
 float Evaluate(bool cares, GateOpen&& gateOpen, RoleMatch&& roleMatches, Predicate&& predicate)
 {
@@ -205,21 +206,20 @@ struct BossStates
 
 constexpr uint32_t MAX_BOSS_STATES = 64;
 
-// Both are open outside an instance and for ids the script lacks.
+// Both are closed outside an instance and for ids the script lacks.
 inline bool FightLive(BossStates const& states, uint32_t encounterId)
 {
     if (!states.inInstance || encounterId >= states.encounterCount)
-        return true;
+        return false;
 
-    uint64_t const bit = uint64_t(1) << encounterId;
-    return (states.inProgress & bit) && !(states.done & bit);
+    return (states.inProgress & (uint64_t(1) << encounterId)) != 0;
 }
 
 // Closed once this encounter is done or while another one is in progress, open otherwise.
 inline bool BetweenPulls(BossStates const& states, uint32_t encounterId)
 {
     if (!states.inInstance || encounterId >= states.encounterCount)
-        return true;
+        return false;
 
     uint64_t const bit = uint64_t(1) << encounterId;
     if (states.done & bit)
