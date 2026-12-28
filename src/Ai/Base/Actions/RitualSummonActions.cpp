@@ -95,10 +95,20 @@ GameObject* FindMeetingStone(PlayerbotAI* botAI, ObjectGuid owner = ObjectGuid::
     return nearest;
 }
 
-void Dismount(Player* bot)
+// A cast or a game object channel needs a bot that stands still.
+void StopForCast(Player* bot)
 {
     if (bot->IsMounted())
         bot->RemoveAurasByType(SPELL_AURA_MOUNTED);
+
+    // A follow generator moves the bot again after StopMoving(), and a move cancels the cast.
+    if (bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+        bot->GetMotionMaster()->Clear();
+
+    bot->StopMoving();
+    // CastSpell() only makes a seated bot stand up and returns false.
+    if (!bot->IsStandState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
 }
 }  // namespace
 
@@ -115,19 +125,9 @@ void AbandonRitual(PlayerbotAI* botAI)
 GameObject* FindRitualPortalToJoin(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    // Only a player with a client can accept a summon, so a group of bots has no portal to fill.
-    bool hasClient = false;
-    for (GroupReference* ref = group->GetFirstMember(); ref && !hasClient; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        hasClient = member && (IsRealPlayer(member) || IsSelfBot(member));
-    }
-
-    if (!hasClient)
+    // Bots help only when they work for a player with a client, not in their own groups.
+    Player* master = botAI->GetMaster();
+    if (!bot->GetGroup() || !master || (!IsRealPlayer(master) && !IsSelfBot(master)))
         return nullptr;
 
     for (ObjectGuid const guid : botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest game objects")->Get())
@@ -250,14 +250,7 @@ bool RitualSummonAction::Execute(Event event)
     if (!targetClaims.Claim(target->GetGUID(), bot->GetGUID(), CLAIM_SECONDS))
         return false;
 
-    Dismount(bot);
-    // A follow generator moves the bot again after StopMoving(), and a move cancels the cast.
-    if (bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
-        bot->GetMotionMaster()->Clear();
-    bot->StopMoving();
-    // CastSpell() only makes a seated bot stand up and returns false.
-    if (!bot->IsStandState())
-        bot->SetStandState(UNIT_STAND_STATE_STAND);
+    StopForCast(bot);
 
     if (!botAI->CastSpell(SPELL_RITUAL_OF_SUMMONING, bot))
     {
@@ -288,13 +281,11 @@ bool UseRitualStoneAction::Execute(Event /*event*/)
         return false;
     }
 
+    // Above the priority of stay and follow, so that they do not pull the bot back on the way.
     if (!bot->IsWithinDistInMap(stone, stone->GetInteractionDistance()))
-        return MoveTo(stone, INTERACTION_DISTANCE / 2);
+        return MoveTo(stone, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT);
 
-    if (bot->isMoving())
-        bot->StopMoving();
-
-    Dismount(bot);
+    StopForCast(bot);
     // GameObject::Use() summons the player that the user has selected.
     bot->SetSelection(target->GetGUID());
     WorldPacket use(CMSG_GAMEOBJ_USE, 8);
@@ -314,12 +305,9 @@ bool UseRitualPortalAction::Execute(Event /*event*/)
         return false;
 
     if (!bot->IsWithinDistInMap(portal, portal->GetInteractionDistance()))
-        return MoveTo(portal, INTERACTION_DISTANCE / 2);
+        return MoveTo(portal, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT);
 
-    if (bot->isMoving())
-        bot->StopMoving();
-
-    Dismount(bot);
+    StopForCast(bot);
     WorldPacket use(CMSG_GAMEOBJ_USE, 8);
     use << portal->GetGUID();
     bot->GetSession()->HandleGameObjectUseOpcode(use);

@@ -30,9 +30,13 @@ public:
 class RitualPortalTrigger : public Trigger
 {
 public:
-    RitualPortalTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ritual portal", 2 * IN_MILLISECONDS) {}
+    RitualPortalTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ritual portal") {}
 
     bool IsActive() override;
+
+private:
+    time_t _nextSearch = 0;
+    bool _found = false;
 };
 
 #endif

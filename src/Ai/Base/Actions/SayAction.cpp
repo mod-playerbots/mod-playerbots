@@ -21,6 +21,7 @@ static const std::unordered_set<std::string> noReplyMsgs = {
     "flee",
     "reset",
     "reset ai",
+    "ritual",
     "all ?",
     "talents",
     "talents list",
