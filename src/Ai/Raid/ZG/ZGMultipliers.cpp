@@ -50,8 +50,9 @@ float HakkarKeepPoisonousBloodMultiplier::GetValueInEncounter(Action* action)
 
 float BloodlordMandokirCauseNoThreatUnderGazeMultiplier::GetValueInEncounter(Action* action)
 {
-    // Heals, potions and trinkets cause threat too.
+    // Heals, potions, trinkets and tinkers cause threat too.
     bool const causesThreat = dynamic_cast<CastSpellAction*>(action) || dynamic_cast<AttackAction*>(action) ||
-                              dynamic_cast<UseItemAction*>(action) || dynamic_cast<UseTrinketAction*>(action);
+                              dynamic_cast<UseItemAction*>(action) || dynamic_cast<UseTrinketAction*>(action) ||
+                              dynamic_cast<UseTinkerAction*>(action);
     return causesThreat && IsGazedByMandokir(bot) ? 0.0f : 1.0f;
 }

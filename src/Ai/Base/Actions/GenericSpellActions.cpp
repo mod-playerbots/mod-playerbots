@@ -16,6 +16,7 @@
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "TinkerDefines.h"
 #include "WorldPacket.h"
 #include <ctime>
 #include <unordered_set>
@@ -672,6 +673,35 @@ bool UseTrinketAction::UseTrinket(Item* item)
     }
 
     return true;
+}
+
+bool UseTinkerAction::isUseful()
+{
+    Item const* gloves = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_HANDS);
+    return gloves && gloves->GetEnchantmentId(PERM_ENCHANTMENT_SLOT) == ENCHANT_HYPERSPEED_ACCELERATORS &&
+           !HasSpellOrCategoryCooldown(bot, SPELL_HYPERSPEED_ACCELERATION);
+}
+
+bool UseTinkerAction::Execute(Event /*event*/)
+{
+    Item* gloves = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_HANDS);
+    if (!gloves || bot->CanUseItem(gloves) != EQUIP_ERR_OK || bot->IsNonMeleeSpellCast(true, false, true) ||
+        !botAI->CanCastSpell(SPELL_HYPERSPEED_ACCELERATION, bot, false, nullptr, gloves))
+    {
+        return false;
+    }
+
+    uint8 const castCount = 1;
+    uint32 const glyphIndex = 0;
+    uint8 const castFlags = 0;
+    uint32 const targetFlag = TARGET_FLAG_NONE;
+
+    WorldPacket packet(CMSG_USE_ITEM);
+    packet << gloves->GetBagSlot() << gloves->GetSlot() << castCount << SPELL_HYPERSPEED_ACCELERATION
+           << gloves->GetGUID() << glyphIndex << castFlags << targetFlag << bot->GetPackGUID();
+    bot->GetSession()->HandleUseItemOpcode(packet);
+
+    return HasSpellOrCategoryCooldown(bot, SPELL_HYPERSPEED_ACCELERATION);
 }
 
 Value<Unit*>* BuffOnMainTankAction::GetTargetValue() { return context->GetValue<Unit*>("main tank", spell); }
