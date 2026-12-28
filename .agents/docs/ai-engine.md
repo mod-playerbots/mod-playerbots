@@ -69,8 +69,10 @@ trigger and action rows, rules, multipliers and tick. The raid's contexts and st
 from it. With the default gate it all runs only in that boss's fight, and `BetweenPulls` items also
 run between pulls.
 
-- `Node<T, A>` registers `T::Name` and `A::Name`, so there is no `creators["name"]` entry.
-- An action name passed to `Node` as a string must match a registered creator exactly.
+- `Node<T, A>` registers `T::Name` and `A::Name`; `Node("trigger", ..., "action", ...)` registers
+  both names with the creators it gets. Neither has a `creators["name"]` entry.
+- `Node<T>("action", ...)` registers only the trigger: the action name must match a creator
+  registered elsewhere exactly.
 - A name passed to `Block`, `Exclusive` or `OwnMovement` must match the action's `getName()`, which
   can differ from its registered name. A rule with a wrong name fails silently.
 

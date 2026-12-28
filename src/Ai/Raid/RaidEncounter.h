@@ -175,7 +175,7 @@ public:
                                            RaidEncounterRules::Family::TankAssist);
     void Block(char const* name, RoleMask roles, Predicate predicate, FamilyMask families,
                std::vector<std::string> names = {});
-    // Blocks all movement actions except what it keeps. A Mover row runs only if keepNames has its action.
+    // Blocks all movement actions except what keep or keepNames covers. This includes the Mover rows.
     void Exclusive(char const* name, RoleMask roles, Predicate predicate, FamilyMask keep = 0,
                    std::vector<std::string> keepNames = {});
 
@@ -199,7 +199,7 @@ public:
     void Tick(EncounterDefinition::TickFn tick);
 
     // What define declares also runs between pulls, while where holds. In the fight it runs without where.
-    // Keep where cheap, it runs on every check: a position against a constant, the bot's own state or a lookup by guid.
+    // Keep where cheap, because it runs on every check. It can compare a position, read bot state or look up a guid.
     void BetweenPulls(Predicate where, EncounterDefinition::Define define);
 
     // Runs one time per instance after the fight, with the first living bot that ticks there. Use it to reset

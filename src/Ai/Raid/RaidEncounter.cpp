@@ -347,12 +347,12 @@ namespace
 
 bool BossStateGateOpen(PlayerbotAI* botAI, uint32 encounterId)
 {
-    return !botAI || Rules::FightLive(PassBossStates(botAI), encounterId);
+    return Rules::FightLive(PassBossStates(botAI), encounterId);
 }
 
 bool BossStateGateBetweenPulls(PlayerbotAI* botAI, uint32 encounterId)
 {
-    return !botAI || Rules::BetweenPulls(PassBossStates(botAI), encounterId);
+    return Rules::BetweenPulls(PassBossStates(botAI), encounterId);
 }
 
 bool BossStateGateLive(PlayerbotAI* botAI, uint32 encounterId)
@@ -567,6 +567,10 @@ void EncounterDefinition::RegisterTriggers(std::unordered_map<std::string, Trigg
 
 void EncounterDefinition::RegisterActions(std::unordered_map<std::string, ActionCreator>& creators) const
 {
+    for (Row const& row : _rows)
+        ASSERT(!row.makeAction || !creators.contains(row.action), "Two raid bosses register the action '{}'",
+               row.action);
+
     for (Row const& row : _rows)
         if (row.makeAction)
             creators[row.action] = row.makeAction;

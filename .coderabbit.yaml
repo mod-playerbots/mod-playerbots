@@ -189,10 +189,11 @@ reviews:
           handled by ChatCommandHandlerStrategy.
         - Names used in NextAction("..."), TriggerNode("..."), and engine->addStrategy("...")
           in AiFactory.cpp must match a registered creator exactly (spelling, spaces, case).
-        - Raid boss definitions (EncounterBuilder in src/Ai/Raid) register names through
-          Node<T, A> and each class's static Name, not creators["name"]. An action name passed to
-          Node as a string must match a registered creator. A name passed to Block, Exclusive, or
-          OwnMovement must match the action's getName().
+        - Raid boss definitions (EncounterBuilder in src/Ai/Raid) register names without
+          creators["name"]: Node<T, A> the static Name of each class, Node("trigger", ..., "action", ...)
+          both names with the creators it gets. Only the action name in Node<T>("action", ...) must
+          match a creator registered elsewhere. A name passed to Block, Exclusive, or OwnMovement
+          must match the action's getName().
         - New bot text uses a stable key with matching rows in a translation SQL update.
 
         Runtime safety (map-thread code; a crash takes the whole map down):

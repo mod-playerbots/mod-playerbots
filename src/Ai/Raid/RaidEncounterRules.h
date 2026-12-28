@@ -81,7 +81,7 @@ constexpr RoleMask Heal = 1 << 2;
 constexpr RoleMask Ranged = 1 << 3;   // healers too
 constexpr RoleMask Melee = 1 << 4;    // tanks too
 constexpr RoleMask NonTank = 1 << 5;  // healers and dps alike: every bot but a tank
-constexpr RoleMask Dps = 1 << 6;       // PlayerbotAI::IsDps, which reads the bot's dps strategy
+constexpr RoleMask Dps = 1 << 6;      // PlayerbotAI::IsDps, which reads the bot's dps strategy
 }  // namespace Role
 
 // A rule zeroes an action it cares about while the gate is open, the bot has one of its roles and the
@@ -121,7 +121,7 @@ inline Rule Block(FamilyMask families, std::vector<std::string> names = {})
     return rule;
 }
 
-// Like OwnMovement with nothing kept, attacks included: of the movement actions, only what it names runs.
+// Like OwnMovement, but it keeps no family by default. So it also blocks attacks.
 inline Rule Exclusive(FamilyMask keep = 0, std::vector<std::string> keepNames = {})
 {
     Rule rule;

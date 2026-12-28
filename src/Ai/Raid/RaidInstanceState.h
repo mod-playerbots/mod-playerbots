@@ -14,9 +14,8 @@
 #include <unordered_map>
 #include <vector>
 
-// Encounter state that the bots of one raid instance share, until the core destroys the map. The lock covers only
-// the lookup, because one map updates on one thread at a time. Different maps update in parallel and can change
-// threads, so this is not thread_local. Do not keep a reference past the current tick.
+// Encounter state that the bots of one raid instance share, until the core destroys the map. Do not keep a
+// reference past the current tick.
 
 namespace RaidInstanceStateRegistry
 {
@@ -100,6 +99,8 @@ private:
         _states.erase(instanceId);
     }
 
+    // Different maps update in parallel, and a map can change threads, so thread_local does not work. A lock for
+    // the lookup is enough, because one map updates on one thread at a time.
     std::mutex _mutex;
     std::unordered_map<std::uint32_t, State> _states;
 };
