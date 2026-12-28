@@ -128,8 +128,7 @@ bool SpiritWalkTrigger::IsActive()
     return false;
 }
 
-// Checks if the bot knows Call of the Elements, and prevents the trigger firing if it doesn't.
-// Fires the trigger if at least 2 of the totem slots are empty or out of range.
+// Fires when Call of the Elements would fill at least 2 totem slots that are empty or out of range.
 bool CallOfTheElementsTrigger::IsActive()
 {
     if (!botAI->CanCastSpell(SPELL_CALL_OF_THE_ELEMENTS, bot, true))
@@ -137,42 +136,35 @@ bool CallOfTheElementsTrigger::IsActive()
         return false;
     }
 
-    int emptyCount = 0;
-    static const uint8 slots[] = {
-        SUMMON_SLOT_TOTEM_EARTH, SUMMON_SLOT_TOTEM_FIRE,
-        SUMMON_SLOT_TOTEM_WATER, SUMMON_SLOT_TOTEM_AIR
+    // The call casts the bar in this order. It skips a totem that the mana left does not cover.
+    static std::pair<uint8, uint8> const bar[] = {
+        {TOTEM_BAR_SLOT_FIRE, SUMMON_SLOT_TOTEM_FIRE}, {TOTEM_BAR_SLOT_EARTH, SUMMON_SLOT_TOTEM_EARTH},
+        {TOTEM_BAR_SLOT_WATER, SUMMON_SLOT_TOTEM_WATER}, {TOTEM_BAR_SLOT_AIR, SUMMON_SLOT_TOTEM_AIR}
     };
 
-    for (uint8 slot : slots)
+    uint32 mana = bot->GetPower(POWER_MANA);
+    int emptyCount = 0;
+
+    for (auto const& [button, slot] : bar)
     {
-        ObjectGuid guid = bot->m_SummonSlot[slot];
-        bool possibleEmpty = false;
-
-        if (guid.IsEmpty())
-        {
-            possibleEmpty = true;
-        }
-        else
-        {
-            Creature* totem = bot->GetMap()->GetCreature(guid);
-            if (!totem || totem->GetDistance(bot) > 30.0f)
-            {
-                possibleEmpty = true;
-            }
-        }
-
-        if (!possibleEmpty)
-        {
+        ActionButton const* action = bot->GetActionButton(button);
+        if (!action || action->GetType() != ACTION_BUTTON_SPELL)
             continue;
-        }
 
-        if ((slot == SUMMON_SLOT_TOTEM_EARTH && bot->HasSpell(SPELL_STONESKIN_TOTEM_RANK_1)) ||
-            (slot == SUMMON_SLOT_TOTEM_FIRE && bot->HasSpell(SPELL_SEARING_TOTEM_RANK_1)) ||
-            (slot == SUMMON_SLOT_TOTEM_WATER && bot->HasSpell(SPELL_HEALING_STREAM_TOTEM_RANK_1)) ||
-            (slot == SUMMON_SLOT_TOTEM_AIR && bot->HasSpell(SPELL_NATURE_RESISTANCE_TOTEM_RANK_1)))
-        {
-            emptyCount++;
-        }
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(action->GetAction());
+        if (!spellInfo || !bot->HasSpell(spellInfo->Id) || bot->GetSpellHistory()->HasCooldown(spellInfo->Id))
+            continue;
+
+        uint32 const cost = spellInfo->CalcPowerCost(bot, spellInfo->GetSchoolMask());
+        if (mana < cost)
+            continue;
+
+        mana -= cost;
+
+        ObjectGuid const guid = bot->m_SummonSlot[slot];
+        Creature* totem = guid.IsEmpty() ? nullptr : bot->GetMap()->GetCreature(guid);
+        if (!totem || totem->GetDistance(bot) > 30.0f)
+            ++emptyCount;
     }
 
     return emptyCount >= 2;

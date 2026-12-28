@@ -6,6 +6,7 @@
 
 #include "HyjalTriggers.h"
 #include "EncounterHelpers.h"
+#include "HyjalActions.h"
 #include "HyjalHelpers.h"
 #include "Playerbots.h"
 
@@ -19,12 +20,35 @@ bool HyjalNoEncounterInProgressTrigger::IsActive()
     return !IsEncounterInProgress(bot, HYJAL_MAP_ID);
 }
 
-bool HyjalHunterShouldMisdirectTrigger::IsActiveInEncounter()
+// An encounter starts as soon as the boss enters combat with anything, including a friendly NPC
+// guarding the base, which can happen before the raid engages the boss. So the pull is recorded
+// when the boss first targets a player.
+bool HyjalShouldRecordBossPullTrigger::IsActive()
 {
-    if (bot->getClass() != CLASS_HUNTER)
+    std::optional<uint32> const bossId = GetBossInProgress(bot, HYJAL_MAP_ID);
+    if (!bossId || !IsMechanicTrackerBot(bot, HYJAL_MAP_ID))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", _bossName);
+    HyjalInstanceState const* state = FindHyjalState(bot->GetInstanceId());
+    if (state && state->bossPullMs)
+        return false;
+
+    Unit* boss = GetHyjalBoss(bot, static_cast<HyjalBosses>(*bossId));
+    Unit* victim = boss ? boss->GetVictim() : nullptr;
+    return victim && victim->IsPlayer();
+}
+
+bool HyjalAssistTankPullHoldIsActiveTrigger::IsActive()
+{
+    return IsEncounterInProgress(bot, HYJAL_MAP_ID) && IsAssistTankPullHoldActive(bot);
+}
+
+bool HyjalHunterShouldMisdirectTrigger::IsActiveInEncounter()
+{
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
+        return false;
+
+    Unit* boss = GetEncounterBoss();
     return boss && boss->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT;
 }
 
@@ -36,7 +60,7 @@ bool HyjalBossShouldBeTankedTrigger::IsActiveInEncounter()
     if (_mainTankOnly && !PlayerbotAI::IsMainTank(bot))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", _bossName);
+    Unit* boss = GetEncounterBoss();
     return boss && boss->GetHealthPct() > _activeAboveHealthPct;
 }
 
@@ -44,7 +68,7 @@ bool HyjalBossShouldBeTankedTrigger::IsActiveInEncounter()
 
 bool RageWinterchillRangedShouldSpreadTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsRanged(bot) && AI_VALUE2(Unit*, "find target", "rage winterchill");
+    return PlayerbotAI::IsRanged(bot);
 }
 
 bool RageWinterchillMeleeNearDeathAndDecayTrigger::IsActiveInEncounter()
@@ -52,7 +76,7 @@ bool RageWinterchillMeleeNearDeathAndDecayTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsMelee(bot))
         return false;
 
-    Unit* winterchill = AI_VALUE2(Unit*, "find target", "rage winterchill");
+    Unit* winterchill = GetEncounterBoss();
     if (!winterchill || winterchill->GetVictim() == bot)
         return false;
 
@@ -67,9 +91,6 @@ bool RageWinterchillRangedInDeathAndDecayTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "rage winterchill"))
-        return false;
-
     return IsInDeathAndDecay(botAI);
 }
 
@@ -77,7 +98,14 @@ bool RageWinterchillRangedInDeathAndDecayTrigger::IsActiveInEncounter()
 
 bool AnetheronHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    return bot->getClass() == CLASS_HUNTER && AI_VALUE2(Unit*, "find target", "anetheron");
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
+        return false;
+
+    Unit* anetheron = GetEncounterBoss();
+    if (!anetheron)
+        return false;
+
+    return anetheron->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT || GetLooseInfernal(botAI);
 }
 
 bool AnetheronRangedShouldSpreadTrigger::IsActiveInEncounter()
@@ -85,7 +113,7 @@ bool AnetheronRangedShouldSpreadTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* anetheron = AI_VALUE2(Unit*, "find target", "anetheron");
+    Unit* anetheron = GetEncounterBoss();
     if (!anetheron)
         return false;
 
@@ -95,9 +123,11 @@ bool AnetheronRangedShouldSpreadTrigger::IsActiveInEncounter()
     return !GetInfernalToAttack(botAI, anetheron);
 }
 
+// Inferno (31299) can target Anetheron's tank too. The tank stays put, because it can't move
+// Anetheron, and everybody else within 12 yd of it moves away.
 bool AnetheronNearInfernoTargetTrigger::IsActiveInEncounter()
 {
-    Unit* anetheron = AI_VALUE2(Unit*, "find target", "anetheron");
+    Unit* anetheron = GetEncounterBoss();
     if (!anetheron || anetheron->GetVictim() == bot)
         return false;
 
@@ -105,12 +135,12 @@ bool AnetheronNearInfernoTargetTrigger::IsActiveInEncounter()
     if (!infernoTarget || infernoTarget == bot)
         return false;
 
-    return bot->GetExactDist2d(infernoTarget) < INFERNAL_ESCAPE_DISTANCE;
+    return bot->GetExactDist2d(infernoTarget) < INFERNAL_CLEARANCE;
 }
 
 bool AnetheronTargetedByInfernalTrigger::IsActiveInEncounter()
 {
-    Unit* anetheron = AI_VALUE2(Unit*, "find target", "anetheron");
+    Unit* anetheron = GetEncounterBoss();
     if (!anetheron || anetheron->GetVictim() == bot)
         return false;
 
@@ -128,22 +158,16 @@ bool AnetheronInfernalsPulseImmolationTrigger::IsActiveInEncounter()
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "anetheron"))
-        return false;
-
     Unit* infernal = GetNearestInfernal(botAI);
     if (!infernal || infernal->GetVictim() == bot)
         return false;
 
-    return bot->GetExactDist2d(infernal) < INFERNAL_DANGER_RADIUS;
+    return bot->GetExactDist2d(infernal) < INFERNAL_CLEARANCE;
 }
 
 bool AnetheronInfernalsShouldBeTankedAwayTrigger::IsActiveInEncounter()
 {
     if (!IsInfernalTank(bot))
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "anetheron"))
         return false;
 
     Unit* infernal = GetInfernalTargetingBot(botAI);
@@ -152,7 +176,7 @@ bool AnetheronInfernalsShouldBeTankedAwayTrigger::IsActiveInEncounter()
 
 bool AnetheronShouldDivideDpsTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsDps(bot) && AI_VALUE2(Unit*, "find target", "anetheron");
+    return PlayerbotAI::IsDps(bot);
 }
 
 // Kaz'rogal
@@ -162,24 +186,16 @@ bool KazrogalCanSplitMalevolentCleaveDamageTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsAssistTank(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "kaz'rogal"))
-        return false;
-
     if (bot->getClass() != CLASS_PALADIN)
         return true;
 
-    return !AI_VALUE(bool, "kaz'rogal below mana threshold");
+    return !KazrogalMoveAwayFromGroupAction::IsBelowManaThreshold(context);
 }
 
 bool KazrogalRangedShouldAvoidWarStompTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsRanged(bot))
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "kaz'rogal"))
-        return false;
-
-    return !AI_VALUE(bool, "kaz'rogal below mana threshold");
+    return PlayerbotAI::IsRanged(bot) &&
+        !KazrogalMoveAwayFromGroupAction::IsBelowManaThreshold(context);
 }
 
 bool KazrogalLowOnManaTrigger::IsActiveInEncounter()
@@ -187,30 +203,23 @@ bool KazrogalLowOnManaTrigger::IsActiveInEncounter()
     if (!IsKazrogalManaUser(botAI))
         return false;
 
-    // Hunters and Warlocks never run away. They rely only on Aspect of the Viper and Life Tap/
-    // Shadow Ward, respectively.
-    if (bot->getClass() == CLASS_HUNTER || bot->getClass() == CLASS_WARLOCK)
+    // Hunters and warlocks never run away. Hunters rely on Aspect of the Viper, and warlocks on
+    // Life Tap and Shadow Ward.
+    uint8 const botClass = bot->getClass();
+    if (botClass == CLASS_HUNTER || botClass == CLASS_WARLOCK)
         return false;
 
-    Unit* kazrogal = AI_VALUE2(Unit*, "find target", "kaz'rogal");
+    Unit* kazrogal = GetEncounterBoss();
     if (!kazrogal || kazrogal->GetVictim() == bot)
         return false;
 
-    if (bot->GetPower(POWER_MANA) <= MARK_DANGER_MANA)
-    {
-        SET_AI_VALUE(bool, "kaz'rogal below mana threshold", true);
-        return true;
-    }
-
-    return AI_VALUE(bool, "kaz'rogal below mana threshold");
+    return bot->GetPower(POWER_MANA) <= MARK_DANGER_MANA ||
+        KazrogalMoveAwayFromGroupAction::IsBelowManaThreshold(context);
 }
 
 bool KazrogalHunterShouldPreserveManaTrigger::IsActiveInEncounter()
 {
     if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "kaz'rogal"))
         return false;
 
     if (bot->HasAura(Id(HyjalSpells::SPELL_ASPECT_OF_THE_VIPER)))
@@ -222,14 +231,15 @@ bool KazrogalHunterShouldPreserveManaTrigger::IsActiveInEncounter()
 
 bool KazrogalMarkOnMageOrPaladinTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_MAGE && bot->getClass() != CLASS_PALADIN)
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_MAGE && botClass != CLASS_PALADIN)
         return false;
 
-    Unit* kazrogal = AI_VALUE2(Unit*, "find target", "kaz'rogal");
+    Unit* kazrogal = GetEncounterBoss();
     if (!kazrogal || kazrogal->GetVictim() == bot)
         return false;
 
-    Aura* mark = bot->GetAura(Id(HyjalSpells::SPELL_MARK_OF_KAZROGAL));
+    Aura const* mark = bot->GetAura(Id(HyjalSpells::SPELL_MARK_OF_KAZROGAL));
     if (!mark)
         return false;
 
@@ -237,34 +247,18 @@ bool KazrogalMarkOnMageOrPaladinTrigger::IsActiveInEncounter()
     if (mana >= MARK_FULL_DRAIN)
         return false;
 
-    // Blowing Ice Block/Divine Shield is worth it only where the Mark outlasts mana.
+    // Ice Block or Divine Shield is worth using only where the Mark outlasts the bot's mana.
     //   2400-2999  needs 5s left      1200-1799  needs 3s left      0-599  needs 1s left
     //   1800-2399  needs 4s left       600-1199  needs 2s left
     int32 const requiredMs = static_cast<int32>((mana / MARK_TICK_DRAIN + 1) * IN_MILLISECONDS);
-    return mark->GetDuration() >= requiredMs;
-}
-
-bool KazrogalWarlockShouldManageManaTrigger::IsActiveInEncounter()
-{
-    if (bot->getClass() != CLASS_WARLOCK)
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "kaz'rogal"))
-        return false;
-
-    if (bot->GetPower(POWER_MANA) <= MARK_LIFE_TAP_MANA)
-        return true;
-
-    if (!HasMarkOfKazrogal(bot) || botAI->HasAura("shadow ward", bot))
-        return false;
-
-    return bot->GetPower(POWER_MANA) <= MARK_TICK_DRAIN;
+    return mark->GetDuration() >= requiredMs && CanCastSelfImmunity(bot);
 }
 
 bool KazrogalImmunityNoLongerNeededTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_MAGE &&
-        (bot->getClass() != CLASS_PALADIN || PlayerbotAI::IsHeal(bot)))
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_MAGE &&
+        (botClass != CLASS_PALADIN || PlayerbotAI::IsHeal(bot)))
     {
         return false;
     }
@@ -276,13 +270,24 @@ bool KazrogalImmunityNoLongerNeededTrigger::IsActiveInEncounter()
     if (HasMarkOfKazrogal(bot))
         return false;
 
-    // 50% is a proxy for the bot potentially being in range of getting blown up by other bots,
-    // so don't wipe the immunity if below that HP.
+    // Below 50% health, the bot keeps the immunity, because another bot's Mark exploding nearby
+    // could kill it.
     constexpr float keepImmunityHealthPct = 50.0f;
-    if (bot->GetHealthPct() <= keepImmunityHealthPct)
+    return bot->GetHealthPct() > keepImmunityHealthPct;
+}
+
+bool KazrogalWarlockShouldManageManaTrigger::IsActiveInEncounter()
+{
+    if (bot->getClass() != CLASS_WARLOCK)
         return false;
 
-    return AI_VALUE2(Unit*, "find target", "kaz'rogal");
+    if (bot->GetPower(POWER_MANA) <= MARK_LIFE_TAP_MANA)
+        return true;
+
+    if (!HasMarkOfKazrogal(bot) || botAI->HasAura("shadow ward", bot))
+        return false;
+
+    return bot->GetPower(POWER_MANA) <= MARK_TICK_DRAIN;
 }
 
 // Azgalor
@@ -292,7 +297,7 @@ bool AzgalorRangedShouldSpreadTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* azgalor = AI_VALUE2(Unit*, "find target", "azgalor");
+    Unit* azgalor = GetEncounterBoss();
     if (!azgalor || azgalor->GetVictim() == bot)
         return false;
 
@@ -307,7 +312,7 @@ bool AzgalorMeleeNearRainOfFireTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsMelee(bot))
         return false;
 
-    Unit* azgalor = AI_VALUE2(Unit*, "find target", "azgalor");
+    Unit* azgalor = GetEncounterBoss();
     if (!azgalor || azgalor->GetVictim() == bot)
         return false;
 
@@ -328,9 +333,6 @@ bool AzgalorRangedInRainOfFireTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "azgalor"))
-        return false;
-
     if (IsDoomed(bot))
         return false;
 
@@ -347,10 +349,7 @@ bool AzgalorShouldControlDoomguardsTrigger::IsActiveInEncounter()
     if (!IsDoomguardTank(bot))
         return false;
 
-    if (!AI_VALUE2(Unit*, "find target", "azgalor"))
-        return false;
-
-    if (AI_VALUE2(Unit*, "find target", "lesser doomguard"))
+    if (GetLesserDoomguard(botAI))
         return true;
 
     return AnyGroupMemberHasDoom(bot);
@@ -358,7 +357,17 @@ bool AzgalorShouldControlDoomguardsTrigger::IsActiveInEncounter()
 
 bool AzgalorShouldDivideDpsTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsDps(bot) && AI_VALUE2(Unit*, "find target", "azgalor");
+    return PlayerbotAI::IsDps(bot);
+}
+
+bool AzgalorPetShouldSwitchTargetTrigger::IsActiveInEncounter()
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet || !pet->IsAlive() || pet->HasReactState(REACT_PASSIVE))
+        return false;
+
+    Unit* target = GetAzgalorPetTarget(botAI, pet);
+    return target && pet->GetVictim() != target;
 }
 
 // Archimonde
@@ -368,7 +377,7 @@ bool ArchimondeShamanShouldProtectAgainstFearTrigger::IsActiveInEncounter()
     if (bot->getClass() != CLASS_SHAMAN)
         return false;
 
-    Unit* archimonde = AI_VALUE2(Unit*, "find target", "archimonde");
+    Unit* archimonde = GetEncounterBoss();
     if (!archimonde || archimonde->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT)
         return false;
 
@@ -377,56 +386,33 @@ bool ArchimondeShamanShouldProtectAgainstFearTrigger::IsActiveInEncounter()
 
 bool ArchimondeCastingAirBurstTrigger::IsActiveInEncounter()
 {
-    Unit* archimonde = AI_VALUE2(Unit*, "find target", "archimonde");
-    if (!archimonde || archimonde->GetVictim() == bot)
-        return false;
-
     if (HasProtectionOfElune(bot))
         return false;
 
-    AirBurstData airBurst;
-    return GetPendingAirBurstCast(bot->GetInstanceId(), airBurst);
+    Unit* archimonde = GetEncounterBoss();
+    return ShouldMoveFromAirBurst(bot, archimonde, GetAirBurstTarget(archimonde));
 }
 
 bool ArchimondeRangedShouldSpreadTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsRanged(bot))
-        return false;
-
-    if (!AI_VALUE2(Unit*, "find target", "archimonde"))
-        return false;
-
-    return !HasProtectionOfElune(bot);
+    return PlayerbotAI::IsRanged(bot) && !HasProtectionOfElune(bot);
 }
 
 bool ArchimondeNearDoomfireTrigger::IsActiveInEncounter()
 {
-    if (!AI_VALUE2(Unit*, "find target", "archimonde"))
-        return false;
-
     if (HasProtectionOfElune(bot))
         return false;
 
     return IsNearDoomfire(botAI, DOOMFIRE_CONTROL_RADIUS);
 }
 
+// Doomfire (31944) stays on a bot in the trail and for 45s after it leaves. Below 40% health, a
+// mage, paladin, or rogue clears it with Ice Block, Divine Shield, or Cloak of Shadows.
 bool ArchimondeStoodInDoomfireTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_MAGE && bot->getClass() != CLASS_ROGUE &&
-        bot->getClass() != CLASS_PALADIN)
-    {
+    if (HasProtectionOfElune(bot) || !bot->HasAura(Id(HyjalSpells::SPELL_DOOMFIRE)))
         return false;
-    }
-
-    if (HasProtectionOfElune(bot))
-        return false;
-
-    if (!bot->HasAura(Id(HyjalSpells::SPELL_DOOMFIRE)) &&
-        !bot->HasAura(Id(HyjalSpells::SPELL_DOOMFIRE_DOT)))
-    {
-        return false;
-    }
 
     constexpr float dangerHealthPct = 40.0f;
-    return bot->GetHealthPct() < dangerHealthPct;
+    return bot->GetHealthPct() < dangerHealthPct && CanCastSelfImmunity(bot);
 }

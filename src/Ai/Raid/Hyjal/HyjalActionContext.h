@@ -20,8 +20,13 @@ public:
         creators["hyjal reset encounter states"] =
             &RaidHyjalActionContext::hyjal_reset_encounter_states;
 
-        creators["hyjal remove dangerous dot"] =
-            &RaidHyjalActionContext::hyjal_remove_dangerous_dot;
+        creators["hyjal record boss pull"] = &RaidHyjalActionContext::hyjal_record_boss_pull;
+
+        creators["hyjal assist tank select boss"] =
+            &RaidHyjalActionContext::hyjal_assist_tank_select_boss;
+
+        creators["hyjal clear debuff with immunity"] =
+            &RaidHyjalActionContext::hyjal_clear_debuff_with_immunity;
 
         // Rage Winterchill
         creators["rage winterchill misdirect boss to main tank"] =
@@ -33,11 +38,11 @@ public:
         creators["rage winterchill spread ranged in circle"] =
             &RaidHyjalActionContext::rage_winterchill_spread_ranged_in_circle;
 
-        creators["rage winterchill ranged get out of death and decay"] =
-            &RaidHyjalActionContext::rage_winterchill_ranged_get_out_of_death_and_decay;
-
         creators["rage winterchill melee maneuver through death and decay"] =
             &RaidHyjalActionContext::rage_winterchill_melee_maneuver_through_death_and_decay;
+
+        creators["rage winterchill ranged get out of death and decay"] =
+            &RaidHyjalActionContext::rage_winterchill_ranged_get_out_of_death_and_decay;
 
         // Anetheron
         creators["anetheron misdirect boss and infernals to tanks"] =
@@ -55,11 +60,12 @@ public:
         creators["anetheron bring infernal to infernal tank"] =
             &RaidHyjalActionContext::anetheron_bring_infernal_to_infernal_tank;
 
+        creators["anetheron get out of immolation"] =
+            &RaidHyjalActionContext::anetheron_get_out_of_immolation;
+
         creators["anetheron infernal tank take position"] =
             &RaidHyjalActionContext::anetheron_infernal_tank_take_position;
 
-        creators["anetheron get out of immolation"] =
-            &RaidHyjalActionContext::anetheron_get_out_of_immolation;
         creators["anetheron assign dps priority"] =
             &RaidHyjalActionContext::anetheron_assign_dps_priority;
 
@@ -94,7 +100,7 @@ public:
         creators["azgalor main tank position boss"] =
             &RaidHyjalActionContext::azgalor_main_tank_position_boss;
 
-        creators["azgalor disperse ranged"] = &RaidHyjalActionContext::azgalor_disperse_ranged;
+        creators["azgalor spread ranged"] = &RaidHyjalActionContext::azgalor_spread_ranged;
 
         creators["azgalor melee maneuver through fire"] =
             &RaidHyjalActionContext::azgalor_melee_maneuver_through_fire;
@@ -108,8 +114,11 @@ public:
         creators["azgalor tank position doomguard"] =
             &RaidHyjalActionContext::azgalor_tank_position_doomguard;
 
-        creators["azgalor determine dps priority"] =
-            &RaidHyjalActionContext::azgalor_determine_dps_priority;
+        creators["azgalor assign dps priority"] =
+            &RaidHyjalActionContext::azgalor_assign_dps_priority;
+
+        creators["azgalor command pet target"] =
+            &RaidHyjalActionContext::azgalor_command_pet_target;
 
         // Archimonde
         creators["archimonde misdirect boss to main tank"] =
@@ -135,34 +144,44 @@ private:
     {
         return new HyjalResetEncounterStatesAction(botAI);
     }
-    static Action* hyjal_remove_dangerous_dot(PlayerbotAI* botAI)
+    static Action* hyjal_record_boss_pull(PlayerbotAI* botAI)
     {
-        return new HyjalRemoveDangerousDotAction(botAI);
+        return new HyjalRecordBossPullAction(botAI);
+    }
+    static Action* hyjal_assist_tank_select_boss(PlayerbotAI* botAI)
+    {
+        return new HyjalAssistTankSelectBossAction(botAI);
+    }
+    static Action* hyjal_clear_debuff_with_immunity(PlayerbotAI* botAI)
+    {
+        return new HyjalClearDebuffWithImmunityAction(botAI);
     }
 
     // Rage Winterchill
     static Action* rage_winterchill_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new HyjalMisdirectBossToMainTankAction(
-            botAI, "rage winterchill misdirect boss to main tank", "rage winterchill");
+            botAI, "rage winterchill misdirect boss to main tank",
+            HyjalHelpers::HyjalBosses::DATA_RAGE_WINTERCHILL);
     }
     static Action* rage_winterchill_main_tank_position_boss(PlayerbotAI* botAI)
     {
         return new HyjalMainTankPositionBossAction(
-            botAI, "rage winterchill main tank position boss", "rage winterchill",
+            botAI, "rage winterchill main tank position boss",
+            HyjalHelpers::HyjalBosses::DATA_RAGE_WINTERCHILL,
             HyjalHelpers::WINTERCHILL_TANK_POSITION);
     }
     static Action* rage_winterchill_spread_ranged_in_circle(PlayerbotAI* botAI)
     {
         return new RageWinterchillSpreadRangedInCircleAction(botAI);
     }
-    static Action* rage_winterchill_ranged_get_out_of_death_and_decay(PlayerbotAI* botAI)
-    {
-        return new RageWinterchillRangedGetOutOfDeathAndDecayAction(botAI);
-    }
     static Action* rage_winterchill_melee_maneuver_through_death_and_decay(PlayerbotAI* botAI)
     {
         return new RageWinterchillMeleeManeuverThroughDeathAndDecayAction(botAI);
+    }
+    static Action* rage_winterchill_ranged_get_out_of_death_and_decay(PlayerbotAI* botAI)
+    {
+        return new RageWinterchillRangedGetOutOfDeathAndDecayAction(botAI);
     }
 
     // Anetheron
@@ -173,7 +192,8 @@ private:
     static Action* anetheron_main_tank_position_boss(PlayerbotAI* botAI)
     {
         return new HyjalMainTankPositionBossAction(
-            botAI, "anetheron main tank position boss", "anetheron",
+            botAI, "anetheron main tank position boss",
+            HyjalHelpers::HyjalBosses::DATA_ANETHERON,
             HyjalHelpers::ANETHERON_TANK_POSITION);
     }
     static Action* anetheron_spread_ranged_in_circle(PlayerbotAI* botAI)
@@ -188,13 +208,13 @@ private:
     {
         return new AnetheronBringInfernalToInfernalTankAction(botAI);
     }
-    static Action* anetheron_infernal_tank_take_position(PlayerbotAI* botAI)
-    {
-        return new AnetheronInfernalTankTakePositionAction(botAI);
-    }
     static Action* anetheron_get_out_of_immolation(PlayerbotAI* botAI)
     {
         return new AnetheronGetOutOfImmolationAction(botAI);
+    }
+    static Action* anetheron_infernal_tank_take_position(PlayerbotAI* botAI)
+    {
+        return new AnetheronInfernalTankTakePositionAction(botAI);
     }
     static Action* anetheron_assign_dps_priority(PlayerbotAI* botAI)
     {
@@ -205,12 +225,14 @@ private:
     static Action* kazrogal_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new HyjalMisdirectBossToMainTankAction(
-            botAI, "kaz'rogal misdirect boss to main tank", "kaz'rogal");
+            botAI, "kaz'rogal misdirect boss to main tank",
+            HyjalHelpers::HyjalBosses::DATA_KAZROGAL);
     }
     static Action* kazrogal_main_tank_position_boss(PlayerbotAI* botAI)
     {
         return new HyjalMainTankPositionBossAction(
-            botAI, "kaz'rogal main tank position boss", "kaz'rogal",
+            botAI, "kaz'rogal main tank position boss",
+            HyjalHelpers::HyjalBosses::DATA_KAZROGAL,
             HyjalHelpers::KAZROGAL_TANK_POSITION);
     }
     static Action* kazrogal_assist_tanks_move_in_front(PlayerbotAI* botAI)
@@ -242,17 +264,20 @@ private:
     static Action* azgalor_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new HyjalMisdirectBossToMainTankAction(
-            botAI, "azgalor misdirect boss to main tank", "azgalor");
+            botAI, "azgalor misdirect boss to main tank",
+            HyjalHelpers::HyjalBosses::DATA_AZGALOR);
     }
     static Action* azgalor_main_tank_position_boss(PlayerbotAI* botAI)
     {
         return new HyjalMainTankPositionBossAction(
-            botAI, "azgalor main tank position boss", "azgalor",
-            HyjalHelpers::AZGALOR_TANK_POSITION, 60.0f);
+            botAI, "azgalor main tank position boss",
+            HyjalHelpers::HyjalBosses::DATA_AZGALOR,
+            HyjalHelpers::AZGALOR_TANK_POSITION,
+            HyjalHelpers::TANK_MOVE_MIN_HEALTH_PCT);
     }
-    static Action* azgalor_disperse_ranged(PlayerbotAI* botAI)
+    static Action* azgalor_spread_ranged(PlayerbotAI* botAI)
     {
-        return new AzgalorDisperseRangedAction(botAI);
+        return new AzgalorSpreadRangedAction(botAI);
     }
     static Action* azgalor_melee_maneuver_through_fire(PlayerbotAI* botAI)
     {
@@ -270,22 +295,29 @@ private:
     {
         return new AzgalorTankPositionDoomguardAction(botAI);
     }
-    static Action* azgalor_determine_dps_priority(PlayerbotAI* botAI)
+    static Action* azgalor_assign_dps_priority(PlayerbotAI* botAI)
     {
-        return new AzgalorDetermineDpsPriorityAction(botAI);
+        return new AzgalorAssignDpsPriorityAction(botAI);
+    }
+    static Action* azgalor_command_pet_target(PlayerbotAI* botAI)
+    {
+        return new AzgalorCommandPetTargetAction(botAI);
     }
 
     // Archimonde
     static Action* archimonde_misdirect_boss_to_main_tank(PlayerbotAI* botAI)
     {
         return new HyjalMisdirectBossToMainTankAction(
-            botAI, "archimonde misdirect boss to main tank", "archimonde");
+            botAI, "archimonde misdirect boss to main tank",
+            HyjalHelpers::HyjalBosses::DATA_ARCHIMONDE);
     }
     static Action* archimonde_move_boss_to_initial_position(PlayerbotAI* botAI)
     {
         return new HyjalMainTankPositionBossAction(
-            botAI, "archimonde move boss to initial position", "archimonde",
-            HyjalHelpers::ARCHIMONDE_INITIAL_POSITION, 60.0f);
+            botAI, "archimonde move boss to initial position",
+            HyjalHelpers::HyjalBosses::DATA_ARCHIMONDE,
+            HyjalHelpers::ARCHIMONDE_INITIAL_POSITION,
+            HyjalHelpers::TANK_MOVE_MIN_HEALTH_PCT);
     }
     static Action* archimonde_set_tremor_totem(PlayerbotAI* botAI)
     {

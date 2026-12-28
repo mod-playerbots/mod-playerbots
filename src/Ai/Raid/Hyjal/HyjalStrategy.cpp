@@ -13,6 +13,12 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("hyjal no encounter in progress",
         { NextAction("hyjal reset encounter states", ACTION_EMERGENCY + 10) }));
 
+    triggers.push_back(new TriggerNode("hyjal should record boss pull",
+        { NextAction("hyjal record boss pull", ACTION_EMERGENCY + 10) }));
+
+    triggers.push_back(new TriggerNode("hyjal assist tank pull hold is active",
+        { NextAction("hyjal assist tank select boss", ACTION_RAID) }));
+
     // Rage Winterchill
     triggers.push_back(new TriggerNode("rage winterchill hunter should misdirect",
         { NextAction("rage winterchill misdirect boss to main tank", ACTION_RAID + 1) }));
@@ -25,7 +31,7 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     triggers.push_back(new TriggerNode("rage winterchill melee near death and decay",
         { NextAction(
-              "rage winterchill melee maneuver through death and decay", ACTION_EMERGENCY + 1) }));
+            "rage winterchill melee maneuver through death and decay", ACTION_EMERGENCY + 1) }));
 
     triggers.push_back(new TriggerNode("rage winterchill ranged in death and decay",
         { NextAction(
@@ -41,11 +47,11 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("anetheron ranged should spread",
         { NextAction("anetheron spread ranged in circle", ACTION_RAID + 1) }));
 
-    triggers.push_back(new TriggerNode("anetheron targeted by infernal",
-        { NextAction("anetheron bring infernal to infernal tank", ACTION_EMERGENCY + 7) }));
-
     triggers.push_back(new TriggerNode("anetheron near inferno target",
         { NextAction("anetheron move away from inferno target", ACTION_EMERGENCY + 6) }));
+
+    triggers.push_back(new TriggerNode("anetheron targeted by infernal",
+        { NextAction("anetheron bring infernal to infernal tank", ACTION_EMERGENCY + 7) }));
 
     triggers.push_back(new TriggerNode("anetheron infernals pulse immolation",
         { NextAction("anetheron get out of immolation", ACTION_EMERGENCY + 1) }));
@@ -76,7 +82,7 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("kaz'rogal activate aspect of the viper", ACTION_EMERGENCY + 6) }));
 
     triggers.push_back(new TriggerNode("kaz'rogal mark on mage or paladin",
-        { NextAction("hyjal remove dangerous dot", ACTION_EMERGENCY + 6) }));
+        { NextAction("hyjal clear debuff with immunity", ACTION_EMERGENCY + 6) }));
 
     triggers.push_back(new TriggerNode("kaz'rogal immunity no longer needed",
         { NextAction("kaz'rogal cancel immunity", ACTION_RAID + 1) }));
@@ -92,7 +98,7 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("azgalor main tank position boss", ACTION_RAID) }));
 
     triggers.push_back(new TriggerNode("azgalor ranged should spread",
-        { NextAction("azgalor disperse ranged", ACTION_RAID + 1) }));
+        { NextAction("azgalor spread ranged", ACTION_RAID + 1) }));
 
     triggers.push_back(new TriggerNode("azgalor melee near rain of fire",
         { NextAction("azgalor melee maneuver through fire", ACTION_EMERGENCY + 1) }));
@@ -107,7 +113,10 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("azgalor tank position doomguard", ACTION_RAID) }));
 
     triggers.push_back(new TriggerNode("azgalor should divide dps",
-        { NextAction("azgalor determine dps priority", ACTION_RAID) }));
+        { NextAction("azgalor assign dps priority", ACTION_RAID) }));
+
+    triggers.push_back(new TriggerNode("azgalor pet should switch target",
+        { NextAction("azgalor command pet target", ACTION_RAID + 3) }));
 
     // Archimonde
     triggers.push_back(new TriggerNode("archimonde hunter should misdirect",
@@ -129,7 +138,7 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("archimonde avoid doomfire", ACTION_EMERGENCY + 6) }));
 
     triggers.push_back(new TriggerNode("archimonde stood in doomfire",
-        { NextAction("hyjal remove dangerous dot", ACTION_EMERGENCY + 7) }));
+        { NextAction("hyjal clear debuff with immunity", ACTION_EMERGENCY + 7) }));
 }
 
 void RaidHyjalStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
@@ -137,6 +146,7 @@ void RaidHyjalStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     // Shared
     multipliers.push_back(new HyjalDelayDpsCooldownsMultiplier(botAI));
     multipliers.push_back(new HyjalDisableDisperseAndTankFaceMultiplier(botAI));
+    multipliers.push_back(new HyjalSuppressAssistTankPullThreatMultiplier(botAI));
 
     // Rage Winterchill
     multipliers.push_back(new RageWinterchillMeleeControlAvoidanceMultiplier(botAI));
@@ -146,20 +156,20 @@ void RaidHyjalStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new AnetheronDisableAssistTargetingMultiplier(botAI));
     multipliers.push_back(new AnetheronAvoidAccidentalInfernalAggroMultiplier(botAI));
     multipliers.push_back(new AnetheronInfernalTargetRunToPositionMultiplier(botAI));
-    multipliers.push_back(new AnetheronControlMovementMultiplier(botAI));
     multipliers.push_back(new AnetheronControlMisdirectionMultiplier(botAI));
 
     // Kaz'rogal
     multipliers.push_back(new KazrogalControlLowManaMovementMultiplier(botAI));
+    multipliers.push_back(new KazrogalLeashHealerReachMultiplier(botAI));
     multipliers.push_back(new KazrogalKeepAspectOfTheViperActiveMultiplier(botAI));
 
     // Azgalor
-    multipliers.push_back(new AzgalorDisableAutoTargetingAndPositioningMultiplier(botAI));
+    multipliers.push_back(new AzgalorDisableAssistTargetingAndPositioningMultiplier(botAI));
     multipliers.push_back(new AzgalorDoomedBotPrioritizePositioningMultiplier(botAI));
     multipliers.push_back(new AzgalorMeleeDpsControlAvoidanceMultiplier(botAI));
     multipliers.push_back(new AzgalorRangedControlAvoidanceMultiplier(botAI));
 
     // Archimonde
     multipliers.push_back(new ArchimondeControlDoomfireAvoidanceMultiplier(botAI));
-    multipliers.push_back(new ArchimondeSetTremorTotemMultiplier(botAI));
+    multipliers.push_back(new ArchimondeKeepTremorTotemMultiplier(botAI));
 }
