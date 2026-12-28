@@ -1875,6 +1875,17 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         engines[BOT_STATE_NON_COMBAT]->removeStrategy(entry.second);
     }
 
+    engines[BOT_STATE_COMBAT]->removeStrategy("raid prepull");
+    engines[BOT_STATE_NON_COMBAT]->removeStrategy("raid prepull");
+
+    // keep this above the early return, or a raid with no strategy of its own gets no countdown
+    MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
+    if (mapEntry && mapEntry->IsRaid())
+    {
+        engines[BOT_STATE_COMBAT]->addStrategy("raid prepull");
+        engines[BOT_STATE_NON_COMBAT]->addStrategy("raid prepull");
+    }
+
     auto const it = instanceStrategies.find(mapId);
     if (it == instanceStrategies.end())
     {
