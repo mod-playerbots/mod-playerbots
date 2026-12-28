@@ -7,12 +7,11 @@
 #include "WarlockValues.h"
 #include "Bag.h"
 #include "Group.h"
+#include "Helpers.h"
 #include "Item.h"
 #include "Playerbots.h"
 #include "RitualOfSoulsValues.h"
 #include "SpellHistory.h"
-
-char* strstri(char const* haystack, char const* needle);
 
 static constexpr uint32 ITEM_SOUL_SHARD = 6265;
 static constexpr uint32 SPELL_IMPROVED_HEALTHSTONE_R1 = 18692;
