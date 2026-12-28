@@ -56,6 +56,7 @@
 #include "ResetAiAction.h"
 #include "ReviveFromCorpseAction.h"
 #include "RewardAction.h"
+#include "RitualSummonActions.h"
 #include "RtiAction.h"
 #include "RtscAction.h"
 #include "SellAction.h"
@@ -170,6 +171,7 @@ public:
         creators["tell target"] = &ChatActionContext::tell_target;
         creators["target me"] = &ChatActionContext::target_requester;
         creators["summon"] = &ChatActionContext::summon;
+        creators["ritual"] = &ChatActionContext::ritual;
         creators["who"] = &ChatActionContext::who;
         creators["max dps chat shortcut"] = &ChatActionContext::max_dps_chat_shortcut;
         creators["tell attackers"] = &ChatActionContext::tell_attackers;
@@ -229,6 +231,7 @@ private:
     static Action* max_dps_chat_shortcut(PlayerbotAI* botAI) { return new MaxDpsChatShortcutAction(botAI); }
     static Action* who(PlayerbotAI* botAI) { return new WhoAction(botAI); }
     static Action* summon(PlayerbotAI* botAI) { return new SummonAction(botAI); }
+    static Action* ritual(PlayerbotAI* botAI) { return new RitualSummonAction(botAI); }
     static Action* tell_target(PlayerbotAI* botAI) { return new TellTargetAction(botAI); }
     static Action* target_requester(PlayerbotAI* botAI) { return new TargetRequesterAction(botAI); }
     static Action* position(PlayerbotAI* botAI) { return new PositionAction(botAI); }

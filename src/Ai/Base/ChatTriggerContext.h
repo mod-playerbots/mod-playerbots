@@ -103,6 +103,7 @@ public:
         creators["warning"] = &ChatTriggerContext::warning;
         creators["position"] = &ChatTriggerContext::position;
         creators["summon"] = &ChatTriggerContext::summon;
+        creators["ritual"] = &ChatTriggerContext::ritual;
         creators["who"] = &ChatTriggerContext::who;
         creators["max dps"] = &ChatTriggerContext::max_dps;
         creators["attackers"] = &ChatTriggerContext::attackers;
@@ -188,6 +189,7 @@ private:
     static Trigger* max_dps(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "max dps"); }
     static Trigger* who(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "who"); }
     static Trigger* summon(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "summon"); }
+    static Trigger* ritual(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "ritual"); }
     static Trigger* position(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "position"); }
     static Trigger* runaway(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "runaway"); }
     static Trigger* warning(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "warning"); }

@@ -82,6 +82,7 @@
 #include "RandomBotUpdateValue.h"
 #include "RangeValues.h"
 #include "RitualOfSoulsValues.h"
+#include "RitualStateValue.h"
 #include "RpgValues.h"
 #include "RtiTargetValue.h"
 #include "RtiValue.h"
@@ -185,6 +186,7 @@ public:
         creators["loot strategy"] = &ValueContext::loot_strategy;
         creators["last movement"] = &ValueContext::last_movement;
         creators["stay time"] = &ValueContext::stay_time;
+        creators["ritual state"] = &ValueContext::ritual_state;
         creators["last taxi"] = &ValueContext::last_movement;
         creators["last area trigger"] = &ValueContext::last_movement;
         creators["distance"] = &ValueContext::distance;
@@ -398,6 +400,7 @@ private:
     static UntypedValue* distance(PlayerbotAI* botAI) { return new DistanceValue(botAI); }
     static UntypedValue* last_movement(PlayerbotAI* botAI) { return new LastMovementValue(botAI); }
     static UntypedValue* stay_time(PlayerbotAI* botAI) { return new StayTimeValue(botAI); }
+    static UntypedValue* ritual_state(PlayerbotAI* botAI) { return new RitualStateValue(botAI); }
 
     static UntypedValue* can_loot(PlayerbotAI* botAI) { return new CanLootValue(botAI); }
     static UntypedValue* available_loot(PlayerbotAI* botAI) { return new AvailableLootValue(botAI); }
