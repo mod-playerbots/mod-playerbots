@@ -16,6 +16,7 @@
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "TinkerDefines.h"
 #include "WorldPacket.h"
 #include <ctime>
 #include <unordered_set>
@@ -559,29 +560,30 @@ bool UseTrinketAction::UseTrinket(Item* item)
             itemSpellCategory = item->GetTemplate()->Spells[i].SpellCategory;
             itemSpellCategoryCooldown = item->GetTemplate()->Spells[i].SpellCategoryCooldown;
             uint64 const itemCooldownKey = (static_cast<uint64>(item->GetEntry()) << 32) | spellId;
-            uint32 const now = getMSTime();
+            auto const now = std::chrono::steady_clock::now();
 
             if (itemSpellCooldown > 0)
             {
-                auto const itemCooldownItr = trinketItemCooldownExpiries.find(itemCooldownKey);
-                if (itemCooldownItr != trinketItemCooldownExpiries.end())
+                auto const itemCooldownItr = _trinketItemCooldownStarts.find(itemCooldownKey);
+                if (itemCooldownItr != _trinketItemCooldownStarts.end())
                 {
-                    if (itemCooldownItr->second > now)
+                    if (now - itemCooldownItr->second < std::chrono::milliseconds(itemSpellCooldown))
                         return false;
 
-                    trinketItemCooldownExpiries.erase(itemCooldownItr);
+                    _trinketItemCooldownStarts.erase(itemCooldownItr);
                 }
             }
 
             if (itemSpellCategory && itemSpellCategoryCooldown > 0)
             {
-                auto const categoryCooldownItr = trinketCategoryCooldownExpiries.find(itemSpellCategory);
-                if (categoryCooldownItr != trinketCategoryCooldownExpiries.end())
+                auto const categoryCooldownItr = _trinketCategoryCooldownStarts.find(itemSpellCategory);
+                if (categoryCooldownItr != _trinketCategoryCooldownStarts.end())
                 {
-                    if (categoryCooldownItr->second > now)
+                    if (now - categoryCooldownItr->second.first <
+                        std::chrono::milliseconds(static_cast<int64_t>(categoryCooldownItr->second.second)))
                         return false;
 
-                    trinketCategoryCooldownExpiries.erase(categoryCooldownItr);
+                    _trinketCategoryCooldownStarts.erase(categoryCooldownItr);
                 }
             }
 
@@ -655,23 +657,52 @@ bool UseTrinketAction::UseTrinket(Item* item)
     uint32 const itemId = item->GetEntry();
     bot->GetSession()->HandleUseItemOpcode(packet);
 
-    uint32 const now = getMSTime();
+    auto const now = std::chrono::steady_clock::now();
     uint32 const cooldownDelay = bot->GetSpellHistory()->GetRemainingCooldown(spellId);
     if (cooldownDelay > 0)
     {
         if (itemSpellCooldown > 0)
         {
             uint64 const itemCooldownKey = (static_cast<uint64>(itemId) << 32) | spellId;
-            trinketItemCooldownExpiries[itemCooldownKey] = now + static_cast<uint32>(itemSpellCooldown);
+            _trinketItemCooldownStarts[itemCooldownKey] = now;
         }
 
         if (itemSpellCategory && itemSpellCategoryCooldown > 0)
         {
-            trinketCategoryCooldownExpiries[itemSpellCategory] = now + static_cast<uint32>(itemSpellCategoryCooldown);
+            _trinketCategoryCooldownStarts[itemSpellCategory] = {now, static_cast<uint32>(itemSpellCategoryCooldown)};
         }
     }
 
     return true;
+}
+
+bool UseTinkerAction::isUseful()
+{
+    Item const* gloves = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_HANDS);
+    return gloves && gloves->GetEnchantmentId(PERM_ENCHANTMENT_SLOT) == ENCHANT_HYPERSPEED_ACCELERATORS &&
+           !HasSpellOrCategoryCooldown(bot, SPELL_HYPERSPEED_ACCELERATION);
+}
+
+bool UseTinkerAction::Execute(Event /*event*/)
+{
+    Item* gloves = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_HANDS);
+    if (!gloves || bot->CanUseItem(gloves) != EQUIP_ERR_OK || bot->IsNonMeleeSpellCast(true, false, true) ||
+        !botAI->CanCastSpell(SPELL_HYPERSPEED_ACCELERATION, bot, false, nullptr, gloves))
+    {
+        return false;
+    }
+
+    uint8 const castCount = 1;
+    uint32 const glyphIndex = 0;
+    uint8 const castFlags = 0;
+    uint32 const targetFlag = TARGET_FLAG_NONE;
+
+    WorldPacket packet(CMSG_USE_ITEM);
+    packet << gloves->GetBagSlot() << gloves->GetSlot() << castCount << SPELL_HYPERSPEED_ACCELERATION
+           << gloves->GetGUID() << glyphIndex << castFlags << targetFlag << bot->GetPackGUID();
+    bot->GetSession()->HandleUseItemOpcode(packet);
+
+    return HasSpellOrCategoryCooldown(bot, SPELL_HYPERSPEED_ACCELERATION);
 }
 
 Value<Unit*>* BuffOnMainTankAction::GetTargetValue() { return context->GetValue<Unit*>("main tank", spell); }

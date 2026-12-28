@@ -643,6 +643,7 @@ void AddSC_RubySanctumBotScripts();
 void AddSC_SerpentshrineCavernBotScripts();
 void AddSC_TempestKeepBotScripts();
 void AddSC_SunwellBotScripts();
+void AddSC_ZulGurubBotScripts();
 void AddSC_randombot_level_mgr();
 void AddSC_RaidInstanceStateScripts();
 void AddNaxxWaitingBosses();
@@ -672,6 +673,7 @@ void AddPlayerbotsScripts()
     AddSC_SerpentshrineCavernBotScripts();
     AddSC_TempestKeepBotScripts();
     AddSC_SunwellBotScripts();
+    AddSC_ZulGurubBotScripts();
     AddSC_randombot_level_mgr();
     AddSC_RaidInstanceStateScripts();
     AddNaxxWaitingBosses();

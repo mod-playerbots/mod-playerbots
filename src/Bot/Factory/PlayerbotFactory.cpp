@@ -907,6 +907,7 @@ void PlayerbotFactory::Randomize(bool incremental)
 
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Talents");
     LOG_DEBUG("playerbots", "Initializing talents...");
+    RestoreTalents();
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
@@ -1707,6 +1708,30 @@ void PlayerbotFactory::ResetQuests()
         bot->RemoveRewardedQuest(entry);
         bot->RemoveActiveQuest(entry, false);
 
+    }
+}
+
+// The reset removes the spells and auras of talents that the bot keeps. Give them back.
+void PlayerbotFactory::RestoreTalents()
+{
+    for (auto const& [spellId, talent] : bot->GetTalentMap())
+    {
+        if (talent->State == PLAYERSPELL_REMOVED || !talent->IsInSpec(bot->GetActiveSpec()))
+            continue;
+
+        // The core does not apply a taught passive spell again while the bot still knows it.
+        bot->_removeTalentAurasAndSpells(spellId);
+
+        if (talent->inSpellBook)
+            bot->learnSpell(spellId);
+
+        for (SpellEffectInfo const& effect : sSpellMgr->AssertSpellInfo(spellId)->GetEffects())
+        {
+            if (effect.IsEffect(SPELL_EFFECT_LEARN_SPELL) && sSpellMgr->IsAdditionalTalentSpell(effect.TriggerSpell))
+                bot->learnSpell(effect.TriggerSpell);
+        }
+
+        bot->_addTalentAurasAndSpells(spellId);
     }
 }
 

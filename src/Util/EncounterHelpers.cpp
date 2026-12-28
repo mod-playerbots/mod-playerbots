@@ -1111,8 +1111,11 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
     if (!PlayerbotAI::IsDps(bot))
         return false;
 
-    if (dynamic_cast<UseTrinketAction*>(action) || dynamic_cast<UseOffensivePotion*>(action))
+    if (dynamic_cast<UseTrinketAction*>(action) || dynamic_cast<UseTinkerAction*>(action) ||
+        dynamic_cast<UseOffensivePotion*>(action))
+    {
         return true;
+    }
 
     bool isClassCooldown = false;
     switch (botClass)
