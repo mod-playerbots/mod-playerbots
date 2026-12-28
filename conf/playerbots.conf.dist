@@ -560,14 +560,14 @@ Playerbots.ForceRebuffMarginSecs = 60
 # Default: 1 (enabled)
 Playerbots.RaidPrePull = 1
 
-# Enable the Malygos speed kill, another Phase 1 for The Eye of Eternity with 25 players. A 10-player raid
-# always plays the normal Phase 1. When on, the main tank holds Malygos at the centre and the Warlock bots
-# banish the Power Sparks behind him instead of killing them one by one. Bots save Bloodlust/Heroism and
-# long damage cooldowns and stop damaging him at 55% health until enough sparks are held, or until he has
-# been on the ground for 5 minutes. Then they kill the sparks they hold on one spot and burn him in their
-# buff before Phase 2 starts. Ranged bots stay in that buff for the Phase 2 adds and use the shielding
-# bubbles late or at low health. It needs a living Death Knight bot that isn't the main tank and two living
-# Warlock bots, or the bots play the normal Phase 1 and say in raid chat what is missing.
+# Let 25-player raids do the Malygos speed kill, a different Phase 1 in The Eye of Eternity. A 10-player raid
+# always plays the normal Phase 1. The main tank holds Malygos at the centre, and the Warlock bots banish the
+# Power Sparks behind him. The bots save Bloodlust/Heroism and their long damage cooldowns. At 55% health they
+# stop their attacks on him until the raid holds enough sparks, or until 5 minutes after he lands. Then they
+# kill the sparks on one spot and burn him in the damage buff there, before Phase 2 starts. In Phase 2 the
+# ranged bots stay in that buff for the adds, and use the shielding bubbles late or at low health.
+# The raid needs two living Warlock bots and a living Death Knight bot that is not the main tank. If one is
+# missing, the bots play the normal Phase 1 and say in raid chat what is missing.
 # Banish must work on Power Sparks, so the server needs AzerothCore PR 29158 with its SQL.
 # Default: 0 (disabled)
 Playerbots.MalygosSpeedKill = 0

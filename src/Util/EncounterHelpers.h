@@ -315,6 +315,7 @@ bool IsDownOrFeigning(Unit const* unit);
 // bots to save cooldowns for particular phases (or for the pull, e.g., until
 // BOSS_ENGAGED_HEALTH_PCT).
 bool IsDpsCooldownAction(Player* bot, Action* action);
+
 struct BurstHoldState
 {
     ObjectGuid boss;
@@ -326,8 +327,7 @@ struct BurstHoldState
         sinceMs = 0;
     }
 };
-// True once the boss's victim has been a tank of the bot's group, any tank, for dwellMs straight. A
-// caller that skips this call must Reset() the state, or a stale timer lets the next pull through.
+// A caller that skips this call must Reset() the state, or a stale timer lets the next pull through.
 bool TankHasHeldBoss(Player* bot, Unit* boss, BurstHoldState& state, uint32 dwellMs);
 // Keep lust the shorter one, or the other cooldowns miss its haste.
 inline constexpr uint32 LUST_TANK_HOLD_MS = 3000;
@@ -335,8 +335,7 @@ inline constexpr uint32 BURST_TANK_HOLD_MS = 5000;
 bool IsBossCreature(Unit* unit);
 bool NoTankCanHoldBoss(Unit const* boss);
 Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers);
-// Every hold must go through this one timer. The engine stops at the first hold, so a second timer
-// would only start once the first is done, doubling the wait.
+// Every hold must use this one timer. A second one would only start after it and double the wait.
 bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers);
 // Blink and Disengage can break formations, send bots into hazards, and pull adds.
 bool IsBlinkOrDisengage(Player* bot, Action* action);
