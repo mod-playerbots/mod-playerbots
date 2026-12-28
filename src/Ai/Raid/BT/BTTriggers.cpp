@@ -8,11 +8,9 @@
 #include "BTHelpers.h"
 #include "EncounterHelpers.h"
 #include "Playerbots.h"
-#include "SharedDefines.h"
-#include "Spell.h"
 #include <algorithm>
 #include <cmath>
-#include <vector>
+#include <optional>
 
 using namespace BtHelpers;
 using namespace EncounterHelpers;
@@ -29,11 +27,46 @@ bool BlackTempleClassRolesShouldBeAssignedTrigger::IsActive()
     return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE);
 }
 
-// Misdirect immediately after the pull. Used for High Warlord Naj'entus, Supremus, Teron Gorefiend,
-// Gurtogg Bloodboil, Mother Shahraz, and the Illidari Council.
+// An encounter starts as soon as the boss enters combat with anything, including a pet. Time the
+// boss spends on a pet shouldn't use up the main tank's time to build threat before others join in
+// (see BT_PULL_HOLDS), so the pull is recorded once the boss targets a player.
+bool BlackTempleShouldRecordBossPullTrigger::IsActive()
+{
+    std::optional<BtPullHold> const hold = GetBtPullHold(bot);
+    if (!hold || !IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
+        return false;
+
+    BtInstanceState const* state = FindBtState(bot->GetInstanceId());
+    if (state && state->bossPullMs)
+        return false;
+
+    Unit* boss = GetBtBoss(bot, hold->boss);
+    Unit* victim = boss ? boss->GetVictim() : nullptr;
+    return victim && victim->IsPlayer();
+}
+
+bool BlackTempleAssistTankPullHoldIsActiveTrigger::IsActive()
+{
+    return IsAssistTankPullHoldActive(bot);
+}
+
+bool BlackTempleDpsPullHoldIsActiveTrigger::IsActive()
+{
+    return IsDpsPullHoldActive(bot);
+}
+
+// The Illidari Council and Illidan have their own pet holds, so this must stay off for them.
+bool BlackTempleShouldManagePetAggressionTrigger::IsActive()
+{
+    if (!GetBtPullHold(bot) || !HasControllableMinion(bot))
+        return false;
+
+    return IsMinionStanceWrongForHold(bot, IsPetPullHoldActive(bot));
+}
+
 bool BlackTempleHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     Unit* boss = GetEncounterBoss();
@@ -42,16 +75,32 @@ bool BlackTempleHunterShouldMisdirectTrigger::IsActiveInEncounter()
 
 // Trash
 
+bool SisterOfPleasureShouldBeMarkedTrigger::IsActive()
+{
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
+        return false;
+
+    return !GetSkulledSisterOfPain(bot) && FindLinkedSisterOfPleasure(botAI);
+}
+
 bool SisterOfPleasureShouldBeFocusedTrigger::IsActive()
 {
-    if (IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
-        return !GetSkulledSisterOfPain(bot) && FindLinkedSisterOfPleasure(botAI);
-
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* pain = FindEngagedSisterOfPain(botAI);
-    return pain && IsSisterOfPainHeld(botAI, pain);
+    return IsSisterOfPainHeld(botAI, FindEngagedSisterOfPain(botAI));
+}
+
+// A pet keeps its victim when its owner switches (PetAI::OwnerAttacked), so it has to be commanded
+// to stop attacking.
+bool SisterOfPainShouldControlPetTrigger::IsActive()
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet || !pet->IsAlive())
+        return false;
+
+    // Also true while the pet is passive, so the action can restore a stance it set.
+    return pet->HasReactState(REACT_PASSIVE) || IsSisterOfPainHeld(botAI, pet->GetVictim());
 }
 
 // Wands keep shooting once started, so a multiplier alone can't stop wanding.
@@ -64,7 +113,7 @@ bool ShadowmoonReaverWandBuildsChargesTrigger::IsActive()
     return IsShadowmoonReaverUnsafeForMagic(wand->m_targets.GetUnitTarget());
 }
 
-// A pet keeps its victim when its owner switches (PetAI::OwnerAttacked), so it needs commanding.
+// The pet has to be commanded, as in SisterOfPainShouldControlPetTrigger.
 bool ShadowmoonReaverShouldControlCasterPetTrigger::IsActive()
 {
     Guardian* pet = bot->GetGuardianPet();
@@ -112,10 +161,14 @@ bool HighWarlordNajentusNeedsSpineThrowerTrigger::IsActiveInEncounter()
     return !GetNajentusSpineThrower(bot);
 }
 
+// A thrower with a spine to remove frees the impaled player first.
 bool HighWarlordNajentusHasTidalShieldTrigger::IsActiveInEncounter()
 {
-    if (!IsNajentusSpineThrower(bot) || IsNajentusSpineInFlight(bot))
+    if (!IsNajentusSpineThrower(bot) || IsNajentusSpineInFlight(bot) ||
+        GetNajentusImpaledPlayerToFree(bot))
+    {
         return false;
+    }
 
     Unit* najentus = GetEncounterBoss();
     if (!najentus || !najentus->HasAura(Id(BtSpells::SPELL_TIDAL_SHIELD)))
@@ -147,8 +200,19 @@ bool SupremusRangedShouldSpreadTrigger::IsActiveInEncounter()
     if (!supremus || IsSupremusKitePhase(supremus))
         return false;
 
-    // The spread step flees from the nearest player without considering hazards, so the trigger
-    // returns false if one step (plus 1 yd of slack) could put the bot inside a hazard.
+    // A healer moves into range of its heal target before it spreads. Otherwise, the spread keeps
+    // interrupting that move, and the healer can't catch up to a player running from Molten Flame.
+    if (PlayerbotAI::IsHeal(bot))
+    {
+        Trigger* healTargetOutOfRange =
+            context->GetTrigger("party member to heal out of spell range");
+        if (healTargetOutOfRange && healTargetOutOfRange->IsActive())
+            return false;
+    }
+
+    // The spread moves away from the nearest player without checking for fire, so bots don't spread
+    // if it could take them into a hazard. FleePosition moves a bot 1 yd farther than the spread
+    // distance, but no farther than FleeDistance (5 yd by default).
     float const fleeStep =
         std::min(SUPREMUS_RANGED_SPREAD_DISTANCE + 1.0f, sPlayerbotAIConfig.FleeDistance);
     if (IsInSupremusHazard(
@@ -192,13 +256,10 @@ bool SupremusReachBlockedByFireTrigger::IsActiveInEncounter()
 
 // Shade of Akama
 
-bool ShadeOfAkamaShouldAttackChannelersAndSorcerersTrigger::IsActiveInEncounter()
+bool ShadeOfAkamaShouldFocusAttacksOnChannelersAndSorcerersTrigger::IsActiveInEncounter()
 {
-    bool const isMeleeDps = PlayerbotAI::IsDps(bot) && PlayerbotAI::IsMelee(bot);
-    bool const isShadowPriest =
-        bot->getClass() == CLASS_PRIEST && botAI->HasStrategy("shadow", BOT_STATE_COMBAT);
     // The mechanic tracker is included solely to mark, as its role is indeterminate.
-    if (!isMeleeDps && !isShadowPriest && !IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
+    if (!ShouldFocusShadeOfAkamaAdds(bot) && !IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return false;
 
     return GetShadeOfAkamaKillTarget(botAI);
@@ -220,7 +281,8 @@ bool TeronGorefiendRangedShouldPositionOnBalconyTrigger::IsActiveInEncounter()
 // Shield to block the cast, but Shadow of Death pierces their invulnerability in AC.
 bool TeronGorefiendCastsShadowOfDeathTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_ROGUE)
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_HUNTER && botClass != CLASS_ROGUE)
         return false;
 
     Unit* gorefiend = GetEncounterBoss();
@@ -257,27 +319,21 @@ bool GurtoggBloodboilShouldBeTankedTrigger::IsActiveInEncounter()
 
 bool GurtoggBloodboilShouldPositionForBloodboilTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsRanged(bot))
+    if (!PlayerbotAI::IsRanged(bot) || IsGurtoggFelRageTarget(bot))
         return false;
 
     // Bloodboil is not cast during Fel Rage.
     Unit* gurtogg = GetEncounterBoss();
-    if (!gurtogg || gurtogg->HasAura(Id(BtSpells::SPELL_BOSS_FEL_RAGE)))
-        return false;
-
-    return !IsGurtoggFelRageTarget(bot);
+    return gurtogg && !gurtogg->HasAura(Id(BtSpells::SPELL_BOSS_FEL_RAGE));
 }
 
 bool GurtoggBloodboilMeleeShouldStayBehindTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsMelee(bot))
+    if (!PlayerbotAI::IsMelee(bot) || IsGurtoggFelRageTarget(bot))
         return false;
 
     Unit* gurtogg = GetEncounterBoss();
     if (!gurtogg)
-        return false;
-
-    if (IsGurtoggFelRageTarget(bot))
         return false;
 
     Player* felRageTarget = GetGurtoggFelRageTarget(gurtogg);
@@ -328,22 +384,16 @@ bool GurtoggBloodboilShouldStopAttackingTrigger::IsActiveInEncounter()
 
 bool ReliquaryOfSoulsHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
-    Unit* desire = GetReliquaryEssence(bot, "essence of desire");
-    if (desire && desire->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT)
-        return true;
-
-    Unit* anger = GetReliquaryEssence(bot, "essence of anger");
-    return anger && anger->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT;
+    return GetReliquaryMisdirectTarget(bot);
 }
 
 bool ReliquaryOfSoulsShouldPositionForSufferingTrigger::IsActiveInEncounter()
 {
-    Unit* suffering = GetReliquaryEssence(bot, "essence of suffering");
-    return suffering && !suffering->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) &&
-        IsOutOfSufferingPosition(bot, suffering);
+    Unit* suffering = GetReliquaryEssence(bot, BtNpcs::NPC_ESSENCE_OF_SUFFERING);
+    return IsReliquaryEssenceAttackable(suffering) && GetSufferingMoveDistance(bot, suffering);
 }
 
 bool ReliquaryOfSoulsHealersShouldAttackSufferingTrigger::IsActiveInEncounter()
@@ -355,8 +405,8 @@ bool ReliquaryOfSoulsHealersShouldAttackSufferingTrigger::IsActiveInEncounter()
     if (bot->getClass() == CLASS_PRIEST && botAI->HasStrategy("disc", BOT_STATE_COMBAT))
         return false;
 
-    Unit* suffering = GetReliquaryEssence(bot, "essence of suffering");
-    return suffering && !suffering->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+    return IsReliquaryEssenceAttackable(
+        GetReliquaryEssence(bot, BtNpcs::NPC_ESSENCE_OF_SUFFERING));
 }
 
 bool ReliquaryOfSoulsEssenceOfDesireHasRuneShieldTrigger::IsActiveInEncounter()
@@ -364,16 +414,19 @@ bool ReliquaryOfSoulsEssenceOfDesireHasRuneShieldTrigger::IsActiveInEncounter()
     if (bot->getClass() != CLASS_MAGE)
         return false;
 
-    Unit* desire = GetReliquaryEssence(bot, "essence of desire");
+    Unit* desire = GetReliquaryEssence(bot, BtNpcs::NPC_ESSENCE_OF_DESIRE);
     return desire && desire->HasAura(Id(BtSpells::SPELL_RUNE_SHIELD));
 }
 
 bool ReliquaryOfSoulsEssenceOfDesireCastingDeadenTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_WARRIOR || !PlayerbotAI::IsTank(bot))
+    if (bot->getClass() != CLASS_WARRIOR || !PlayerbotAI::IsTank(bot) ||
+        bot->GetSpellHistory()->HasCooldown(Id(BtSpells::SPELL_SPELL_REFLECTION)))
+    {
         return false;
+    }
 
-    Unit* desire = GetReliquaryEssence(bot, "essence of desire");
+    Unit* desire = GetReliquaryEssence(bot, BtNpcs::NPC_ESSENCE_OF_DESIRE);
     if (!desire)
         return false;
 
@@ -392,15 +445,19 @@ bool MotherShahrazShouldBeTankedTrigger::IsActiveInEncounter()
     return !bot->HasAura(Id(BtSpells::SPELL_FATAL_ATTRACTION));
 }
 
-bool MotherShahrazBeingPositionedTrigger::IsActiveInEncounter()
+bool MotherShahrazMeleeShouldWaitForPositioningTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsMelee(bot) || !PlayerbotAI::IsDps(bot))
+    if (!PlayerbotAI::IsMelee(bot) || !PlayerbotAI::IsDps(bot) ||
+        bot->HasAura(Id(BtSpells::SPELL_FATAL_ATTRACTION)))
+    {
         return false;
+    }
 
-    return IsShahrazBeingPositioned(GetEncounterBoss());
+    Unit* shahraz = GetEncounterBoss();
+    return shahraz && IsShahrazBeingPositioned(shahraz);
 }
 
-bool MotherShahrazRangedShouldPositionUnderStatueTrigger::IsActiveInEncounter()
+bool MotherShahrazRangedShouldStandUnderSouthStatueTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsRanged(bot))
         return false;
@@ -408,7 +465,27 @@ bool MotherShahrazRangedShouldPositionUnderStatueTrigger::IsActiveInEncounter()
     return !bot->HasAura(Id(BtSpells::SPELL_FATAL_ATTRACTION));
 }
 
-bool MotherShahrazFatalAttractionTrigger::IsActiveInEncounter()
+// Melee DPS go under the north statue only if they can reach Shahraz from there and it's behind
+// her, where Saber Lash can't hit them. Neither may be true if a human tanks her somewhere else.
+bool MotherShahrazMeleeShouldStandUnderNorthStatueTrigger::IsActiveInEncounter()
+{
+    if (!PlayerbotAI::IsMelee(bot) || !PlayerbotAI::IsDps(bot) ||
+        bot->HasAura(Id(BtSpells::SPELL_FATAL_ATTRACTION)))
+    {
+        return false;
+    }
+
+    Unit* shahraz = GetEncounterBoss();
+    if (!shahraz || IsShahrazBeingPositioned(shahraz))
+        return false;
+
+    Position const& position = SHAHRAZ_NORTH_STATUE_POSITION;
+    float const maxDistance = bot->GetMeleeRange(shahraz) - SHAHRAZ_NORTH_STATUE_POSITION_TOLERANCE;
+    return shahraz->GetExactDist2d(position) <= maxDistance &&
+        !shahraz->HasInArc(static_cast<float>(M_PI), &position);
+}
+
+bool MotherShahrazBotHasFatalAttractionTrigger::IsActiveInEncounter()
 {
     return bot->HasAura(Id(BtSpells::SPELL_FATAL_ATTRACTION));
 }
@@ -417,86 +494,77 @@ bool MotherShahrazFatalAttractionTrigger::IsActiveInEncounter()
 
 bool IllidariCouncilGathiosShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
-
-    if (!GetIllidariCouncilMembers(bot).gathios)
-        return false;
-
-    return PlayerbotAI::IsMainTank(bot);
+    return IsGathiosTank(bot) && GetIllidariCouncilMember(bot, BtNpcs::NPC_GATHIOS_THE_SHATTERER);
 }
 
 bool IllidariCouncilGathiosCastingJudgementOfCommandTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_WARRIOR || !PlayerbotAI::IsTank(bot))
+    if (bot->getClass() != CLASS_WARRIOR || !IsGathiosTank(bot) ||
+        bot->GetSpellHistory()->HasCooldown(Id(BtSpells::SPELL_SPELL_REFLECTION)))
+    {
+        return false;
+    }
+
+    Unit* gathios = GetIllidariCouncilMember(bot, BtNpcs::NPC_GATHIOS_THE_SHATTERER);
+    if (!gathios || !gathios->HasAura(Id(BtSpells::SPELL_GATHIOS_SEAL_OF_COMMAND)))
         return false;
 
-    Unit* gathios = GetIllidariCouncilMembers(bot).gathios;
-    if (!gathios || !gathios->HasAura(Id(BtSpells::SPELL_SEAL_OF_COMMAND)))
-        return false;
-
-    Spell* judgement = gathios->FindCurrentSpellBySpellId(Id(BtSpells::SPELL_JUDGEMENT));
+    Spell* judgement = gathios->FindCurrentSpellBySpellId(Id(BtSpells::SPELL_GATHIOS_JUDGEMENT));
     return judgement && judgement->getState() == SPELL_STATE_PREPARING &&
-        judgement->m_targets.GetUnitTarget() == bot && PlayerbotAI::IsMainTank(bot);
+        judgement->m_targets.GetUnitTarget() == bot;
 }
 
 bool IllidariCouncilMalandeCastingCircleOfHealingTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() == CLASS_DRUID || bot->getClass() == CLASS_HUNTER ||
-        bot->getClass() == CLASS_PALADIN || bot->getClass() == CLASS_PRIEST)
+    uint8 const botClass = bot->getClass();
+    if (botClass == CLASS_DRUID || botClass == CLASS_HUNTER || botClass == CLASS_PALADIN ||
+        botClass == CLASS_PRIEST)
     {
         return false;
     }
 
-    if (!PlayerbotAI::IsDps(bot) || IsZerevorMageTank(bot))
+    if (PlayerbotAI::IsHeal(bot) || IsZerevorMageTank(bot))
         return false;
 
-    IllidariCouncilMembers const members = GetIllidariCouncilMembers(bot);
-    if (!members.malande || !members.gathios || !members.zerevor)
+    Unit* malande = GetIllidariCouncilMember(bot, BtNpcs::NPC_LADY_MALANDE);
+    if (!CanInterruptCircleOfHealing(malande))
         return false;
 
-    if (PlayerbotAI::IsRanged(bot) &&
-        !ShouldRangedInterruptCircleOfHealing(members.malande, members.gathios, members.zerevor))
-    {
-        return false;
-    }
+    if (!PlayerbotAI::IsRanged(bot))
+        return true;
 
-    return CanInterruptCircleOfHealing(members.malande);
+    return ShouldRangedInterruptCircleOfHealing(
+        malande, GetIllidariCouncilMember(bot, BtNpcs::NPC_GATHIOS_THE_SHATTERER),
+        GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR));
 }
 
 bool IllidariCouncilMalandeShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    return PlayerbotAI::IsTank(bot) && GetIllidariCouncilMembers(bot).malande &&
-        PlayerbotAI::IsAssistTankOfIndex(bot, 0, false);
+    return IsMalandeTank(bot) && GetIllidariCouncilMember(bot, BtNpcs::NPC_LADY_MALANDE);
 }
 
 bool IllidariCouncilVerasShouldBeTankedTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsTank(bot))
+    if (!IsVerasTank(bot))
         return false;
 
-    Unit* veras = GetIllidariCouncilMembers(bot).veras;
-    if (!veras || IsVerasVanished(veras))
-        return false;
-
-    return PlayerbotAI::IsAssistTankOfIndex(bot, 1, false);
+    Unit* veras = GetIllidariCouncilMember(bot, BtNpcs::NPC_VERAS_DARKSHADOW);
+    return veras && !IsVerasVanished(veras);
 }
 
 bool IllidariCouncilZerevorShouldBeTankedByMageTrigger::IsActiveInEncounter()
 {
-    return IsZerevorMageTank(bot) && GetIllidariCouncilMembers(bot).zerevor;
+    return IsZerevorMageTank(bot) &&
+        GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR);
 }
 
 bool IllidariCouncilMageTankHealerShouldRepositionTrigger::IsActiveInEncounter()
 {
-    if (!PlayerbotAI::IsHeal(bot))
+    if (!IsMageTankHealer(bot))
         return false;
 
-    Unit* zerevor = GetIllidariCouncilMembers(bot).zerevor;
-    if (!zerevor)
-        return false;
-
-    if (!PlayerbotAI::IsAssistHealOfIndex(bot, 0, true) || !IsZerevorOnMageTank(bot, zerevor))
+    Unit* zerevor = GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR);
+    if (!IsZerevorOnMageTank(bot, zerevor))
         return false;
 
     Player* mageTank = GetZerevorMageTank(bot);
@@ -504,12 +572,29 @@ bool IllidariCouncilMageTankHealerShouldRepositionTrigger::IsActiveInEncounter()
         !bot->IsWithinLOSInMap(mageTank);
 }
 
+// The "party member to heal" value can pick a badly hurt party member out of the healer's reach,
+// and the healer doesn't move to reach that player while Zerevor is on the mage tank. Healers don't
+// pick another target if they can't reach the first, so the healer might not heal anyone. In that
+// case, make it heal the mage tank (provided that the mage tank could use a heal).
+bool IllidariCouncilMageTankShouldBeHealedTrigger::IsActiveInEncounter()
+{
+    if (!IsMageTankHealer(bot))
+        return false;
+
+    Player* mageTank = GetZerevorMageTank(bot);
+    if (!mageTank || mageTank->GetHealthPct() >= MAGE_TANK_HEAL_PCT)
+        return false;
+
+    Unit* zerevor = GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR);
+    return IsZerevorOnMageTank(bot, zerevor);
+}
+
 bool IllidariCouncilRangedInterrupterShouldRepositionTrigger::IsActiveInEncounter()
 {
     if (!IsCircleRangedInterrupter(bot) || bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
         return false;
 
-    Unit* malande = GetIllidariCouncilMembers(bot).malande;
+    Unit* malande = GetIllidariCouncilMember(bot, BtNpcs::NPC_LADY_MALANDE);
     return malande && !IsInMalandeInterruptPosition(botAI, malande);
 }
 
@@ -518,18 +603,40 @@ bool IllidariCouncilNonTanksShouldAvoidZerevorTrigger::IsActiveInEncounter()
     if (PlayerbotAI::IsTank(bot) || IsZerevorMageTank(bot))
         return false;
 
-    Unit* zerevor = GetIllidariCouncilMembers(bot).zerevor;
-    if (!zerevor || bot->GetExactDist2d(zerevor) >= ZEREVOR_ARCANE_EXPLOSION_SAFE_DISTANCE)
+    Unit* zerevor = GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR);
+    if (!zerevor || bot->GetExactDist2d(zerevor) >= ZEREVOR_ARCANE_EXPLOSION_CLEARANCE)
         return false;
 
-    Player* mageTank = GetZerevorMageTank(bot);
-    if (!mageTank)
+    if (!GetZerevorMageTank(bot))
         return false;
 
-    if (zerevor->GetVictim() == mageTank && PlayerbotAI::IsAssistHealOfIndex(bot, 0, true))
+    // The mage tank's healer has its own positioning action while Zerevor is on the mage tank.
+    return !IsMageTankHealer(bot) || !IsZerevorOnMageTank(bot, zerevor);
+}
+
+bool IllidariCouncilZerevorIsInTheWayTrigger::IsActiveInEncounter()
+{
+    if (PlayerbotAI::IsTank(bot) || bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
         return false;
 
-    return true;
+    // As with avoiding Zerevor, this needs a mage tank.
+    Unit* zerevor = GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR);
+    if (!zerevor || IsZerevorMageTank(bot) || !GetZerevorMageTank(bot))
+        return false;
+
+    // The mage tank's healer has its own positioning action while Zerevor is on the mage tank.
+    if (IsMageTankHealer(bot) && IsZerevorOnMageTank(bot, zerevor))
+        return false;
+
+    // Melee aren't allowed to approach a target this close to Zerevor.
+    if (PlayerbotAI::IsMelee(bot) &&
+        IsTooCloseToZerevorForMelee(bot, AI_VALUE(Unit*, "current target"), zerevor))
+    {
+        return false;
+    }
+
+    return IsZerevorInBotsWay(
+        botAI, GetIllidariCouncilMember(bot, BtNpcs::NPC_LADY_MALANDE), zerevor);
 }
 
 bool IllidariCouncilRangedShouldSpreadTrigger::IsActiveInEncounter()
@@ -537,14 +644,22 @@ bool IllidariCouncilRangedShouldSpreadTrigger::IsActiveInEncounter()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    if (!GetIllidariCouncilMembers(bot).zerevor)
+    if (!GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR))
         return false;
 
-    if (IsZerevorMageTank(bot) || PlayerbotAI::IsAssistHealOfIndex(bot, 0, true))
+    if (IsZerevorMageTank(bot) || IsMageTankHealer(bot))
         return false;
 
     return !HasDangerousCouncilAura(bot) &&
         GetNearestPlayerInRadius(bot, COUNCIL_RANGED_SPREAD_DISTANCE);
+}
+
+bool IllidariCouncilShouldManagePetAggressionTrigger::IsActiveInEncounter()
+{
+    if (!HasControllableMinion(bot))
+        return false;
+
+    return IsMinionStanceWrongForHold(bot, IsIllidariCouncilPetHoldActive(bot));
 }
 
 bool IllidariCouncilPetShouldSwitchTargetTrigger::IsActiveInEncounter()
@@ -559,41 +674,44 @@ bool IllidariCouncilPetShouldSwitchTargetTrigger::IsActiveInEncounter()
 
 bool IllidariCouncilShouldAssignDpsPriorityTrigger::IsActiveInEncounter()
 {
-    IllidariCouncilMembers const members = GetIllidariCouncilMembers(bot);
-    if (!members.gathios)
+    if (!GetIllidariCouncilMember(bot, BtNpcs::NPC_GATHIOS_THE_SHATTERER))
         return false;
 
-    if ((PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot)) ||
-        PlayerbotAI::IsAssistTankOfIndex(bot, 0, false) ||
-        IsZerevorMageTank(bot))
-    {
+    if (IsGathiosTank(bot) || IsMalandeTank(bot) || IsZerevorMageTank(bot))
         return false;
-    }
 
     // The Veras tank is included in the DPS assignment action when Veras is vanished.
-    if (!PlayerbotAI::IsAssistTankOfIndex(bot, 1, false))
+    if (!IsVerasTank(bot))
         return true;
 
-    return !members.veras || IsVerasVanished(members.veras);
+    Unit* veras = GetIllidariCouncilMember(bot, BtNpcs::NPC_VERAS_DARKSHADOW);
+    return !veras || IsVerasVanished(veras);
 }
 
 bool IllidariCouncilShouldManageDpsTimerTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE) && GetIllidariCouncilMembers(bot).gathios;
+    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
+        return false;
+
+    BtInstanceState const* state = FindBtState(bot->GetInstanceId());
+    if (state && state->councilDpsWaitStartMs)
+        return false;
+
+    return GetIllidariCouncilMember(bot, BtNpcs::NPC_GATHIOS_THE_SHATTERER);
 }
 
 // Illidan Stormrage <The Betrayer>
 
-// Not gated on the encounter, which starts as the speech ends, so throttled to once per second.
+// Not gated on the encounter, which starts as the speech ends.
 bool IllidanStormrageShouldPositionForPullTrigger::IsActive()
 {
     // You are not prepared!
-    return AI_VALUE(bool, "illidan stormrage speech in progress");
+    return IsIllidanSpeechInProgress(bot);
 }
 
 bool IllidanStormrageHunterShouldMisdirectTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_HUNTER)
+    if (bot->getClass() != CLASS_HUNTER || !CanUseMisdirection(bot))
         return false;
 
     Unit* illidan = GetEncounterBoss();
@@ -601,13 +719,13 @@ bool IllidanStormrageHunterShouldMisdirectTrigger::IsActiveInEncounter()
         return false;
 
     IllidanPhase const phase = GetIllidanPhase(illidan);
-    if (phase == IllidanPhase::Initial || phase == IllidanPhase::Grounded ||
-        phase == IllidanPhase::Maiev)
-    {
+    if (IsIllidanHumanoid(phase))
         return IsIllidanPhaseStartWithin(*illidan, phase, ILLIDAN_MAIN_TANK_PICKUP_MS);
-    }
 
-    return phase == IllidanPhase::Flying || phase == IllidanPhase::Demon;
+    if (phase == IllidanPhase::Demon)
+        return !IsIllidanDemonFormEnding(illidan, ILLIDAN_SAVE_MISDIRECTION_MS);
+
+    return phase == IllidanPhase::Flying;
 }
 
 bool IllidanStormrageShouldBeTankedTrigger::IsActiveInEncounter()
@@ -624,10 +742,10 @@ bool IllidanStormrageShouldBeTankedTrigger::IsActiveInEncounter()
         return false;
 
     // In Maiev's arrival, only once the tank is out of Shadow Prison.
-    if (phase == IllidanPhase::None && bot->HasAura(Id(BtSpells::SPELL_SHADOW_PRISON)))
+    if (phase == IllidanPhase::MaievArrival && bot->HasAura(Id(BtSpells::SPELL_SHADOW_PRISON)))
         return false;
 
-    return PlayerbotAI::IsMainTank(bot);
+    return IsIllidanTank(bot);
 }
 
 // An infected bot runs to the infection position, and so does a trap hunter on duty, to lay its
@@ -638,11 +756,11 @@ bool IllidanStormrageParasiticShadowfiendOnGroupMemberTrigger::IsActiveInEncount
         return false;
 
     Unit* illidan = GetEncounterBoss();
-    if (!illidan || illidan->GetVictim() == bot)
+    if (!illidan)
         return false;
 
     IllidanPhase const phase = GetIllidanPhase(illidan);
-    if (phase == IllidanPhase::None)
+    if (phase == IllidanPhase::MaievArrival)
         return false;
 
     if (phase == IllidanPhase::Flying && !IsIllidanInfectionPositionKeptInFlight(bot))
@@ -651,57 +769,9 @@ bool IllidanStormrageParasiticShadowfiendOnGroupMemberTrigger::IsActiveInEncount
     return !IsExemptFromIllidanInfectionRun(illidan, bot);
 }
 
-// The mechanic tracker records each new infection while there is an infection position, keeps
-// looking for a trap hunter while none is ready, and drops an entry once the infection is gone.
 bool IllidanStormrageShouldTrackInfectionsTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
-        return false;
-
-    Unit* illidan = GetEncounterBoss();
-    if (!illidan)
-        return false;
-
-    auto const& infectedGuids = context
-        ->GetValue<GuidVector>("illidan stormrage infected players")->RefGet();
-    IllidanPhase const phase = GetIllidanPhase(illidan);
-    bool const hasInfectionPosition = phase != IllidanPhase::None && phase != IllidanPhase::Flying;
-    auto const* infections = FindIllidanInfections(bot->GetInstanceId());
-
-    if (infections)
-    {
-        for (auto const& [player, infection] : *infections)
-        {
-            if (std::find(
-                    infectedGuids.begin(), infectedGuids.end(), player) == infectedGuids.end())
-            {
-                return true;
-            }
-
-            if (!hasInfectionPosition)
-                continue;
-
-            if (!infection.isTrapAssigned)
-                return true;
-
-            if (infection.hunterGuid.IsEmpty())
-                continue;
-
-            if (IsExemptFromIllidanInfectionRun(illidan, ObjectAccessor::GetPlayer(*bot, player)) ||
-                !IsIllidanTrapHunterReady(ObjectAccessor::GetPlayer(*bot, infection.hunterGuid)))
-            {
-                return true;
-            }
-        }
-    }
-
-    for (auto const& infectedGuid : infectedGuids)
-    {
-        if (hasInfectionPosition && (!infections || !infections->contains(infectedGuid)))
-            return true;
-    }
-
-    return false;
+    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE);
 }
 
 bool IllidanStormrageFlamesOfAzzinothShouldBeTankedTrigger::IsActiveInEncounter()
@@ -728,7 +798,7 @@ bool IllidanStormrageShouldManagePetAggressionTrigger::IsActiveInEncounter()
 // Pets are ideal for killing Shadowfiends because they cannot be infected.
 bool IllidanStormragePetShouldAttackShadowfiendTrigger::IsActiveInEncounter()
 {
-    Pet* pet = bot->GetPet();
+    Guardian* pet = bot->GetGuardianPet();
     if (!pet || !pet->IsAlive())
         return false;
 
@@ -754,13 +824,13 @@ bool IllidanStormragePetShouldAttackShadowfiendTrigger::IsActiveInEncounter()
         if (GetShadowDemonForPetToAttack(botAI, pet))
             return false;
     }
-    else if (phase == IllidanPhase::Initial || phase == IllidanPhase::Flying ||
-        phase == IllidanPhase::Grounded || phase == IllidanPhase::Maiev ||
+    else if (IsIllidanHumanoid(phase) || phase == IllidanPhase::Flying ||
         phase == IllidanPhase::Dying)
     {
         // During phase 2, pets clean up any residual Shadowfiends but otherwise remain passive to
         // not die to fire.
-        if ((bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_WARLOCK) ||
+        uint8 const botClass = bot->getClass();
+        if ((botClass != CLASS_HUNTER && botClass != CLASS_WARLOCK) ||
             (phase != IllidanPhase::Flying && pet->HasReactState(REACT_PASSIVE)))
         {
             return false;
@@ -776,7 +846,7 @@ bool IllidanStormragePetShouldAttackShadowfiendTrigger::IsActiveInEncounter()
 
 bool IllidanStormragePetShouldAttackShadowDemonTrigger::IsActiveInEncounter()
 {
-    Pet* pet = bot->GetPet();
+    Guardian* pet = bot->GetGuardianPet();
     if (!pet || !pet->IsAlive())
         return false;
 
@@ -797,21 +867,16 @@ bool IllidanStormrageShouldPositionAboveGrateTrigger::IsActiveInEncounter()
     if (!illidan || GetIllidanPhase(illidan) != IllidanPhase::Flying)
         return false;
 
-    if (IsIllidanInfectionPositionKeptInFlight(bot))
-        return false;
-
-    if (!PlayerbotAI::IsTank(bot))
-        return true;
-
-    return !IsFlameOfAzzinothTank(bot);
+    return !IsFlameOfAzzinothTank(bot) && !IsIllidanInfectionPositionKeptInFlight(bot);
 }
 
 // Ice Block, Divine Shield, and Cloak of Shadows each clear Dark Barrage and Agonizing Flames.
 // Exclude the main tank and Flame tanks since immunity causes them to lose their tank targets.
 bool IllidanStormrageImmunityCanClearDebuffTrigger::IsActiveInEncounter()
 {
-    bool const isPaladin = bot->getClass() == CLASS_PALADIN;
-    if (!isPaladin && bot->getClass() != CLASS_MAGE && bot->getClass() != CLASS_ROGUE)
+    uint8 const botClass = bot->getClass();
+    bool const isPaladin = botClass == CLASS_PALADIN;
+    if (!isPaladin && botClass != CLASS_MAGE && botClass != CLASS_ROGUE)
         return false;
 
     Aura const* darkBarrage = bot->GetAura(Id(BtSpells::SPELL_DARK_BARRAGE));
@@ -820,31 +885,23 @@ bool IllidanStormrageImmunityCanClearDebuffTrigger::IsActiveInEncounter()
     if (!isDarkBarrageDue && !bot->HasAura(Id(BtSpells::SPELL_AGONIZING_FLAMES)))
         return false;
 
-    if (isPaladin)
-    {
-        return !(PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot)) &&
-            !IsFlameOfAzzinothTank(bot);
-    }
+    if (isPaladin && (IsIllidanTank(bot) || IsFlameOfAzzinothTank(bot)))
+        return false;
 
-    return true;
+    return CanCastSelfImmunity(bot);
 }
 
 bool IllidanStormrageImmunityNoLongerNeededTrigger::IsActiveInEncounter()
 {
-    if (bot->getClass() != CLASS_MAGE &&
-        (bot->getClass() != CLASS_PALADIN || PlayerbotAI::IsHeal(bot)))
-    {
+    uint8 const botClass = bot->getClass();
+    if (botClass != CLASS_MAGE && (botClass != CLASS_PALADIN || PlayerbotAI::IsHeal(bot)))
         return false;
-    }
 
     uint32 const spellId = GetSelfImmunitySpell(bot);
     if (!spellId || !bot->HasAura(spellId))
         return false;
 
-    // Below half health is a proxy for a scenario in which the immunity is keeping the bot from
-    // dying, so do not remove it.
-    constexpr float keepImmunityHealthPct = 50.0f;
-    return bot->GetHealthPct() > keepImmunityHealthPct;
+    return bot->GetHealthPct() > ILLIDAN_KEEP_SELF_IMMUNITY_HEALTH_PCT;
 }
 
 bool IllidanStormrageShamanHasTotemsBeforeTanksHaveAggroTrigger::IsActiveInEncounter()
@@ -869,7 +926,7 @@ bool IllidanStormrageShouldPositionForLandingTrigger::IsActiveInEncounter()
     if (!illidan || GetIllidanPhase(illidan) != IllidanPhase::Landing)
         return false;
 
-    if (PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot))
+    if (IsIllidanTank(bot))
         return false;
 
     return !HasParasiticShadowfiend(bot);
@@ -894,28 +951,21 @@ bool IllidanStormrageRangedShouldSpreadTrigger::IsActiveInEncounter()
         return false;
 
     Unit* illidan = GetEncounterBoss();
-    if (!illidan)
+    if (!illidan || HasParasiticShadowfiend(bot))
         return false;
 
     IllidanPhase const phase = GetIllidanPhase(illidan);
+    if (phase != IllidanPhase::Demon)
+        return IsIllidanHumanoid(phase);
 
-    if (phase == IllidanPhase::Demon)
-    {
-        if (IsIllidanWarlockTank(bot))
-            return false;
+    if (IsIllidanWarlockTank(bot))
+        return false;
 
-        if (!PlayerbotAI::IsHeal(bot) && GetShadowDemonMovingToWarlockTank(botAI))
-            return false;
-
-        return true;
-    }
-
-    return phase == IllidanPhase::Initial || phase == IllidanPhase::Grounded ||
-        phase == IllidanPhase::Maiev;
+    return PlayerbotAI::IsHeal(bot) || !GetShadowDemonMovingToWarlockTank(botAI);
 }
 
-// A Demon fixated on the warlock tank is a 5-alarm fire so all ranged DPS are freed from their
-// assigned positions to move into range to attack it.
+// A Shadow Demon fixated on the warlock tank is a 5-alarm fire so all ranged DPS are freed from
+// their assigned positions to move into range to attack it.
 bool IllidanStormrageRangedShouldReachShadowDemonTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsRangedDps(bot))
@@ -929,7 +979,7 @@ bool IllidanStormrageRangedShouldReachShadowDemonTrigger::IsActiveInEncounter()
         return false;
 
     Unit* demon = GetShadowDemonMovingToWarlockTank(botAI);
-    return demon && !bot->IsWithinCombatRange(demon, botAI->GetRange("spell"));
+    return demon && !IsWithinStandardSpellRange(botAI, demon);
 }
 
 bool IllidanStormrageMeleeShouldStayAwayFromDemonFormTrigger::IsActiveInEncounter()
@@ -941,7 +991,7 @@ bool IllidanStormrageMeleeShouldStayAwayFromDemonFormTrigger::IsActiveInEncounte
     if (!illidan || GetIllidanPhase(illidan) != IllidanPhase::Demon || HasParasiticShadowfiend(bot))
         return false;
 
-    if (PlayerbotAI::IsTank(bot) && PlayerbotAI::IsMainTank(bot))
+    if (IsIllidanTank(bot))
         return false;
 
     return !IsTargetingShadowDemon(botAI);
@@ -960,7 +1010,8 @@ bool IllidanStormrageWarlockShouldTankDemonFormTrigger::IsActiveInEncounter()
 }
 
 // Every warlock, the tank included, casts Seed of Corruption on the Shadow Demons while two or more
-// are alive. They all move toward the raid, so a Seed going off on one usually hits others.
+// are alive. The Demons spawn 30s after Illidan finishes transforming and all move toward the raid,
+// so a Seed going off on one usually hits others.
 bool IllidanStormrageWarlockShouldSeedShadowDemonsTrigger::IsActiveInEncounter()
 {
     if (bot->getClass() != CLASS_WARLOCK)
@@ -970,12 +1021,7 @@ bool IllidanStormrageWarlockShouldSeedShadowDemonsTrigger::IsActiveInEncounter()
     if (!illidan || GetIllidanPhase(illidan) != IllidanPhase::Demon || HasParasiticShadowfiend(bot))
         return false;
 
-    if (IsIllidanPhaseStartWithin(*illidan, IllidanPhase::Demon, ILLIDAN_SHADOW_DEMON_SPAWN_MS))
-        return false;
-
-    auto const& shadowDemons =
-        context->GetValue<std::vector<ShadowDemon>>("illidan stormrage shadow demons")->RefGet();
-    if (shadowDemons.size() < 2)
+    if (GetShadowDemons(bot).size() < 2)
         return false;
 
     return !IsNearNewParasiticShadowfiend(botAI);
@@ -984,27 +1030,26 @@ bool IllidanStormrageWarlockShouldSeedShadowDemonsTrigger::IsActiveInEncounter()
 bool IllidanStormrageShouldAssignTargetPriorityTrigger::IsActiveInEncounter()
 {
     Unit* illidan = GetEncounterBoss();
+    if (!illidan)
+        return false;
+
     IllidanPhase const phase = GetIllidanPhase(illidan);
-    if (phase == IllidanPhase::None || phase == IllidanPhase::Dying)
+    if (phase == IllidanPhase::MaievArrival || phase == IllidanPhase::Dying)
         return false;
 
     if (!PlayerbotAI::IsTank(bot))
         return true;
 
-    if (phase != IllidanPhase::Initial && phase != IllidanPhase::Grounded &&
-        phase != IllidanPhase::Demon && phase != IllidanPhase::Maiev)
+    if (IsIllidanTank(bot))
     {
-        return false;
+        return phase == IllidanPhase::Demon &&
+            !IsIllidanDemonFormEnding(illidan, ILLIDAN_MAIN_TANK_MOVE_IN_MS);
     }
 
-    if (!PlayerbotAI::IsMainTank(bot))
-        return true;
-
-    return phase == IllidanPhase::Demon &&
-        !IsIllidanDemonFormEnding(illidan, ILLIDAN_MAIN_TANK_MOVE_IN_MS);
+    return IsIllidanHumanoid(phase) || phase == IllidanPhase::Demon;
 }
 
-bool IllidanStormrageShouldManageDpsTimersTrigger::IsActiveInEncounter()
+bool IllidanStormrageShouldTrackPhasesTrigger::IsActiveInEncounter()
 {
     return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE);
 }
