@@ -19,6 +19,7 @@
 #include "Trigger.h"
 
 class Action;
+class Player;
 class PlayerbotAI;
 
 // Open: the encounter's mechanics may run. Live: the encounter itself is in progress. Between pulls:
@@ -38,8 +39,8 @@ bool BossStateGateLive(PlayerbotAI* botAI, uint32 encounterId);
 bool BossStateGateBetweenPulls(PlayerbotAI* botAI, uint32 encounterId);
 inline constexpr EncounterGate BossStateGate{&BossStateGateOpen, &BossStateGateLive, &BossStateGateBetweenPulls};
 
-// Non-zero only inside a gated trigger's Check, unique per trigger pass. Triggers don't change the
-// world, so a read cached under one id holds for that pass; actions and multipliers always get 0.
+// The id of the bot's trigger pass, 0 outside a gated trigger's Check. No two passes share an id, but a long pass
+// can get more than one. Triggers don't change the world, so a cached read is good while the id stays the same.
 uint32 EncounterTriggerPassId(PlayerbotAI* botAI);
 
 // Wraps rather than subclasses, so the trigger classes and their IsActive bodies stay as they are.
@@ -70,7 +71,7 @@ private:
 };
 
 // The only place an Action is mapped to rule families.
-RaidEncounterRules::FamilyMask ClassifyAction(Action* action);
+RaidEncounterRules::FamilyMask ClassifyAction(Player* bot, Action* action);
 
 enum class EncounterRow : uint8
 {
@@ -94,7 +95,7 @@ public:
 
     EncounterDefinition(uint32 encounterId, EncounterGate gate, Define define);
 
-    // Register after any other wrapping pass over the same map, or a trigger is gated twice.
+    // Register after any other pass that wraps the triggers of this map, or a trigger is gated twice.
     void RegisterTriggers(std::unordered_map<std::string, TriggerCreator>& creators) const;
     void RegisterActions(std::unordered_map<std::string, ActionCreator>& creators) const;
     void AddTriggerNodes(std::vector<TriggerNode*>& triggers) const;
@@ -140,8 +141,8 @@ public:
     using RoleMask = RaidEncounterRules::RoleMask;
     using Predicate = EncounterDefinition::Predicate;
 
-    // Both classes carry their own name as a static `Name`, used by their constructors. Rows naming the
-    // same trigger back to back share one node.
+    // Both classes carry their own name as a static `Name`, and their constructors use it. Adjacent rows with the
+    // same trigger share one node.
     template <class T, class A>
     void Node(float priority, EncounterRow flag = EncounterRow::Plain)
     {
@@ -163,6 +164,8 @@ public:
               EncounterDefinition::ActionCreator makeAction, float priority,
               EncounterRow flag = EncounterRow::Plain);
 
+    // The rules compare names with Action::getName(). It can differ from the name in the action context.
+
     // An empty movers list means every Mover row of this definition.
     void OwnMovement(char const* name, RoleMask roles, Predicate predicate,
                      FamilyMask keep = RaidEncounterRules::Family::Attack | RaidEncounterRules::Family::Reach,
@@ -172,8 +175,9 @@ public:
                                            RaidEncounterRules::Family::TankAssist);
     void Block(char const* name, RoleMask roles, Predicate predicate, FamilyMask families,
                std::vector<std::string> names = {});
-    void Exclusive(char const* name, RoleMask roles, Predicate predicate, FamilyMask families = 0,
-                   std::vector<std::string> names = {});
+    // Blocks all movement actions except what it keeps. A Mover row runs only if keepNames has its action.
+    void Exclusive(char const* name, RoleMask roles, Predicate predicate, FamilyMask keep = 0,
+                   std::vector<std::string> keepNames = {});
 
     // For what no rule kind fits. The multiplier only sees actions in these families, and only while
     // the gate is open. Any args follow the PlayerbotAI into its constructor.
@@ -184,7 +188,7 @@ public:
                     false);
     }
 
-    // As Multiplier, but it only sees actions while the gate is live, so it stays out of the pre-pull.
+    // As Multiplier, but it uses the live check of the gate. This matters only for a gate that opens before the pull.
     template <class M, class... Args>
     void LiveMultiplier(FamilyMask families, Args... args)
     {
@@ -194,10 +198,12 @@ public:
 
     void Tick(EncounterDefinition::TickFn tick);
 
-    // where runs on every check of these items between pulls: a position against a constant, the
-    // bot's own state or a lookup by guid, never a search.
+    // What define declares also runs between pulls, while where holds. In the fight it runs without where.
+    // Keep where cheap, it runs on every check: a position against a constant, the bot's own state or a lookup by guid.
     void BetweenPulls(Predicate where, EncounterDefinition::Define define);
 
+    // Runs one time per instance after the fight, with the first living bot that ticks there. Use it to reset
+    // what the raid shares, not the state of that bot.
     void OnFightEnd(EncounterDefinition::TickFn reset);
 
 private:

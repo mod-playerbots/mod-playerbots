@@ -14,8 +14,7 @@ class RaidInstanceStateMapScript : public AllMapScript
 public:
     RaidInstanceStateMapScript() : AllMapScript("RaidInstanceStateMapScript", {ALLMAPHOOK_ON_DESTROY_MAP}) {}
 
-    // An instance is only destroyed once it has no players, so none of its bots can still be holding
-    // a reference into a store.
+    // The core destroys an instance only when it has no players, so none of its bots holds a reference into a store.
     void OnDestroyMap(Map* map) override
     {
         if (uint32 const instanceId = map->GetInstanceId())

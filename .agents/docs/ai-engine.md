@@ -13,6 +13,8 @@ Read this before touching a strategy, action, trigger, value, multiplier, or `Ai
   one relevance-ordered action queue; the highest-relevance possible and useful action runs.
 - Values (`CalculatedValue`) cache with a `checkInterval`; triggers read cached values. Match the
   interval to how often the answer can change, not to how often it is read.
+- The combat, non-combat and dead engines call `Strategy::OnTick()` on each active strategy before
+  they check triggers. It is for housekeeping that a trigger must not do.
 
 ## Relevance bands
 
@@ -60,6 +62,18 @@ by racing existing actions, and nothing at or above the pull sequence.
   trigger fires and every rotation spell is on cooldown executes nothing, and a bot that has
   not yet started auto-attack or wanding contributes nothing until a trigger fires.
 
+## Raid boss definitions
+
+A raid built on `src/Ai/Raid/RaidEncounter.h` declares each boss in one `EncounterDefinition`: its
+trigger and action rows, rules, multipliers and tick. The raid's contexts and strategy are built
+from it. With the default gate it all runs only in that boss's fight, and `BetweenPulls` items also
+run between pulls.
+
+- `Node<T, A>` registers `T::Name` and `A::Name`, so there is no `creators["name"]` entry.
+- An action name passed to `Node` as a string must match a registered creator exactly.
+- A name passed to `Block`, `Exclusive` or `OwnMovement` must match the action's `getName()`, which
+  can differ from its registered name. A rule with a wrong name fails silently.
+
 ## Wiring checklist
 
 Unregistered names compile but never run. Before finishing any strategy, action, or trigger
@@ -82,4 +96,5 @@ change, confirm:
   `mod-playerbots/azerothcore-wotlk` and the module PR says so.
 
 Check without a build: grep the creator tables for each new name, and grep `NextAction("`,
-`TriggerNode("`, and `addStrategy("` for each consumer.
+`TriggerNode("`, and `addStrategy("` for each consumer. In a raid boss definition, grep `Name = "`
+and the names in its rows and rules instead.

@@ -14,9 +14,9 @@
 #include <unordered_map>
 #include <vector>
 
-// Encounter state shared by the bots of one raid instance, dropped when its map is destroyed. Only the
-// lookup is locked: one map updates on one thread at a time, but different maps run in parallel and
-// can move between workers, so not thread_local. Don't hold a reference past the current tick.
+// Encounter state that the bots of one raid instance share, until the core destroys the map. The lock covers only
+// the lookup, because one map updates on one thread at a time. Different maps update in parallel and can change
+// threads, so this is not thread_local. Do not keep a reference past the current tick.
 
 namespace RaidInstanceStateRegistry
 {
@@ -61,8 +61,8 @@ template <typename State>
 class RaidInstanceState final : private RaidInstanceStateRegistry::Store
 {
 public:
-    // Registered from the body, not from Store's constructor: a store built lazily can be reached
-    // at once by a map being destroyed on another worker, so it has to be complete by then.
+    // A map that goes away on another thread can reach a store as soon as it is registered. So the store
+    // registers in this body, where it is complete, and not in the constructor of Store.
     RaidInstanceState() { RaidInstanceStateRegistry::Add(this); }
     ~RaidInstanceState() { RaidInstanceStateRegistry::Remove(this); }
 
