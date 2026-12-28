@@ -26,7 +26,7 @@ float DrakeTankLockMultiplier::GetValue(Action* action)
     if (PlayerbotAI::IsMainTank(bot))
         return onDrake ? 1.0f : 0.0f;
 
-    if (PlayerbotAI::IsAssistTank(bot) && onDrake && (ClassifyAction(action) & Family::Taunt))
+    if (PlayerbotAI::IsAssistTank(bot) && onDrake && (ClassifyAction(bot, action) & Family::Taunt))
         return 0.0f;
 
     return 1.0f;
