@@ -438,6 +438,8 @@ bool RaidPrePullRunAction::Execute(Event /*event*/)
     return true;
 }
 
+bool RaidPrePullRestTrigger::IsActive() { return IsRaidPrePullRestDue(botAI); }
+
 float RaidPrePullGuardMultiplier::GetValue(Action* action)
 {
     static std::unordered_set<std::string> const rest = {"eat", "drink"};
@@ -530,6 +532,7 @@ void RaidPrePullStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("raid prepull step", {NextAction("raid prepull step", ACTION_RAID + 6)}));
     triggers.push_back(new TriggerNode("raid prepull run", {NextAction("raid prepull run", ACTION_RAID + 5.5f)}));
     triggers.push_back(new TriggerNode("raid waiting walk", {NextAction("raid waiting walk", ACTION_RAID + 0.5f)}));
+    triggers.push_back(new TriggerNode("raid prepull rest", {NextAction("drink", 4.4f), NextAction("eat", 4.3f)}));
 }
 
 void RaidPrePullStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

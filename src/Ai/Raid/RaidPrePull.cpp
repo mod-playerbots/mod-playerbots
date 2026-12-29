@@ -29,6 +29,7 @@ namespace
 {
 constexpr float READY_HEALTH_PCT = 80.0f;
 constexpr float READY_MANA_PCT = 80.0f;
+constexpr uint32 REST_AFTER_REFUSAL_MS = 30 * IN_MILLISECONDS;
 constexpr uint32 ENGAGED_PHASE_MS = 3000;
 constexpr size_t WHISPER_LINE_LENGTH = 240;
 
@@ -239,6 +240,13 @@ void Advance(PlayerbotAI* botAI, RaidPrePullConfig const& config, RaidPrePullSta
     }
 }
 
+bool IsLowOnHealth(Player* bot) { return bot->GetHealthPct() < READY_HEALTH_PCT; }
+
+bool IsLowOnMana(Player* bot)
+{
+    return bot->getPowerType() == POWER_MANA && bot->GetPowerPct(POWER_MANA) < READY_MANA_PCT;
+}
+
 std::string NotReadyReason(RaidPrePullConfig const& config, uint32 arrival, Player* leader, Player* member)
 {
     if (!SharesInstance(member, leader))
@@ -250,13 +258,13 @@ std::string NotReadyReason(RaidPrePullConfig const& config, uint32 arrival, Play
     if (!config.job(GET_PLAYERBOT_AI(member), arrival, leader->GetTarget()).ready)
         return Text("raid_prepull_not_in_place", "not in place");
 
-    if (member->GetHealthPct() < READY_HEALTH_PCT)
+    if (IsLowOnHealth(member))
         return Text("raid_prepull_health", "%percent% health",
                     {{"%percent", std::to_string(static_cast<uint32>(member->GetHealthPct()))}});
 
-    float const mana = member->GetPowerPct(POWER_MANA);
-    if (member->getPowerType() == POWER_MANA && mana < READY_MANA_PCT)
-        return Text("raid_prepull_mana", "%percent% mana", {{"%percent", std::to_string(static_cast<uint32>(mana))}});
+    if (IsLowOnMana(member))
+        return Text("raid_prepull_mana", "%percent% mana",
+                    {{"%percent", std::to_string(static_cast<uint32>(member->GetPowerPct(POWER_MANA)))}});
 
     return {};
 }
@@ -348,6 +356,18 @@ std::optional<RaidPrePullClock> GetRaidPrePullClock(Player* bot)
     return RaidPrePullClock{UntilZeroMs(getMSTime(), state->zeroMs), state->selected};
 }
 
+bool IsRaidPrePullRestDue(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    if (bot->IsInCombat() || (!IsLowOnHealth(bot) && !IsLowOnMana(bot)))
+        return false;
+
+    RaidPrePullState const* state = FindRaidPrePull(bot);
+    bool const refused =
+        state && state->refusedMs && getMSTimeDiff(state->refusedMs, getMSTime()) < REST_AFTER_REFUSAL_MS;
+    return refused || IsRaidWaitingHeld(botAI);
+}
+
 std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
 {
     RaidPrePullConfig const* config =
@@ -377,8 +397,11 @@ std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
     {
         std::string const notReady = NotReadyList(*config, arrival.id, leader);
         if (!notReady.empty())
+        {
+            states.For(leader->GetInstanceId()).refusedMs = getMSTime();
             return Text("raid_prepull_not_ready", "Not ready: %bots. Say 'pull %seconds force' to pull anyway",
                         {{"%bots", notReady}, {"%seconds", std::to_string(seconds)}});
+        }
     }
 
     RaidPrePullState& state = states.For(leader->GetInstanceId());
