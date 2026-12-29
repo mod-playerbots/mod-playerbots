@@ -725,9 +725,9 @@ float MuruLetMagesStealSpellFuryMultiplier::GetValueInEncounter(Action* action)
 }
 
 // M'uru turns unselectable when defeated, 9s before Entropius appears. If no adds are up during
-// that period, bots switch to their non-combat engines, except most healers (KeepsHealerInCombat).
-// Keeping them in combat stops undesirable non-combat actions (e.g., healers using weak heals,
-// tanks and DPS wasting mana healing).
+// that period, bots switch to their non-combat engines, most healers only for about two seconds
+// (KeepsHealerInCombat). Keeping them in combat stops undesirable non-combat actions (e.g., healers
+// using weak heals, tanks and DPS wasting mana healing).
 float MuruHoldCombatThroughTransitionMultiplier::GetValueInEncounter(Action* action)
 {
     if (!dynamic_cast<DropTargetAction*>(action))

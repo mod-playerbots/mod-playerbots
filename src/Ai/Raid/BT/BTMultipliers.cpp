@@ -226,9 +226,9 @@ float HighWarlordNajentusDisableCombatFormationMoveMultiplier::GetValueInEncount
     return dynamic_cast<SetBehindTargetAction*>(action) ? 1.0f : 0.0f;
 }
 
-// Tidal Shield makes Naj'entus invalid, causing bots to drop combat, except most healers
-// (KeepsHealerInCombat). Stop those that drop it from breaking their spread (due to FollowAction)
-// and from alternating attack/drop target repeatedly.
+// Tidal Shield makes Naj'entus invalid, causing bots to drop combat, most healers only for about two
+// seconds (KeepsHealerInCombat). Stop them from breaking their spread (due to FollowAction) and from
+// alternating attack/drop target repeatedly.
 float HighWarlordNajentusTidalShieldHoldPositionMultiplier::GetValueInEncounter(Action* action)
 {
     if (botAI->GetState() == BOT_STATE_COMBAT)
