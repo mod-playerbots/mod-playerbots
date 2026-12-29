@@ -54,6 +54,15 @@ public:
     bool Execute(Event event) override;
 };
 
+class RaidPrePullRestTrigger : public Trigger
+{
+public:
+    static constexpr char const* Name = "raid prepull rest";
+
+    RaidPrePullRestTrigger(PlayerbotAI* botAI) : Trigger(botAI, Name) {}
+    bool IsActive() override;
+};
+
 class RaidPrePullGuardMultiplier : public Multiplier
 {
 public:
@@ -134,12 +143,14 @@ public:
     {
         creators["raid prepull step"] = &RaidPrePullTriggerContext::step;
         creators["raid prepull run"] = &RaidPrePullTriggerContext::run;
+        creators["raid prepull rest"] = &RaidPrePullTriggerContext::rest;
         creators["raid waiting walk"] = &RaidPrePullTriggerContext::walk;
     }
 
 private:
     static Trigger* step(PlayerbotAI* botAI) { return new RaidPrePullStepTrigger(botAI); }
     static Trigger* run(PlayerbotAI* botAI) { return new RaidPrePullRunTrigger(botAI); }
+    static Trigger* rest(PlayerbotAI* botAI) { return new RaidPrePullRestTrigger(botAI); }
     static Trigger* walk(PlayerbotAI* botAI) { return new RaidWaitingWalkTrigger(botAI); }
 };
 

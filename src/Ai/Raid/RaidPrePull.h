@@ -76,6 +76,7 @@ struct RaidPrePullState
     uint32 zeroMs = 0;
     uint32 engagedMs = 0;
     uint32 said = 0;
+    uint32 refusedMs = 0;
     bool restEnded = false;
     ObjectGuid selected;
     ObjectGuid tank;
@@ -99,6 +100,7 @@ RaidPrePullState* TickRaidPrePull(PlayerbotAI* botAI);
 RaidPrePullState* FindRaidPrePull(Player* bot);
 std::optional<RaidPrePullClock> GetRaidPrePullClock(Player* bot);
 bool IsRaidPrePullPotionDue(PlayerbotAI* botAI);
+bool IsRaidPrePullRestDue(PlayerbotAI* botAI);
 
 std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force);
 std::string RaidPrePullCancel(Player* leader);
