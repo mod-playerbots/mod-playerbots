@@ -5,6 +5,8 @@
  */
 
 #include "ToCRaidStrategy.h"
+#include "EncounterHelpers.h"
+#include "RaidBurstWindow.h"
 #include "RaidDirectTargeting.h"
 #include "ToCData.h"
 #include "ToCDefinitions.h"
@@ -14,6 +16,8 @@
 
 void RaidTrialOfTheCrusaderStrategy::OnTick()
 {
+    EncounterHelpers::TrackTankHold(botAI);
+
     for (EncounterDefinition const* encounter : ToCEncounterDefinitions())
         encounter->OnTick(botAI);
 
@@ -38,6 +42,8 @@ void RaidTrialOfTheCrusaderStrategy::InitTriggers(std::vector<TriggerNode*>& tri
 
 void RaidTrialOfTheCrusaderStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
+    multipliers.push_back(new RaidTankHoldMultiplier(botAI));
+
     for (EncounterDefinition const* encounter : ToCEncounterDefinitions())
         encounter->AddMultipliers(botAI, multipliers);
 

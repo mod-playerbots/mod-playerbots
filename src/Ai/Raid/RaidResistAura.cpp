@@ -28,6 +28,7 @@ constexpr size_t PALADIN_SCHOOL_COUNT = 3;
 constexpr std::array<RaidResistSchool, PALADIN_SCHOOL_COUNT> PALADIN_SCHOOLS = {
     RaidResistSchool::Fire, RaidResistSchool::Frost, RaidResistSchool::Shadow};
 
+constexpr uint32 READ_INTERVAL_MS = 100;
 constexpr uint32 ELECT_INTERVAL_MS = 1000;
 
 constexpr uint8 PALADIN_MASK = RAID_RESIST_FIRE | RAID_RESIST_FROST | RAID_RESIST_SHADOW;
@@ -140,6 +141,7 @@ struct ResistAuraState
     uint8 electedFor = 0;
     uint8 electedWithMastery = 0;
     std::array<ObjectGuid, PALADIN_SCHOOL_COUNT> holder;
+    ObjectGuid natureHunter;
 };
 
 RaidInstanceState<ResistAuraState> resistStates;
@@ -299,7 +301,7 @@ void Elect(Player* bot, uint32 mapId, ResistAuraState& state, uint32 now)
     state.holder = next;
 }
 
-// One read per instance per ms: every paladin and hunter asks each tick, and the rules ask per action.
+// One read per instance per interval: paladins and hunters ask each tick, and the rules ask per action.
 ResistAuraState const* ReadResist(PlayerbotAI* botAI, RaidResistAuraConfig const& config)
 {
     Player* bot = botAI ? botAI->GetBot() : nullptr;
@@ -309,7 +311,7 @@ ResistAuraState const* ReadResist(PlayerbotAI* botAI, RaidResistAuraConfig const
 
     ResistAuraState& state = resistStates.For(bot->GetInstanceId());
     uint32 const now = getMSTime();
-    if (state.memoValid && state.memoMs == now)
+    if (state.memoValid && getMSTimeDiff(state.memoMs, now) < READ_INTERVAL_MS)
         return &state;
 
     state.memoMs = now;
@@ -331,6 +333,11 @@ ResistAuraState const* ReadResist(PlayerbotAI* botAI, RaidResistAuraConfig const
     if (!state.elected || state.wanted != state.electedFor || state.withMastery != state.electedWithMastery ||
         getMSTimeDiff(state.electMs, now) >= ELECT_INTERVAL_MS)
         Elect(bot, config.mapId, state, now);
+
+    // The generic pick hands the role on by mana, through Viper
+    Player* natureHunter =
+        (state.wanted & RAID_RESIST_NATURE) ? ai::buff::GetNatureResistanceHunter(botAI, bot) : nullptr;
+    state.natureHunter = natureHunter ? natureHunter->GetGUID() : ObjectGuid::Empty;
 
     return &state;
 }
@@ -356,11 +363,7 @@ RaidResistSchool GetRaidResistDuty(PlayerbotAI* botAI, RaidResistAuraConfig cons
         return RaidResistSchool::None;
     }
 
-    // The generic pick hands the role on by mana, through Viper
-    if ((state->wanted & RAID_RESIST_NATURE) && ai::buff::GetNatureResistanceHunter(botAI, bot) == bot)
-        return RaidResistSchool::Nature;
-
-    return RaidResistSchool::None;
+    return state->natureHunter == bot->GetGUID() ? RaidResistSchool::Nature : RaidResistSchool::None;
 }
 
 char const* RaidResistAuraName(RaidResistSchool school)

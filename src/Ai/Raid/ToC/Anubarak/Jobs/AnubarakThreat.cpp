@@ -14,6 +14,7 @@
 #include "AnubarakBurrowers.h"
 #include "AnubarakCommon.h"
 #include "Creature.h"
+#include "EncounterHelpers.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "Playerbots.h"
@@ -266,6 +267,6 @@ bool AnubarakRedirectDue(PlayerbotAI* botAI, Player* bot)
         return botAI->CanCastSpell("tricks of the trade", redirect.tank);
 
     return botAI->CanCastSpell("misdirection", redirect.tank) ||
-           (redirect.dump && bot->HasAura(SPELL_MISDIRECTION_PROC));
+           (redirect.dump && EncounterHelpers::IsMisdirectionActive(bot));
 }
 }

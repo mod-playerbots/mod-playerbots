@@ -151,7 +151,7 @@ public:
     }
 
     // For an action a shared context already registers, such as "rear flank": the row registers only
-    // its trigger.
+    // its trigger. On a Mover row, sharedAction must also be the getName() of that action.
     template <class T>
     void Node(char const* sharedAction, float priority, EncounterRow flag = EncounterRow::Plain)
     {
@@ -198,7 +198,7 @@ public:
 
     void Tick(EncounterDefinition::TickFn tick);
 
-    // What define declares also runs between pulls, while where holds. In the fight it runs without where.
+    // What define declares also runs between pulls, while where holds. While the gate is open it runs without where.
     // Keep where cheap, because it runs on every check. It can compare a position, read bot state or look up a guid.
     void BetweenPulls(Predicate where, EncounterDefinition::Define define);
 

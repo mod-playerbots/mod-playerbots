@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Creature.h"
+#include "EncounterHelpers.h"
 #include "Group.h"
 #include "JormungarsState.h"
 #include "Map.h"
@@ -77,8 +78,8 @@ Unit* GetWormRedirectTarget(PlayerbotAI* botAI, Player*& holder)
     if (!dutyHolder || !worm || !dutyHolder->IsAlive() || dutyHolder == bot)
         return nullptr;
 
-    bool const chargesLeft = hunter && bot->HasAura(SPELL_MISDIRECTION_PROC);
-    if (!IsWormSubmerged(worm) && worm->GetVictim() == dutyHolder && !chargesLeft)
+    bool const redirecting = hunter && EncounterHelpers::IsMisdirectionActive(bot);
+    if (!IsWormSubmerged(worm) && worm->GetVictim() == dutyHolder && !redirecting)
         return nullptr;
 
     holder = dutyHolder;

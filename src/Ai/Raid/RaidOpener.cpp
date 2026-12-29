@@ -6,11 +6,13 @@
 
 #include "RaidOpener.h"
 
+#include <algorithm>
 #include <list>
 #include <vector>
 
 #include "AttackAction.h"
 #include "Creature.h"
+#include "EncounterHelpers.h"
 #include "Group.h"
 #include "Map.h"
 #include "Player.h"
@@ -22,13 +24,14 @@
 
 namespace
 {
-constexpr uint32 SPELL_MISDIRECTION = 34477;
 constexpr uint32 SPELL_TRICKS_OF_THE_TRADE = 57934;
 // the redirect after the rogue's first attack
 constexpr uint32 SPELL_TRICKS_OF_THE_TRADE_PROC = 59628;
 
 // ToC's whole arena from anywhere on its floor. A boss further out than this isn't held.
 constexpr float BOSS_SEARCH_RADIUS = 200.0f;
+
+constexpr uint32 READ_INTERVAL_MS = 100;
 
 // Area damage from this close counts as hitting the boss
 constexpr float OPENER_AREA_THREAT_REACH = 30.0f;
@@ -42,7 +45,7 @@ struct OpenerBoss
     bool released = false;
 };
 
-// One read per instance per ms: every DPS bot's multiplier asks per action
+// One read per instance per interval: every DPS bot's multiplier asks per action
 struct OpenerState
 {
     uint32 memoMs = 0;
@@ -71,18 +74,23 @@ OpenerState const* ReadOpener(PlayerbotAI* botAI, RaidOpenerConfig const& config
 
     OpenerState& state = openerStates.For(bot->GetInstanceId());
     uint32 const now = getMSTime();
-    if (state.memoValid && state.memoMs == now)
+    if (state.memoValid && getMSTimeDiff(state.memoMs, now) < READ_INTERVAL_MS)
         return &state;
 
     state.memoMs = now;
     state.memoValid = true;
 
-    // A boss out of combat drops out, so a wipe or a reset starts its opener over
-    std::vector<OpenerBoss> next;
-    Group* group = bot->GetGroup();
-    std::vector<uint32> const& entries = config.liveBosses(botAI);
+    // A boss out of combat drops out, so a wipe or a reset starts its opener over. Looked up on the map,
+    // because the bot that reads this may be too far away or in another phase to see it.
+    std::erase_if(state.bosses,
+                  [map](OpenerBoss const& boss)
+                  {
+                      Creature* creature = map->GetCreature(boss.guid);
+                      return !creature || !creature->IsAlive() || !creature->IsInCombat();
+                  });
 
-    // One sweep for every entry, read back entry by entry in config order
+    // One sweep for every entry, added in config order
+    std::vector<uint32> const& entries = config.liveBosses(botAI);
     std::list<Creature*> creatures;
     if (!entries.empty())
         bot->GetCreatureListWithEntryInGrid(creatures, entries, BOSS_SEARCH_RADIUS);
@@ -94,37 +102,36 @@ OpenerState const* ReadOpener(PlayerbotAI* botAI, RaidOpenerConfig const& config
             if (creature->GetEntry() != entry || !creature->IsAlive() || !creature->IsInCombat())
                 continue;
 
+            ObjectGuid const guid = creature->GetGUID();
+            if (std::any_of(state.bosses.begin(), state.bosses.end(),
+                            [guid](OpenerBoss const& known) { return known.guid == guid; }))
+                continue;
+
             OpenerBoss boss;
-            boss.guid = creature->GetGUID();
+            boss.guid = guid;
             boss.engagedMs = now;
-            for (OpenerBoss const& known : state.bosses)
-            {
-                if (known.guid == boss.guid)
-                {
-                    boss = known;
-                    break;
-                }
-            }
-
-            if (!boss.released)
-            {
-                if (!GroupTankHolding(creature, group))
-                    boss.tankHeld = false;
-                else if (!boss.tankHeld)
-                {
-                    boss.tankHeld = true;
-                    boss.tankSinceMs = now;
-                }
-
-                boss.released = (boss.tankHeld && getMSTimeDiff(boss.tankSinceMs, now) >= RAID_OPENER_DWELL_MS) ||
-                                getMSTimeDiff(boss.engagedMs, now) >= RAID_OPENER_CAP_MS;
-            }
-
-            next.push_back(boss);
+            state.bosses.push_back(boss);
         }
     }
 
-    state.bosses = std::move(next);
+    Group* group = bot->GetGroup();
+    for (OpenerBoss& boss : state.bosses)
+    {
+        if (boss.released)
+            continue;
+
+        if (!GroupTankHolding(map->GetCreature(boss.guid), group))
+            boss.tankHeld = false;
+        else if (!boss.tankHeld)
+        {
+            boss.tankHeld = true;
+            boss.tankSinceMs = now;
+        }
+
+        boss.released = (boss.tankHeld && getMSTimeDiff(boss.tankSinceMs, now) >= RAID_OPENER_DWELL_MS) ||
+                        getMSTimeDiff(boss.engagedMs, now) >= RAID_OPENER_CAP_MS;
+    }
+
     return &state;
 }
 
@@ -133,7 +140,7 @@ bool RedirectRunning(Player* bot)
     switch (bot->getClass())
     {
         case CLASS_HUNTER:
-            return bot->HasAura(SPELL_MISDIRECTION) || bot->HasAura(SPELL_MISDIRECTION_PROC);
+            return EncounterHelpers::IsMisdirectionActive(bot);
         case CLASS_ROGUE:
             return bot->HasAura(SPELL_TRICKS_OF_THE_TRADE) || bot->HasAura(SPELL_TRICKS_OF_THE_TRADE_PROC);
         default:
@@ -257,6 +264,9 @@ Player* RaidOpenerRedirectAction::GetRedirectTank() { return GetRaidOpenerRedire
 float RaidOpenerHoldMultiplier::GetValue(Action* action)
 {
     if (!action || dynamic_cast<RaidRedirectThreatAction*>(action) || !RaidOpenerHolds(botAI, _config))
+        return 1.0f;
+
+    if (dynamic_cast<MovementAction*>(action) && !dynamic_cast<AttackAction*>(action))
         return 1.0f;
 
     Unit* const current = AI_VALUE(Unit*, "current target");

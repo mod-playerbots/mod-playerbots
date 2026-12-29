@@ -17,12 +17,11 @@ using namespace EncounterHelpers;
 namespace
 {
 // CanCastSpell treats out of range as castable, so the range check keeps a far away target from being
-// picked and never reached
+// picked and never reached. It goes first, since the target can be on another map.
 bool CanWardTarget(PlayerbotAI* botAI, Player* bot, Player* target)
 {
-    return target && target->IsAlive() && !target->HasAura(SPELL_FEAR_WARD) &&
-           bot->IsWithinDistInMap(target, sPlayerbotAIConfig.SpellDistance) &&
-           botAI->CanCastSpell("fear ward", target);
+    return target && bot->IsWithinDistInMap(target, sPlayerbotAIConfig.SpellDistance) && target->IsAlive() &&
+           !target->HasAura(SPELL_FEAR_WARD) && botAI->CanCastSpell("fear ward", target);
 }
 }  // namespace
 

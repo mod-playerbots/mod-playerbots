@@ -7,9 +7,38 @@
 #include "RaidBurstWindow.h"
 
 #include "Action.h"
-#include "BurstCooldowns.h"
+#include "EncounterHelpers.h"
 #include "Playerbots.h"
 #include "Timer.h"
+
+RaidTankHoldMultiplier::RaidTankHoldMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "raid tank hold")
+{
+    // built at every combat start, a timer left from a wipe would open the next pull at once
+    RESET_AI_VALUE(EncounterHelpers::BurstHoldState, "boss tank hold");
+}
+
+float RaidTankHoldMultiplier::GetValue(Action* action)
+{
+    if (!action)
+        return 1.0f;
+
+    auto const classify = [this, action]
+    {
+        std::string const name = action->getName();
+        Facts result;
+        result.burst = EncounterHelpers::IsDpsCooldownAction(bot, action);
+        result.lust = name == "bloodlust" || name == "heroism";
+        result.buffsOthers = result.lust || name == "hysteria";
+        return result;
+    };
+
+    Facts const& facts = _facts.Get(action, classify);
+    if (!facts.burst)
+        return 1.0f;
+
+    Unit* target = EncounterHelpers::GetBurstTarget(botAI, facts.buffsOthers);
+    return EncounterHelpers::TankHoldReleasesBurst(botAI, target, facts.lust, facts.buffsOthers) ? 1.0f : 0.0f;
+}
 
 float RaidBurstWindowMultiplier::GetValue(Action* action)
 {
@@ -20,7 +49,7 @@ float RaidBurstWindowMultiplier::GetValue(Action* action)
     {
         std::string const name = action->getName();
         Facts result;
-        result.burst = IsBurstCooldownAction(name) && !IsManaReturnCooldown(bot, name);
+        result.burst = EncounterHelpers::IsDpsCooldownAction(bot, action);
         result.lust = name == "bloodlust" || name == "heroism";
         return result;
     };

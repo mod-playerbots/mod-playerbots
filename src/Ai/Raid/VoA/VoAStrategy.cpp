@@ -6,6 +6,7 @@
 
 #include "VoAStrategy.h"
 #include "Action.h"
+#include "BossResistanceMultipliers.h"
 #include "Strategy.h"
 #include "Trigger.h"
 #include "vector"
@@ -42,4 +43,9 @@ void RaidVoAStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode(
         "koralon fire resistance trigger",
         { NextAction("koralon fire resistance action", ACTION_RAID) }));
+}
+
+void RaidVoAStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
+{
+    multipliers.push_back(new BossNatureAspectHoldMultiplier(botAI, "emalon the storm watcher"));
 }

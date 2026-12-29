@@ -34,8 +34,8 @@ Unit* GetRaidHumanSkull(PlayerbotAI* botAI, bool (*belongs)(Unit*));
 // too: no generic node sends the pet, only their action does.
 bool RaidPetOffPick(PlayerbotAI* botAI, Unit* pick);
 
-// On mapId, puts a bot's rti of cross, square, triangle or diamond back to skull: rti is saved per
-// bot and no direct targeting node reads those tags. rti cc stays, ToC's Faction Champions uses it.
+// On mapId, puts a bot's rti of cross, square, triangle or diamond back to skull. rti is saved per
+// bot, and no direct targeting node reads those tags. rti cc stays, ToC's Faction Champions uses it.
 void RaidRestoreLegacyRti(PlayerbotAI* botAI, uint32 mapId);
 
 #endif
