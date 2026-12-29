@@ -80,9 +80,6 @@ protected:
     uint32 _timer = 0;
 };
 
-// The helpers below live in triggers and actions, which outlive the instance of the boss.
-// They keep the GUID of the boss. The pointer is valid only in the tick in which UpdateBossAI() found it.
-
 // Heigan the Unclean ("safety dance").
 //
 // Everything here is derived from observable state only; the core boss script (boss_heigan.cpp) is not touched.
