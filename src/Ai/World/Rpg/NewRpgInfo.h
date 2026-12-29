@@ -65,6 +65,7 @@ struct NewRpgInfo
         WorldPosition flightMasterPos{};
         std::vector<uint32> path;
         bool inFlight{false};
+        bool routeStarted{false};
     };
     // RPG_REST
     struct Rest

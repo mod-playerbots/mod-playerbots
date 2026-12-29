@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iomanip>
 #include <limits>
 #include <queue>
@@ -71,6 +72,11 @@ namespace
     constexpr std::array<uint32, 2> LIFT_DECORATIONS = {186452, 190119};
 
     constexpr std::array<uint32, 1> QUEST_SHIPS = {187038};
+
+    uint64 TaxiEdgeKey(uint32 from, uint32 to)
+    {
+        return (uint64(from) << 32) | uint64(to);
+    }
 }
 
 // Prints all path properties as a comma-separated string (in the same order as the constructor arguments).
@@ -3225,6 +3231,7 @@ void TravelNodeMap::generateAll()
         generateNodes();
 
     generatePaths();
+    BuildTaxiRouteCosts();
     hasToSave = true;
     saveNodeStore();
 
@@ -3265,6 +3272,8 @@ void TravelNodeMap::Init()
         hasToSave = true;
         saveNodeStore();
     }
+
+    BuildTaxiRouteCosts();
 
     PrecomputeReachability(true);
     WriteLinkFailReport();
@@ -3779,6 +3788,194 @@ std::vector<uint32> TravelNodeMap::FindTaxiPath(uint32 fromNode, uint32 toNode)
         return {};
 
     return toNodeItr->second;
+}
+
+bool TravelNodeMap::HasTaxiPathFrom(uint32 fromNode) const
+{
+    auto const cacheItr = taxiPathCache.find(fromNode);
+    return cacheItr != taxiPathCache.end() && !cacheItr->second.empty();
+}
+
+void TravelNodeMap::BuildTaxiRouteCosts()
+{
+    taxiRouteLengths.clear();
+
+    auto nodeDistance = [](TaxiNodesEntry const* fromNode, TaxiNodesEntry const* endNode) -> float
+    {
+        if (!fromNode || !endNode || fromNode->map_id != endNode->map_id)
+            return 0.0f;
+        float const dx = endNode->x - fromNode->x;
+        float const dy = endNode->y - fromNode->y;
+        float const dz = endNode->z - fromNode->z;
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    };
+
+    auto addEdge = [this](uint32 from, uint32 to, float length)
+    {
+        if (length <= 0.0f)
+            return;
+        uint64 const key = TaxiEdgeKey(from, to);
+        auto [itr, inserted] = taxiRouteLengths.emplace(key, length);
+        if (!inserted && length < itr->second)
+            itr->second = length;
+    };
+
+    for (TravelNode* node : _nodes)
+    {
+        if (!node)
+            continue;
+
+        for (auto const& entry : *node->getLinks())
+        {
+            TravelNodePath* path = entry.second;
+            if (!path || path->getPathType() != TravelNodePathType::flightPath || !path->getPathObject())
+                continue;
+
+            TaxiPathEntry const* taxiPath = sTaxiPathStore.LookupEntry(path->getPathObject());
+            if (!taxiPath)
+                continue;
+
+            TaxiNodesEntry const* fromNode = sTaxiNodesStore.LookupEntry(taxiPath->from);
+            TaxiNodesEntry const* endNode = sTaxiNodesStore.LookupEntry(taxiPath->to);
+            if (!fromNode || !endNode || fromNode->map_id != endNode->map_id)
+                continue;
+
+            float length = 0.0f;
+            auto const& points = path->GetPath();
+            bool sameMap = points.size() >= 2;
+            for (size_t i = 1; sameMap && i < points.size(); ++i)
+            {
+                if (points[i - 1].GetMapId() != points[i].GetMapId())
+                {
+                    sameMap = false;
+                    break;
+                }
+
+                float const dx = points[i].GetPositionX() - points[i - 1].GetPositionX();
+                float const dy = points[i].GetPositionY() - points[i - 1].GetPositionY();
+                float const dz = points[i].GetPositionZ() - points[i - 1].GetPositionZ();
+                length += std::sqrt(dx * dx + dy * dy + dz * dz);
+            }
+
+            if (!sameMap || length <= 0.0f)
+                length = nodeDistance(fromNode, endNode);
+
+            addEdge(taxiPath->from, taxiPath->to, length);
+        }
+    }
+
+    size_t const graphCount = taxiRouteLengths.size();
+
+    // generateTaxiPaths skips a flight link when a walk link already covers the pair, and pruning
+    // can remove links. Fill any missing direct same-map taxi edge from the DBC path data once.
+    for (uint32 i = 0; i < sTaxiPathStore.GetNumRows(); ++i)
+    {
+        TaxiPathEntry const* taxiPath = sTaxiPathStore.LookupEntry(i);
+        if (!taxiPath || !taxiPath->to || taxiPath->to == uint32(-1))
+            continue;
+
+        uint64 const key = TaxiEdgeKey(taxiPath->from, taxiPath->to);
+        if (taxiRouteLengths.find(key) != taxiRouteLengths.end())
+            continue;
+
+        TaxiNodesEntry const* fromNode = sTaxiNodesStore.LookupEntry(taxiPath->from);
+        TaxiNodesEntry const* endNode = sTaxiNodesStore.LookupEntry(taxiPath->to);
+        if (!fromNode || !endNode || fromNode->map_id != endNode->map_id)
+            continue;
+
+        float length = 0.0f;
+        if (taxiPath->ID < sTaxiPathNodesByPath.size())
+        {
+            auto const& nodes = sTaxiPathNodesByPath[taxiPath->ID];
+            bool sameMap = nodes.size() >= 2;
+            for (size_t j = 1; sameMap && j < nodes.size(); ++j)
+            {
+                TaxiPathNodeEntry const* previous = nodes[j - 1];
+                TaxiPathNodeEntry const* current = nodes[j];
+                if (!previous || !current || previous->mapid != current->mapid)
+                {
+                    sameMap = false;
+                    break;
+                }
+
+                float const dx = current->x - previous->x;
+                float const dy = current->y - previous->y;
+                float const dz = current->z - previous->z;
+                length += std::sqrt(dx * dx + dy * dy + dz * dz);
+            }
+            if (!sameMap)
+                length = 0.0f;
+        }
+
+        if (length <= 0.0f)
+            length = nodeDistance(fromNode, endNode);
+        addEdge(taxiPath->from, taxiPath->to, length);
+    }
+
+    LOG_DEBUG("playerbots", ">> Built {} taxi route edge lengths ({} supplemented from DBC).",
+              taxiRouteLengths.size(), taxiRouteLengths.size() - graphCount);
+}
+
+bool TravelNodeMap::HasTaxiRouteCosts()
+{
+    std::shared_lock<std::shared_timed_mutex> guard(m_nMapMtx, std::try_to_lock);
+    return guard.owns_lock() && !taxiRouteLengths.empty();
+}
+
+std::vector<TravelNodeMap::TaxiRoute> TravelNodeMap::GetTaxiRoutesToMap(uint32 fromNode, uint32 mapId)
+{
+    std::vector<TaxiRoute> routes;
+    if (!fromNode || !mapId)
+        return routes;
+
+    std::shared_lock<std::shared_timed_mutex> guard(m_nMapMtx, std::try_to_lock);
+    if (!guard.owns_lock() || taxiRouteLengths.empty())
+        return routes;
+
+    auto fromItr = taxiPathCache.find(fromNode);
+    if (fromItr == taxiPathCache.end())
+        return routes;
+
+    for (auto const& [toNode, path] : fromItr->second)
+    {
+        if (path.size() < 2)
+            continue;
+
+        TaxiNodesEntry const* destination = sTaxiNodesStore.LookupEntry(toNode);
+        if (!destination || destination->map_id != mapId)
+            continue;
+
+        TaxiRoute route;
+        route.path = path;
+        bool complete = true;
+        // Quest scoring is same-map only; skip routes that change maps between taxi nodes.
+        for (size_t i = 1; i < path.size(); ++i)
+        {
+            TaxiNodesEntry const* stepFrom = sTaxiNodesStore.LookupEntry(path[i - 1]);
+            TaxiNodesEntry const* stepTo = sTaxiNodesStore.LookupEntry(path[i]);
+            if (!stepFrom || !stepTo || stepFrom->map_id != stepTo->map_id)
+            {
+                complete = false;
+                break;
+            }
+
+            auto lengthItr = taxiRouteLengths.find(TaxiEdgeKey(path[i - 1], path[i]));
+            if (lengthItr == taxiRouteLengths.end())
+            {
+                complete = false;
+                break;
+            }
+
+            route.length += lengthItr->second;
+        }
+
+        if (!complete || route.length <= 0.0f)
+            continue;
+
+        routes.push_back(std::move(route));
+    }
+
+    return routes;
 }
 
 void TravelNodeMap::BuildTaxiGraph()

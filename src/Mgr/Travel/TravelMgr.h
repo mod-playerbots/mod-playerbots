@@ -919,6 +919,9 @@ public:
     void Init();
 
     FlightMasterInfo const* GetNearestFlightMasterInfo(Player* bot) const;
+    std::vector<FlightMasterInfo const*> GetFlightMastersWithin(Player* bot, float maxDistance,
+                                                                uint32 maxCandidates,
+                                                                uint32 includeZoneId = 0) const;
     std::vector<std::vector<uint32>> GetOptimalFlightDestinations(Player* bot);
     const std::vector<WorldLocation> GetTeleportLocations(Player* bot);
     const std::vector<WorldLocation> GetTeleportLocations(Player* bot, uint32 level);

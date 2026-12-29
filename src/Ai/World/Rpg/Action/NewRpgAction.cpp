@@ -134,7 +134,7 @@ bool TellRpgStatusAction::Execute(Event event)
         uint32 flightMasterEntry = 0;
         WorldPosition flightMasterPos;
         std::vector<uint32> path;
-        if (!SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path))
+        if (!SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path, true))
         {
             std::string msg = PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "rpg_no_flight_path_error", "No flight path available.", {});
@@ -301,10 +301,22 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             auto& data = std::get<NewRpgInfo::TravelFlight>(info.data);
             if (data.inFlight && !bot->IsInFlight())
             {
-                if (AI_VALUE(ObjectGuid, "new rpg quest giver").IsEmpty())
+                if (!data.routeStarted)
                 {
-                    info.ChangeToIdle();
-                    return true;
+                    // The walk to the selected flight master used a taxi; the selected route
+                    // has not started yet, so keep the status and let the action continue.
+                    data.inFlight = false;
+                }
+                else
+                {
+                    if (!data.path.empty())
+                        LearnFlightPoint(data.path.back());
+
+                    if (AI_VALUE(ObjectGuid, "new rpg quest giver").IsEmpty())
+                    {
+                        info.ChangeToIdle();
+                        return true;
+                    }
                 }
             }
             break;

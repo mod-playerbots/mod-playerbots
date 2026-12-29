@@ -64,6 +64,8 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
             {
                 constexpr uint32 MIN_VENDOR_BALANCE = 1000;  // 10 silver
 
+                DiscoverFlightPath(creature);
+
                 if (creature->HasNpcFlag(UNIT_NPC_FLAG_VENDOR) && AI_VALUE(bool, "can sell"))
                 {
                     botAI->DoSpecificAction("sell", Event("sell", "vendor"), true);
