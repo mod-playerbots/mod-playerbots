@@ -75,6 +75,9 @@ constexpr float LIFT_STOP_HEIGHT = 8.0f;
 constexpr time_t FLIGHT_REFUSED_BAR_SECONDS = 300;
 constexpr float LIFT_SEARCH_DISTANCE = 75.0f;
 
+// tan(50 degrees). Same cut as the navmesh's steep-ground tag, applied to the drop from the bot to a flee point.
+constexpr float MAX_FLEE_DROP_RATIO = 1.1917536f;
+
 bool IsSet(WorldPosition const& p) { return p.GetMapId() != MAPID_INVALID; }
 
 void WalkStraight(Unit* unit, Position const& to)
@@ -1250,57 +1253,47 @@ void MovementAction::ClearIdleState()
 
 // Moves away from the target. It starts at the angle directly away from the target, and then
 // tries angles in PI/8 steps on the two sides until it finds a valid move.
-bool MovementAction::MoveAway(Unit* target, float distance, bool backwards)
+bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, RetreatPolicy policy)
 {
     if (!target)
         return false;
 
     EmitDebugMove("MoveAway", "mmap", target->GetPositionX(), target->GetPositionY(), target->GetPositionZ());
     float init_angle = target->GetAngle(bot);
+    bool rejectDrops = false;
+    if (policy == RetreatPolicy::RejectDrops && bot->GetMap()->IsDungeon() && !bot->GetVehicle() &&
+        !bot->GetTransport())
+    {
+        // Refresh stale swim and water-walk flags before the ground check.
+        UpdateMovementState();
+        rejectDrops = !bot->IsFlying() && !bot->isSwimming() && !bot->Unit::IsFalling() &&
+                      !bot->HasUnitMovementFlag(MOVEMENTFLAG_HOVER | MOVEMENTFLAG_WATERWALKING) &&
+                      !(bot->GetLiquidData().Status & MAP_LIQUID_STATUS_IN_CONTACT);
+    }
+
+    auto tryDirection = [&](float angle)
+    {
+        float x, y, z;
+        bot->GetPosition(x, y, z);
+        float const requestedX = x + cos(angle) * distance;
+        float const requestedY = y + sin(angle) * distance;
+        float dx = requestedX;
+        float dy = requestedY;
+        float dz = z;
+        bool const exact = bot->GetMap()->CheckCollisionAndGetValidCoords(bot, x, y, z, dx, dy, dz);
+
+        // A failed check can send the original point over a ledge. Even a valid point can be on the floor below.
+        if (rejectDrops && (!exact || z - dz > MAX_FLEE_DROP_RATIO * bot->GetExactDist2d(dx, dy)))
+            return false;
+
+        return MoveTo(target->GetMapId(), exact ? dx : requestedX, exact ? dy : requestedY, exact ? dz : z, false,
+                      false, true, exact, MovementPriority::MOVEMENT_COMBAT, false, backwards);
+    };
 
     for (float delta = 0; delta <= M_PI / 2; delta += M_PI / 8)
     {
-        float angle = init_angle + delta;
-        float dx = bot->GetPositionX() + cos(angle) * distance;
-        float dy = bot->GetPositionY() + sin(angle) * distance;
-        float dz = bot->GetPositionZ();
-        bool exact = true;
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), dx, dy, dz))
-        {
-            // disable prediction if position is invalid
-            dx = bot->GetPositionX() + cos(angle) * distance;
-            dy = bot->GetPositionY() + sin(angle) * distance;
-            dz = bot->GetPositionZ();
-            exact = false;
-        }
-        if (MoveTo(target->GetMapId(), dx, dy, dz, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false,
-                   backwards))
-        {
+        if (tryDirection(init_angle + delta) || (delta != 0 && tryDirection(init_angle - delta)))
             return true;
-        }
-        if (delta == 0)
-            continue;
-
-        exact = true;
-        angle = init_angle - delta;
-        dx = bot->GetPositionX() + cos(angle) * distance;
-        dy = bot->GetPositionY() + sin(angle) * distance;
-        dz = bot->GetPositionZ();
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), dx, dy, dz))
-        {
-            // disable prediction if position is invalid
-            dx = bot->GetPositionX() + cos(angle) * distance;
-            dy = bot->GetPositionY() + sin(angle) * distance;
-            dz = bot->GetPositionZ();
-            exact = false;
-        }
-        if (MoveTo(target->GetMapId(), dx, dy, dz, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false,
-                   backwards))
-        {
-            return true;
-        }
     }
     return false;
 }
@@ -1539,7 +1532,8 @@ void MovementAction::DoMovePoint(Unit* unit, float x, float y, float z, bool gen
 
 bool FleeAction::Execute(Event /*event*/)
 {
-    return MoveAway(AI_VALUE(Unit*, "current target"), sPlayerbotAIConfig.FleeDistance, true);
+    return MoveAway(AI_VALUE(Unit*, "current target"), sPlayerbotAIConfig.FleeDistance, true,
+                    RetreatPolicy::RejectDrops);
 }
 
 bool FleeAction::isUseful()
