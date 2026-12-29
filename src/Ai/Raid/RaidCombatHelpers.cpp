@@ -66,8 +66,9 @@ Player* GetRaidLeaderOnInstance(PlayerbotAI* botAI)
 
 bool IsRaidAreaDamage(PlayerbotAI* botAI, Action* action, RaidSplashCache& cache)
 {
+    // Heals count as area threat, so they go first
     RaidSplashCache::Facts const& facts = cache.Of(action);
-    return facts.aoeThreat || facts.multiTarget || SpellSplashes(botAI, action, cache);
+    return !facts.heal && (facts.aoeThreat || facts.multiTarget || SpellSplashes(botAI, action, cache));
 }
 
 uint32 RaidSpellIdRef::Get(PlayerbotAI* botAI, CastSpellAction* cast)
@@ -110,8 +111,8 @@ bool CastRaidThroughputHeal(PlayerbotAI* botAI, Unit* target, std::function<bool
                 continue;
         }
 
-        if (botAI->CanCastSpell(heal, target))
-            return botAI->CastSpell(heal, target);
+        if (botAI->CanCastSpell(heal, target) && botAI->CastSpell(heal, target))
+            return true;
     }
 
     return false;

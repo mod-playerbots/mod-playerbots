@@ -9,6 +9,7 @@
 #include "Chat.h"
 #include "ObjectGuid.h"
 #include "Player.h"
+#include "PlayerbotTextMgr.h"
 #include "RaidInstanceState.h"
 #include "RaidTankDefensive.h"
 #include "ServerFacade.h"
@@ -58,10 +59,11 @@ bool CallHumanTankDefensive(Player* sender, Player* human, uint32 spellId, uint3
     SendTo(sender, human, CHAT_MSG_WHISPER, LANG_ADDON,
            "PBCALL\tDEF\t" + std::to_string(spellId) + "\t" + std::to_string(hitInMs) + "\t" + why);
 
+    std::string const call = PlayerbotTextMgr::instance().GetBotTextOrDefault(
+        "raid_human_tank_call", "%spell now: %why", {{"%spell", SpellNameFor(human, info)}, {"%why", why}});
     // the client runs this one through format(), so a bare % breaks it
-    std::string const name = SpellNameFor(human, info);
     std::string text;
-    for (char const c : name + " now: " + why)
+    for (char const c : call)
     {
         text += c;
         if (c == '%')

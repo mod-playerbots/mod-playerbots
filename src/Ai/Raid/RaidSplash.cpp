@@ -15,7 +15,8 @@
 std::set<std::string> const MULTI_TARGET_ACTIONS = {
     "bladestorm",    "sweeping strikes", "cleave",        "whirlwind",  "thunder clap",
     "shockwave",     "divine storm",     "howling blast", "blood boil", "fan of knives",
-    "blade flurry",  "swipe (cat)",      "multi-shot",    "fire nova",  "chain lightning"};
+    "blade flurry",  "swipe (cat)",      "multi-shot",    "fire nova",  "chain lightning",
+    "starfall"};
 
 bool SummonSplashes(Action* action)
 {

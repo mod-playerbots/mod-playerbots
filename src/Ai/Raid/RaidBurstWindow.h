@@ -16,7 +16,7 @@
 class Action;
 class PlayerbotAI;
 
-// What one encounter lets through the burst gate now; the default leaves only the base tank-hold gate.
+// What one encounter lets through now. With the default, only RaidTankHoldMultiplier still holds burst.
 // Lust is its own flag: one 10-minute raid cooldown, while personal cooldowns come back mid-fight.
 struct RaidBurstWindow
 {
@@ -24,7 +24,8 @@ struct RaidBurstWindow
     bool allowLust = true;
 };
 
-// needs EncounterHelpers::TrackTankHold in the strategy's OnTick, without it the hold never releases
+// Holds burst cooldowns until a tank has held the boss for a while. Needs
+// EncounterHelpers::TrackTankHold in the strategy's OnTick, without it the hold never releases.
 class RaidTankHoldMultiplier : public Multiplier
 {
 public:

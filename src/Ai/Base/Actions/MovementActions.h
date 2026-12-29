@@ -166,8 +166,9 @@ protected:
                 bool normal_only = false, bool exact_waypoint = false,
                 MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
                 bool backwards = false, bool ignoreEnemyTargets = false);
-    // MoveTo with the reason a move didn't take, for code that tries another destination on NoPath
-    // but not while the bot is still walking to the last one
+    // MoveTo with the reason a move didn't take. Code can then try another destination on NoPath, but
+    // not while the bot is still walking to the last one. Pass normal_only to get NoPath: without it, a
+    // bot with no path walks straight at the point.
     MoveOutcome TryMoveTo(uint32 mapId, float x, float y, float z, bool idle = false, bool react = false,
                           bool normal_only = false, bool exact_waypoint = false,
                           MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
