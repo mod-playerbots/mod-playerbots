@@ -148,7 +148,8 @@ bool SetWaitForAttackTimeAction::Execute(Event event)
         return false;
     }
 
-    if (!std::all_of(newTimeStr.begin(), newTimeStr.end(), ::isdigit))
+    // At most two digits (0-99): std::stoi throws on a number that does not fit an int.
+    if (newTimeStr.size() > 2 || !std::all_of(newTimeStr.begin(), newTimeStr.end(), ::isdigit))
     {
         std::string const text = PlayerbotTextMgr::instance().GetBotTextOrDefault(
             "wait_for_attack_invalid_time",
@@ -159,16 +160,6 @@ bool SetWaitForAttackTimeAction::Execute(Event event)
     }
 
     int newTime = std::stoi(newTimeStr);
-    if (newTime < 0 || newTime > 99)
-    {
-        std::string const text = PlayerbotTextMgr::instance().GetBotTextOrDefault(
-            "wait_for_attack_invalid_time",
-            "Please provide valid time to set (in seconds) between 0 and 99",
-            std::map<std::string, std::string>());
-        botAI->TellMaster(text);
-        return false;
-    }
-
     context->GetValue<uint8>("wait for attack time")->Set(static_cast<uint8>(newTime));
 
     std::map<std::string, std::string> placeholders;
