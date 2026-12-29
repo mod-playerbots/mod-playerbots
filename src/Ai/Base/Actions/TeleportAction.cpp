@@ -73,10 +73,17 @@ bool TeleportAction::Execute(Event /*event*/)
             continue;
 
         GameObjectTemplate const* goInfo = go->GetGOInfo();
-        if (goInfo->type != GAMEOBJECT_TYPE_SPELLCASTER && goInfo->type != GAMEOBJECT_TYPE_GOOBER)
+        bool const isGoober = goInfo->type == GAMEOBJECT_TYPE_GOOBER;
+        if (!isGoober && goInfo->type != GAMEOBJECT_TYPE_SPELLCASTER)
             continue;
 
-        uint32 spellId = goInfo->spellcaster.spellId;
+        // A goober needs a click, so skip one that the bot cannot click from here.
+        if (isGoober && (!bot->CanUseGameObjectNow() || !go->CanBeUsedDirectlyBy(bot) ||
+                         !go->IsWithinDistInMap(bot, go->GetInteractionDistance())))
+            continue;
+
+        // Each type keeps the spell id in its own field.
+        uint32 const spellId = isGoober ? goInfo->goober.spellId : goInfo->spellcaster.spellId;
         SpellInfo const* spellInfo = SpellMgr::instance()->GetSpellInfo(spellId);
         if (!spellInfo || !spellInfo->HasEffect(SPELL_EFFECT_TELEPORT_UNITS))
             continue;
@@ -86,6 +93,14 @@ bool TeleportAction::Execute(Event /*event*/)
         botAI->TellMasterNoFacing(out.str());
 
         botAI->ChangeStrategy("-follow,+stay", BOT_STATE_NON_COMBAT);
+
+        if (isGoober)
+        {
+            WorldPacket data(CMSG_GAMEOBJ_USE);
+            data << go->GetGUID();
+            bot->GetSession()->HandleGameObjectUseOpcode(data);
+            return true;
+        }
 
         Spell* spell = new Spell(bot, spellInfo, TRIGGERED_NONE);
         SpellCastTargets targets;
