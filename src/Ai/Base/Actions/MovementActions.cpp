@@ -2218,6 +2218,37 @@ float CombatFormationMoveAction::GetTurnDistance(Unit* target)
     return std::max(distance, meleeRange / 2) - target->GetCombatReach();
 }
 
+// Walks to the nearer of the two angles round the target. The bot keeps its distance to the target.
+bool CombatFormationMoveAction::MoveRoundTarget(Unit* target, float angle1, float angle2)
+{
+    float const dist = GetTurnDistance(target);
+    std::vector<Position> availablePos;
+    for (float const goodAngle : {angle1, angle2})
+    {
+        float x, y, z;
+        target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle);
+        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                                                            bot->GetPositionZ(), x, y, z))
+            continue;
+
+        /// @todo: movement control now is a mess, prepare to rewrite
+        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
+        Position const pos(x, y, z);
+        if (CheckLastFlee(bot->GetAngle(&pos), infoList))
+            availablePos.push_back(pos);
+    }
+
+    if (availablePos.empty())
+        return false;
+
+    Position const nearest = GetNearestPosition(availablePos);
+    // A duplicate means that the walk to this point goes on. Do not let "reach melee" replace it.
+    return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_COMBAT) ||
+           (bot->isMoving() &&
+            IsDuplicateMove(nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ()));
+}
+
 Player* CombatFormationMoveAction::NearestGroupMember(float dis)
 {
     float nearestDis = 10000.0f;
@@ -2275,42 +2306,7 @@ bool TankFaceAction::Execute(Event /*event*/)
     float goodAngle1 = Position::NormalizeOrientation(averageAngle + M_PI * 3 / 5);
     float goodAngle2 = Position::NormalizeOrientation(averageAngle - M_PI * 3 / 5);
 
-    float dist = GetTurnDistance(target);
-    std::vector<Position> availablePos;
-    float x, y, z;
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        /// @todo: movement control now is a mess, prepare to rewrite
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle2);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    if (availablePos.empty())
-        return false;
-    Position nearest = GetNearestPosition(availablePos);
-    // A duplicate means that the walk to this point goes on. Do not let "reach melee" replace it.
-    return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
-                  false, true, MovementPriority::MOVEMENT_COMBAT) ||
-           (bot->isMoving() &&
-            IsDuplicateMove(nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ()));
+    return MoveRoundTarget(target, goodAngle1, goodAngle2);
 }
 
 bool RearFlankAction::isUseful()
@@ -2566,42 +2562,7 @@ bool SetBehindTargetAction::Execute(Event /*event*/)
     float goodAngle1 = Position::NormalizeOrientation(target->GetOrientation() + M_PI * 3 / 5);
     float goodAngle2 = Position::NormalizeOrientation(target->GetOrientation() - M_PI * 3 / 5);
 
-    float dist = GetTurnDistance(target);
-    std::vector<Position> availablePos;
-    float x, y, z;
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        /// @todo: movement control now is a mess, prepare to rewrite
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle2);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    if (availablePos.empty())
-        return false;
-    Position nearest = GetNearestPosition(availablePos);
-    // A duplicate means that the walk to this point goes on. Do not let "reach melee" replace it.
-    return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
-                  false, true, MovementPriority::MOVEMENT_COMBAT) ||
-           (bot->isMoving() &&
-            IsDuplicateMove(nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ()));
+    return MoveRoundTarget(target, goodAngle1, goodAngle2);
 }
 
 bool MoveOutOfCollisionAction::Execute(Event /*event*/)
