@@ -32,4 +32,5 @@ void GenericRogueNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& trig
 
     // Above "return to stay position", which would pull the bot off the lock.
     triggers.push_back(new TriggerNode("lockpick target", { NextAction("pick lock target", ACTION_MOVE + 1) }));
+    triggers.push_back(new TriggerNode("no ammo", { NextAction("load ammo", ACTION_HIGH + 1) }));
 }
