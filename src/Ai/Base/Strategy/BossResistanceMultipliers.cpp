@@ -10,7 +10,6 @@
 #include "GenericBuffUtils.h"
 #include "Player.h"
 #include "Playerbots.h"
-#include "Unit.h"
 
 #include <set>
 

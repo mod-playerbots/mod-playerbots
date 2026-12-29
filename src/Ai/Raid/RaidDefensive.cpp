@@ -460,8 +460,8 @@ RaidCover GetRaidCover(PlayerbotAI* botAI, RaidDefensiveScope const& scope, Raid
         state->retryMs = 0;
     }
 
-    // Open slots are dealt again until the hit starts
-    if (!state->dealt || MsFrom(hit->startMs, now) < 0)
+    // Open slots are dealt again until the cast window closes
+    if (!state->dealt || MsFrom(hit->startMs, now) <= static_cast<int32>(RAID_COVER_WINDOW_LATE_MS))
         Deal(bot, *state, *hit, now);
 
     RaidCover const cover = HeldBy(*state, bot);

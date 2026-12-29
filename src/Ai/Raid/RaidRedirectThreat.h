@@ -9,7 +9,6 @@
 
 #include "Action.h"
 #include "AttackAction.h"
-#include "Define.h"
 
 class Player;
 class PlayerbotAI;

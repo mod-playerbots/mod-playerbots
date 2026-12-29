@@ -58,7 +58,7 @@ enum class RaidCover : uint8
 };
 
 // A cover goes up from this long before the first damage until this long after it. Aura Mastery and
-// Divine Guardian last 6 s, so one cast in the window outlasts a 5 s hit.
+// Divine Guardian last 6 s, so a cast at the start of the window covers the first 4.5 s of the hit.
 inline constexpr uint32 RAID_COVER_WINDOW_LEAD_MS = 1500;
 inline constexpr uint32 RAID_COVER_WINDOW_LATE_MS = 1000;
 // Covers are dealt once the hit would leave this many members under the floor
@@ -95,7 +95,8 @@ struct RaidPersonalPick
 };
 
 // The bot's own button for a hit that would leave it under the floor, from RAID_PERSONAL_LEAD_MS out.
-// Its class defensive row comes first, then an immunity or a healthstone when the hit is lethal.
+// Its class defensive row comes first, then an immunity or a healthstone when the hit is lethal. Two try
+// their immunity first: a non-tank paladin on a measured hit, and a mage on a focus hit.
 RaidPersonalPick GetRaidPersonalDefensive(PlayerbotAI* botAI, RaidDefensiveScope const& scope,
                                           RaidPredictedHit const* hit);
 
