@@ -586,6 +586,9 @@ bool UseTrinketAction::UseTrinket(Item* item)
                 }
             }
 
+            if (bot->GetSpellHistory()->HasCooldown(spellId, item->GetEntry()))
+                return false;
+
             SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
             if (!spellInfo || !spellInfo->IsPositive())
                 return false;
