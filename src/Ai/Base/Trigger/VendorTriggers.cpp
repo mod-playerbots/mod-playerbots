@@ -6,6 +6,8 @@
 
 #include "VendorTriggers.h"
 
+#include <algorithm>
+
 #include "Playerbots.h"
 
 bool CanSellAtVendorTrigger::IsActive()
@@ -19,9 +21,7 @@ bool CanSellAtVendorTrigger::IsActive()
     if (!AI_VALUE(bool, "can sell"))
         return false;
 
-    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "nearest npcs"))
-        if (bot->GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_VENDOR))
-            return true;
-
-    return false;
+    GuidVector const npcs = AI_VALUE(GuidVector, "nearest npcs");
+    return std::any_of(npcs.begin(), npcs.end(), [this](ObjectGuid const& guid)
+                       { return bot->GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_VENDOR) != nullptr; });
 }

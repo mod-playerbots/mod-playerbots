@@ -14,7 +14,7 @@ class PlayerbotAI;
 class SellJunkStrategy : public NonCombatStrategy
 {
 public:
-    SellJunkStrategy(PlayerbotAI* botAI) : NonCombatStrategy(botAI) {}
+    explicit SellJunkStrategy(PlayerbotAI* botAI) : NonCombatStrategy(botAI) {}
 
     std::string const getName() override { return "sell junk"; }
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;

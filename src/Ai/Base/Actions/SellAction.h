@@ -35,7 +35,7 @@ private:
 class SellVendorAction : public SellAction
 {
 public:
-    SellVendorAction(PlayerbotAI* botAI) : SellAction(botAI, "sell vendor") {}
+    explicit SellVendorAction(PlayerbotAI* botAI) : SellAction(botAI, "sell vendor") {}
 
     bool Execute(Event event) override;
 };
