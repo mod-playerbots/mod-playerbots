@@ -375,6 +375,7 @@ public:
 
     bool Execute(Event event) override;
     bool isUseful() override;
+    bool isPossible() override;
 };
 
 class CastSpellOnEnemyHealerAction : public CastSpellAction
