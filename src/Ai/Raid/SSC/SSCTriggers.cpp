@@ -587,8 +587,8 @@ bool LadyVashjRangedShouldPositionInPhase3Trigger::IsActiveInEncounter()
     return IsVashjPhase3RangedTooClose(bot, vashj);
 }
 
-// When a bot has no target in LoS, it switches to its non-combat engine and follows its master.
-// In lieu of follow, this trigger enables the raid action to send a bot back toward Vashj.
+// When a bot has no target in LoS, it usually switches to its non-combat engine and follows its
+// master. In lieu of follow, this trigger enables the raid action to send a bot back toward Vashj.
 bool LadyVashjOutOfSightInPhase3Trigger::IsActiveInEncounter()
 {
     if (AI_VALUE(Unit*, "current target") || HasVashjStaticCharge(bot))

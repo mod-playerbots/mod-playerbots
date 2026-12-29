@@ -12,7 +12,8 @@
 bool WakeOnCombatStartAction::Execute(Event /*event*/)
 {
     // Do not switch engines here. The combat engine entered without a current target fires
-    // "invalid target" -> "drop target" on its first tick and drops back to non-combat.
+    // "invalid target" -> "drop target" on its first tick and drops back to non-combat, unless
+    // KeepsHealerInCombat keeps a healer there.
     // Clearing the main AI delay lets the non-combat engine run now; its "dps assist" /
     // "tank assist" / "attack" actions select a target and switch engines the normal way.
     botAI->ResetActionDuration();
