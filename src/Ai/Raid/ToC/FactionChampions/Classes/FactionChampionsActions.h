@@ -49,4 +49,13 @@ public:
     bool Execute(Event event) override;
 };
 
+class FactionChampionsHealerCombatAction : public Action
+{
+public:
+    static constexpr char const* Name = "faction champions healer combat";
+
+    FactionChampionsHealerCombatAction(PlayerbotAI* botAI) : Action(botAI, Name) {}
+    bool Execute(Event event) override;
+};
+
 #endif

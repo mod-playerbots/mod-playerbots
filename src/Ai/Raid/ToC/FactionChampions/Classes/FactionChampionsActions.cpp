@@ -41,3 +41,9 @@ bool FactionChampionsPetAutocastAction::Execute(Event /*event*/)
 
     return false;
 }
+
+bool FactionChampionsHealerCombatAction::Execute(Event /*event*/)
+{
+    botAI->ChangeEngine(BOT_STATE_COMBAT);
+    return true;
+}

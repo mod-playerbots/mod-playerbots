@@ -6,6 +6,7 @@
 
 #include "ToCDefinitions.h"
 
+#include "AiObjectContext.h"
 #include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -71,6 +72,11 @@ bool FactionChampionsWallGripHeld(PlayerbotAI* botAI)
 
 bool FactionChampionsLive(PlayerbotAI* botAI) { return ToCEncounterIsLive(botAI, ToCEncounter::FactionChampions); }
 
+bool FactionChampionsHealerTargetless(PlayerbotAI* botAI)
+{
+    return !botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() && FactionChampionsLive(botAI);
+}
+
 bool FactionChampionsWrathHeld(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
@@ -102,6 +108,7 @@ void DefineFactionChampions(EncounterBuilder& e)
     e.Node<FactionChampionsKillTargetHealingTrigger,
            FactionChampionsCounterspellKillTargetAction>(ACTION_INTERRUPT + 3);
     e.Node<FactionChampionsPetAutocastTrigger, FactionChampionsPetAutocastAction>(ACTION_RAID + 6);
+    e.Node<FactionChampionsHealerCombatTrigger, FactionChampionsHealerCombatAction>(ACTION_EMERGENCY + 9);
 
     e.LiveMultiplier<FactionChampionsLateInterruptMultiplier>(Family::Spell);
     e.LiveMultiplier<FactionChampionsSuppressAoeMultiplier>(Family::AnyAction);
@@ -113,6 +120,8 @@ void DefineFactionChampions(EncounterBuilder& e)
                    Family::DpsAssist | Family::TankAssist);
     e.OwnTargeting("faction champions healer target guard multiplier", Role::Heal, FactionChampionsLive,
                    Family::DpsAssist);
+    e.Block("faction champions healer drop guard", Role::Heal, FactionChampionsHealerTargetless,
+            Family::DropTarget);
 
     e.Block("faction champions totem guard multiplier", Role::Any, FactionChampionsTotemHeld, 0,
             {"faction champions focus priority", "faction champions physical switch"});

@@ -10,6 +10,7 @@
 #include "FactionChampionsTargets.h"
 #include "Playerbots.h"
 #include "RaidDirectTargeting.h"
+#include "ToCEncounterGate.h"
 
 using namespace TrialOfTheCrusaderHelpers;
 using namespace ToCFactionChampionsFight;
@@ -32,4 +33,10 @@ bool FactionChampionsPetAutocastTrigger::IsActive()
 {
     bool enable = false;
     return FactionChampionsPetAutocastToggle(botAI, enable) != 0;
+}
+
+bool FactionChampionsHealerCombatTrigger::IsActive()
+{
+    return botAI->GetState() == BOT_STATE_NON_COMBAT && bot->IsAlive() && bot->IsInCombat() &&
+           PlayerbotAI::IsHeal(bot) && ToCEncounterIsLive(botAI, ToCEncounter::FactionChampions);
 }

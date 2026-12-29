@@ -48,4 +48,13 @@ public:
     bool IsActive() override;
 };
 
+class FactionChampionsHealerCombatTrigger : public Trigger
+{
+public:
+    static constexpr char const* Name = "faction champions healer combat";
+
+    FactionChampionsHealerCombatTrigger(PlayerbotAI* botAI) : Trigger(botAI, Name) {}
+    bool IsActive() override;
+};
+
 #endif
