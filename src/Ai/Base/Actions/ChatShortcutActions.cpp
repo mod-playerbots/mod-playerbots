@@ -232,12 +232,12 @@ bool TankAttackChatShortcutAction::Execute(Event event)
     ResetReturnPosition();
     ResetStayPosition();
 
-    botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-        "attacking", "Attacking", {}));
-
     // Run the attack here. The reaction engine runs no follow-up actions, and after Reset() the combat engine
     // clears its queue before it runs again.
-    botAI->DoSpecificAction("attack my target", event, true);
+    if (botAI->DoSpecificAction("attack my target", event, true))
+        botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+            "attacking", "Attacking", {}));
+
     return true;
 }
 
