@@ -98,7 +98,7 @@ public:
 
         for (uint32 spellId : soulstoneSpellIds)
         {
-            if (!bot->HasSpellCooldown(spellId))
+            if (!bot->GetSpellHistory()->HasCooldown(spellId))
                 return true;  // Ready to use
         }
 
@@ -129,6 +129,13 @@ class HasHealthstoneTrigger : public WarlockConjuredItemTrigger
 {
 public:
     HasHealthstoneTrigger(PlayerbotAI* botAI) : WarlockConjuredItemTrigger(botAI, "healthstone") {}
+};
+
+class RitualOfSoulsTrigger : public Trigger
+{
+public:
+    RitualOfSoulsTrigger(PlayerbotAI* botAI) : Trigger(botAI, "group needs healthstones", 2) {}
+    bool IsActive() override;
 };
 
 class WrongPetTrigger : public Trigger

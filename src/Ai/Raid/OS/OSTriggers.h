@@ -72,8 +72,6 @@ enum ObsidianSanctumIDs
     SPELL_TWILIGHT_SHIFT                        = 57874,
 };
 
-const uint32 OS_MAP_ID = 615;
-
 class SartharionTankTrigger : public Trigger
 {
 public:

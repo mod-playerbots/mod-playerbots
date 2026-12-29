@@ -31,6 +31,7 @@
 #include "EstimatedLifetimeValue.h"
 #include "FishValues.h"
 #include "Formations.h"
+#include "GoTravelValue.h"
 #include "GrindTargetValue.h"
 #include "GroupLeaderValue.h"
 #include "GroupValues.h"
@@ -55,7 +56,6 @@
 #include "LootStrategyValue.h"
 #include "LootValues.h"
 #include "MaintenanceValues.h"
-#include "ManaSaveLevelValue.h"
 #include "NearestCorpsesValue.h"
 #include "NearestFriendlyPlayersValue.h"
 #include "NearestGameObjects.h"
@@ -81,6 +81,7 @@
 #include "RTSCValues.h"
 #include "RandomBotUpdateValue.h"
 #include "RangeValues.h"
+#include "RitualOfSoulsValues.h"
 #include "RpgValues.h"
 #include "RtiTargetValue.h"
 #include "RtiValue.h"
@@ -89,7 +90,6 @@
 #include "SnareTargetValue.h"
 #include "SpellCastUsefulValue.h"
 #include "SpellIdValue.h"
-#include "Stances.h"
 #include "StatsValues.h"
 #include "TankTargetValue.h"
 #include "TargetValue.h"
@@ -137,6 +137,7 @@ public:
         creators["attacker without aura"] = &ValueContext::attacker_without_aura;
         creators["melee attacker without aura"] = &ValueContext::melee_attacker_without_aura;
         creators["party member to heal"] = &ValueContext::party_member_to_heal;
+        creators["party member to shield"] = &ValueContext::party_member_to_shield;
         creators["healer low mana"] = &ValueContext::healer_low_mana;
         creators["party member to resurrect"] = &ValueContext::party_member_to_resurrect;
         creators["current target"] = &ValueContext::current_target;
@@ -194,6 +195,7 @@ public:
 
         creators["item count"] = &ValueContext::item_count;
         creators["inventory items"] = &ValueContext::inventory_item;
+        creators["ammo to load"] = &ValueContext::ammo_to_load;
 
         creators["spell id"] = &ValueContext::spell_id;
         creators["vehicle spell id"] = &ValueContext::vehicle_spell_id;
@@ -217,7 +219,6 @@ public:
         creators["balance"] = &ValueContext::balance;
         creators["attackers"] = &ValueContext::attackers;
         creators["invalid target"] = &ValueContext::invalid_target;
-        creators["mana save level"] = &ValueContext::mana_save_level;
         creators["combat"] = &ValueContext::combat;
         creators["lfg proposal"] = &ValueContext::lfg_proposal;
         creators["bag space"] = &ValueContext::bag_space;
@@ -228,7 +229,6 @@ public:
         creators["enemy healer target"] = &ValueContext::enemy_healer_target;
         creators["snare target"] = &ValueContext::snare_target;
         creators["formation"] = &ValueContext::formation;
-        creators["stance"] = &ValueContext::stance;
         creators["item usage"] = &ValueContext::item_usage;
         creators["item upgrade"] = &ValueContext::item_upgrade;
         creators["speed"] = &ValueContext::speed;
@@ -242,11 +242,14 @@ public:
         creators["random bot update"] = &ValueContext::random_bot_update_value;
         creators["nearest non bot players"] = &ValueContext::nearest_non_bot_players;
         creators["new player nearby"] = &ValueContext::new_player_nearby;
+        creators["ritual of souls portal"] = &ValueContext::ritual_of_souls_portal;
+        creators["ritual of souls soulwell"] = &ValueContext::ritual_of_souls_soulwell;
         creators["already seen players"] = &ValueContext::already_seen_players;
         creators["rpg target"] = &ValueContext::rpg_target;
         creators["ignore rpg target"] = &ValueContext::ignore_rpg_target;
         creators["next rpg action"] = &ValueContext::next_rpg_action;
         creators["travel target"] = &ValueContext::travel_target;
+        creators["go travel"] = &ValueContext::go_travel;
         creators["talk target"] = &ValueContext::talk_target;
         creators["pull target"] = &ValueContext::pull_target;
         creators["pull strategy target"] = &ValueContext::pull_strategy_target;
@@ -362,11 +365,11 @@ private:
     static UntypedValue* collision(PlayerbotAI* botAI) { return new CollisionValue(botAI); }
     static UntypedValue* already_seen_players(PlayerbotAI* botAI) { return new AlreadySeenPlayersValue(botAI); }
     static UntypedValue* new_player_nearby(PlayerbotAI* botAI) { return new NewPlayerNearbyValue(botAI); }
+    static UntypedValue* ritual_of_souls_portal(PlayerbotAI* botAI) { return new RitualOfSoulsPortalValue(botAI); }
+    static UntypedValue* ritual_of_souls_soulwell(PlayerbotAI* botAI) { return new RitualOfSoulsSoulwellValue(botAI); }
     static UntypedValue* item_usage(PlayerbotAI* botAI) { return new ItemUsageValue(botAI); }
     static UntypedValue* item_upgrade(PlayerbotAI* botAI) { return new ItemUpgradeValue(botAI); }
     static UntypedValue* formation(PlayerbotAI* botAI) { return new FormationValue(botAI); }
-    static UntypedValue* stance(PlayerbotAI* botAI) { return new StanceValue(botAI); }
-    static UntypedValue* mana_save_level(PlayerbotAI* botAI) { return new ManaSaveLevelValue(botAI); }
     static UntypedValue* invalid_target(PlayerbotAI* botAI) { return new InvalidTargetValue(botAI); }
     static UntypedValue* balance(PlayerbotAI* botAI) { return new BalancePercentValue(botAI); }
     static UntypedValue* attackers(PlayerbotAI* botAI) { return new AttackersValue(botAI); }
@@ -389,6 +392,7 @@ private:
     static UntypedValue* vehicle_spell_id(PlayerbotAI* botAI) { return new VehicleSpellIdValue(botAI); }
     static UntypedValue* inventory_item(PlayerbotAI* botAI) { return new InventoryItemValue(botAI); }
     static UntypedValue* item_count(PlayerbotAI* botAI) { return new ItemCountValue(botAI); }
+    static UntypedValue* ammo_to_load(PlayerbotAI* botAI) { return new AmmoToLoadValue(botAI); }
     static UntypedValue* behind(PlayerbotAI* botAI) { return new IsBehindValue(botAI); }
     static UntypedValue* facing(PlayerbotAI* botAI) { return new IsFacingValue(botAI); }
     static UntypedValue* moving(PlayerbotAI* botAI) { return new IsMovingValue(botAI); }
@@ -463,6 +467,10 @@ private:
         return new MeleeAttackerWithoutAuraTargetValue(botAI);
     }
     static UntypedValue* party_member_to_heal(PlayerbotAI* botAI) { return new PartyMemberToHeal(botAI); }
+    static UntypedValue* party_member_to_shield(PlayerbotAI* botAI)
+    {
+        return new PartyMemberToShield(botAI);
+    }
     static UntypedValue* healer_low_mana(PlayerbotAI* botAI) { return new HealerLowMana(botAI); }
     static UntypedValue* party_member_to_resurrect(PlayerbotAI* botAI) { return new PartyMemberToResurrect(botAI); }
     static UntypedValue* party_member_to_dispel(PlayerbotAI* botAI) { return new PartyMemberToDispel(botAI); }
@@ -511,6 +519,7 @@ private:
     static UntypedValue* talk_target(PlayerbotAI* botAI) { return new TalkTargetValue(botAI); }
     static UntypedValue* next_rpg_action(PlayerbotAI* botAI) { return new NextRpgActionValue(botAI); }
     static UntypedValue* travel_target(PlayerbotAI* botAI) { return new TravelTargetValue(botAI); }
+    static UntypedValue* go_travel(PlayerbotAI* botAI) { return new GoTravelValue(botAI); }
     static UntypedValue* pull_target(PlayerbotAI* botAI) { return new PullTargetValue(botAI); }
     static UntypedValue* pull_strategy_target(PlayerbotAI* botAI) { return new PullStrategyTargetValue(botAI); }
     static UntypedValue* focus_heal_targets(PlayerbotAI* botAI) { return new FocusHealTargetValue(botAI); }

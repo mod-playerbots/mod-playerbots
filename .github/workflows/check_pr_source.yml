@@ -13,10 +13,13 @@ jobs:
     if: github.event.pull_request.base.ref == 'master'
     steps:
       - name: Ensure PR source is test-staging
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          echo "Base: ${{ github.event.pull_request.base.ref }}"
-          echo "Head: ${{ github.event.pull_request.head.ref }}"
-          if [ "${{ github.event.pull_request.head.ref }}" != "test-staging" ]; then
+          echo "Base: $BASE_REF"
+          echo "Head: $HEAD_REF"
+          if [ "$HEAD_REF" != "test-staging" ]; then
             echo "✖ Pull request must come from test-staging"
             exit 1
           fi

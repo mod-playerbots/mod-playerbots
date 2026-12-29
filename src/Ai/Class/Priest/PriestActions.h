@@ -59,7 +59,14 @@ BUFF_PARTY_ACTION(CastPowerInfusionOnPartyAction, "power infusion");
 BUFF_ACTION(CastInnerFocusAction, "inner focus");
 // disc 2.4.3 talents
 BUFF_ACTION(CastPainSuppressionAction, "pain suppression");
-PROTECT_ACTION(CastPainSuppressionProtectAction, "pain suppression");
+class CastPainSuppressionOnPartyAction : public CastProtectSpellAction, public PartyMemberActionNameSupport
+{
+public:
+    CastPainSuppressionOnPartyAction(PlayerbotAI* botAI)
+        : CastProtectSpellAction(botAI, "pain suppression"), PartyMemberActionNameSupport("pain suppression") {}
+
+    std::string const getName() override { return PartyMemberActionNameSupport::getName(); }
+};
 
 // holy
 HEAL_ACTION(CastLesserHealAction, "lesser heal");
@@ -70,7 +77,6 @@ HEAL_ACTION(CastRenewAction, "renew");
 HEAL_PARTY_ACTION(CastLesserHealOnPartyAction, "lesser heal", 50.0f, HealingManaEfficiency::MEDIUM);
 HEAL_PARTY_ACTION(CastHealOnPartyAction, "heal", 50.0f, HealingManaEfficiency::MEDIUM);
 HEAL_PARTY_ACTION(CastGreaterHealOnPartyAction, "greater heal", 50.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastPowerWordShieldOnPartyAction, "power word: shield", 15.0f, HealingManaEfficiency::VERY_HIGH);
 HEAL_PARTY_ACTION(CastFlashHealOnPartyAction, "flash heal", 15.0f, HealingManaEfficiency::LOW);
 HEAL_PARTY_ACTION(CastRenewOnPartyAction, "renew", 15.0f, HealingManaEfficiency::VERY_HIGH);
 // HEAL_PARTY_ACTION(CastPrayerOfMendingAction, "prayer of mending", 10.0f, HealingManaEfficiency::HIGH);
@@ -217,16 +223,16 @@ public:
     virtual std::string const GetTargetName() { return "current target"; }
 };
 
-class CastPowerWordShieldOnAlmostFullHealthBelowAction : public HealPartyMemberAction
+class CastPowerWordShieldOnPartyAction : public HealPartyMemberAction
 {
 public:
-    CastPowerWordShieldOnAlmostFullHealthBelowAction(PlayerbotAI* botAI)
-        : HealPartyMemberAction(botAI, "power word: shield", 15.0f, HealingManaEfficiency::HIGH)
+    CastPowerWordShieldOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(
+            botAI, "power word: shield", 15.0f, HealingManaEfficiency::VERY_HIGH)
     {
     }
 
-    bool isUseful() override;
-    Unit* GetTarget() override;
+    std::string const GetTargetName() override { return "party member to shield"; }
 };
 
 class CastPowerWordShieldOnNotFullAction : public HealPartyMemberAction

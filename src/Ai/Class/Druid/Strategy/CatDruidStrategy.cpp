@@ -363,7 +363,7 @@ void CatOffhealStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode(
             "party member to heal out of spell range",
             {
-                NextAction("reach party member to heal", 93.0f)
+                NextAction("reach party member to heal", ACTION_MOVE + 9)
             }
         )
     );

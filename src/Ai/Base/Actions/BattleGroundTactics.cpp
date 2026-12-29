@@ -44,6 +44,8 @@
 #include <span>
 
 // common bg positions
+constexpr float BG_OBJECTIVE_REACHED_DISTANCE = 4.0f;  // The bot is at the point when it is nearer than this distance
+
 Position const WS_WAITING_POS_HORDE_1 = {944.981f, 1423.478f, 345.434f, 6.18f};
 Position const WS_WAITING_POS_HORDE_2 = {948.488f, 1459.834f, 343.066f, 6.27f};
 Position const WS_WAITING_POS_HORDE_3 = {933.484f, 1433.726f, 345.535f, 0.08f};
@@ -62,6 +64,8 @@ Position const WS_ROAM_POS = {1227.446f, 1476.235f, 307.484f, 1.50f};
 std::vector<Position> const WS_FLAG_HIDE_HORDE = {WS_FLAG_HIDE_HORDE_1, WS_FLAG_HIDE_HORDE_2, WS_FLAG_HIDE_HORDE_3};
 std::vector<Position> const WS_FLAG_HIDE_ALLIANCE = {WS_FLAG_HIDE_ALLIANCE_1, WS_FLAG_HIDE_ALLIANCE_2,
                                                      WS_FLAG_HIDE_ALLIANCE_3};
+Position const WS_FLAG_FRONT_HORDE = WS_WAITING_POS_HORDE_3;
+Position const WS_FLAG_FRONT_ALLIANCE = {1531.44f, 1481.79f, 351.959f, 0.0f};
 
 Position const AB_WAITING_POS_HORDE = {702.884f, 703.045f, -16.115f, 0.77f};
 Position const AB_WAITING_POS_ALLIANCE = {1286.054f, 1282.500f, -15.697f, 3.95f};
@@ -1777,9 +1781,16 @@ bool BGTactics::Execute(Event /*event*/)
             return false;
         }
 
-        if (!moveToObjective(false))
-            if (!selectObjectiveWp(*vPaths))
-                return moveToObjective(true);
+        PositionInfo const objective = context->GetValue<PositionMap&>("position")->Get()["bg objective"];
+        float objectiveDist = FLT_MAX;
+        if (objective.isSet())
+            objectiveDist = bot->GetDistance(objective.x, objective.y, objective.z);
+        if (objectiveDist < BG_OBJECTIVE_REACHED_DISTANCE)
+            moveToObjective(false);  // The bot arrived. Reset the objective and select a new one without movement.
+        else if (moveToObjective(false) || selectObjectiveWp(*vPaths))
+            return true;
+        else
+            return moveToObjective(true);
 
         // bot with flag should only move to objective
         if (bot->HasAura(BG_WS_SPELL_WARSONG_FLAG) || bot->HasAura(BG_WS_SPELL_SILVERWING_FLAG) ||
@@ -1794,11 +1805,10 @@ bool BGTactics::Execute(Event /*event*/)
         if (bgType == BATTLEGROUND_AV)
             return true;
 
-        if (!startNewPathBegin(*vPaths))
-            return moveToObjective(true);
+        if (startNewPathBegin(*vPaths) || startNewPathFree(*vPaths))
+            return true;
 
-        if (!startNewPathFree(*vPaths))
-            return moveToObjective(true);
+        return moveToObjective(true);
     }
 
     if (getName() == "use buff")
@@ -2653,15 +2663,22 @@ bool BGTactics::selectObjective(bool reset)
             else if ((assignment.Valid ? assignment.Defender : role < defendersCount) && !assignment.CommittedAttack)
             {
                 Position const& home = team == TEAM_ALLIANCE ? WS_FLAG_POS_ALLIANCE : WS_FLAG_POS_HORDE;
+                Position const& front = team == TEAM_ALLIANCE ? WS_FLAG_FRONT_ALLIANCE : WS_FLAG_FRONT_HORDE;
                 PositionInfo& defense = posMap["wsg home defense"];
-                constexpr float defenseSpread = 15.0f;
                 constexpr float defenseAreaRadius = 25.0f;
                 if (!defense.isSet() || defense.mapId != bot->GetMapId() ||
                     home.GetExactDist(defense.x, defense.y, defense.z) > defenseAreaRadius)
                 {
-                    Position point = bot->GetRandomPoint(home, defenseSpread);
-                    if (point.IsPositionValid())
+                    constexpr float defenseMinSpread = 4.0f;
+                    constexpr float defenseMaxSpread = 15.0f;
+                    constexpr float defenseHalfArc = static_cast<float>(M_PI) / 2.5f;
+                    constexpr float defenseMaxBelow = 0.5f;
+                    Position point;
+                    if (GetRandomPointInCone(home, home.GetAngle(&front), defenseHalfArc, defenseMinSpread,
+                                             defenseMaxSpread, point, defenseMaxBelow))
                         defense.Set(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), bot->GetMapId());
+                    else
+                        defense.Reset();
                 }
                 if (defense.isSet())
                     target.Relocate(defense.x, defense.y, defense.z);
@@ -3574,7 +3591,7 @@ bool BGTactics::moveToObjective(bool ignoreDist)
             return false;
 
         // don't try to move if already close
-        if (bot->GetDistance(pos.x, pos.y, pos.z) < 4.0f)
+        if (bot->GetDistance(pos.x, pos.y, pos.z) < BG_OBJECTIVE_REACHED_DISTANCE)
         {
             resetObjective();
             return true;

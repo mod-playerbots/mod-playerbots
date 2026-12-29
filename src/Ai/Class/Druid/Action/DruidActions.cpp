@@ -144,6 +144,9 @@ Value<Unit*>* CastCycloneCcAction::GetTargetValue() { return context->GetValue<U
 
 bool CastTyphoonAction::isUseful()
 {
+    if (!CastKnockbackSpellAction::isUseful())
+        return false;
+
     bool facingTarget = AI_VALUE2(bool, "facing", "current target");
     bool targetClose  = ServerFacade::instance().IsDistanceLessOrEqualThan(
         AI_VALUE2(float, "distance", GetTargetName()), 15.f);
@@ -219,7 +222,7 @@ bool CastInnervateOnHealerAction::isPossible()
         return false;
 
     uint32 spellId = AI_VALUE2(uint32, "spell id", "innervate");
-    return spellId && !bot->HasSpellCooldown(spellId);
+    return spellId && !bot->GetSpellHistory()->HasCooldown(spellId);
 }
 
 std::vector<NextAction> CastInnervateOnHealerAction::getPrerequisites()

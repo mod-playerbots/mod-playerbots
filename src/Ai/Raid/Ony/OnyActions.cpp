@@ -8,6 +8,7 @@
 #include "GenericSpellActions.h"
 #include "LastMovementValue.h"
 #include "MovementActions.h"
+#include "OnyHelpers.h"
 #include "Playerbots.h"
 #include "PositionAction.h"
 
@@ -59,9 +60,7 @@ bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
     if (currentSpell->m_spellInfo->Id != 18392)
         return false;
 
-    Unit* unitTarget = currentSpell->m_targets.GetUnitTarget();
-    Player* target = unitTarget ? unitTarget->ToPlayer() : nullptr;
-    if (!target || target != bot)
+    if (currentSpell->m_targets.GetUnitTargetGUID() != bot->GetGUID())
         return false;
 
     // bot->Yell("Spreading out — I'm the Fireball target!", LANG_UNIVERSAL);
@@ -135,6 +134,17 @@ bool RaidOnyxiaKillWhelpsAction::Execute(Event /*event*/)
         }
     }
     return false;
+}
+
+bool OnyxiaStopAttackAction::Execute(Event /*event*/)
+{
+    Unit* onyxia = OnyxiaHelpers::FindOnyxia(bot);
+    return onyxia && OnyxiaHelpers::StopAttackingOnyxia(bot, *onyxia);
+}
+
+bool OnyxiaResetEncounterStateAction::Execute(Event /*event*/)
+{
+    return OnyxiaHelpers::ResetHoldState(bot->GetInstanceId());
 }
 
 bool OnyxiaAvoidEggsAction::Execute(Event /*event*/)

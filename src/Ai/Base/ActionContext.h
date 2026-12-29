@@ -22,13 +22,14 @@
 #include "CheckValuesAction.h"
 #include "ChooseRpgTargetAction.h"
 #include "ChooseTargetActions.h"
-#include "ChooseTravelTargetAction.h"
 #include "DelayAction.h"
 #include "DestroyItemAction.h"
 #include "DropQuestAction.h"
 #include "EmoteAction.h"
+#include "EquipAction.h"
 #include "FishingAction.h"
 #include "FollowActions.h"
+#include "FoodActions.h"
 #include "GenericSpellActions.h"
 #include "GiveItemAction.h"
 #include "GreetAction.h"
@@ -41,12 +42,16 @@
 #include "LootAction.h"
 #include "LootRollAction.h"
 #include "MoveToRpgTargetAction.h"
-#include "MoveToTravelTargetAction.h"
 #include "MovementActions.h"
 #include "NewRpgAction.h"
 #include "NewRpgDoGather.h"
+#include "NewRpgDoQuest.h"
+#include "NewRpgGoCamp.h"
+#include "NewRpgGoGrind.h"
 #include "NewRpgOutdoorPvP.h"
-#include "NonCombatActions.h"
+#include "NewRpgTravelFlight.h"
+#include "NewRpgWanderNpc.h"
+#include "NewRpgWanderRandom.h"
 #include "OutfitAction.h"
 #include "PetsAction.h"
 #include "PositionAction.h"
@@ -57,6 +62,7 @@
 #include "RemoveAuraAction.h"
 #include "ResetInstancesAction.h"
 #include "RevealGatheringItemAction.h"
+#include "RitualOfSoulsActions.h"
 #include "RpgAction.h"
 #include "RpgSubActions.h"
 #include "RtiAction.h"
@@ -85,9 +91,8 @@ public:
         creators["crpg"] = &ActionContext::crpg;
         creators["choose rpg target"] = &ActionContext::choose_rpg_target;
         creators["move to rpg target"] = &ActionContext::move_to_rpg_target;
-        creators["travel"] = &ActionContext::travel;
-        creators["choose travel target"] = &ActionContext::choose_travel_target;
-        creators["move to travel target"] = &ActionContext::move_to_travel_target;
+        creators["move to go travel destination"] = &ActionContext::move_to_go_travel_destination;
+        creators["end go travel"] = &ActionContext::end_go_travel;
         creators["move out of collision"] = &ActionContext::move_out_of_collision;
         creators["move random"] = &ActionContext::move_random;
         creators["attack"] = &ActionContext::melee;
@@ -119,8 +124,9 @@ public:
         creators["healthstone"] = &ActionContext::healthstone;
         creators["healing potion"] = &ActionContext::healing_potion;
         creators["mana potion"] = &ActionContext::mana_potion;
-        creators["food"] = &ActionContext::food;
+        creators["eat"] = &ActionContext::eat;
         creators["drink"] = &ActionContext::drink;
+        creators["load ammo"] = &ActionContext::load_ammo;
         creators["tank assist"] = &ActionContext::tank_assist;
         creators["dps assist"] = &ActionContext::dps_assist;
         creators["dps aoe"] = &ActionContext::dps_aoe;
@@ -288,6 +294,8 @@ public:
         creators["new rpg outdoor pvp"] = &ActionContext::new_rpg_outdoor_pvp;
         creators["new rpg do gather"] = &ActionContext::new_rpg_do_gather;
         creators["wait for attack keep safe distance"] = &ActionContext::wait_for_attack_keep_safe_distance;
+        creators["join ritual of souls"] = &ActionContext::join_ritual_of_souls;
+        creators["use soulwell"] = &ActionContext::use_soulwell;
     }
 
 private:
@@ -300,9 +308,8 @@ private:
     static Action* crpg(PlayerbotAI* botAI) { return new CRpgAction(botAI); }
     static Action* choose_rpg_target(PlayerbotAI* botAI) { return new ChooseRpgTargetAction(botAI); }
     static Action* move_to_rpg_target(PlayerbotAI* botAI) { return new MoveToRpgTargetAction(botAI); }
-    static Action* travel(PlayerbotAI* botAI) { return new TravelAction(botAI); }
-    static Action* choose_travel_target(PlayerbotAI* botAI) { return new ChooseTravelTargetAction(botAI); }
-    static Action* move_to_travel_target(PlayerbotAI* botAI) { return new MoveToTravelTargetAction(botAI); }
+    static Action* move_to_go_travel_destination(PlayerbotAI* botAI) { return new MoveToGoTravelDestinationAction(botAI); }
+    static Action* end_go_travel(PlayerbotAI* botAI) { return new EndGoTravelAction(botAI); }
     static Action* move_out_of_collision(PlayerbotAI* botAI) { return new MoveOutOfCollisionAction(botAI); }
     static Action* move_random(PlayerbotAI* botAI) { return new MoveRandomAction(botAI); }
     static Action* check_values(PlayerbotAI* botAI) { return new CheckValuesAction(botAI); }
@@ -366,7 +373,8 @@ private:
     static Action* attack_rti_target(PlayerbotAI* botAI) { return new AttackRtiTargetAction(botAI); }
     static Action* tank_assist(PlayerbotAI* botAI) { return new TankAssistAction(botAI); }
     static Action* drink(PlayerbotAI* botAI) { return new DrinkAction(botAI); }
-    static Action* food(PlayerbotAI* botAI) { return new EatAction(botAI); }
+    static Action* load_ammo(PlayerbotAI* botAI) { return new LoadAmmoAction(botAI); }
+    static Action* eat(PlayerbotAI* botAI) { return new EatAction(botAI); }
     static Action* mana_potion(PlayerbotAI* botAI) { return new UseManaPotion(botAI); }
     static Action* healing_potion(PlayerbotAI* botAI) { return new UseHealingPotion(botAI); }
     static Action* healthstone(PlayerbotAI* botAI) { return new UseItemAction(botAI, "healthstone"); }
@@ -501,6 +509,8 @@ private:
     static Action* new_rpg_outdoor_pvp(PlayerbotAI* botAI) { return new NewRpgOutdoorPvpAction(botAI); }
     static Action* new_rpg_do_gather(PlayerbotAI* botAI) { return new NewRpgDoGatherAction(botAI); }
     static Action* wait_for_attack_keep_safe_distance(PlayerbotAI* botAI) { return new WaitForAttackKeepSafeDistanceAction(botAI); }
+    static Action* join_ritual_of_souls(PlayerbotAI* botAI) { return new JoinRitualOfSoulsAction(botAI); }
+    static Action* use_soulwell(PlayerbotAI* botAI) { return new UseSoulwellAction(botAI); }
 };
 
 #endif

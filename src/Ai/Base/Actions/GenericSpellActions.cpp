@@ -180,6 +180,16 @@ bool CastSpellAction::Execute(Event /*event*/)
     return botAI->CastSpell(spell, GetTarget());
 }
 
+bool CastKnockbackSpellAction::IsBlocked(Player* bot, uint32 noKnockbackGlyph)
+{
+    return bot->GetMap()->IsDungeon() && !bot->HasAura(noKnockbackGlyph);
+}
+
+bool CastKnockbackSpellAction::isUseful()
+{
+    return !IsBlocked(bot, _noKnockbackGlyph) && CastSpellAction::isUseful();
+}
+
 bool CastSpellAction::isUseful()
 {
     if (botAI->IsInVehicle() && !botAI->IsInVehicle(false, false, true))
@@ -386,7 +396,8 @@ CastCureSpellAction::CastCureSpellAction(
 
 Value<Unit*>* CurePartyMemberAction::GetTargetValue()
 {
-    return context->GetValue<Unit*>("party member to dispel", dispelType);
+    std::string const qualifier = std::to_string(dispelType) + " " + spell;
+    return context->GetValue<Unit*>("party member to dispel", qualifier);
 }
 
 Value<Unit*>* BuffOnPartyAction::GetTargetValue()
@@ -522,7 +533,8 @@ bool UseTrinketAction::Execute(Event /*event*/)
 
 bool UseTrinketAction::UseTrinket(Item* item)
 {
-    if (bot->CanUseItem(item) != EQUIP_ERR_OK || bot->IsNonMeleeSpellCast(true))
+    // Skip the autorepeat slot: Auto Shot and wand Shoot stay in it between shots.
+    if (bot->CanUseItem(item) != EQUIP_ERR_OK || bot->IsNonMeleeSpellCast(true, false, true))
         return false;
 
     uint8 bagIndex = item->GetBagSlot();
@@ -547,29 +559,30 @@ bool UseTrinketAction::UseTrinket(Item* item)
             itemSpellCategory = item->GetTemplate()->Spells[i].SpellCategory;
             itemSpellCategoryCooldown = item->GetTemplate()->Spells[i].SpellCategoryCooldown;
             uint64 const itemCooldownKey = (static_cast<uint64>(item->GetEntry()) << 32) | spellId;
-            uint32 const now = getMSTime();
+            auto const now = std::chrono::steady_clock::now();
 
             if (itemSpellCooldown > 0)
             {
-                auto const itemCooldownItr = trinketItemCooldownExpiries.find(itemCooldownKey);
-                if (itemCooldownItr != trinketItemCooldownExpiries.end())
+                auto const itemCooldownItr = _trinketItemCooldownStarts.find(itemCooldownKey);
+                if (itemCooldownItr != _trinketItemCooldownStarts.end())
                 {
-                    if (itemCooldownItr->second > now)
+                    if (now - itemCooldownItr->second < std::chrono::milliseconds(itemSpellCooldown))
                         return false;
 
-                    trinketItemCooldownExpiries.erase(itemCooldownItr);
+                    _trinketItemCooldownStarts.erase(itemCooldownItr);
                 }
             }
 
             if (itemSpellCategory && itemSpellCategoryCooldown > 0)
             {
-                auto const categoryCooldownItr = trinketCategoryCooldownExpiries.find(itemSpellCategory);
-                if (categoryCooldownItr != trinketCategoryCooldownExpiries.end())
+                auto const categoryCooldownItr = _trinketCategoryCooldownStarts.find(itemSpellCategory);
+                if (categoryCooldownItr != _trinketCategoryCooldownStarts.end())
                 {
-                    if (categoryCooldownItr->second > now)
+                    if (now - categoryCooldownItr->second.first <
+                        std::chrono::milliseconds(static_cast<int64_t>(categoryCooldownItr->second.second)))
                         return false;
 
-                    trinketCategoryCooldownExpiries.erase(categoryCooldownItr);
+                    _trinketCategoryCooldownStarts.erase(categoryCooldownItr);
                 }
             }
 
@@ -643,19 +656,19 @@ bool UseTrinketAction::UseTrinket(Item* item)
     uint32 const itemId = item->GetEntry();
     bot->GetSession()->HandleUseItemOpcode(packet);
 
-    uint32 const now = getMSTime();
-    uint32 const cooldownDelay = bot->GetSpellCooldownDelay(spellId);
+    auto const now = std::chrono::steady_clock::now();
+    uint32 const cooldownDelay = bot->GetSpellHistory()->GetRemainingCooldown(spellId);
     if (cooldownDelay > 0)
     {
         if (itemSpellCooldown > 0)
         {
             uint64 const itemCooldownKey = (static_cast<uint64>(itemId) << 32) | spellId;
-            trinketItemCooldownExpiries[itemCooldownKey] = now + static_cast<uint32>(itemSpellCooldown);
+            _trinketItemCooldownStarts[itemCooldownKey] = now;
         }
 
         if (itemSpellCategory && itemSpellCategoryCooldown > 0)
         {
-            trinketCategoryCooldownExpiries[itemSpellCategory] = now + static_cast<uint32>(itemSpellCategoryCooldown);
+            _trinketCategoryCooldownStarts[itemSpellCategory] = {now, static_cast<uint32>(itemSpellCategoryCooldown)};
         }
     }
 

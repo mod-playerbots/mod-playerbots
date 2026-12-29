@@ -641,7 +641,7 @@ void PlayerbotHolder::OnBotLogin(Player* const bot)
     }
 
     bot->SaveToDB(false, false);
-    bool addClassBot = sRandomPlayerbotMgr.IsAccountType(accountId, 2);
+    bool addClassBot = sRandomPlayerbotMgr.IsAddClassAccount(accountId);
     if (addClassBot && master && abs((int)master->GetLevel() - (int)bot->GetLevel()) > 3)
     {
         // PlayerbotFactory factory(bot, master->GetLevel());
@@ -1120,8 +1120,16 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         {
             messages.push_back("SelfBot is now active.");
             PlayerbotsMgr::instance().AddPlayerbotData(master, true);
-            GET_PLAYERBOT_AI(master)->SetMaster(master);
-            PlayerbotRepository::instance().Load(GET_PLAYERBOT_AI(master));
+            PlayerbotAI* botAI = GET_PLAYERBOT_AI(master);
+            botAI->SetMaster(master);
+            botAI->ResetStrategies();
+            PlayerbotRepository::instance().Load(botAI);
+
+            if (sPlayerbotAIConfig.ApplyInstanceStrategies)
+                botAI->ApplyInstanceStrategies(master->GetMapId());
+
+            if (sPlayerbotAIConfig.RestrictHealerDPS)
+                botAI->EvaluateHealerDpsStrategy();
         }
 
         return messages;
@@ -1664,6 +1672,9 @@ void PlayerbotMgr::HandleMasterIncomingPacket(WorldPacket const& packet)
 
 void PlayerbotMgr::HandleMasterOutgoingPacket(WorldPacket const& packet)
 {
+    if (!PlayerbotAI::HandlesMasterOutgoingPacket(packet.GetOpcode()))
+        return;
+
     for (PlayerBotMap::const_iterator it = GetPlayerBotsBegin(); it != GetPlayerBotsEnd(); ++it)
     {
         Player* const bot = it->second;
@@ -1860,6 +1871,17 @@ void PlayerbotsMgr::RemovePlayerBotData(ObjectGuid const& guid, bool is_AI)
     }
 }
 
+// A bot keeps its master as a Player*, and only the bots of sRandomPlayerbotMgr drop it when that player logs out.
+void PlayerbotsMgr::ForgetMaster(Player const* master)
+{
+    for (auto const& [guid, data] : _playerbotsAIMap)
+    {
+        PlayerbotAI* botAI = data->IsBotAI() ? dynamic_cast<PlayerbotAI*>(data) : nullptr;
+        if (botAI && botAI->GetMaster() == master)
+            botAI->SetMaster(nullptr);
+    }
+}
+
 PlayerbotAI* PlayerbotsMgr::GetPlayerbotAI(Player* player)
 {
     if (!(sPlayerbotAIConfig.Enabled) || !player)
@@ -1874,7 +1896,7 @@ PlayerbotAI* PlayerbotsMgr::GetPlayerbotAI(Player* player)
     if (itr != _playerbotsAIMap.end())
     {
         if (itr->second->IsBotAI())
-            return dynamic_cast<PlayerbotAI*>(itr->second);
+            return static_cast<PlayerbotAI*>(itr->second);
     }
 
     return nullptr;

@@ -5,6 +5,7 @@
  */
 
 #include "Value.h"
+#include "ObjectAccessor.h"
 #include "PerfMonitor.h"
 #include "Playerbots.h"
 #include "Timer.h"
@@ -125,27 +126,62 @@ Unit* UnitCalculatedValue::Get()
     {
         PerfMonitorOperation* pmo = sPerfMonitor.start(
             PERF_MON_VALUE, this->getName(), this->context ? &this->context->performanceStack : nullptr);
-        value = Calculate();
+        Set(Calculate());
         if (pmo)
             pmo->finish();
     }
     else
     {
-        time_t now = getMSTime();
+        // getMSTime() wraps every ~49.7 days: keep uint32 so the compare wraps with it.
+        uint32 now = getMSTime();
         if (!lastCheckTime || now - lastCheckTime >= checkInterval)
         {
             lastCheckTime = now;
             PerfMonitorOperation* pmo = sPerfMonitor.start(
                 PERF_MON_VALUE, this->getName(), this->context ? &this->context->performanceStack : nullptr);
-            value = Calculate();
+            Set(Calculate());
             if (pmo)
                 pmo->finish();
         }
+        else
+            value = FindCached();
     }
     // Prevent crashing by InWorld check
     if (value && value->IsInWorld())
         return value;
     return nullptr;
+}
+
+Unit* UnitCalculatedValue::LazyGet()
+{
+    if (!lastCheckTime)
+        return Get();
+
+    return value = FindCached();
+}
+
+Unit*& UnitCalculatedValue::RefGet()
+{
+    Get();
+    return value;
+}
+
+void UnitCalculatedValue::Set(Unit* unit)
+{
+    value = unit;
+    _cachedGuid = unit ? unit->GetGUID() : ObjectGuid::Empty;
+}
+
+Unit* UnitCalculatedValue::FindCached()
+{
+    if (!_cachedGuid)
+        return nullptr;
+
+    // A player is found on any map (group leader, party members); other units only on the bot's map.
+    if (_cachedGuid.IsPlayer())
+        return ObjectAccessor::FindPlayer(_cachedGuid);
+
+    return bot->FindMap() ? ObjectAccessor::GetUnit(*bot, _cachedGuid) : nullptr;
 }
 
 Unit* UnitManualSetValue::Get()
@@ -154,4 +190,12 @@ Unit* UnitManualSetValue::Get()
     if (value && value->IsInWorld())
         return value;
     return nullptr;
+}
+
+std::string const DisperseDistanceValue::Save() { return std::to_string(value); }
+
+bool DisperseDistanceValue::Load(std::string const text)
+{
+    value = atof(text.c_str());
+    return true;
 }

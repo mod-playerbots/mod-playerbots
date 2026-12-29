@@ -8,7 +8,6 @@
 #define PLAYERBOTS_MECHACTIONS_H
 
 #include "AttackAction.h"
-#include "MechTriggers.h"
 #include "MovementActions.h"
 #include "ObjectGuid.h"
 
@@ -19,7 +18,8 @@ public:
     bool Execute(Event event) override;
 
 private:
-    uint32 _turnUntilMs = 0;
+    uint32 _turnStartMs = 0;
+    bool _turnActive = false;
     float _turnSide = 1.0f;
     float _turnEnd = 1.0f;
     bool _turnLateral = false;

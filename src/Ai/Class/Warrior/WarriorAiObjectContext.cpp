@@ -203,7 +203,6 @@ public:
         creators["challenging shout"] = &WarriorAiObjectContextInternal::challenging_shout;
         creators["shield wall"] = &WarriorAiObjectContextInternal::shield_wall;
         creators["battle shout"] = &WarriorAiObjectContextInternal::battle_shout;
-        creators["battle shout taunt"] = &WarriorAiObjectContextInternal::battle_shout_taunt;
         creators["thunder clap"] = &WarriorAiObjectContextInternal::thunder_clap;
         creators["taunt"] = &WarriorAiObjectContextInternal::taunt;
         creators["revenge"] = &WarriorAiObjectContextInternal::revenge;
@@ -229,7 +228,6 @@ public:
         creators["recklessness"] = &WarriorAiObjectContextInternal::recklessness;
         creators["piercing howl"] = &WarriorAiObjectContextInternal::piercing_howl;
         creators["rampage"] = &WarriorAiObjectContextInternal::rampage;
-        creators["intervene"] = &WarriorAiObjectContextInternal::intervene;
         creators["spell reflection"] = &WarriorAiObjectContextInternal::spell_reflection;
         creators["thunder clap on snare target"] = &WarriorAiObjectContextInternal::thunder_clap_on_snare_target;
         creators["taunt on snare target"] = &WarriorAiObjectContextInternal::taunt_on_snare_target;
@@ -283,7 +281,6 @@ private:
     static Action* challenging_shout(PlayerbotAI* botAI) { return new CastChallengingShoutAction(botAI); }
     static Action* shield_wall(PlayerbotAI* botAI) { return new CastShieldWallAction(botAI); }
     static Action* battle_shout(PlayerbotAI* botAI) { return new CastBattleShoutAction(botAI); }
-    static Action* battle_shout_taunt(PlayerbotAI* botAI) { return new CastBattleShoutTauntAction(botAI); }
     static Action* thunder_clap(PlayerbotAI* botAI) { return new CastThunderClapAction(botAI); }
     static Action* shield_bash_on_enemy_healer(PlayerbotAI* botAI)
     {
@@ -304,7 +301,6 @@ private:
     static Action* pummel_on_enemy_healer(PlayerbotAI* botAI) { return new CastPummelOnEnemyHealerAction(botAI); }
     static Action* piercing_howl(PlayerbotAI* botAI) { return new CastPiercingHowlAction(botAI); }
     static Action* rampage(PlayerbotAI* botAI) { return new CastRampageAction(botAI); }
-    static Action* intervene(PlayerbotAI* botAI) { return new CastInterveneAction(botAI); }
     static Action* spell_reflection(PlayerbotAI* botAI) { return new CastSpellReflectionAction(botAI); }
     static Action* shattering_throw(PlayerbotAI* botAI) { return new CastShatteringThrowAction(botAI); }
     static Action* heroic_throw_on_snare_target(PlayerbotAI* botAI) { return new CastHeroicThrowSnareAction(botAI); }

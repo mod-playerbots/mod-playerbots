@@ -133,7 +133,7 @@ bool SummonAction::SummonUsingNpcs(Player* summoner, Player* player, bool preser
                 return false;
             }
 
-            if (player->HasSpellCooldown(8690))
+            if (player->GetSpellHistory()->HasCooldown(8690))
             {
                 botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                     player == bot ? "meeting_stone_hearthstone_not_ready_self" : "meeting_stone_hearthstone_not_ready_you",

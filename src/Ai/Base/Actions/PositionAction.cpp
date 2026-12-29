@@ -6,6 +6,7 @@
 
 #include "PositionAction.h"
 #include "Event.h"
+#include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
 
@@ -70,6 +71,7 @@ bool PositionAction::Execute(Event event)
     {
         pos.Set(atoi(coords[0].c_str()), atoi(coords[1].c_str()), atoi(coords[2].c_str()), botAI->GetBot()->GetMapId());
         posMap[name] = pos;
+        PlayerbotRepository::instance().Save(botAI);
 
         std::ostringstream out;
         out << "Position " << name << " is set";
@@ -81,6 +83,7 @@ bool PositionAction::Execute(Event event)
     {
         pos.Set(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), botAI->GetBot()->GetMapId());
         posMap[name] = pos;
+        PlayerbotRepository::instance().Save(botAI);
 
         std::ostringstream out;
         out << "Position " << name << " is set";
@@ -92,6 +95,7 @@ bool PositionAction::Execute(Event event)
     {
         pos.Reset();
         posMap[name] = pos;
+        PlayerbotRepository::instance().Save(botAI);
 
         std::ostringstream out;
         out << "Position " << name << " is reset";

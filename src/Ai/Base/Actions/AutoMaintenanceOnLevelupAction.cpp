@@ -30,6 +30,9 @@ void AutoMaintenanceOnLevelupAction::AutoTeleportForLevel()
     if (botAI->HasGameClientMaster())
         return;
 
+    if (bot->GetTransport())
+        return;
+
     sRandomPlayerbotMgr.RandomTeleportForLevel(bot);
     return;
 }
@@ -83,6 +86,7 @@ void AutoMaintenanceOnLevelupAction::LearnTrainerSpells(std::ostringstream* /*ou
     factory.InitSkills();
     factory.InitClassSpells();
     factory.InitAvailableSpells();
+    factory.InitSpecialSpells();
     factory.InitPet();
 }
 

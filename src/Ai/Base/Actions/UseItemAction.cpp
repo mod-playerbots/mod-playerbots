@@ -16,6 +16,34 @@
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
+namespace
+{
+bool CanUseOnTheMove(ItemTemplate const* proto)
+{
+    if (proto->Class != ITEM_CLASS_CONSUMABLE)
+        return false;
+
+    constexpr uint32 brokenByMovement =
+        AURA_INTERRUPT_FLAG_MOVE | AURA_INTERRUPT_FLAG_TURNING | AURA_INTERRUPT_FLAG_NOT_SEATED;
+
+    bool hasSpell = false;
+    for (auto const& itemSpell : proto->Spells)
+    {
+        if (itemSpell.SpellId <= 0)
+            continue;
+
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(itemSpell.SpellId);
+        if (!spellInfo || spellInfo->CalcCastTime() || spellInfo->IsChanneled() ||
+            (spellInfo->AuraInterruptFlags & brokenByMovement))
+            return false;
+
+        hasSpell = true;
+    }
+
+    return hasSpell;
+}
+}  // namespace
+
 static constexpr uint32 SPELL_LEARNING_1 = 483;
 static constexpr uint32 SPELL_LEARNING_2 = 55884;
 
@@ -23,7 +51,7 @@ bool UseItemAction::Execute(Event event)
 {
     std::string name = event.getParam();
     if (name.empty())
-        name = getName();
+        name = itemName;
 
     std::vector<Item*> items = AI_VALUE2(std::vector<Item*>, "inventory items", name);
     GuidVector gos = chat->parseGameobjects(name);
@@ -97,10 +125,9 @@ bool UseItemAction::UseGameObject(ObjectGuid guid)
         bool added = availableLoot->Add(guid);
         context->GetValue<LootObject>("loot target")->Set(loot);
 
-        bool retryGuaranteed = inRange && (bot->isMoving() || bot->IsMounted());
         std::string objectName = chat->FormatGameobject(go);
         bool requested = botAI->DoSpecificAction(inRange ? "open loot" : "move to loot", Event(), true);
-        if (!requested && !retryGuaranteed)
+        if (!requested)
         {
             if (added && availableLoot->CanAttemptLoot(guid))
                 availableLoot->Remove(guid);
@@ -156,7 +183,8 @@ bool UseItemAction::UseItem(Item* item, ObjectGuid goGuid, Item* itemTarget, Uni
     if (bot->CanUseItem(item) != EQUIP_ERR_OK)
         return false;
 
-    if (bot->IsNonMeleeSpellCast(false))
+    // Skip the autorepeat slot: Auto Shot and wand Shoot stay in it between shots.
+    if (bot->IsNonMeleeSpellCast(false, false, true))
         return false;
 
     uint8 bagIndex = item->GetBagSlot();
@@ -308,7 +336,7 @@ bool UseItemAction::UseItem(Item* item, ObjectGuid goGuid, Item* itemTarget, Uni
     bot->ClearUnitState(UNIT_STATE_CHASE);
     bot->ClearUnitState(UNIT_STATE_FOLLOW);
 
-    if (bot->isMoving())
+    if (bot->isMoving() && !CanUseOnTheMove(itemProto))
     {
         bot->StopMoving();
         botAI->SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
@@ -530,7 +558,7 @@ bool UseItemAction::SocketItem(Item* item, Item* gem, bool replace)
     return fits;
 }
 
-bool UseItemAction::isPossible() { return getName() == "use" || AI_VALUE2(uint32, "item count", getName()) > 0; }
+bool UseItemAction::isPossible() { return getName() == "use" || AI_VALUE2(uint32, "item count", itemName) > 0; }
 
 bool UseSpellItemAction::isUseful() { return AI_VALUE2(bool, "spell cast useful", getName()); }
 
@@ -611,7 +639,8 @@ bool UseStartQuestItem::Execute(Event /*event*/)
 
 bool UseStartQuestItem::isUseful()
 {
-    return !IsRealPlayer(botAI->GetMaster()) && !bot->InBattleground() && !bot->HasUnitState(UNIT_STATE_IN_FLIGHT);
+    return !bot->IsInCombat() && !IsRealPlayer(botAI->GetMaster()) && !bot->InBattleground() &&
+           !bot->HasUnitState(UNIT_STATE_IN_FLIGHT);
 }
 
 bool UseStartQuestItem::isPossible()

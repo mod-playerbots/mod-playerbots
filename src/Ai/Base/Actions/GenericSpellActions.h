@@ -12,6 +12,7 @@
 #include "PlayerbotAIConfig.h"
 #include "UseItemAction.h"
 #include "Value.h"
+#include <chrono>
 
 class PlayerbotAI;
 class Unit;
@@ -38,6 +39,23 @@ public:
 protected:
     std::string spell;
     float range;
+};
+
+// A knockback scatters what the tank is holding, so a bot in a dungeon or raid leaves it out of its rotation, unless
+// noKnockbackGlyph has taken the knockback off the spell. Encounter code that needs one casts the spell itself.
+class CastKnockbackSpellAction : public CastSpellAction
+{
+public:
+    CastKnockbackSpellAction(PlayerbotAI* botAI, std::string const spell, uint32 noKnockbackGlyph)
+        : CastSpellAction(botAI, spell), _noKnockbackGlyph(noKnockbackGlyph)
+    {
+    }
+
+    static bool IsBlocked(Player* bot, uint32 noKnockbackGlyph);
+    bool isUseful() override;
+
+private:
+    uint32 _noKnockbackGlyph;
 };
 
 class CastAuraSpellAction : public CastSpellAction
@@ -345,8 +363,9 @@ protected:
     bool UseTrinket(Item* trinket);
 
 private:
-    std::unordered_map<uint64, uint32> trinketItemCooldownExpiries;
-    std::unordered_map<uint32, uint32> trinketCategoryCooldownExpiries;
+    std::unordered_map<uint64, std::chrono::steady_clock::time_point> _trinketItemCooldownStarts;
+    // (start, window): on-use items sharing a category can carry different cooldowns.
+    std::unordered_map<uint32, std::pair<std::chrono::steady_clock::time_point, uint32>> _trinketCategoryCooldownStarts;
 };
 
 class CastSpellOnEnemyHealerAction : public CastSpellAction

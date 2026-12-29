@@ -25,8 +25,6 @@
 
 class Aura;
 
-const uint32 NAXX_MAP_ID = 533;
-
 template <class BossAiType>
 class GenericBossHelper : public AiObject
 {

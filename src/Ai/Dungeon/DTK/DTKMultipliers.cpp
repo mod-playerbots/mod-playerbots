@@ -11,10 +11,11 @@
 #include "DTKTriggers.h"
 #include "GenericSpellActions.h"
 #include "MovementActions.h"
+#include "ThreatHelpers.h"
 
 float NovosMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "novos the summoner");
+    Unit* boss = FindThreatTarget(bot, "novos the summoner");
     if (!boss) { return 1.0f; }
 
     if (boss->FindCurrentSpellBySpellId(SPELL_ARCANE_FIELD) && bot->GetTarget())
@@ -36,7 +37,7 @@ float TharonjaMultiplier::GetValue(Action* action)
     // Still allow non-ability actions such as movement
     if (dynamic_cast<CastSpellAction*>(action)
         && !dynamic_cast<CastSlayingStrikeAction*>(action)
-        && !dynamic_cast<CastTauntAction*>(action)
+        && !dynamic_cast<CastTharonjaTauntAction*>(action)
         && !dynamic_cast<CastBoneArmorAction*>(action)
         && !dynamic_cast<CastTouchOfLifeAction*>(action))
     {
@@ -59,7 +60,7 @@ float TharonjaMultiplier::GetValue(Action* action)
     // Dps & healer should not taunt
     else
     {
-        if (dynamic_cast<CastTauntAction*>(action))
+        if (dynamic_cast<CastTharonjaTauntAction*>(action))
         {
             return 0.0f;
         }

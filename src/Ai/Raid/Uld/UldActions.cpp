@@ -137,7 +137,7 @@ bool FlameLeviathanVehicleAction::DemolisherAction(Unit* target)
         if (botAI->CanCastVehicleSpell(spellId, target))
             if (botAI->CastVehicleSpell(spellId, target))
             {
-                vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+                vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
                 return true;
             }
     }
@@ -145,7 +145,7 @@ bool FlameLeviathanVehicleAction::DemolisherAction(Unit* target)
     if (botAI->CanCastVehicleSpell(spellId, target))
         if (botAI->CastVehicleSpell(spellId, target))
         {
-            vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+            vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
             return true;
         }
     return false;
@@ -172,7 +172,7 @@ bool FlameLeviathanVehicleAction::DemolisherTurretAction(Unit* target)
                 if (botAI->CanCastVehicleSpell(spellId, unit))
                     if (botAI->CastVehicleSpell(spellId, unit))
                     {
-                        vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+                        vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
                         return true;
                     }
             }
@@ -192,7 +192,7 @@ bool FlameLeviathanVehicleAction::DemolisherTurretAction(Unit* target)
                 if (botAI->CanCastVehicleSpell(spellId, unit))
                     if (botAI->CastVehicleSpell(spellId, unit))
                     {
-                        vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+                        vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
                         return true;
                     }
             }
@@ -204,7 +204,7 @@ bool FlameLeviathanVehicleAction::DemolisherTurretAction(Unit* target)
     if (botAI->CanCastVehicleSpell(spellId, target))
         if (botAI->CastVehicleSpell(spellId, target))
         {
-            vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+            vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
             return true;
         }
     return false;
@@ -220,7 +220,7 @@ bool FlameLeviathanVehicleAction::SiegeEngineAction(Unit* target)
         if (botAI->CanCastVehicleSpell(spellId, target))
             if (botAI->CastVehicleSpell(spellId, target))
             {
-                vehicleBase_->AddSpellCooldown(spellId, 0, 10000);
+                vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(10000));
                 return true;
             }
     }
@@ -228,7 +228,7 @@ bool FlameLeviathanVehicleAction::SiegeEngineAction(Unit* target)
     if (vehicleBase_->GetPower(POWER_ENERGY) >= 80 && botAI->CanCastVehicleSpell(spellId, target))
         if (botAI->CastVehicleSpell(spellId, target))
         {
-            vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+            vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
             return true;
         }
     return false;
@@ -242,7 +242,7 @@ bool FlameLeviathanVehicleAction::SiegeEngineTurretAction(Unit* target)
     if (botAI->CanCastVehicleSpell(spellId, target))
         if (botAI->CastVehicleSpell(spellId, target))
         {
-            vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+            vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
             return true;
         }
     return false;
@@ -256,14 +256,14 @@ bool FlameLeviathanVehicleAction::ChopperAction(Unit* target)
     if (botAI->CanCastVehicleSpell(spellId, target))
         if (botAI->CastVehicleSpell(spellId, target))
         {
-            vehicleBase_->AddSpellCooldown(spellId, 0, 15000);
+            vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(15000));
             return true;
         }
     spellId = 62974;
     if (botAI->CanCastVehicleSpell(spellId, target))
         if (botAI->CastVehicleSpell(spellId, target))
         {
-            vehicleBase_->AddSpellCooldown(spellId, 0, 1000);
+            vehicleBase_->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
             return true;
         }
     return false;
@@ -719,7 +719,7 @@ bool RazorscaleIgnoreBossAction::Execute(Event /*event*/)
                            RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y) >
         RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS + 25.0f)
     {
-        return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+        return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                           RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y, bot->GetPositionZ(),
                           RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS - 10.0f, MovementPriority::MOVEMENT_NORMAL);
     }
@@ -757,7 +757,7 @@ bool RazorscaleIgnoreBossAction::Execute(Event /*event*/)
     }
 
     // Tanks move inside the arena
-    return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+    return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                       RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y, bot->GetPositionZ(),
                       RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS - 10.0f, MovementPriority::MOVEMENT_NORMAL);
 }
@@ -914,13 +914,13 @@ bool RazorscaleGroundedAction::Execute(Event /*event*/)
         {
             // If at the initial landing position, use 12-yard radius with a
             // 20 yard offset on the Y axis so everyone is behind the boss
-            return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+            return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                               RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y - 20.0f, bot->GetPositionZ(),
                               RazorscaleBossHelper::RAZORSCALE_ARENA_RADIUS - 12.0f, MovementPriority::MOVEMENT_COMBAT);
         }
 
         // Otherwise, move inside a 12-yard radius around the arena center
-        return MoveInside(ULDUAR_MAP_ID, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
+        return MoveInside(MAP_ULDUAR, RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
                           RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y, bot->GetPositionZ(), 12.0f,
                           MovementPriority::MOVEMENT_COMBAT);
     }
@@ -1466,15 +1466,6 @@ bool HodirBitingColdJumpAction::Execute(Event /*event*/)
     // float speed = 7.96f;
 
     // UpdateMovementState();
-    // if (!IsMovingAllowed(mapId, x, y, z))
-    //{
-    //     return false;
-    // }
-    // MovementPriority priority;
-    // if (IsWaitingForLastMove(priority))
-    //{
-    //     return false;
-    // }
 
     // MotionMaster& mm = *bot->GetMotionMaster();
     // mm.Clear();

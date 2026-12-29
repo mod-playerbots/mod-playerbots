@@ -82,7 +82,7 @@ bool IccCannonFireAction::TryCastCannonSpell(uint32 spellId, Unit* target, Unit*
 
     if (botAI->CanCastVehicleSpell(spellId, target) && botAI->CastVehicleSpell(spellId, target))
     {
-        vehicleBase->AddSpellCooldown(spellId, 0, COOLDOWN_MS);
+        vehicleBase->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(COOLDOWN_MS));
         return true;
     }
 

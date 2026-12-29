@@ -5,9 +5,18 @@
  */
 
 #include "PartyMemberToHeal.h"
+#include "BattlegroundEY.h"
 #include "BattlegroundWS.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+
+namespace
+{
+bool CannotBeHealed(Unit* unit)
+{
+    return unit && unit->GetMaxNegativeAuraModifier(SPELL_AURA_MOD_HEALING_PCT) <= -100;
+}
+}  // namespace
 
 class IsTargetOfHealingSpell : public SpellEntryPredicate
 {
@@ -26,8 +35,6 @@ public:
     }
 };
 
-inline bool compareByHealth(Unit const* u1, Unit const* u2) { return u1->GetHealthPct() < u2->GetHealthPct(); }
-
 Unit* PartyMemberToHeal::Calculate()
 {
     IsTargetOfHealingSpell predicate;
@@ -43,6 +50,21 @@ Unit* PartyMemberToHeal::Calculate()
 
     bool isRaid = group->isRaidGroup();
     MinValueCalculator calc(100);
+    // When there is no qualified target to heal, then heal the unhealable target anyway. This allows application of
+    // shields. To prevent actual heals on the target, use a multiplier in the raid strategy.
+    MinValueCalculator lastResort(100);
+    auto const probe = [&](float probeValue, Unit* unit)
+    {
+        if (probeValue >= calc.minValue || !unit->IsInMap(bot))
+            return;
+
+        bool const isLastResort = IsLastResort(unit);
+        if (isLastResort && (calc.param || probeValue >= lastResort.minValue))
+            return;
+
+        if (Check(unit))
+            (isLastResort ? lastResort : calc).probe(probeValue, unit);
+    };
 
     // If focus heal targets strategy is active, only heal those targets
     if (botAI->HasStrategy("focus heal targets", BOT_STATE_COMBAT))
@@ -66,12 +88,11 @@ Unit* PartyMemberToHeal::Calculate()
                 else
                     probeValue = health + player->GetDistance2d(bot) / 10.0f;
 
-                if (probeValue < calc.minValue && Check(player))
-                    calc.probe(probeValue, player);
+                probe(probeValue, player);
             }
         }
 
-        return (Unit*)calc.param;
+        return static_cast<Unit*>(calc.param ? calc.param : lastResort.param);
     }
 
     for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
@@ -99,9 +120,7 @@ Unit* PartyMemberToHeal::Calculate()
                     player->GetDistance2d(bot) <= sPlayerbotAIConfig.HealDistance && player->IsInWorld() &&
                     player->GetMap() == bot->GetMap())
                     probeValue -= carrierPriority;
-                // delay Check player to here for better performance
-                if (probeValue < calc.minValue && Check(player))
-                    calc.probe(probeValue, player);
+                probe(probeValue, player);
             }
         }
 
@@ -112,29 +131,13 @@ Unit* PartyMemberToHeal::Calculate()
             float probeValue = 100.0f;
             if (isRaid || health < sPlayerbotAIConfig.MediumHealth)
                 probeValue = health + 30.0f;
-            // delay Check pet to here for better performance
-            if (probeValue < calc.minValue && Check(pet))
-            {
-                calc.probe(probeValue, pet);
-            }
-        }
-
-        Unit* charm = player->GetCharm();
-        if (charm && charm->IsAlive())
-        {
-            float health = charm->GetHealthPct();
-            float probeValue = 100.0f;
-            if (isRaid || health < sPlayerbotAIConfig.MediumHealth)
-                probeValue = health + 30.0f;
-            // delay Check charm to here for better performance
-            if (probeValue < calc.minValue && Check(charm))
-            {
-                calc.probe(probeValue, charm);
-            }
+            probe(probeValue, pet);
         }
     }
-    return static_cast<Unit*>(calc.param);
+    return static_cast<Unit*>(calc.param ? calc.param : lastResort.param);
 }
+
+bool PartyMemberToHeal::IsLastResort(Unit* unit) { return CannotBeHealed(unit); }
 
 bool PartyMemberToHeal::Check(Unit* player)
 {
@@ -144,6 +147,14 @@ bool PartyMemberToHeal::Check(Unit* player)
     return player->GetMapId() == bot->GetMapId() && !player->IsCharmed() &&
            bot->GetDistance2d(player) < sPlayerbotAIConfig.HealDistance * 2 && bot->IsWithinLOSInMap(player);
 }
+
+bool PartyMemberToShield::Check(Unit* player)
+{
+    return PartyMemberToHeal::Check(player) &&
+           !botAI->HasAnyAuraOf(player, "weakened soul", "power word: shield", nullptr);
+}
+
+bool PartyMemberToShield::IsLastResort(Unit* /*unit*/) { return false; }
 
 Unit* HealerLowMana::Calculate()
 {
@@ -173,44 +184,29 @@ Unit* HealerLowMana::Calculate()
 
 Unit* PartyMemberToProtect::Calculate()
 {
-    return nullptr;
     Group* group = bot->GetGroup();
     if (!group)
         return nullptr;
 
-    std::vector<Unit*> needProtect;
+    constexpr float protectHealthPct = 30.0f;
+    MinValueCalculator calc(protectHealthPct);
 
-    GuidVector attackers = botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->Get();
-    for (GuidVector::iterator i = attackers.begin(); i != attackers.end(); ++i)
+    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
     {
-        Unit* unit = botAI->GetUnit(*i);
-        if (!unit)
+        Player* player = gref->GetSource();
+        if (!player || player == bot)
+            continue;
+        if (player->IsGameMaster() || !player->IsAlive())
+            continue;
+        if (player->HasAura(BG_WS_SPELL_WARSONG_FLAG) || player->HasAura(BG_WS_SPELL_SILVERWING_FLAG) ||
+            player->HasAura(BG_EY_NETHERSTORM_FLAG_SPELL))
             continue;
 
-        Unit* pVictim = unit->GetVictim();
-        if (!pVictim || !pVictim->IsPlayer())
-            continue;
-
-        if (pVictim == bot)
-            continue;
-
-        float attackDistance = 30.0f;
-        if (ServerFacade::instance().GetDistance2d(pVictim, unit) > attackDistance)
-            continue;
-
-        if (PlayerbotAI::IsTank((Player*)pVictim) && pVictim->GetHealthPct() > 10)
-            continue;
-        else if (pVictim->GetHealthPct() > 30)
-            continue;
-
-        if (find(needProtect.begin(), needProtect.end(), pVictim) == needProtect.end())
-            needProtect.push_back(pVictim);
+        float health = player->GetHealthPct();
+        if (health < calc.minValue && player->IsInMap(bot) && !player->getAttackers().empty() &&
+            !PlayerbotAI::IsTank(player) && Check(player))
+            calc.probe(health, player);
     }
 
-    if (needProtect.empty())
-        return nullptr;
-
-    sort(needProtect.begin(), needProtect.end(), compareByHealth);
-
-    return needProtect[0];
+    return static_cast<Unit*>(calc.param);
 }

@@ -5,6 +5,7 @@
  */
 
 #include "TradeStatusAction.h"
+#include "AiObjectContext.h"
 #include "CraftValue.h"
 #include "Event.h"
 #include "GuildTaskMgr.h"
@@ -16,6 +17,7 @@
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
 #include "SetCraftAction.h"
+#include "TradeAction.h"
 
 bool TradeStatusAction::Execute(Event event)
 {
@@ -73,8 +75,9 @@ bool TradeStatusAction::Execute(Event event)
          trader->GetTradeData() && trader->GetTradeData()->IsAccepted()))
     {
         WorldPacket p;
-        uint32 status = 0;
-        p << status;
+        // The core counts an accept only when it echoes the partner's current offer version.
+        uint32 const offerVersion = trader->GetTradeData() ? trader->GetTradeData()->GetServerStateIndex() : 0;
+        p << offerVersion;
 
         uint32 discount = sRandomPlayerbotMgr.GetTradeDiscount(bot, trader);
         if (CheckTrade())
@@ -131,23 +134,37 @@ bool TradeStatusAction::Execute(Event event)
         BeginTrade();
         return true;
     }
+    else if (status == TRADE_STATUS_OPEN_WINDOW)
+    {
+        // The window is open now: place the items/gold the bot could not add
+        // when it initiated the trade (matching the client's trade-show replay).
+        if (TradeAction* tradeAction = dynamic_cast<TradeAction*>(botAI->GetAiObjectContext()->GetAction("trade")))
+            tradeAction->PlacePendingItems();
+        return true;
+    }
     return false;
 }
 
 void TradeStatusAction::BeginTrade()
 {
     Player* trader = bot->GetTrader();
-    if (!trader || (GET_PLAYERBOT_AI(trader) && !IsSelfBot(trader)))
+    if (!trader)
         return;
 
+    // The core only accepts CMSG_BEGIN_TRADE from the non-initiator side, and
+    // ignores gold, items, and accepts until the window is open, even in bot-to-bot trades.
     WorldPacket p;
     bot->GetSession()->HandleBeginTradeOpcode(p);
 
-    ListItemsVisitor visitor;
+    // The inventory listing is only meaningful for a real master.
+    if (GET_PLAYERBOT_AI(trader) && !IsSelfBot(trader))
+        return;
+
+    CollectItemsVisitor visitor;
     IterateItems(&visitor);
 
     botAI->TellMaster("=== Inventory ===");
-    TellItems(visitor.items, visitor.soulbound);
+    TellItems(visitor.items);
 
     if (sRandomPlayerbotMgr.IsRandomBot(bot))
     {

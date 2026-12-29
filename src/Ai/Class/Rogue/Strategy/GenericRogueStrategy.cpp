@@ -12,20 +12,10 @@ class GenericRogueStrategyActionNodeFactory : public NamedObjectFactory<ActionNo
 public:
     GenericRogueStrategyActionNodeFactory()
     {
-        creators["use deadly poison on off hand"] = &use_deadly_poison_on_off_hand;
         creators["kick"] = &kick;
     }
 
 private:
-    static ActionNode* use_deadly_poison_on_off_hand([[maybe_unused]] PlayerbotAI* botAI)
-    {
-        return new ActionNode(
-            "use deadly poison on off hand",
-            /*P*/ {},
-            /*A*/ { NextAction("use instant poison on off hand") },
-            /*C*/ {}
-        );
-    }
     static ActionNode* kick([[maybe_unused]] PlayerbotAI* botAI)
     {
         return new ActionNode(
@@ -50,7 +40,7 @@ void GenericRogueStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode(
             "main hand weapon no enchant",
             {
-                NextAction("use instant poison on main hand", ACTION_HIGH + 6)
+                NextAction("use best main hand poison", ACTION_HIGH + 6)
             }
         )
     );
@@ -58,7 +48,7 @@ void GenericRogueStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode(
             "off hand weapon no enchant",
             {
-                NextAction("use deadly poison on off hand", ACTION_HIGH + 5.5f)
+                NextAction("use best off hand poison", ACTION_HIGH + 5.5f)
             }
         )
     );

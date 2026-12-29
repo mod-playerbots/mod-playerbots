@@ -41,7 +41,9 @@ public:
 class RTSCSavedLocationValue : public ManualSetValue<WorldPosition>, public Qualified
 {
 public:
-    RTSCSavedLocationValue(PlayerbotAI* botAI, WorldPosition defaultvalue = WorldPosition(),
+    // Unset is map 0 at 0,0,0, which WorldPosition reads as false. WorldPosition() is on
+    // MAPID_INVALID, which it reads as set.
+    RTSCSavedLocationValue(PlayerbotAI* botAI, WorldPosition defaultvalue = WorldPosition(0, 0.0f, 0.0f),
                            std::string const name = "RTSC saved location")
         : ManualSetValue(botAI, defaultvalue, name){};
 
