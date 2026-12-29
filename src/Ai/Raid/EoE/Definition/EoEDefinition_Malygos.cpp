@@ -51,6 +51,20 @@ bool OnPlatform(Player* bot)
     return phase == MalygosPhase::P1 || phase == MalygosPhase::P2 || phase == MalygosPhase::Transition;
 }
 
+bool HealersKeepCombatMode(Player* bot) { return OnPlatform(bot) && !ViewOf(bot).speedKill; }
+
+bool HealerLeftCombatMode(Player* bot)
+{
+    return AiOf(bot)->GetState() == BOT_STATE_NON_COMBAT && bot->IsInCombat() && HealersKeepCombatMode(bot) &&
+           PlayerbotAI::IsHeal(bot);
+}
+
+bool EnterCombatMode(Player* bot)
+{
+    AiOf(bot)->ChangeEngine(BOT_STATE_COMBAT);
+    return true;
+}
+
 bool FightOnPlatform(RaidTankAction& act, Player* bot)
 {
     switch (ViewOf(bot).phase)
@@ -143,6 +157,8 @@ void DefineMalygos(EncounterBuilder& e)
     rows.Node("malygos", When(&OnPlatform), "malygos target", Tank(&FightOnPlatform), ACTION_RAID + 1);
     rows.Node("malygos", When(&OnPlatform), "malygos spellsteal", OnlyIf<RaidDoAction>(&OwesSteal, &StealHaste),
               ACTION_RAID + 2);
+    rows.Node("malygos healer left combat mode", When(&HealerLeftCombatMode), "malygos healer combat mode",
+              Do(&EnterCombatMode), ACTION_EMERGENCY + 4);
     rows.Node("malygos flank", When(&OwesFlank), "malygos position", Walk(&HoldMalygosSpot), ACTION_EMERGENCY + 1);
 
     rows.Node("malygos power spark", When(&AnyLiveSpark, 200), "malygos pull power spark",
@@ -171,6 +187,7 @@ void DefineMalygos(EncounterBuilder& e)
     e.Block("malygos", Role::Any, Rule<&InPhase<MalygosPhase::P1>>,
             Family::Flee | Family::RunAway | Family::Blink | Family::Disengage | Family::Follow);
     e.Block("malygos", Role::Dps, Rule<&InPhase<MalygosPhase::P1>>, Family::DropTarget | Family::DpsAssist);
+    e.Block("malygos", Role::Heal, Rule<&HealersKeepCombatMode>, Family::DropTarget);
     e.Block("malygos", Role::Any, Rule<&HasMalygos>, Family::Reach | Family::ReachHeal);
     e.Block("malygos", Role::Any, Rule<&MainTankWaits>, Family::Reach | Family::Charge);
     e.OwnMovement("malygos", Role::Any, Rule<&OffMainTank>, Family::ReachHeal,
