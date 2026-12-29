@@ -312,7 +312,7 @@ bool BwlNefarianKillCorruptedTotemAction::Execute(Event /*event*/)
 
 // Trash
 
-// The spread walks this far past the gap to the distance, because the Wyrmguard follows a step behind.
+// The Wyrmguard follows a step behind, so the tank walks this far past the gap.
 static constexpr float WYRMGUARD_SPREAD_MARGIN = 1.0f;
 // The next step starts this close to the end of the last one, so that the walk does not stop between them.
 static constexpr float WYRMGUARD_STEP_RENEW_DISTANCE = 0.8f;
@@ -379,15 +379,13 @@ bool BwlDeathTalonWyrmguardTankSpreadAction::Execute(Event /*event*/)
         IsWalkingWyrmguardStep(bot, AI_VALUE(LastMovement&, "last movement")))
         return false;
 
-    // The Wyrmguard follows the tank, so the tank walks as far as the Wyrmguards are short of the distance. An off-tank
-    // walks out to its own side, the others away from the nearest Wyrmguard.
+    // An off-tank walks out to its own side, the others away from the nearest Wyrmguard.
     float angle = other->GetAngle(bot);
     float side = 0.0f;
     bool const offTank = GetWyrmguardSideAngle(botAI, angle, &side);
     float const distance = WYRMGUARD_SPREAD_DISTANCE - wyrmguard->GetExactDist(other) + WYRMGUARD_SPREAD_MARGIN;
 
-    // An off-tank tries straight out and 45 degrees to each side, in mirrored order for slot 1 and 2. 90 degrees
-    // would take it back towards the foot or the raid.
+    // Mirrored for slot 1 and 2. 90 degrees would take an off-tank back towards the foot or the raid.
     float const diagonal = M_PI_4;
     std::vector<float> const offsets =
         offTank ? std::vector<float>{0.0f, side * diagonal, -side * diagonal}
@@ -447,8 +445,7 @@ bool BwlDeathTalonWyrmguardRangedMoveAwayAction::Execute(Event /*event*/)
     return target && MoveAwayFromWyrmguard(target, WYRMGUARD_SAFE_DISTANCE - bot->GetDistance2d(target));
 }
 
-// A tank with a Wyrmguard on it near the foot runs towards the raid. It runs forward while the pack is far behind and
-// backs up when the pack is close, until the Wyrmguards it holds are far enough from the foot of Ebonroc's ramp.
+// The tank runs forward while the pack is far behind and backs up when it is close.
 bool BwlDeathTalonWyrmguardPullBackAction::Execute(Event /*event*/)
 {
     Unit* wyrmguard = FindWyrmguardToPullBack(botAI);
@@ -571,8 +568,6 @@ bool BwlDeathTalonWyrmguardReleaseAction::Execute(Event /*event*/)
     return false;
 }
 
-// The two other owners wait on each side of the point where the pull back ends, so that the Wyrmguards
-// arrive within taunt reach of them and far from the healers and the DPS.
 bool BwlDeathTalonWyrmguardTakePositionAction::Execute(Event /*event*/)
 {
     Position station;

@@ -191,26 +191,22 @@ float DeathTalonWyrmguardTankMultiplier::GetValue(Action* action)
         IsWyrmguardTankHolding(botAI))
         return 0.0f;
 
-    // Tank face walks the tank back to the group and `stay` back to its spot, and the Wyrmguard follows it out of its
-    // distance.
+    // Tank face walks the tank to the group and `stay` to its spot, and the Wyrmguard follows it out of its distance.
     if ((dynamic_cast<TankFaceAction*>(action) || dynamic_cast<ReturnToStayPositionAction*>(action)) &&
         PlayerbotAI::IsTank(bot) && GetAssignedWyrmguard(botAI))
         return 0.0f;
 
-    // A tank that walks a Wyrmguard back uses no charge or reach towards the pack.
     if ((dynamic_cast<ReachTargetAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) &&
         PlayerbotAI::IsTank(bot) && FindWyrmguardToPullBack(botAI))
         return 0.0f;
 
-    // The main tank holds by the puller's hold point through the tag, so that follow, assist and reach do not take it
-    // to the pack before its Wyrmguard comes.
+    // These would take the main tank to the pack before its Wyrmguard comes.
     if ((dynamic_cast<FollowAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
          dynamic_cast<ReachTargetAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) &&
         !dynamic_cast<BwlDeathTalonWyrmguardWaitFollowAction*>(action) && IsWyrmguardMainTankWaiting(botAI))
         return 0.0f;
 
-    // Follow, tank assist, reach and the movement of other modules pull an off-tank away from its station.
-    // The movements that answer a direct command and the actions of this module are not stopped.
+    // Any movement, also of other modules, pulls an off-tank away from its station. Direct commands still pass.
     if (!(dynamic_cast<MovementAction*>(action) || dynamic_cast<CastReachTargetSpellAction*>(action)) ||
         dynamic_cast<BwlDeathTalonWyrmguardTakePositionAction*>(action) ||
         dynamic_cast<BwlDeathTalonWyrmguardTakeAction*>(action) || dynamic_cast<SummonAction*>(action) ||

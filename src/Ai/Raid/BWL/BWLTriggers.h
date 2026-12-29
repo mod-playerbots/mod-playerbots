@@ -183,7 +183,6 @@ public:
     bool IsActive() override;
 };
 
-// The main tank tells the leader what the pull waits for.
 class BwlDeathTalonWyrmguardEbonrocCallTrigger : public Trigger
 {
 public:
@@ -194,7 +193,6 @@ public:
     bool IsActive() override;
 };
 
-// A bot that waits is not at its wait point, or still moves.
 class BwlDeathTalonWyrmguardWaitFollowTrigger : public Trigger
 {
 public:

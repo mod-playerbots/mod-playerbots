@@ -99,7 +99,7 @@ public:
 
 // Trash
 
-// Keeps the state of the pack fight. It fails on purpose, so it takes no tick from the bot.
+// It fails on purpose, so it takes no tick from the bot.
 class BwlDeathTalonWyrmguardTrackAction : public Action
 {
 public:
@@ -124,7 +124,8 @@ public:
 class BwlDeathTalonWyrmguardHoldSelectAction : public Action
 {
 public:
-    BwlDeathTalonWyrmguardHoldSelectAction(PlayerbotAI* botAI) : Action(botAI, "bwl death talon wyrmguard hold select") {}
+    BwlDeathTalonWyrmguardHoldSelectAction(PlayerbotAI* botAI)
+        : Action(botAI, "bwl death talon wyrmguard hold select") {}
     bool Execute(Event event) override;
 };
 
@@ -175,7 +176,6 @@ private:
     bool MoveAwayFromWyrmguard(Unit* wyrmguard, float distance);
 };
 
-// The main tank tells the leader what the pull waits for.
 class BwlDeathTalonWyrmguardEbonrocCallAction : public Action
 {
 public:
@@ -186,8 +186,7 @@ public:
     bool Execute(Event event) override;
 };
 
-// A follow of the leader that stops at a line, so other modules' follow suppressions stop it too; the follow holds of
-// this module leave it out.
+// A FollowAction, so that other modules' follow suppressions stop it too. The follow holds of this module leave it out.
 class BwlDeathTalonWyrmguardWaitFollowAction : public FollowAction
 {
 public:
@@ -199,7 +198,7 @@ public:
     bool isUseful() override;
 };
 
-// A direct command releases the bot from its station, wait point and follow hold. It fails on purpose, so the command still runs.
+// It fails on purpose, so the command still runs.
 class BwlDeathTalonWyrmguardReleaseAction : public Action
 {
 public:

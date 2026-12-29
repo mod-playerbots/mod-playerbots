@@ -12,7 +12,6 @@
 #include "Value.h"
 #include <vector>
 
-// The owner of each Wyrmguard in combat, from the tank value. Triggers, multipliers and target exclusions read it.
 class BwlWyrmguardOwnersValue : public CalculatedValue<std::vector<BlackwingLairHelpers::WyrmguardOwnerGuids>>
 {
 public:
@@ -29,7 +28,6 @@ protected:
     }
 };
 
-// The bot tanks in the module's order, the main tank first. The group scan is here and nowhere else.
 class BwlWyrmguardTanksValue : public CalculatedValue<std::vector<ObjectGuid>>
 {
 public:

@@ -43,14 +43,18 @@ public:
         creators["bwl nefarian corrupted totem"] = &RaidBwlTriggerContext::bwl_nefarian_corrupted_totem;
 
         creators["bwl death talon wyrmguard track"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_track;
-        creators["bwl death talon wyrmguard pull tagged"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_pull_tagged;
+        creators["bwl death talon wyrmguard pull tagged"] =
+            &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_pull_tagged;
         creators["bwl death talon wyrmguard mark"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_mark;
         creators["bwl death talon wyrmguard reset"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_reset;
-        creators["bwl death talon wyrmguard hold active"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_hold_active;
+        creators["bwl death talon wyrmguard hold active"] =
+            &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_hold_active;
         creators["bwl death talon wyrmguard take"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_take;
-        creators["bwl death talon wyrmguard tank spread"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_tank_spread;
+        creators["bwl death talon wyrmguard tank spread"] =
+            &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_tank_spread;
         creators["bwl death talon wyrmguard pull back"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_pull_back;
-        creators["bwl death talon wyrmguard take position"] = &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_take_position;
+        creators["bwl death talon wyrmguard take position"] =
+            &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_take_position;
         creators["bwl death talon wyrmguard wait follow"] =
             &RaidBwlTriggerContext::bwl_death_talon_wyrmguard_wait_follow;
         creators["bwl death talon wyrmguard ebonroc call"] =
@@ -84,18 +88,42 @@ private:
     static Trigger* bwl_nefarian_wild_magic(PlayerbotAI* botAI) { return new BwlNefarianWildMagicTrigger(botAI); }
     static Trigger* bwl_nefarian_positioning(PlayerbotAI* botAI) { return new BwlNefarianPositioningTrigger(botAI); }
     static Trigger* bwl_nefarian_corrupted_totem(PlayerbotAI* botAI) { return new BwlNefarianCorruptedTotemTrigger(botAI); }
-    static Trigger* bwl_death_talon_wyrmguard_track(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTrackTrigger(botAI); }
-    static Trigger* bwl_death_talon_wyrmguard_pull_tagged(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardPullTaggedTrigger(botAI); }
-    static Trigger* bwl_death_talon_wyrmguard_mark(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardMarkTrigger(botAI); }
+    static Trigger* bwl_death_talon_wyrmguard_track(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardTrackTrigger(botAI);
+    }
+    static Trigger* bwl_death_talon_wyrmguard_pull_tagged(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardPullTaggedTrigger(botAI);
+    }
+    static Trigger* bwl_death_talon_wyrmguard_mark(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardMarkTrigger(botAI);
+    }
     static Trigger* bwl_death_talon_wyrmguard_reset(PlayerbotAI* botAI)
     {
         return new BwlDeathTalonWyrmguardResetTrigger(botAI);
     }
-    static Trigger* bwl_death_talon_wyrmguard_hold_active(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardHoldActiveTrigger(botAI); }
-    static Trigger* bwl_death_talon_wyrmguard_take(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTakeTrigger(botAI); }
-    static Trigger* bwl_death_talon_wyrmguard_tank_spread(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTankSpreadTrigger(botAI); }
-    static Trigger* bwl_death_talon_wyrmguard_pull_back(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardPullBackTrigger(botAI); }
-    static Trigger* bwl_death_talon_wyrmguard_take_position(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTakePositionTrigger(botAI); }
+    static Trigger* bwl_death_talon_wyrmguard_hold_active(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardHoldActiveTrigger(botAI);
+    }
+    static Trigger* bwl_death_talon_wyrmguard_take(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardTakeTrigger(botAI);
+    }
+    static Trigger* bwl_death_talon_wyrmguard_tank_spread(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardTankSpreadTrigger(botAI);
+    }
+    static Trigger* bwl_death_talon_wyrmguard_pull_back(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardPullBackTrigger(botAI);
+    }
+    static Trigger* bwl_death_talon_wyrmguard_take_position(PlayerbotAI* botAI)
+    {
+        return new BwlDeathTalonWyrmguardTakePositionTrigger(botAI);
+    }
     static Trigger* bwl_death_talon_wyrmguard_wait_follow(PlayerbotAI* botAI)
     {
         return new BwlDeathTalonWyrmguardWaitFollowTrigger(botAI);
