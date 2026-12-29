@@ -1928,7 +1928,8 @@ bool NightbaneStackAwayFromRainOfBonesAction::Execute(Event /*event*/)
 }
 
 // Nightbane does not attack or cast as he goes to land. Allow bots to drop into their non-combat
-// engines so the player has flexibility to reposition the raid before he lands.
+// engines so the player has flexibility to reposition the raid before he lands. Most healers do so
+// only once the player moves away from them (KeepsHealerInCombat).
 bool NightbaneLeaveCombatForLandingAction::Execute(Event /*event*/)
 {
     StandDown(botAI);
