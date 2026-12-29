@@ -5,6 +5,7 @@
  */
 
 #include "PartyMemberSnaredTargetValue.h"
+#include "PaladinHelper.h"
 #include "PlayerbotAIAware.h"
 #include "Playerbots.h"
 #include <limits>
@@ -23,6 +24,9 @@ public:
             return false;
 
         if (unit->GetMapId() != botAI->GetBot()->GetMapId())
+            return false;
+
+        if (ai::paladin::HasAnyPaladinHandFromCaster(unit, botAI->GetBot()))
             return false;
 
         if (!botAI->GetBot()->IsWithinLOSInMap(unit))

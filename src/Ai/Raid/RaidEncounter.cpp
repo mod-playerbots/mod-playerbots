@@ -373,7 +373,7 @@ uint32 EncounterTriggerPassId(PlayerbotAI* botAI)
 // object, so with the default interval of 1 it would check each throttled trigger on every tick.
 EncounterGatedTrigger::EncounterGatedTrigger(PlayerbotAI* botAI, Trigger* inner, EncounterGate gate,
                                              uint32 encounterId, bool (*where)(PlayerbotAI*))
-    : Trigger(botAI, inner ? inner->getName() : "trigger", inner ? inner->getCheckInterval() : 1),
+    : Trigger(botAI, inner ? inner->getName() : "trigger", inner ? inner->GetCheckInterval() : 1),
       _inner(inner),
       _gate(gate),
       _encounterId(encounterId),
@@ -718,8 +718,12 @@ void EncounterBuilder::AddRule(char const* name, RoleMask roles, Predicate predi
     uint32 const encounterId = _definition._encounterId;
     Predicate const where = _where;
     _definition._multipliers.push_back(
-        [name, roles, predicate, shared, gate, encounterId, where](PlayerbotAI* botAI) -> ::Multiplier*
-        { return new EncounterRuleMultiplier(botAI, name, shared, roles, predicate, gate, encounterId, where); });
+        [label = std::string(name), roles, predicate, shared, gate, encounterId,
+         where](PlayerbotAI* botAI) -> ::Multiplier*
+        {
+            return new EncounterRuleMultiplier(botAI, label.c_str(), shared, roles, predicate, gate, encounterId,
+                                               where);
+        });
 }
 
 void EncounterBuilder::HandWritten(FamilyMask families, EncounterDefinition::MultiplierCreator make, bool live)

@@ -16,6 +16,7 @@
 #include "AttackerWithoutAuraTargetValue.h"
 #include "AttackersValue.h"
 #include "AvailableLootValue.h"
+#include "BossTankHoldValue.h"
 #include "BudgetValues.h"
 #include "CcTargetValue.h"
 #include "ChatValue.h"
@@ -215,6 +216,7 @@ public:
         creators["threat"] = &ValueContext::threat;
 
         creators["balance"] = &ValueContext::balance;
+        creators["boss tank hold"] = &ValueContext::boss_tank_hold;
         creators["attackers"] = &ValueContext::attackers;
         creators["invalid target"] = &ValueContext::invalid_target;
         creators["combat"] = &ValueContext::combat;
@@ -366,6 +368,7 @@ private:
     static UntypedValue* formation(PlayerbotAI* botAI) { return new FormationValue(botAI); }
     static UntypedValue* invalid_target(PlayerbotAI* botAI) { return new InvalidTargetValue(botAI); }
     static UntypedValue* balance(PlayerbotAI* botAI) { return new BalancePercentValue(botAI); }
+    static UntypedValue* boss_tank_hold(PlayerbotAI* botAI) { return new BossTankHoldValue(botAI); }
     static UntypedValue* attackers(PlayerbotAI* botAI) { return new AttackersValue(botAI); }
 
     static UntypedValue* position(PlayerbotAI* botAI) { return new PositionValue(botAI); }

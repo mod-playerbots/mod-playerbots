@@ -163,8 +163,6 @@ bool MarkTargetWithCross(Player* bot, Unit* target);
 bool MarkTargetWithMoon(Player* bot, Unit* target);
 // For bots to set their RTI attack target to the specified icon.
 void SetRtiTarget(PlayerbotAI* botAI, std::string const& rtiName);
-// Also points "rti target" at the unit, for a fight that keeps the focus on one creature
-void SetRtiTarget(PlayerbotAI* botAI, std::string const& rtiName, Unit* target);
 // For clearing marks outside of combat and/or encounters so bots don't Leeroy on sight.
 bool ClearTargetIcon(Player* bot, uint8 iconId);
 // Clears the icon only if it is on one of the given entries (i.e., one marked by the strategy).
@@ -232,7 +230,7 @@ Position FindNearestPositionClearOfHazards(Player* bot, std::vector<Position> co
 Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius,
                                            HazardSweepCache* cache);
 // preferNear picks the closest spot inside the first ring that has one. accept runs after the collision
-// check, which can hand back the bot's own spot at a wall, so a caller that must move checks travel there.
+// check, which can hand back the bot's own spot at a wall. A caller that must move checks travel there.
 Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius,
                                            float distanceStep = 2.0f,
                                            float angleStep = static_cast<float>(M_PI) / 8.0f,
@@ -311,9 +309,36 @@ bool IsDownOrFeigning(Unit const* unit);
 
 // Action Class Checks for Multipliers
 
-// Major dps cooldowns, including Bloodlust. Primarily for use when it is desirable for bots to save
-// cooldowns for particular phases (or for the pull, e.g., until BOSS_ENGAGED_HEALTH_PCT).
+// Major dps cooldowns, including Bloodlust and Hysteria. Primarily for use when it is desirable for
+// bots to save cooldowns for particular phases (or for the pull, e.g., until
+// BOSS_ENGAGED_HEALTH_PCT).
 bool IsDpsCooldownAction(Player* bot, Action* action);
+struct BurstHoldState
+{
+    ObjectGuid boss;
+    uint32 sinceMs = 0;
+
+    void Reset()
+    {
+        boss.Clear();
+        sinceMs = 0;
+    }
+};
+// True once the boss's victim has been a tank of the bot's group, any tank, for dwellMs straight. A
+// caller that skips this call must Reset() the state, or a stale timer lets the next pull through.
+bool TankHasHeldBoss(Player* bot, Unit* boss, BurstHoldState& state, uint32 dwellMs);
+// Keep lust the shorter one, or the other cooldowns miss its haste.
+inline constexpr uint32 LUST_TANK_HOLD_MS = 3000;
+inline constexpr uint32 BURST_TANK_HOLD_MS = 5000;
+bool IsBossCreature(Unit* unit);
+// A boss on a vehicle, or one whose script never keeps a tank as its victim. The hold skips them.
+bool NoTankCanHoldBoss(Unit const* boss);
+// The bot's target. For Bloodlust and Hysteria, the main tank's boss when that target is no boss.
+Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers);
+// Call it in the OnTick of every strategy that holds burst. Without it the hold never releases.
+void TrackTankHold(PlayerbotAI* botAI);
+// True once a tank has held target long enough for the cooldown, or when no hold applies to it.
+bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers);
 // Blink and Disengage can break formations, send bots into hazards, and pull adds.
 bool IsBlinkOrDisengage(Player* bot, Action* action);
 // Killing Spree is a strong cooldown but in some cases needs to be disabled, primarily when
