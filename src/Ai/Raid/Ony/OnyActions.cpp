@@ -60,9 +60,7 @@ bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
     if (currentSpell->m_spellInfo->Id != 18392)
         return false;
 
-    Unit* unitTarget = currentSpell->m_targets.GetUnitTarget();
-    Player* target = unitTarget ? unitTarget->ToPlayer() : nullptr;
-    if (!target || target != bot)
+    if (currentSpell->m_targets.GetUnitTargetGUID() != bot->GetGUID())
         return false;
 
     // bot->Yell("Spreading out — I'm the Fireball target!", LANG_UNIVERSAL);
