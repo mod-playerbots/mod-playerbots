@@ -1868,6 +1868,17 @@ void PlayerbotsMgr::RemovePlayerBotData(ObjectGuid const& guid, bool is_AI)
     }
 }
 
+// A bot keeps its master as a Player*, and only the bots of sRandomPlayerbotMgr drop it when that player logs out.
+void PlayerbotsMgr::ForgetMaster(Player const* master)
+{
+    for (auto const& [guid, data] : _playerbotsAIMap)
+    {
+        PlayerbotAI* botAI = data->IsBotAI() ? dynamic_cast<PlayerbotAI*>(data) : nullptr;
+        if (botAI && botAI->GetMaster() == master)
+            botAI->SetMaster(nullptr);
+    }
+}
+
 PlayerbotAI* PlayerbotsMgr::GetPlayerbotAI(Player* player)
 {
     if (!(sPlayerbotAIConfig.Enabled) || !player)
