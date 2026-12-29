@@ -21,6 +21,7 @@
 #include "PullTriggers.h"
 #include "PvpTriggers.h"
 #include "RangeTriggers.h"
+#include "RitualOfSoulsTriggers.h"
 #include "RpgTriggers.h"
 #include "RtiTriggers.h"
 #include "StuckTriggers.h"
@@ -147,6 +148,7 @@ public:
 
         creators["no drink"] = &TriggerContext::no_drink;
         creators["no food"] = &TriggerContext::no_food;
+        creators["no ammo"] = &TriggerContext::no_ammo;
 
         creators["behind target"] = &TriggerContext::behind_target;
         creators["not behind target"] = &TriggerContext::not_behind_target;
@@ -253,6 +255,8 @@ public:
         creators["can use fishing bobber"] = &TriggerContext::can_use_fishing_bobber;
         creators["new pet"] = &TriggerContext::new_pet;
         creators["wait for attack safe distance"] = &TriggerContext::wait_for_attack_safe_distance;
+        creators["ritual of souls portal nearby"] = &TriggerContext::ritual_of_souls_portal_nearby;
+        creators["soulwell nearby"] = &TriggerContext::soulwell_nearby;
     }
 
 private:
@@ -308,6 +312,7 @@ private:
     static Trigger* not_facing_target(PlayerbotAI* botAI) { return new IsNotFacingTargetTrigger(botAI); }
     static Trigger* no_drink(PlayerbotAI* botAI) { return new NoDrinkTrigger(botAI); }
     static Trigger* no_food(PlayerbotAI* botAI) { return new NoFoodTrigger(botAI); }
+    static Trigger* no_ammo(PlayerbotAI* botAI) { return new NoAmmoTrigger(botAI); }
     static Trigger* LightAoe(PlayerbotAI* botAI) { return new LightAoeTrigger(botAI); }
     static Trigger* MediumAoe(PlayerbotAI* botAI) { return new MediumAoeTrigger(botAI); }
     static Trigger* HighAoe(PlayerbotAI* botAI) { return new HighAoeTrigger(botAI); }
@@ -470,6 +475,8 @@ private:
     static Trigger* can_use_fishing_bobber(PlayerbotAI* botAI) { return new CanUseFishingBobberTrigger(botAI); }
     static Trigger* new_pet(PlayerbotAI* botAI) { return new NewPetTrigger(botAI); }
     static Trigger* wait_for_attack_safe_distance(PlayerbotAI* botAI) { return new WaitForAttackSafeDistanceTrigger(botAI); }
+    static Trigger* ritual_of_souls_portal_nearby(PlayerbotAI* botAI) { return new RitualPortalNearbyTrigger(botAI); }
+    static Trigger* soulwell_nearby(PlayerbotAI* botAI) { return new SoulwellNearbyTrigger(botAI); }
 };
 
 #endif

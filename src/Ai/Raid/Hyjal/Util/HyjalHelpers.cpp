@@ -406,8 +406,7 @@ Player* GetInfernoTarget(Unit* anetheron)
     if (!inferno)
         return nullptr;
 
-    Unit* target = inferno->m_targets.GetUnitTarget();
-    return target ? target->ToPlayer() : nullptr;
+    return ObjectAccessor::GetPlayer(*anetheron, inferno->m_targets.GetUnitTargetGUID());
 }
 
 // Every living Towering Infernal, oldest first.
@@ -823,8 +822,7 @@ Player* GetAirBurstTarget(Unit* archimonde)
     if (!airBurst)
         return nullptr;
 
-    Unit* target = airBurst->m_targets.GetUnitTarget();
-    return target ? target->ToPlayer() : nullptr;
+    return ObjectAccessor::GetPlayer(*archimonde, airBurst->m_targets.GetUnitTargetGUID());
 }
 
 // A bot moves from Air Burst when it or Archimonde's tank is the target and it stands within
