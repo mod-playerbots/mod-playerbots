@@ -268,7 +268,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 return true;
             }
 
-            if (info.HasStatusPersisted(statusTravelDuration))
+            if (!bot->IsInFlight() && info.HasStatusPersisted(statusTravelDuration))
             {
                 info.ChangeToIdle();
                 return true;
@@ -287,7 +287,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 return true;
             }
 
-            if (info.HasStatusPersisted(statusTravelDuration))
+            if (!bot->IsInFlight() && info.HasStatusPersisted(statusTravelDuration))
             {
                 info.ChangeToIdle();
                 return true;

@@ -77,8 +77,6 @@ protected:
     /* FOR QUEST GIVER */
     // Time on one giver, walking and interacting, after which it is skipped until the next IDLE.
     const uint32 questGiverGiveUpTime = 60 * IN_MILLISECONDS;
-    // A longer pause (combat, eating) starts the timer over. A walk is also a pause, because isUseful()
-    // is false while the bot moves.
     const uint32 questGiverRetryGap = 30 * IN_MILLISECONDS;
 };
 
