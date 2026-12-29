@@ -30,7 +30,8 @@ struct RaidPredictedHit
     uint32 startMs = 0;
     // first damage to last
     uint32 durationMs = 0;
-    // per player, what is still to come of it, before resistance and damage taken modifiers
+    // Per player, what is still to come of it, before resistance and damage taken modifiers. Armor is never
+    // taken off here, so give a physical hit after armor.
     uint32 damage = 0;
     // damage read off the member's own health loss, so resistance and running cuts are already in it
     bool measured = false;
@@ -56,8 +57,8 @@ enum class RaidCover : uint8
     Tranquility,
 };
 
-// A cover goes up from this long before the first damage until this long after it: Aura Mastery and
-// Divine Guardian last 6 s, so either one cast in the window still runs past a 5 s hit's last tick.
+// A cover goes up from this long before the first damage until this long after it. Aura Mastery and
+// Divine Guardian last 6 s, so one cast in the window outlasts a 5 s hit.
 inline constexpr uint32 RAID_COVER_WINDOW_LEAD_MS = 1500;
 inline constexpr uint32 RAID_COVER_WINDOW_LATE_MS = 1000;
 // Covers are dealt once the hit would leave this many members under the floor
@@ -73,8 +74,8 @@ RaidCover GetRaidCover(PlayerbotAI* botAI, RaidDefensiveScope const& scope, Raid
 // The bot's own rank of it, 0 when it doesn't know it
 uint32 RaidCoverSpellId(PlayerbotAI* botAI, RaidCover cover);
 bool IsRaidCoverChannel(RaidCover cover);
-// After a cast went out: Divine Sacrifice comes off again once Divine Guardian is up, since under a hit
-// on everyone its 30% redirect drains the paladin.
+// After a cast went out: Divine Sacrifice comes off again once Divine Guardian is up. Under a hit on
+// everyone, its 30% redirect drains the paladin.
 void FinishRaidCover(PlayerbotAI* botAI, RaidCover cover);
 
 // The paladin is talented into Divine Guardian, so its Divine Sacrifice cuts damage to the whole raid
@@ -93,8 +94,8 @@ struct RaidPersonalPick
     explicit operator bool() const { return spellId || consumable; }
 };
 
-// The bot's own button for a hit that would leave it under the floor, from RAID_PERSONAL_LEAD_MS out: its
-// class defensive row, else on a lethal hit an immunity or a healthstone.
+// The bot's own button for a hit that would leave it under the floor, from RAID_PERSONAL_LEAD_MS out.
+// Its class defensive row comes first, then an immunity or a healthstone when the hit is lethal.
 RaidPersonalPick GetRaidPersonalDefensive(PlayerbotAI* botAI, RaidDefensiveScope const& scope,
                                           RaidPredictedHit const* hit);
 

@@ -25,8 +25,8 @@ constexpr uint32 SPELL_FORBEARANCE = 25771;
 // Avenging Wrath's 30 s marker, which locks Divine Protection the same way
 constexpr uint32 SPELL_AVENGING_WRATH_MARKER = 61987;
 
-// Cast and aura go by id: the name lookups behind HasAura and CanCastSpell match the DBC string exactly,
-// and "anti magic shell" is not "Anti-Magic Shell". No bubbles, a paladin under Divine Shield holds nothing.
+// Cast and aura go by id. HasAura and CanCastSpell match a name to the DBC string exactly, and
+// "anti magic shell" is not "Anti-Magic Shell". No bubbles, a paladin under Divine Shield holds nothing.
 struct TankDefensive
 {
     uint8 playerClass;
@@ -53,8 +53,8 @@ std::array<TankDefensive, 11> const TANK_DEFENSIVES = { {
     { CLASS_DEATH_KNIGHT, "vampiric blood", 55233, false, 10000, 0, true },       //  60s
     { CLASS_DEATH_KNIGHT, "icebound fortitude", 48792, false, 12000, 30, true },  // 120s
     { CLASS_SHAMAN, "shamanistic rage", 30823, false, 15000, 30, false },         //  60s
-    // Cloak cuts the chance a spell lands by 90% rather than the damage, and area damage rolls to hit
-    // too, so it dodges most of a magic AoE and nothing of a physical one
+    // Cloak cuts the chance a spell lands by 90% rather than the damage. Area damage rolls to hit too,
+    // so Cloak dodges most of a magic AoE and nothing of a physical one.
     { CLASS_ROGUE, "cloak of shadows", 31224, true, 5000, 90, false },            //  90s
 } };
 
@@ -89,8 +89,9 @@ bool RunesReady(Player* bot, SpellInfo const* info, uint32 withinMs)
 
     return shortBy <= death;
 }
+}  // namespace
 
-bool CanPayDefensive(Player* bot, uint32 spellId, uint32 withinMs = 0)
+bool CanPayDefensive(Player* bot, uint32 spellId, uint32 withinMs)
 {
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
     if (!info || bot->GetCommandStatus(CHEAT_POWER) || info->PowerType == POWER_HEALTH ||
@@ -103,6 +104,9 @@ bool CanPayDefensive(Player* bot, uint32 spellId, uint32 withinMs = 0)
     return withinMs || info->CalcPowerCost(bot, info->GetSchoolMask()) <=
                            static_cast<int32>(bot->GetPower(Powers(info->PowerType)));
 }
+
+namespace
+{
 
 uint32 CoverMs(TankDefensive const& entry, uint32 needMs)
 {

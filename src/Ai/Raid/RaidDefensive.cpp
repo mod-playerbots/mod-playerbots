@@ -142,24 +142,20 @@ float ExpectedDamage(Player* member, RaidPredictedHit const& hit)
     if (hit.measured)
         return static_cast<float>(hit.damage);
 
-    float const resist = Unit::GetEffectiveResistChance(nullptr, hit.school, member, nullptr, hit.casterLevel);
+    // the core reads armor as the resistance to a physical hit, which takes off far too much
+    float const resist = (hit.school & SPELL_SCHOOL_MASK_NORMAL)
+                             ? 0.0f
+                             : Unit::GetEffectiveResistChance(nullptr, hit.school, member, nullptr, hit.casterLevel);
     float const taken = member->GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, hit.school);
     return static_cast<float>(hit.damage) * std::max(0.0f, 1.0f - resist) * taken;
 }
+
+bool IsMagic(RaidPredictedHit const& hit) { return (hit.school & SPELL_SCHOOL_MASK_MAGIC) != 0; }
 
 bool EndsUnderFloor(Player* member, float expected)
 {
     float const floor = member->GetMaxHealth() * RAID_DEFENSIVE_FLOOR_PCT / 100.0f;
     return static_cast<float>(member->GetHealth()) - expected < floor;
-}
-
-bool CanPay(Player* caster, SpellInfo const* info)
-{
-    if (info->PowerType >= MAX_POWERS || info->PowerType == POWER_RUNE)
-        return true;
-
-    return static_cast<int32>(caster->GetPower(Powers(info->PowerType))) >=
-           info->CalcPowerCost(caster, info->GetSchoolMask());
 }
 
 uint32 ResistAuraOf(SpellSchoolMask school)
@@ -185,8 +181,8 @@ uint32 CoverSpellId(Player* member, CoverSpec const& spec)
     return memberAI ? memberAI->GetAiObjectContext()->GetValue<uint32>("spell id", spec.name)->Get() : 0;
 }
 
-// Could cast the cover from where it stands, skipping CanCastSpell: a healer mid heal fails it, and the
-// encounter can still break that heal inside the window
+// Could cast the cover from where it stands. Skips CanCastSpell, which fails a healer mid heal: the
+// encounter can still break that heal inside the window.
 bool CoverReady(Player* member, CoverSpec const& spec, RaidPredictedHit const& hit,
                 std::vector<Player*> const& members)
 {
@@ -195,7 +191,7 @@ bool CoverReady(Player* member, CoverSpec const& spec, RaidPredictedHit const& h
 
     uint32 const spellId = CoverSpellId(member, spec);
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || member->GetSpellHistory()->HasCooldown(spellId) || !CanPay(member, info) ||
+    if (!info || member->GetSpellHistory()->HasCooldown(spellId) || !CanPayDefensive(member, spellId) ||
         info->CheckShapeshift(member->GetShapeshiftForm()) != SPELL_CAST_OK)
         return false;
 
@@ -213,6 +209,9 @@ bool CoverReady(Player* member, CoverSpec const& spec, RaidPredictedHit const& h
             return RaidHasDivineGuardian(member) && member->GetHealthPct() >= SACRIFICE_MIN_PCT;
         case RaidCover::AntiMagicZone:
         {
+            if (!IsMagic(hit))
+                return false;
+
             SpellInfo const* zone = sSpellMgr->GetSpellInfo(SPELL_ANTI_MAGIC_ZONE_AURA);
             float const radius = zone ? zone->Effects[EFFECT_0].CalcRadius() : 0.0f;
             uint32 const inside = static_cast<uint32>(std::count_if(
@@ -239,15 +238,35 @@ void Deal(Player* bot, DefensiveState& state, RaidPredictedHit const& hit, uint3
 
     state.retryMs = now + DEAL_RETRY_MS;
     std::vector<Player*> const members = MembersInInstance(bot);
-    auto const hurt = [&hit](Player* member) { return EndsUnderFloor(member, ExpectedDamage(member, hit)); };
-    uint32 const under = static_cast<uint32>(std::count_if(members.begin(), members.end(), hurt));
-    if (under < RAID_COVER_MIN_UNDER)
-        return;
+    if (!state.dealt)
+    {
+        auto const hurt = [&hit](Player* member) { return EndsUnderFloor(member, ExpectedDamage(member, hit)); };
+        uint32 const under = static_cast<uint32>(std::count_if(members.begin(), members.end(), hurt));
+        if (under < RAID_COVER_MIN_UNDER)
+            return;
 
-    state.dealt = true;
+        state.dealt = true;
+    }
+
+    // A holder who died, left or can't cast it anymore gives the slot up. On cooldown means it was cast.
     std::vector<ObjectGuid> taken;
     for (size_t i = 0; i < COVER_COUNT; ++i)
     {
+        ObjectGuid& holder = state.holder[i];
+        auto const it = std::find_if(members.begin(), members.end(),
+                                     [&holder](Player* member) { return member->GetGUID() == holder; });
+        if (it != members.end() && (CoverReady(*it, COVERS[i], hit, members) ||
+                                    (*it)->GetSpellHistory()->HasCooldown(CoverSpellId(*it, COVERS[i]))))
+            taken.push_back(holder);
+        else
+            holder = ObjectGuid::Empty;
+    }
+
+    for (size_t i = 0; i < COVER_COUNT; ++i)
+    {
+        if (!state.holder[i].IsEmpty())
+            continue;
+
         CoverSpec const& spec = COVERS[i];
         Player* best = nullptr;
         for (Player* member : members)
@@ -327,29 +346,29 @@ bool HealthstoneReady(PlayerbotAI* botAI)
     return !items.empty() && !ItemCoolingDown(bot, items.front());
 }
 
-bool PersonalRunning(Player* bot)
+bool PersonalRunning(Player* bot, RaidPredictedHit const& hit)
 {
-    for (uint32 const spellId :
-         {SPELL_ANTI_MAGIC_SHELL, SPELL_CLOAK_OF_SHADOWS, SPELL_DISPERSION, SPELL_ICE_BLOCK, SPELL_DIVINE_SHIELD})
-        if (bot->HasAura(spellId))
-            return true;
+    if (IsMagic(hit) && (bot->HasAura(SPELL_ANTI_MAGIC_SHELL) || bot->HasAura(SPELL_CLOAK_OF_SHADOWS)))
+        return true;
 
-    return false;
+    return bot->HasAura(SPELL_DISPERSION) || bot->HasAura(SPELL_ICE_BLOCK) || bot->HasAura(SPELL_DIVINE_SHIELD);
 }
 
 uint32 Castable(PlayerbotAI* botAI, uint32 spellId)
 {
     Player* bot = botAI->GetBot();
-    return spellId && bot->HasSpell(spellId) && botAI->CanCastSpell(spellId, bot) ? spellId : 0;
+    return spellId && bot->HasSpell(spellId) && CanPayDefensive(bot, spellId) && botAI->CanCastSpell(spellId, bot)
+               ? spellId
+               : 0;
 }
 
-// Not Castable: that fails on the GCD, and Divine Protection is off it, so it would take the pick and
+// Not Castable: that fails on the GCD. Divine Protection is off the GCD, so it would take the pick and
 // its Forbearance would lock the shield out. The action stops a cast, and on the GCD the trigger retries.
 uint32 ImmunityReady(Player* bot, uint32 spellId)
 {
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
     if (!info || !bot->HasSpell(spellId) || bot->GetSpellHistory()->HasCooldown(spellId) ||
-        (info->ExcludeCasterAuraSpell && bot->HasAura(info->ExcludeCasterAuraSpell)))
+        !CanPayDefensive(bot, spellId) || (info->ExcludeCasterAuraSpell && bot->HasAura(info->ExcludeCasterAuraSpell)))
         return 0;
 
     if (info->PreventionType == SPELL_PREVENTION_TYPE_SILENCE && bot->HasUnitFlag(UNIT_FLAG_SILENCED))
@@ -369,7 +388,7 @@ RaidPersonalPick PickPersonal(PlayerbotAI* botAI, RaidPredictedHit const& hit)
     if (fromStart < -static_cast<int32>(RAID_PERSONAL_LEAD_MS) || fromStart > static_cast<int32>(hit.durationMs))
         return pick;
 
-    if (ChannelsRaidCover(bot) || PersonalRunning(bot))
+    if (ChannelsRaidCover(bot) || PersonalRunning(bot, hit))
         return pick;
 
     float const expected = ExpectedDamage(bot, hit);
@@ -398,8 +417,9 @@ RaidPersonalPick PickPersonal(PlayerbotAI* botAI, RaidPredictedHit const& hit)
     if (bot->getClass() == CLASS_PRIEST)
         pick.spellId = Castable(botAI, SPELL_DISPERSION);
 
-    if (!pick)
-        pick.spellId = Castable(botAI, EncounterHelpers::GetSelfImmunitySpell(bot));
+    uint32 const immunity = EncounterHelpers::GetSelfImmunitySpell(bot);
+    if (!pick && (IsMagic(hit) || immunity != SPELL_CLOAK_OF_SHADOWS))
+        pick.spellId = Castable(botAI, immunity);
 
     if (!pick && bot->GetHealthPct() <= HEALTHSTONE_MAX_PCT && HealthstoneReady(botAI))
         pick.consumable = "healthstone";
@@ -440,7 +460,8 @@ RaidCover GetRaidCover(PlayerbotAI* botAI, RaidDefensiveScope const& scope, Raid
         state->retryMs = 0;
     }
 
-    if (!state->dealt)
+    // Open slots are dealt again until the hit starts
+    if (!state->dealt || MsFrom(hit->startMs, now) < 0)
         Deal(bot, *state, *hit, now);
 
     RaidCover const cover = HeldBy(*state, bot);

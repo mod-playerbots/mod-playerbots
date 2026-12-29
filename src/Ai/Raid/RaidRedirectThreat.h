@@ -15,11 +15,8 @@ class Player;
 class PlayerbotAI;
 class Unit;
 
-// Left on the hunter by Misdirection (34477) and used up by the next 3 shots
-constexpr uint32 SPELL_MISDIRECTION_PROC = 35079;
-
 // Misdirection and Tricks of the Trade. An encounter only says which tank should own the threat and
-// which unit the charges are spent on.
+// which unit the hunter shoots while Misdirection is up.
 class RaidRedirectThreatAction : public AttackAction
 {
 public:

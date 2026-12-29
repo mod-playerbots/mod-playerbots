@@ -6,6 +6,7 @@
 
 #include "RaidRedirectThreat.h"
 
+#include "EncounterHelpers.h"
 #include "Group.h"
 #include "Playerbots.h"
 
@@ -27,9 +28,9 @@ bool RaidRedirectThreatAction::Execute(Event /*event*/)
     if (botAI->CanCastSpell("misdirection", tank))
         return botAI->CastSpell("misdirection", tank);
 
-    // Misdirection only moves the next three shots, so spend them on the dump target, not the rotation's pick
+    // The first attack starts the 4 s that move threat, so it goes on the dump target too
     Unit* dumpTarget = GetThreatDumpTarget();
-    if (dumpTarget && bot->HasAura(SPELL_MISDIRECTION_PROC) && botAI->CanCastSpell("steady shot", dumpTarget))
+    if (dumpTarget && EncounterHelpers::IsMisdirectionActive(bot) && botAI->CanCastSpell("steady shot", dumpTarget))
         return botAI->CastSpell("steady shot", dumpTarget);
 
     return false;
