@@ -91,7 +91,7 @@ public:
     virtual Unit* GetTarget();
     virtual Value<Unit*>* GetTargetValue();
     virtual std::string const GetTargetName() { return "self target"; }
-    void MakeVerbose() { verbose = true; }
+    void SetVerbose(bool inVerbose) { verbose = inVerbose; }
     void setRelevance(uint32 relevance1) { relevance = relevance1; };
     virtual float getRelevance() { return relevance; }
 

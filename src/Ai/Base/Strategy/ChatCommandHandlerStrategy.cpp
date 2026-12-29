@@ -6,21 +6,6 @@
 
 #include "ChatCommandHandlerStrategy.h"
 
-class ChatCommandActionNodeFactoryInternal : public NamedObjectFactory<ActionNode>
-{
-public:
-    ChatCommandActionNodeFactoryInternal() { creators["tank attack chat shortcut"] = &tank_attack_chat_shortcut; }
-
-private:
-    static ActionNode* tank_attack_chat_shortcut(PlayerbotAI* /*botAI*/)
-    {
-        return new ActionNode("tank attack chat shortcut",
-                              /*P*/ {},
-                              /*A*/ {},
-                              /*C*/ { NextAction("attack my target", 100.0f) });
-    }
-};
-
 // Commands where trigger name =/= action name.
 void ChatCommandHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
@@ -90,8 +75,6 @@ void ChatCommandHandlerStrategy::InitReactionTriggers(std::vector<TriggerNode*>&
 // Commands where trigger name == action name.
 ChatCommandHandlerStrategy::ChatCommandHandlerStrategy(PlayerbotAI* botAI) : PassThroughStrategy(botAI)
 {
-    actionNodeFactories.Add(new ChatCommandActionNodeFactoryInternal());
-
     supported.push_back("quests");
     supported.push_back("stats");
     supported.push_back("leave");
