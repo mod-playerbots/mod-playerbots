@@ -29,11 +29,6 @@ float BossNatureAspectHoldMultiplier::GetValue(Action* action)
     if (!competingAspects.count(action->getName()))
         return 1.0f;
 
-    // keep in step with BossNatureResistanceTrigger's gate, or the Wild cast and the Dragonhawk node
-    // trade the aspect slot every tick
-    Unit* boss = ai::buff::FindBossByName(botAI, _bossName);
-    if (!boss || !boss->IsAlive() || boss->IsFriendlyTo(bot))
-        return 1.0f;
-
-    return ai::buff::GetNatureResistanceHunter(botAI, bot) == bot ? 0.0f : 1.0f;
+    // same check as BossNatureResistanceTrigger, or Wild and Dragonhawk trade the aspect slot every tick
+    return ai::buff::HasNatureResistanceDuty(botAI, bot, _bossName) ? 0.0f : 1.0f;
 }

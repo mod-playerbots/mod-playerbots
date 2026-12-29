@@ -14,8 +14,8 @@
 class Action;
 class PlayerbotAI;
 
-// Holds the raid's Aspect of the Wild hunter in Wild while a nature damage boss is up, or its own aspect
-// nodes recast Dragonhawk on the next GCD. Every other hunter stays free to go Viper for mana.
+// Holds the raid's Aspect of the Wild hunter in Wild while a nature damage boss is up. Without it, its
+// own aspect nodes recast Dragonhawk on the next GCD. Every other hunter stays free to go Viper for mana.
 class BossNatureAspectHoldMultiplier : public Multiplier
 {
 public:
