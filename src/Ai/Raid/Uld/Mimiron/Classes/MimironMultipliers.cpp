@@ -7,7 +7,6 @@
 #include "MimironMultipliers.h"
 
 #include "AttackAction.h"
-#include "BurstCooldowns.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
 #include "FollowActions.h"

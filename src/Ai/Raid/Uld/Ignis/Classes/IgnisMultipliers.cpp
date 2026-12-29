@@ -7,7 +7,6 @@
 #include "IgnisMultipliers.h"
 
 #include "AttackAction.h"
-#include "BurstCooldowns.h"
 #include "ChooseTargetActions.h"
 #include "Creature.h"
 #include "EncounterHelpers.h"

@@ -398,7 +398,7 @@ bool RazorscaleKillTargetAction::Execute(Event /*event*/)
         return false;
 
     MarkTargetWithSkull(bot, target);
-    SetRtiTarget(botAI, "skull", target);
+    SetRtiTarget(botAI, "skull");
     return true;
 }
 

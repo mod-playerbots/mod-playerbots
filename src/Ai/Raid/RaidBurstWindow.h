@@ -16,7 +16,7 @@
 class Action;
 class PlayerbotAI;
 
-// What one encounter lets through the burst gate now; the default leaves only the base tank-hold gate.
+// What one encounter lets through now. With the default, only RaidTankHoldMultiplier still holds burst.
 // Lust is its own flag: one 10-minute raid cooldown, while personal cooldowns come back mid-fight.
 struct RaidBurstWindow
 {
@@ -24,8 +24,28 @@ struct RaidBurstWindow
     bool allowLust = true;
 };
 
+// Holds burst cooldowns until a tank has held the boss for a while. Needs
+// EncounterHelpers::TrackTankHold in the strategy's OnTick, without it the hold never releases.
+class RaidTankHoldMultiplier : public Multiplier
+{
+public:
+    RaidTankHoldMultiplier(PlayerbotAI* botAI);
+
+    float GetValue(Action* action) override;
+
+private:
+    struct Facts
+    {
+        bool burst = false;
+        bool lust = false;
+        bool buffsOthers = false;
+    };
+
+    RaidActionCache<Facts> _facts;
+};
+
 // Holds burst cooldowns to what window answers for the live encounter. One multiplier for every encounter,
-// so the IsBurstCooldownAction early-out runs once per action rather than once per boss.
+// so the IsDpsCooldownAction early-out runs once per action rather than once per boss.
 class RaidBurstWindowMultiplier : public Multiplier
 {
 public:
@@ -39,7 +59,7 @@ public:
 private:
     struct Facts
     {
-        bool burst = false;  // a burst cooldown, the priest's mana-return Shadowfiend aside
+        bool burst = false;
         bool lust = false;
     };
 

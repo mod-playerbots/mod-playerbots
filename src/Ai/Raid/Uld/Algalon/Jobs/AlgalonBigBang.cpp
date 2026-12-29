@@ -24,6 +24,7 @@
 #include "SharedDefines.h"
 #include "Spell.h"
 #include "Timer.h"
+#include "UldTankCall.h"
 
 using namespace EncounterHelpers;
 
@@ -256,7 +257,7 @@ void CallHumanSoak(Group* group, Creature* boss, AlgalonEncounterState& state)
     state.humanSoakCalled = true;
     uint32 const hitInMs = static_cast<uint32>(remaining);
     CallHumanTankDefensive(sender, soaker, ReadyTankDefensiveSpell(soaker, true, 0, hitInMs), hitInMs,
-                           "Big Bang hits you", 0);
+                           UldTankCallReason("uld_tank_call_big_bang", "Big Bang hits you"), 0);
 }
 
 Player* GetAlgalonRescueTarget(PlayerbotAI* botAI)

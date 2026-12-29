@@ -39,7 +39,7 @@ public:
     bool needCheck(uint32 now);
     // For a wrapper that must check as often as the trigger it holds. checkInterval is protected, and a base
     // pointer does not give access to it in another object.
-    [[nodiscard]] int32_t getCheckInterval() const { return checkInterval; }
+    [[nodiscard]] int32_t GetCheckInterval() const { return checkInterval; }
 
 protected:
     int32_t checkInterval;

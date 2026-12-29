@@ -26,6 +26,7 @@
 #include "ThorimStands.h"
 #include "ThorimState.h"
 #include "Timer.h"
+#include "UldTankCall.h"
 
 namespace UldThorim
 {
@@ -66,7 +67,7 @@ void ThorimTickHumanTankCalls(ThorimEncounterState& state, PlayerbotAI* botAI)
     uint32 const spellId = ReadyTankDefensiveSpell(holder, true, 0, 0);
     if (spellId && holder->GetHealthPct() < ULDUAR_THORIM_HUMAN_CALL_LOW_PCT)
     {
-        CallHumanTankDefensive(bot, holder, spellId, 0, "you are low");
+        CallHumanTankDefensive(bot, holder, spellId, 0, UldTankCallReason("uld_tank_call_low", "you are low"));
         return;
     }
 
@@ -75,7 +76,8 @@ void ThorimTickHumanTankCalls(ThorimEncounterState& state, PlayerbotAI* botAI)
     uint32 const opener = opening ? ThorimLateHoldCallFor(holder) : 0;
     if (!state.humanCallTurnDone && opener)
         state.humanCallTurnDone = CallHumanTankDefensive(
-            bot, holder, opener, 0, "Thorim hits hard (" + std::to_string(stacks) + " stacks)");
+            bot, holder, opener, 0,
+            UldTankCallReason("uld_tank_call_thorim_stacks", "Thorim hits hard (%count stacks)", stacks));
 }
 
 namespace

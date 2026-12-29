@@ -13,7 +13,11 @@
 class Player;
 class PlayerbotAI;
 class Unit;
+
+namespace EncounterHelpers
+{
 struct BurstHoldState;
+}
 
 namespace UldVezax
 {
@@ -27,7 +31,7 @@ bool VezaxAnimusOffAnchor(PlayerbotAI* botAI);
 float VezaxMeleeHoldDistance(Player* bot, Unit* vezax);
 bool TryGetVezaxAnimusMeleeSpot(Player* bot, Unit* animus, Position& spot);
 
-bool IsVezaxAnimusSwitchDue(PlayerbotAI* botAI, Player* bot, BurstHoldState& tankHold);
+bool IsVezaxAnimusSwitchDue(PlayerbotAI* botAI, Player* bot, EncounterHelpers::BurstHoldState& tankHold);
 bool IsVezaxAnimusRedirectDue(PlayerbotAI* botAI, Player* bot);
 bool IsVezaxAnimusBringBackDue(Player* bot);
 bool IsVezaxAnimusMeleeSpotDue(PlayerbotAI* botAI, Player* bot);

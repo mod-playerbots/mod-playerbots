@@ -7,7 +7,6 @@
 #include "VezaxAnimus.h"
 
 #include "AiObjectContext.h"
-#include "BurstCooldowns.h"
 #include "EncounterHelpers.h"
 #include "Group.h"
 #include "Player.h"

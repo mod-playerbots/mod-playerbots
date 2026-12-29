@@ -50,6 +50,7 @@
 #include "Timer.h"
 #include "UldEncounterGate.h"
 #include "UldHardMode.h"
+#include "UldTankCall.h"
 #include "Unit.h"
 #include "Vehicle.h"
 #include "WorldSession.h"
@@ -124,7 +125,8 @@ void YoggSaronCallHumanNova(Player* sender, Player* human)
         return;
 
     CallHumanTankDefensive(sender, human, ReadyTankDefensiveSpell(human, false, 0, needMs), 0,
-                           "a Guardian next to you is about to explode");
+                           UldTankCallReason("uld_tank_call_guardian_nova",
+                                             "a Guardian next to you is about to explode"));
 }
 
 void YoggSaronCallHumanPile(PlayerbotAI* botAI, Player* human)
@@ -135,7 +137,9 @@ void YoggSaronCallHumanPile(PlayerbotAI* botAI, Player* human)
     Player* sender = botAI->GetBot();
     if (uint32 const saveButton = YoggSaronHumanSaveButton(botAI, human))
     {
-        CallHumanTankDefensive(sender, human, saveButton, 0, "Yogg is low and strong Guardians are on you");
+        CallHumanTankDefensive(
+            sender, human, saveButton, 0,
+            UldTankCallReason("uld_tank_call_yogg_low", "Yogg is low and strong Guardians are on you"));
         return;
     }
 
@@ -146,14 +150,17 @@ void YoggSaronCallHumanPile(PlayerbotAI* botAI, Player* human)
     uint32 const healed = YoggSaronPileHealedOn(human);
     if (healed >= ULDUAR_YOGG_SARON_BEACON_PILE_RESET_GUARDIANS)
     {
-        CallHumanTankDefensive(sender, human, spellId, 0,
-                               "the beacon healed " + std::to_string(healed) + " Guardians on you");
+        CallHumanTankDefensive(
+            sender, human, spellId, 0,
+            UldTankCallReason("uld_tank_call_beacon_heal", "the beacon healed %count Guardians on you", healed));
         return;
     }
 
     uint32 const pile = YoggSaronGuardiansOn(human);
     if (pile >= ULDUAR_YOGG_SARON_TANK_SWAP_MIN_GUARDIANS && human->GetHealthPct() < ULDUAR_YOGG_SARON_TANK_SWAP_PCT)
-        CallHumanTankDefensive(sender, human, spellId, 0, std::to_string(pile) + " Guardians on you and you are low");
+        CallHumanTankDefensive(
+            sender, human, spellId, 0,
+            UldTankCallReason("uld_tank_call_guardian_pile", "%count Guardians on you and you are low", pile));
 }
 
 void YoggSaronTickHumanTankCalls(YoggSaronEncounterState& state, PlayerbotAI* botAI)

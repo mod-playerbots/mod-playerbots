@@ -38,6 +38,7 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "Timer.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include <algorithm>
@@ -46,6 +47,7 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <unordered_set>
 
 namespace EncounterHelpers
 {
@@ -480,21 +482,6 @@ void SetRtiTarget(PlayerbotAI* botAI, std::string const& rtiName)
         rtiValue->Set(rtiName);
 }
 
-void SetRtiTarget(PlayerbotAI* botAI, std::string const& rtiName, Unit* target)
-{
-    if (!target)
-        return;
-
-    std::string currentRti = botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Get();
-    Unit* currentTarget = botAI->GetAiObjectContext()->GetValue<Unit*>("rti target")->Get();
-
-    if (currentRti != rtiName || currentTarget != target)
-    {
-        botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set(rtiName);
-        botAI->GetAiObjectContext()->GetValue<Unit*>("rti target")->Set(target);
-    }
-}
-
 bool ClearTargetIcon(Player* bot, uint8 iconId)
 {
     Group* group = bot->GetGroup();
@@ -785,16 +772,18 @@ Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle
 
     // Rings outward, so the first hit is the shortest walk. The path isn't checked: crossing a hazard to
     // get out of one still beats standing in it.
-    uint32 ringIndex = 0;
-    for (float distance = distanceStep; distance <= maxRadius; distance += distanceStep, ++ringIndex)
+    uint32 const ringCount = static_cast<uint32>(std::max(maxRadius, 0.0f) / distanceStep);
+    uint32 const angleCount = static_cast<uint32>(std::ceil(2.0f * static_cast<float>(M_PI) / angleStep));
+    for (uint32 ringIndex = 0; ringIndex < ringCount; ++ringIndex)
     {
+        float const distance = distanceStep * static_cast<float>(ringIndex + 1);
         Position best;
         float bestScore = 0.0f;
         bool found = false;
 
-        uint32 angleIndex = 0;
-        for (float angle = 0.0f; angle < 2.0f * static_cast<float>(M_PI); angle += angleStep, ++angleIndex)
+        for (uint32 angleIndex = 0; angleIndex < angleCount; ++angleIndex)
         {
+            float const angle = angleStep * static_cast<float>(angleIndex);
             float x = bot->GetPositionX() + distance * std::cos(angle);
             float y = bot->GetPositionY() + distance * std::sin(angle);
             float z = bot->GetPositionZ();
@@ -1107,6 +1096,9 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
         return true;
     }
 
+    if (botClass == CLASS_DEATH_KNIGHT && dynamic_cast<CastHysteriaAction*>(action)) // Same for Blood tanks
+        return true;
+
     if (!PlayerbotAI::IsDps(bot))
         return false;
 
@@ -1186,20 +1178,109 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
             break; // Priest =(
     }
 
-    if (isClassCooldown)
+    return isClassCooldown || dynamic_cast<CastArcaneTorrentAction*>(action) ||
+        dynamic_cast<CastBloodFuryAction*>(action) || dynamic_cast<CastBerserkingAction*>(action);
+}
+
+bool TankHasHeldBoss(Player* bot, Unit* boss, BurstHoldState& state, uint32 dwellMs)
+{
+    if (!bot || !boss)
+    {
+        state.Reset();
+        return false;
+    }
+
+    Group* group = bot->GetGroup();
+    if (!group)
+    {
+        state.Reset();
+        return false;
+    }
+
+    Unit* victim = boss->GetVictim();
+    Player* holder = victim ? victim->ToPlayer() : nullptr;
+    if (!holder || holder->GetGroup() != group || !PlayerbotAI::IsTank(holder))
+    {
+        state.Reset();
+        return false;
+    }
+
+    uint32 now = getMSTime();
+    if (state.boss != boss->GetGUID() || !state.sinceMs)
+    {
+        state.boss = boss->GetGUID();
+        state.sinceMs = now;
+    }
+
+    return getMSTimeDiff(state.sinceMs, now) >= dwellMs;
+}
+
+bool IsBossCreature(Unit* unit)
+{
+    Creature* creature = unit ? unit->ToCreature() : nullptr;
+    return creature && (creature->IsDungeonBoss() || creature->isWorldBoss());
+}
+
+bool NoTankCanHoldBoss(Unit const* boss)
+{
+    constexpr uint32 NPC_YOGG_SARON = 33288;
+    constexpr uint32 NPC_VX_001 = 33651;
+    constexpr uint32 NPC_BRAIN_OF_YOGG_SARON = 33890;
+    static std::unordered_set<uint32> const factionChampions = {
+        34441, 34444, 34445, 34447, 34448, 34449, 34450, 34451, 34453, 34454, 34455, 34456, 34458, 34459,
+        34460, 34461, 34463, 34465, 34466, 34467, 34468, 34469, 34470, 34471, 34472, 34473, 34474, 34475,
+    };
+
+    if (!boss)
+        return false;
+
+    uint32 const entry = boss->GetEntry();
+    return boss->GetVehicle() || entry == NPC_YOGG_SARON || entry == NPC_VX_001 ||
+        entry == NPC_BRAIN_OF_YOGG_SARON || factionChampions.count(entry);
+}
+
+Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers)
+{
+    Player* bot = botAI->GetBot();
+    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    Group* group = bot->GetGroup();
+    if (!buffsOthers || !group || IsBossCreature(target))
+        return target;
+
+    Player* mainTank = ObjectAccessor::GetPlayer(*bot, PlayerbotAI::GetMainTankGuid(group));
+    return mainTank ? mainTank->GetVictim() : target;
+}
+
+void TrackTankHold(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    BurstHoldState& state = botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
+    if (!bot->IsInCombat() || !bot->GetGroup())
+    {
+        state.Reset();
+        return;
+    }
+
+    bool const buffsOthers = bot->IsClass(CLASS_SHAMAN) || bot->IsClass(CLASS_DEATH_KNIGHT);
+    Unit* boss = GetBurstTarget(botAI, buffsOthers);
+    // On an add, the last boss stays tracked, or its wait starts over when the bot comes back to it.
+    if (!IsBossCreature(boss))
+        boss = ObjectAccessor::GetCreature(*bot, state.boss);
+
+    TankHasHeldBoss(bot, boss, state, 0);
+}
+
+bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers)
+{
+    Player* bot = botAI->GetBot();
+    if (!IsBossCreature(target) || !bot->GetGroup() || NoTankCanHoldBoss(target))
         return true;
 
-    switch (bot->getRace())
-    {
-        case RACE_BLOODELF:
-            return dynamic_cast<CastArcaneTorrentAction*>(action);
-        case RACE_ORC:
-            return dynamic_cast<CastBloodFuryAction*>(action);
-        case RACE_TROLL:
-            return dynamic_cast<CastBerserkingAction*>(action);
-        default:
-            return false;
-    }
+    BurstHoldState const& state =
+        botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
+    bool const held = state.boss == target->GetGUID() && state.sinceMs &&
+                      GetMSTimeDiffToNow(state.sinceMs) >= (isLust ? LUST_TANK_HOLD_MS : BURST_TANK_HOLD_MS);
+    return held || (!buffsOthers && PlayerbotAI::IsMainTank(bot));
 }
 
 bool IsBlinkOrDisengage(Player* bot, Action* action)

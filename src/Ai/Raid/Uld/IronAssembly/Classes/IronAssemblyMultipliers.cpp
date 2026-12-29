@@ -7,7 +7,6 @@
 #include "IronAssemblyMultipliers.h"
 
 #include "AttackAction.h"
-#include "BurstCooldowns.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
 #include "FollowActions.h"
@@ -64,13 +63,7 @@ float IronAssemblyHoldDpsCooldownsMultiplier::GetValue(Action* action)
     if (!IsIronAssemblyHardModeActive(botAI))
         return 1.0f;
 
-    std::string const name = action->getName();
-    if (IsManaReturnCooldown(bot, name))
-        return 1.0f;
-
-    bool const burst = IsDpsCooldownAction(bot, action) ||
-                       ((PlayerbotAI::IsDps(bot) || name == "hysteria") && IsBurstCooldownAction(name));
-    if (!burst)
+    if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
     if (!IronAssemblyFormationActive(botAI))
@@ -79,7 +72,7 @@ float IronAssemblyHoldDpsCooldownsMultiplier::GetValue(Action* action)
     if (IsSteelbreakerEmpowered(botAI))
         return 1.0f;
 
-    return IronAssemblyOpenerBurstAllowed(botAI, bot, name) ? 1.0f : 0.0f;
+    return IronAssemblyOpenerBurstAllowed(botAI, bot, action->getName()) ? 1.0f : 0.0f;
 }
 
 float IronAssemblyTauntGuardMultiplier::GetValue(Action* action)

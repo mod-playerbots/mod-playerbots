@@ -7,7 +7,6 @@
 #include "XT002Multipliers.h"
 
 #include "AttackAction.h"
-#include "BurstCooldowns.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
 #include "FollowActions.h"
@@ -51,7 +50,7 @@ float XT002BurstWindowMultiplier::GetValue(Action* action)
                                     {
                                         std::string const name = action->getName();
                                         Facts result;
-                                        result.burst = IsBurstCooldownAction(name) && !IsManaReturnCooldown(bot, name);
+                                        result.burst = IsDpsCooldownAction(bot, action);
                                         result.lust = name == "bloodlust" || name == "heroism";
                                         return result;
                                     });

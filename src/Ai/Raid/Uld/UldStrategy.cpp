@@ -6,7 +6,9 @@
 
 #include "UldStrategy.h"
 
+#include "EncounterHelpers.h"
 #include "Playerbots.h"
+#include "RaidBurstWindow.h"
 #include "Algalon.h"
 #include "UldDefinitions.h"
 #include "Mimiron.h"
@@ -26,6 +28,8 @@ void RaidUlduarStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValue
 
 void RaidUlduarStrategy::OnTick()
 {
+    EncounterHelpers::TrackTankHold(botAI);
+
     for (EncounterDefinition const* encounter : UldEncounterDefinitions())
         encounter->OnTick(botAI);
 }
@@ -63,6 +67,8 @@ void RaidUlduarStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
 void RaidUlduarStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
+    multipliers.push_back(new RaidTankHoldMultiplier(botAI));
+
     UldAlgalonDefinition().AddMultipliers(botAI, multipliers);
 
     UldXT002Definition().AddMultipliers(botAI, multipliers);

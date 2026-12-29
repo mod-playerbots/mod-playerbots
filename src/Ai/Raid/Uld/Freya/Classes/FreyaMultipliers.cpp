@@ -7,7 +7,6 @@
 #include "FreyaMultipliers.h"
 
 #include "AttackAction.h"
-#include "BurstCooldowns.h"
 #include "ChooseTargetActions.h"
 #include "DBCStores.h"
 #include "EncounterHelpers.h"

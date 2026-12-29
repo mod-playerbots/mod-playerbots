@@ -25,6 +25,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
+#include "UldTankCall.h"
 
 using namespace EncounterHelpers;
 
@@ -81,7 +82,10 @@ void CallHumanTankCut(Group* group, PlayerbotAI* botAI, Creature* boss, AlgalonE
 
     if (Player* sender = FindTracker(group))
         CallHumanTankDefensive(sender, holder, spellId, 0,
-                               std::strcmp(why, "window") ? "you are low" : "stars or meteors are hitting the raid");
+                               std::strcmp(why, "window")
+                                   ? UldTankCallReason("uld_tank_call_low", "you are low")
+                                   : UldTankCallReason("uld_tank_call_raid_hits",
+                                                       "stars or meteors are hitting the raid"));
 }
 
 AlgalonTankCut GetAlgalonTankCut(PlayerbotAI* botAI)

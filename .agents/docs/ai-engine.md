@@ -71,10 +71,11 @@ run between pulls.
 
 - `Node<T, A>` registers `T::Name` and `A::Name`; `Node("trigger", ..., "action", ...)` registers
   both names with the creators it gets. Neither has a `creators["name"]` entry.
-- `Node<T>("action", ...)` registers only the trigger: the action name must match a creator
-  registered elsewhere exactly.
-- A name passed to `Block`, `Exclusive` or `OwnMovement` must match the action's `getName()`, which
-  can differ from its registered name. A rule with a wrong name fails silently.
+- `Node<T>("action", ...)`, or a `Node` with a null action creator, registers only the trigger: the
+  action name must match a creator registered elsewhere exactly.
+- In `Block`, `Exclusive` and `OwnMovement`, `name` is only a label. The names in `names`,
+  `keepNames` and `movers` must match the action's `getName()`, which can differ from its
+  registered name. A rule with a wrong name fails silently.
 
 ## Wiring checklist
 

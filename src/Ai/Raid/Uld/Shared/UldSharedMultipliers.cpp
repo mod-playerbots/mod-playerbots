@@ -7,7 +7,6 @@
 #include "UldSharedMultipliers.h"
 
 #include "AttackAction.h"
-#include "BurstCooldowns.h"
 #include "CellImpl.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
@@ -166,7 +165,7 @@ float UlduarBurstWindowMultiplier::GetValue(Action* action)
     {
         std::string const name = action->getName();
         ActionFacts facts;
-        facts.burst = IsBurstCooldownAction(name) && !IsManaReturnCooldown(bot, name);
+        facts.burst = IsDpsCooldownAction(bot, action);
         facts.lust = name == "bloodlust" || name == "heroism";
         return facts;
     };

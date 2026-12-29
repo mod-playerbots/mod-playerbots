@@ -16,7 +16,7 @@
 class PlayerbotAI;
 
 // One bot paladin per wanted school (fire, frost, shadow), the generic nature hunter for Aspect of the
-// Wild; with none wanted the paladins go back to their own aura. Nothing resolves off the config's map.
+// Wild. With none wanted, the paladins go back to their own aura. Nothing resolves off the config's map.
 
 enum class RaidResistSchool : uint8
 {
@@ -46,8 +46,8 @@ struct RaidResistAuraConfig
     // fire goes to a paladin with Aura Mastery when it can: the cooldown doubles only its caster's own
     // aura. Null for never.
     bool (*fireWantsMastery)(PlayerbotAI* botAI);
-    // Same for frost. Once a school stops wanting it, its holder is elected again from scratch, so the
-    // Aura Mastery paladin hands it back and returns to its own aura.
+    // Same for frost. Once a school stops wanting it, its holder is elected again from scratch. The Aura
+    // Mastery paladin then hands it back and returns to its own aura.
     bool (*frostWantsMastery)(PlayerbotAI* botAI) = nullptr;
 };
 

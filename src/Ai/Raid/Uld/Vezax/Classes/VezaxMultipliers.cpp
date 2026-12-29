@@ -7,7 +7,6 @@
 #include "VezaxMultipliers.h"
 
 #include "AttackAction.h"
-#include "BurstCooldowns.h"
 #include "ChooseTargetActions.h"
 #include "EncounterHelpers.h"
 #include "FollowActions.h"
@@ -113,8 +112,8 @@ float VezaxBurstForAnimusMultiplier::GetValue(Action* action)
     std::string const& name = burstNames.Get(action, [this, action]
     {
         std::string const actionName = action->getName();
-        bool const held = IsBurstCooldownAction(actionName) && actionName != "bloodlust" && actionName != "heroism" &&
-                          !IsManaReturnCooldown(bot, actionName);
+        bool const held =
+            IsDpsCooldownAction(bot, action) && actionName != "bloodlust" && actionName != "heroism";
         return held ? actionName : std::string();
     });
 

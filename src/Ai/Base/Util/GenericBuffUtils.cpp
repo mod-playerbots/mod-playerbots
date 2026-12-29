@@ -12,6 +12,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "Playerbots.h"
 #include "SpellAuras.h"
 #include "SpellMgr.h"
 #include "Unit.h"
@@ -290,9 +291,6 @@ namespace ai::buff
 
     Unit* FindBossByName(PlayerbotAI* botAI, std::string const& bossName)
     {
-        if (bossName.empty())
-            return nullptr;
-
         for (ObjectGuid const& guid :
              botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get())
         {
@@ -332,25 +330,27 @@ namespace ai::buff
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member->getClass() != CLASS_HUNTER ||
-                member->GetMapId() != bot->GetMapId())
+            if (!member || !member->IsAlive() || member->getClass() != CLASS_HUNTER || !member->IsInMap(bot))
                 continue;
 
+            // Wild lands on every raid member in range, so only the member's own cast makes it the holder
             bool knows = false;
+            bool hasWild = false;
             for (uint32 rank : ranks)
-                if (member->HasActiveSpell(rank))
-                {
-                    knows = true;
-                    break;
-                }
+            {
+                knows = knows || member->HasActiveSpell(rank);
+                hasWild = hasWild || member->HasAura(rank, member->GetGUID());
+            }
 
             if (!knows)
                 continue;
 
+            // A real player can't be told to cast it, so they only count while they have it up
+            if (!hasWild && !GET_PLAYERBOT_AI(member))
+                continue;
+
             if (!firstCandidate)
                 firstCandidate = member;
-
-            bool const hasWild = botAI->HasAura("aspect of the wild", member);
 
             if (botAI->HasAura("aspect of the viper", member) || member->GetPowerPct(POWER_MANA) < viperManaPct)
             {
@@ -376,6 +376,16 @@ namespace ai::buff
             return firstEligible ? nullptr : staleHolder;
 
         return firstEligible ? firstEligible : firstCandidate;
+    }
+
+    bool HasNatureResistanceDuty(PlayerbotAI* botAI, Player* bot, std::string const& bossName)
+    {
+        // the pick first, it's cheaper than the boss search
+        if (!bot->IsInCombat() || GetNatureResistanceHunter(botAI, bot) != bot)
+            return false;
+
+        Unit* boss = FindBossByName(botAI, bossName);
+        return boss && boss->IsAlive() && boss->IsInCombat() && !boss->IsFriendlyTo(bot);
     }
 }
 
