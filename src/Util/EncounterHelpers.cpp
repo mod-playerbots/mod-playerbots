@@ -67,8 +67,13 @@ bool KeepsHealerInCombat(Player* bot)
         !PlayerbotAI::IsHeal(bot) || !IsEncounterInProgress(bot, bot->GetMapId()))
         return false;
 
+    // its wait starts again with every switch to the combat engine, so the healer would stop healing
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    if (botAI->HasStrategy("wait for attack", BOT_STATE_COMBAT))
+        return false;
+
     // only the non-combat engine follows, so a healer who loses the player or the fighters has to leave the other one
-    Player* master = GET_PLAYERBOT_AI(bot)->GetMaster();
+    Player* master = botAI->GetMaster();
     if (IsRealPlayer(master) && master->IsAlive() && bot->IsInMap(master))
     {
         float const reach = master->isMoving() ? sPlayerbotAIConfig.FarDistance : sPlayerbotAIConfig.HealDistance;
