@@ -14,10 +14,10 @@
 #include "Playerbots.h"
 #include "PullStrategy.h"
 #include "Strategy.h"
-#include "TankWarlockStrategy.h"
 #include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarlockTriggers.h"
+#include "WarlockValues.h"
 
 class WarlockStrategyFactoryInternal : public NamedObjectContext<Strategy>
 {
@@ -25,23 +25,23 @@ public:
     WarlockStrategyFactoryInternal()
     {
         creators["nc"] = &WarlockStrategyFactoryInternal::nc;
+        creators["ritualofsouls"] = &WarlockStrategyFactoryInternal::ritual_of_souls;
         creators["pull"] = &WarlockStrategyFactoryInternal::pull;
         creators["boost"] = &WarlockStrategyFactoryInternal::boost;
         creators["cc"] = &WarlockStrategyFactoryInternal::cc;
         creators["pet"] = &WarlockStrategyFactoryInternal::pet;
         creators["meta melee"] = &WarlockStrategyFactoryInternal::meta_melee_aoe;
-        creators["tank"] = &WarlockStrategyFactoryInternal::tank;
         creators["aoe"] = &WarlockStrategyFactoryInternal::aoe;
     }
 
 private:
     static Strategy* nc(PlayerbotAI* botAI) { return new GenericWarlockNonCombatStrategy(botAI); }
+    static Strategy* ritual_of_souls(PlayerbotAI* botAI) { return new WarlockRitualOfSoulsStrategy(botAI); }
     static Strategy* pull(PlayerbotAI* botAI) { return new PullStrategy(botAI, "shoot"); }
     static Strategy* boost(PlayerbotAI* botAI) { return new WarlockBoostStrategy(botAI); }
     static Strategy* cc(PlayerbotAI* botAI) { return new WarlockCcStrategy(botAI); }
     static Strategy* pet(PlayerbotAI* botAI) { return new WarlockPetStrategy(botAI); }
     static Strategy* meta_melee_aoe(PlayerbotAI* botAI) { return new MetaMeleeAoeStrategy(botAI); }
-    static Strategy* tank(PlayerbotAI* botAI) { return new TankWarlockStrategy(botAI); }
     static Strategy* aoe(PlayerbotAI* botAI) { return new AoEWarlockStrategy(botAI); }
 };
 
@@ -148,6 +148,7 @@ public:
         creators["no soul shard"] = &WarlockTriggerFactoryInternal::no_soul_shard;
         creators["too many soul shards"] = &WarlockTriggerFactoryInternal::too_many_soul_shards;
         creators["no healthstone"] = &WarlockTriggerFactoryInternal::HasHealthstone;
+        creators["group needs healthstones"] = &WarlockTriggerFactoryInternal::group_needs_healthstones;
         creators["no firestone"] = &WarlockTriggerFactoryInternal::HasFirestone;
         creators["no spellstone"] = &WarlockTriggerFactoryInternal::HasSpellstone;
         creators["no soulstone"] = &WarlockTriggerFactoryInternal::OutOfSoulstone;
@@ -196,6 +197,7 @@ private:
     static Trigger* no_soul_shard(PlayerbotAI* botAI) { return new OutOfSoulShardsTrigger(botAI); }
     static Trigger* too_many_soul_shards(PlayerbotAI* botAI) { return new TooManySoulShardsTrigger(botAI); }
     static Trigger* HasHealthstone(PlayerbotAI* botAI) { return new HasHealthstoneTrigger(botAI); }
+    static Trigger* group_needs_healthstones(PlayerbotAI* botAI) { return new RitualOfSoulsTrigger(botAI); }
     static Trigger* HasFirestone(PlayerbotAI* botAI) { return new HasFirestoneTrigger(botAI); }
     static Trigger* HasSpellstone(PlayerbotAI* botAI) { return new HasSpellstoneTrigger(botAI); }
     static Trigger* OutOfSoulstone(PlayerbotAI* botAI) { return new OutOfSoulstoneTrigger(botAI); }
@@ -249,6 +251,8 @@ public:
         creators["create soul shard"] = &WarlockAiObjectContextInternal::create_soul_shard;
         creators["destroy soul shard"] = &WarlockAiObjectContextInternal::destroy_soul_shard;
         creators["create healthstone"] = &WarlockAiObjectContextInternal::create_healthstone;
+        creators["ritual of souls"] = &WarlockAiObjectContextInternal::ritual_of_souls;
+        creators["ritual of souls command"] = &WarlockAiObjectContextInternal::ritual_of_souls_command;
         creators["create firestone"] = &WarlockAiObjectContextInternal::create_firestone;
         creators["create spellstone"] = &WarlockAiObjectContextInternal::create_spellstone;
         creators["create soulstone"] = &WarlockAiObjectContextInternal::create_soulstone;
@@ -299,8 +303,6 @@ public:
         creators["immolation aura"] = &WarlockAiObjectContextInternal::immolation_aura;
         creators["chaos bolt"] = &WarlockAiObjectContextInternal::chaos_bolt;
         creators["soulshatter"] = &WarlockAiObjectContextInternal::soulshatter;
-        creators["searing pain"] = WarlockAiObjectContextInternal::searing_pain;
-        creators["shadow ward"] = &WarlockAiObjectContextInternal::shadow_ward;
         creators["curse of agony"] = &WarlockAiObjectContextInternal::curse_of_agony;
         creators["curse of agony on attacker"] = &WarlockAiObjectContextInternal::curse_of_agony_on_attacker;
         creators["curse of the elements"] = &WarlockAiObjectContextInternal::curse_of_the_elements;
@@ -324,6 +326,8 @@ private:
     static Action* create_soul_shard(PlayerbotAI* botAI) { return new CreateSoulShardAction(botAI); }
     static Action* destroy_soul_shard(PlayerbotAI* botAI) { return new DestroySoulShardAction(botAI); }
     static Action* create_healthstone(PlayerbotAI* botAI) { return new CastCreateHealthstoneAction(botAI); }
+    static Action* ritual_of_souls(PlayerbotAI* botAI) { return new CastRitualOfSoulsAction(botAI); }
+    static Action* ritual_of_souls_command(PlayerbotAI* botAI) { return new RitualOfSoulsCommandAction(botAI); }
     static Action* create_firestone(PlayerbotAI* botAI) { return new CastCreateFirestoneAction(botAI); }
     static Action* create_spellstone(PlayerbotAI* botAI) { return new CastCreateSpellstoneAction(botAI); }
     static Action* create_soulstone(PlayerbotAI* botAI) { return new CastCreateSoulstoneAction(botAI); }
@@ -369,8 +373,6 @@ private:
     static Action* immolation_aura(PlayerbotAI* botAI) { return new CastImmolationAuraAction(botAI); }
     static Action* chaos_bolt(PlayerbotAI* botAI) { return new CastChaosBoltAction(botAI); }
     static Action* soulshatter(PlayerbotAI* botAI) { return new CastSoulshatterAction(botAI); }
-    static Action* searing_pain(PlayerbotAI* botAI) { return new CastSearingPainAction(botAI); }
-    static Action* shadow_ward(PlayerbotAI* botAI) { return new CastShadowWardAction(botAI); }
     static Action* curse_of_agony(PlayerbotAI* botAI) { return new CastCurseOfAgonyAction(botAI); }
     static Action* curse_of_agony_on_attacker(PlayerbotAI* botAI) { return new CastCurseOfAgonyOnAttackerAction(botAI); }
     static Action* curse_of_the_elements(PlayerbotAI* botAI) { return new CastCurseOfTheElementsAction(botAI); }
@@ -378,6 +380,21 @@ private:
     static Action* curse_of_exhaustion(PlayerbotAI* botAI) { return new CastCurseOfExhaustionAction(botAI); }
     static Action* curse_of_tongues(PlayerbotAI* botAI) { return new CastCurseOfTonguesAction(botAI); }
     static Action* curse_of_weakness(PlayerbotAI* botAI) { return new CastCurseOfWeaknessAction(botAI); }
+};
+
+class WarlockValueContextInternal : public NamedObjectContext<UntypedValue>
+{
+public:
+    WarlockValueContextInternal()
+    {
+        creators["should cast ritual of souls"] = &WarlockValueContextInternal::should_cast_ritual_of_souls;
+    }
+
+private:
+    static UntypedValue* should_cast_ritual_of_souls(PlayerbotAI* botAI)
+    {
+        return new ShouldCastRitualOfSoulsValue(botAI);
+    }
 };
 
 SharedNamedObjectContextList<Strategy> WarlockAiObjectContext::sharedStrategyContexts;
@@ -424,4 +441,5 @@ void WarlockAiObjectContext::BuildSharedTriggerContexts(SharedNamedObjectContext
 void WarlockAiObjectContext::BuildSharedValueContexts(SharedNamedObjectContextList<UntypedValue>& valueContexts)
 {
     AiObjectContext::BuildSharedValueContexts(valueContexts);
+    valueContexts.Add(new WarlockValueContextInternal());
 }

@@ -81,6 +81,7 @@
 #include "RTSCValues.h"
 #include "RandomBotUpdateValue.h"
 #include "RangeValues.h"
+#include "RitualOfSoulsValues.h"
 #include "RpgValues.h"
 #include "RtiTargetValue.h"
 #include "RtiValue.h"
@@ -194,6 +195,7 @@ public:
 
         creators["item count"] = &ValueContext::item_count;
         creators["inventory items"] = &ValueContext::inventory_item;
+        creators["ammo to load"] = &ValueContext::ammo_to_load;
 
         creators["spell id"] = &ValueContext::spell_id;
         creators["vehicle spell id"] = &ValueContext::vehicle_spell_id;
@@ -240,6 +242,8 @@ public:
         creators["random bot update"] = &ValueContext::random_bot_update_value;
         creators["nearest non bot players"] = &ValueContext::nearest_non_bot_players;
         creators["new player nearby"] = &ValueContext::new_player_nearby;
+        creators["ritual of souls portal"] = &ValueContext::ritual_of_souls_portal;
+        creators["ritual of souls soulwell"] = &ValueContext::ritual_of_souls_soulwell;
         creators["already seen players"] = &ValueContext::already_seen_players;
         creators["rpg target"] = &ValueContext::rpg_target;
         creators["ignore rpg target"] = &ValueContext::ignore_rpg_target;
@@ -361,6 +365,8 @@ private:
     static UntypedValue* collision(PlayerbotAI* botAI) { return new CollisionValue(botAI); }
     static UntypedValue* already_seen_players(PlayerbotAI* botAI) { return new AlreadySeenPlayersValue(botAI); }
     static UntypedValue* new_player_nearby(PlayerbotAI* botAI) { return new NewPlayerNearbyValue(botAI); }
+    static UntypedValue* ritual_of_souls_portal(PlayerbotAI* botAI) { return new RitualOfSoulsPortalValue(botAI); }
+    static UntypedValue* ritual_of_souls_soulwell(PlayerbotAI* botAI) { return new RitualOfSoulsSoulwellValue(botAI); }
     static UntypedValue* item_usage(PlayerbotAI* botAI) { return new ItemUsageValue(botAI); }
     static UntypedValue* item_upgrade(PlayerbotAI* botAI) { return new ItemUpgradeValue(botAI); }
     static UntypedValue* formation(PlayerbotAI* botAI) { return new FormationValue(botAI); }
@@ -386,6 +392,7 @@ private:
     static UntypedValue* vehicle_spell_id(PlayerbotAI* botAI) { return new VehicleSpellIdValue(botAI); }
     static UntypedValue* inventory_item(PlayerbotAI* botAI) { return new InventoryItemValue(botAI); }
     static UntypedValue* item_count(PlayerbotAI* botAI) { return new ItemCountValue(botAI); }
+    static UntypedValue* ammo_to_load(PlayerbotAI* botAI) { return new AmmoToLoadValue(botAI); }
     static UntypedValue* behind(PlayerbotAI* botAI) { return new IsBehindValue(botAI); }
     static UntypedValue* facing(PlayerbotAI* botAI) { return new IsFacingValue(botAI); }
     static UntypedValue* moving(PlayerbotAI* botAI) { return new IsMovingValue(botAI); }
