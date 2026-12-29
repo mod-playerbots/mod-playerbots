@@ -75,7 +75,7 @@ bool KeepsHealerInCombat(Player* bot)
 
     // only the non-combat engine follows, so a healer who loses the player or the fighters has to leave the other one
     Player* master = botAI->GetMaster();
-    if (IsRealPlayer(master) && master->IsAlive() && bot->IsInMap(master))
+    if (botAI->HasGameClientMaster() && master->IsAlive() && bot->IsInMap(master))
     {
         float const reach = master->isMoving() ? sPlayerbotAIConfig.FarDistance : sPlayerbotAIConfig.HealDistance;
         if (!bot->IsWithinDist(master, reach))
