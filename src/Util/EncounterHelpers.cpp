@@ -67,12 +67,14 @@ bool KeepsHealerInCombat(Player* bot)
         !PlayerbotAI::IsHeal(bot) || !IsEncounterInProgress(bot, bot->GetMapId()))
         return false;
 
-    // only the non-combat engine follows, so a healer has to leave the combat engine when the player walks off
-    // or when it sees no fighter
+    // only the non-combat engine follows, so a healer who loses the player or the fighters has to leave the other one
     Player* master = GET_PLAYERBOT_AI(bot)->GetMaster();
-    if (IsRealPlayer(master) && master->IsAlive() && bot->IsInMap(master) && master->isMoving() &&
-        !bot->IsWithinDist(master, sPlayerbotAIConfig.FarDistance))
-        return false;
+    if (IsRealPlayer(master) && master->IsAlive() && bot->IsInMap(master))
+    {
+        float const reach = master->isMoving() ? sPlayerbotAIConfig.FarDistance : sPlayerbotAIConfig.HealDistance;
+        if (!bot->IsWithinDist(master, reach))
+            return false;
+    }
 
     Group* group = bot->GetGroup();
     for (GroupReference* ref = group ? group->GetFirstMember() : nullptr; ref; ref = ref->next())
