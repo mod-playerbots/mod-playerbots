@@ -19,6 +19,7 @@ public:
 
     std::string const getName() override { return "wait for attack"; }
 
+    static bool CanWait(PlayerbotAI* botAI);
     static bool ShouldWait(PlayerbotAI* botAI);
     static uint8 GetWaitTime(PlayerbotAI* botAI);
     static float GetSafeDistance();

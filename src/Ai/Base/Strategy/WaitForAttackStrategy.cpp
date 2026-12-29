@@ -26,32 +26,34 @@ void WaitForAttackStrategy::InitMultipliers(std::vector<Multiplier*>& multiplier
     multipliers.push_back(new WaitForAttackMultiplier(botAI));
 }
 
+bool WaitForAttackStrategy::CanWait(PlayerbotAI* botAI)
+{
+    return botAI->HasStrategy("wait for attack", BOT_STATE_COMBAT) && botAI->GetBot()->GetGroup() &&
+        botAI->HasGameClientMaster();
+}
+
 bool WaitForAttackStrategy::ShouldWait(PlayerbotAI* botAI)
 {
-    if (botAI->HasStrategy("wait for attack", BOT_STATE_COMBAT))
+    if (!CanWait(botAI))
+        return false;
+
+    // Don't wait if the current target is an enemy player
+    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    if (target && target->IsPlayer())
+        return false;
+
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    time_t combatStartTime = context->GetValue<time_t>("combat start time")->Get();
+
+    if (botAI->GetState() == BOT_STATE_COMBAT)
     {
-        Player* bot = botAI->GetBot();
-        if (bot->GetGroup() && botAI->HasGameClientMaster())
+        if (combatStartTime == 0)
         {
-            // Don't wait if the current target is an enemy player
-            Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-            if (target && target->IsPlayer())
-                return false;
-
-            AiObjectContext* context = botAI->GetAiObjectContext();
-            time_t combatStartTime = context->GetValue<time_t>("combat start time")->Get();
-
-            if (botAI->GetState() == BOT_STATE_COMBAT)
-            {
-                if (combatStartTime == 0)
-                {
-                    combatStartTime = time(nullptr);
-                    context->GetValue<time_t>("combat start time")->Set(combatStartTime);
-                }
-
-                return time(nullptr) - combatStartTime < GetWaitTime(botAI);
-            }
+            combatStartTime = time(nullptr);
+            context->GetValue<time_t>("combat start time")->Set(combatStartTime);
         }
+
+        return time(nullptr) - combatStartTime < GetWaitTime(botAI);
     }
 
     return false;

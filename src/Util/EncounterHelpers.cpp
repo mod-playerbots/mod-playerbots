@@ -38,6 +38,7 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "WaitForAttackStrategy.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include <algorithm>
@@ -69,7 +70,7 @@ bool KeepsHealerInCombat(Player* bot)
 
     // its wait starts again with every switch to the combat engine, so the healer would stop healing
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (botAI->HasStrategy("wait for attack", BOT_STATE_COMBAT))
+    if (WaitForAttackStrategy::CanWait(botAI))
         return false;
 
     // only the non-combat engine follows, so a healer who loses the player or the fighters has to leave the other one
