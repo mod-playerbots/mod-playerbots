@@ -152,7 +152,7 @@ bool OwesSparkKill(Player* bot);
 bool KillPowerSpark(RaidTankAction& act, Player* bot);
 
 void UpdateThreatBrake(Player* bot);
-void ReleaseThreatBrake(Player* bot);
+void ForgetPull(Player* bot);
 bool BrakeVetoes(Player* bot, Action* action, RaidSplashCache& splash);
 bool TricksVetoes(Player* bot, Action* action, RaidSplashCache& splash);
 }

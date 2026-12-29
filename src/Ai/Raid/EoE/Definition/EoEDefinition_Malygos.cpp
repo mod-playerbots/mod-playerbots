@@ -122,7 +122,7 @@ void TickMalygos(PlayerbotAI* botAI)
 
 void EndMalygosFight(PlayerbotAI* botAI)
 {
-    ReleaseThreatBrake(botAI->GetBot());
+    ForgetPull(botAI->GetBot());
     EndSpeedKill(botAI->GetBot());
 }
 

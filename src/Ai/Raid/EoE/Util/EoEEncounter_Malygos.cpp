@@ -686,7 +686,14 @@ void UpdateThreatBrake(Player* bot)
         StateFor(bot).threatBrake.erase(bot->GetGUID());
 }
 
-void ReleaseThreatBrake(Player* bot) { StateFor(bot).threatBrake.clear(); }
+void ForgetPull(Player* bot)
+{
+    MalygosInstanceState& state = StateFor(bot);
+    state.phaseAt = 0;
+    state.phase = MalygosPhase::None;
+    state.layoutLatched = false;
+    state.threatBrake.clear();
+}
 
 bool BrakeVetoes(Player* bot, Action* action, RaidSplashCache& splash)
 {
