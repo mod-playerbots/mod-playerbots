@@ -336,6 +336,8 @@ protected:
     Player* NearestGroupMember(float dis = sPlayerbotAIConfig.SightDistance);
     float AverageGroupAngle(Unit* from, bool ranged = false, bool self = false);
     Position GetNearestPosition(std::vector<Position> const& positions);
+    float GetTurnDistance(Unit* target);
+    bool MoveRoundTarget(Unit* target, float angle1, float angle2);
     bool HasLastMove = false;
     std::chrono::steady_clock::time_point LastMoveTime;
     uint32 MoveInterval;
