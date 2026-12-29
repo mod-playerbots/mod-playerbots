@@ -29,7 +29,7 @@ void WaitForAttackStrategy::InitMultipliers(std::vector<Multiplier*>& multiplier
 bool WaitForAttackStrategy::CanWait(PlayerbotAI* botAI)
 {
     return botAI->HasStrategy("wait for attack", BOT_STATE_COMBAT) && botAI->GetBot()->GetGroup() &&
-        botAI->HasGameClientMaster();
+        botAI->HasGameClientMaster() && GetWaitTime(botAI) > 0;
 }
 
 bool WaitForAttackStrategy::ShouldWait(PlayerbotAI* botAI)
