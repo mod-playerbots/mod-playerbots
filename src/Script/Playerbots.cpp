@@ -131,6 +131,7 @@ public:
     PlayerbotsPlayerScript() : PlayerScript("PlayerbotsPlayerScript", {
         PLAYERHOOK_ON_LOGIN,
         PLAYERHOOK_ON_BEFORE_LOGOUT,
+        PLAYERHOOK_CAN_MARK_ACCOUNT_OFFLINE,
         PLAYERHOOK_ON_AFTER_UPDATE,
         PLAYERHOOK_ON_CREATURE_KILL_CREDIT,
         PLAYERHOOK_ON_BEFORE_PETITION_SIGN,
@@ -184,6 +185,18 @@ public:
         }
 
         sRandomPlayerbotMgr.OnPlayerLogout(player);
+
+        if (player->GetSession()->IsHeadless())
+            _headlessLoggingOut = player->GetGUID();
+    }
+
+    bool OnPlayerCanMarkAccountOffline(ObjectGuid guid, uint32 /*accountId*/) override
+    {
+        if (guid != _headlessLoggingOut)
+            return true;
+
+        _headlessLoggingOut.Clear();
+        return false;
     }
 
     void OnPlayerCreatureKillCredit(Player* player, Creature* killed) override
@@ -405,6 +418,9 @@ public:
         // otherwise apply bot XP multiplier.
         amount = static_cast<uint32>(std::round(static_cast<float>(amount) * sPlayerbotAIConfig.RandomBotXPRate));
     }
+
+private:
+    static inline thread_local ObjectGuid _headlessLoggingOut;
 };
 
 class PlayerbotsMiscScript : public MiscScript
