@@ -406,7 +406,9 @@ MalygosPhase GetMalygosPhase(Player* bot)
     uint32 const now = getMSTime();
     MalygosInstanceState& state = StateFor(bot);
     Unit* boss = GetMalygos(bot);
-    if (state.phase == MalygosPhase::P1 && boss && boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE))
+    bool const untouchable = boss && boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+    MalygosPhase const over = untouchable ? MalygosPhase::P1 : MalygosPhase::Transition;
+    if (boss && state.phase == over)
         ResetInstanceObjectList(state.creatures);
     else if (state.phaseAt && getMSTimeDiff(state.phaseAt, now) < EOE_PHASE_CACHE_MS)
         return state.phase;
@@ -416,7 +418,7 @@ MalygosPhase GetMalygosPhase(Player* bot)
         state.phase = MalygosPhase::None;
     else if (!FindCreatures(bot, NPC_NEXUS_LORD).empty() || !FindCreatures(bot, NPC_SCION_OF_ETERNITY).empty())
         state.phase = MalygosPhase::P2;
-    else if (boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE))
+    else if (untouchable)
         state.phase = MalygosPhase::Transition;
     else if (state.phase != MalygosPhase::P3)
         state.phase = AnyDrakeFlies(bot) ? MalygosPhase::P3 : MalygosPhase::P1;
