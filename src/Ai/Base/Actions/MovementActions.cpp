@@ -2194,6 +2194,24 @@ Position CombatFormationMoveAction::GetNearestPosition(std::vector<Position> con
     return result;
 }
 
+// The distance for GetNearPoint, which adds the target's combat reach.
+float CombatFormationMoveAction::GetTurnDistance(Unit* target)
+{
+    float const meleeRange = bot->GetMeleeRange(target);
+    float distance = bot->GetExactDist2d(target);
+
+    // The straight walk round the target cuts closer to it. Keep the distance of the point where the walk ends.
+    if (bot->isMoving())
+    {
+        float const endDistance = target->GetExactDist2d(AI_VALUE(LastMovement&, "last movement").lastMoveShort);
+        if (endDistance <= meleeRange)
+            distance = std::max(distance, endDistance);
+    }
+
+    // At less than half the melee range, the target moves backward.
+    return std::max(distance, meleeRange / 2) - target->GetCombatReach();
+}
+
 Player* CombatFormationMoveAction::NearestGroupMember(float dis)
 {
     float nearestDis = 10000.0f;
@@ -2251,9 +2269,7 @@ bool TankFaceAction::Execute(Event /*event*/)
     float goodAngle1 = Position::NormalizeOrientation(averageAngle + M_PI * 3 / 5);
     float goodAngle2 = Position::NormalizeOrientation(averageAngle - M_PI * 3 / 5);
 
-    // if dist < bot->GetMeleeRange(target) / 2, target will move backward
-    // GetNearPoint adds only the target's combat reach back.
-    float dist = std::max(bot->GetExactDist2d(target), bot->GetMeleeRange(target) / 2) - target->GetCombatReach();
+    float dist = GetTurnDistance(target);
     std::vector<Position> availablePos;
     float x, y, z;
     target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
@@ -2284,8 +2300,11 @@ bool TankFaceAction::Execute(Event /*event*/)
     if (availablePos.empty())
         return false;
     Position nearest = GetNearestPosition(availablePos);
+    // A duplicate means that the walk to this point goes on. Do not let "reach melee" replace it.
     return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
-                  false, true, MovementPriority::MOVEMENT_COMBAT);
+                  false, true, MovementPriority::MOVEMENT_COMBAT) ||
+           (bot->isMoving() &&
+            IsDuplicateMove(nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ()));
 }
 
 bool RearFlankAction::isUseful()
@@ -2541,8 +2560,7 @@ bool SetBehindTargetAction::Execute(Event /*event*/)
     float goodAngle1 = Position::NormalizeOrientation(target->GetOrientation() + M_PI * 3 / 5);
     float goodAngle2 = Position::NormalizeOrientation(target->GetOrientation() - M_PI * 3 / 5);
 
-    // GetNearPoint adds only the target's combat reach back.
-    float dist = std::max(bot->GetExactDist2d(target), bot->GetMeleeRange(target) / 2) - target->GetCombatReach();
+    float dist = GetTurnDistance(target);
     std::vector<Position> availablePos;
     float x, y, z;
     target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
@@ -2573,8 +2591,11 @@ bool SetBehindTargetAction::Execute(Event /*event*/)
     if (availablePos.empty())
         return false;
     Position nearest = GetNearestPosition(availablePos);
+    // A duplicate means that the walk to this point goes on. Do not let "reach melee" replace it.
     return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
-                  false, true, MovementPriority::MOVEMENT_COMBAT);
+                  false, true, MovementPriority::MOVEMENT_COMBAT) ||
+           (bot->isMoving() &&
+            IsDuplicateMove(nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ()));
 }
 
 bool MoveOutOfCollisionAction::Execute(Event /*event*/)
