@@ -194,6 +194,7 @@ public:
     bool EnableGreet;
     bool RandomBotSayWithoutMaster;
     bool AnnounceConsumableUse;
+    bool SilentByDefault;
 
     uint32 BroadcastChanceMaxValue;
 

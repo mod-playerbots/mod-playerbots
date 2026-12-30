@@ -57,6 +57,8 @@ bool EndGoTravelAction::Execute(Event /*event*/)
 {
     GoTravelInfo const& info = AI_VALUE(GoTravelInfo&, "go travel");
 
+    // Only a command starts a trip, so the arrival answers it.
+    PlayerbotAI::ReplyScope const reply(botAI, botAI->GetMaster() != bot);
     if (info.active)
         botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
             "go_travel_arrived", "Arrived at %destination", {{"%destination", info.name}}));

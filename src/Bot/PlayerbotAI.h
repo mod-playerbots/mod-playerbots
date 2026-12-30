@@ -357,13 +357,14 @@ class PacketHandlingHelper
 {
 public:
     void AddHandler(uint16 opcode, std::string const handler);
-    void Handle(ExternalEventHelper& helper);
-    void AddPacket(WorldPacket const& packet);
+    // A packet with isAnswer gets the asker as the owner of its event.
+    void Handle(ExternalEventHelper& helper, Player* asker = nullptr);
+    void AddPacket(WorldPacket const& packet, bool isAnswer = false);
 
 private:
     std::map<uint16, std::string> handlers;
     std::bitset<NUM_MSG_TYPES> _handledOpcodes;
-    std::stack<WorldPacket> queue;
+    std::stack<std::pair<WorldPacket, bool>> queue;
 };
 
 class ChatCommandHolder
@@ -665,6 +666,9 @@ public:
         bool const _wasReplying;
     };
 
+    // True when the bot is in silent mode and does not answer a player.
+    bool IsSilenced() const;
+
     // Schedules a callback to run once after <delayMs> milliseconds.
     void AddTimedEvent(std::function<void()> callback, uint32 delayMs);
 
@@ -672,8 +676,6 @@ private:
     static void _fillGearScoreData(Player* player, Item* item, std::vector<uint32>* gearScore, uint32& twoHandScore,
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
-    // True when a strategy silences the bot and the bot does not answer a player.
-    bool IsSilenced() const;
     bool _replyingToPlayer = false;
     void UpdateAIGroupMaster();
     // Gives the reaction engine the instance strategies that the combat or non-combat engine has, and no others.

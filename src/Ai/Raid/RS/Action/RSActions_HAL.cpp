@@ -343,7 +343,7 @@ bool RsHalionEnterPortalAction::Execute(Event )
             if (last != shown)
             {
                 last = shown;
-                botAI->Yell(std::to_string(shown));
+                botAI->SayToRaid(std::to_string(shown));
             }
         }
         return false;

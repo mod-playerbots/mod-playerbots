@@ -146,7 +146,7 @@ bool SayAction::isUseful()
     if (!botAI->AllowActivity())
         return false;
 
-    if (botAI->HasStrategy("silent", BotState::BOT_STATE_NON_COMBAT))
+    if (botAI->IsSilenced())
         return false;
 
     time_t lastSaid = AI_VALUE2(time_t, "last said", qualifier);

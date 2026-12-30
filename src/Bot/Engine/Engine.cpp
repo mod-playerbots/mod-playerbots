@@ -119,7 +119,6 @@ void Engine::ClearStrategyData()
     actionNodeFactories.creators.clear();
 
     hasTargetExclusions = false;
-    silencesChat = false;
 }
 
 void Engine::Init()
@@ -131,7 +130,6 @@ void Engine::Init()
         Strategy* strategy = i->second;
         strategyTypeMask |= strategy->GetType();
         hasTargetExclusions |= strategy->HasTargetExclusions();
-        silencesChat |= strategy->SilencesChat();
         strategy->InitMultipliers(multipliers);
         strategy->InitTriggers(triggers);
         for (auto &iter : strategy->actionNodeFactories.creators)

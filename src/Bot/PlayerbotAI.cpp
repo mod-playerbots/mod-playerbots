@@ -118,18 +118,18 @@ void PacketHandlingHelper::AddHandler(uint16 opcode, std::string const handler)
     _handledOpcodes.set(opcode);
 }
 
-void PacketHandlingHelper::Handle(ExternalEventHelper& helper)
+void PacketHandlingHelper::Handle(ExternalEventHelper& helper, Player* asker)
 {
     while (!queue.empty())
     {
-        WorldPacket packet = queue.top();
+        auto const [packet, isAnswer] = queue.top();
         queue.pop(); // remove first so handling can't modify the queue while we're using it
 
-        helper.HandlePacket(handlers, packet);
+        helper.HandlePacket(handlers, packet, isAnswer ? asker : nullptr);
     }
 }
 
-void PacketHandlingHelper::AddPacket(WorldPacket const& packet)
+void PacketHandlingHelper::AddPacket(WorldPacket const& packet, bool isAnswer)
 {
     if (packet.empty())
         return;
@@ -138,7 +138,7 @@ void PacketHandlingHelper::AddPacket(WorldPacket const& packet)
     // assert(packet.GetOpcode());
     uint16 const opcode = packet.GetOpcode();
     if (opcode < _handledOpcodes.size() && _handledOpcodes[opcode])
-        queue.push(WorldPacket(packet));
+        queue.emplace(packet, isAnswer);
 }
 
 PlayerbotAI::PlayerbotAI()
@@ -682,7 +682,7 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
         return;
     }
 
-    botOutgoingPacketHandlers.Handle(helper);
+    botOutgoingPacketHandlers.Handle(helper, GetMaster());
     masterIncomingPacketHandlers.Handle(helper);
     masterOutgoingPacketHandlers.Handle(helper);
 
@@ -1603,7 +1603,9 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
             return;
         }
         default:
-            botOutgoingPacketHandlers.AddPacket(packet);
+            // The core sends an equip error while the command runs, but the bot reads the packet on a later tick.
+            botOutgoingPacketHandlers.AddPacket(
+                packet, _replyingToPlayer && packet.GetOpcode() == SMSG_INVENTORY_CHANGE_FAILURE);
     }
 }
 
@@ -3119,7 +3121,7 @@ bool PlayerbotAI::SayToChannel(std::string const& msg, ChatChannelId const& chan
 
 bool PlayerbotAI::SayToParty(std::string const& msg)
 {
-    if (!bot->GetGroup() || IsSilenced())
+    if (!bot->GetGroup())
         return false;
 
     WorldPacket data;
@@ -3136,7 +3138,7 @@ bool PlayerbotAI::SayToParty(std::string const& msg)
 
 bool PlayerbotAI::SayToRaid(std::string const& msg)
 {
-    if (!bot->GetGroup() || !bot->GetGroup()->isRaidGroup() || IsSilenced())
+    if (!bot->GetGroup() || !bot->GetGroup()->isRaidGroup())
         return false;
 
     WorldPacket data;
@@ -3281,7 +3283,7 @@ bool PlayerbotAI::IsTellAllowed(PlayerbotSecurityLevel securityLevel)
 
 bool PlayerbotAI::IsSilenced() const
 {
-    return !_replyingToPlayer && engines[BOT_STATE_NON_COMBAT] && engines[BOT_STATE_NON_COMBAT]->SilencesChat();
+    return !_replyingToPlayer && aiObjectContext->GetValue<bool>("silent")->Get();
 }
 
 bool PlayerbotAI::TellMaster(std::ostringstream& stream, PlayerbotSecurityLevel securityLevel)

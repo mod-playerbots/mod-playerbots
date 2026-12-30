@@ -110,6 +110,7 @@ public:
         creators["target"] = &ChatTriggerContext::target;
         creators["target me"] = &ChatTriggerContext::target_me;
         creators["formation"] = &ChatTriggerContext::formation;
+        creators["silent"] = &ChatTriggerContext::silent;
         creators["cancel tree form"] = &ChatTriggerContext::cancel_tree_form;
         creators["cancel travel form"] = &ChatTriggerContext::cancel_travel_form;
         creators["cancel bear form"] = &ChatTriggerContext::cancel_bear_form;
@@ -177,6 +178,7 @@ private:
     static Trigger* mail(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "mail"); }
     static Trigger* sendmail(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "sendmail"); }
     static Trigger* formation(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "formation"); }
+    static Trigger* silent(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "silent"); }
     static Trigger* cancel_tree_form(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "cancel tree form"); }
     static Trigger* cancel_travel_form(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "cancel travel form"); }
     static Trigger* cancel_bear_form(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "cancel bear form"); }
