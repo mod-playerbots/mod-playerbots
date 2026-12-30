@@ -30,6 +30,18 @@ enum ActionResult
     ACTION_RESULT_FAILED
 };
 
+enum class ActionSkipReason
+{
+    UnknownAction,
+    NotUseful,
+    NoControl,
+    NoRelevance,
+    Impossible,
+    Prerequisite,
+    BeforeVeto,
+    ExecutionDenied
+};
+
 class ActionExecutionListener
 {
 public:
@@ -39,6 +51,9 @@ public:
     virtual bool AllowExecution(Action* action, Event event) = 0;
     virtual void After(Action* action, bool executed, Event event) = 0;
     virtual bool OverrideResult(Action* action, bool executed, Event event) = 0;
+
+    // A veto skips Execute but still calls After. A prerequisite can cause a retry.
+    virtual void OnActionSkipped(std::string const& /*name*/, ActionSkipReason /*reason*/) {}
 };
 
 class ActionExecutionListeners : public ActionExecutionListener
@@ -50,6 +65,9 @@ public:
     bool AllowExecution(Action* action, Event event) override;
     void After(Action* action, bool executed, Event event) override;
     bool OverrideResult(Action* action, bool executed, Event event) override;
+    void OnActionSkipped(std::string const& name, ActionSkipReason reason) override;
+
+    bool Empty() const { return listeners.empty(); }
 
     void Add(ActionExecutionListener* listener) { listeners.push_back(listener); }
 
@@ -82,6 +100,8 @@ public:
     virtual bool DoNextAction(Unit*, uint32 depth = 0, bool minimal = false);
     ActionResult ExecuteAction(std::string const name, Event event = Event(), std::string const qualifier = "");
 
+    // Use a separate listener per engine. The engine deletes listeners that remain attached.
+    // Do not add or remove listeners during a callback.
     void AddActionExecutionListener(ActionExecutionListener* listener) { actionExecutionListeners.Add(listener); }
 
     void removeActionExecutionListener(ActionExecutionListener* listener) { actionExecutionListeners.Remove(listener); }
@@ -103,6 +123,7 @@ private:
 
 protected:
     void LogAction(char const* format, ...);
+    void NotifyActionSkipped(ActionNode* node, ActionSkipReason reason);
     bool MultiplyAndPush(std::vector<NextAction> actions, float forceRelevance, bool skipPrerequisites, Event event,
                          char const* pushType);
     void Reset();
