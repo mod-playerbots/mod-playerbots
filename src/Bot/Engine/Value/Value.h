@@ -308,6 +308,15 @@ public:
 
     std::string const Format() override;
     Unit* Get() override;
+    Unit* LazyGet() override;
+    Unit*& RefGet() override;
+    void Set(Unit* unit) override;
+
+private:
+    // A cached unit can be deleted before the cache expires (a bot that leaves is deleted at once).
+    Unit* FindCached();
+
+    ObjectGuid _cachedGuid;
 };
 
 class CDPairCalculatedValue : public CalculatedValue<CreatureData const*>
