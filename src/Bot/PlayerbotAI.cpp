@@ -343,6 +343,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     if (!currentSpell)
         currentSpell = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
 
+    if (_healAhead != currentSpell)
+        _healAhead = nullptr;
+
     if (currentSpell)
     {
         if (currentSpell->getState() == SPELL_STATE_PREPARING)
@@ -401,8 +404,8 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
                     }
                 }
 
-                // Interrupt if target ally has full health (heal by other member)
-                if (isHeal && isSingleTarget && spellTarget && spellTarget->IsFullHealth())
+                // Interrupt if target ally has full health (heal by other member), unless the heal is for a hit to come
+                if (isHeal && isSingleTarget && spellTarget && spellTarget->IsFullHealth() && !_healAhead)
                 {
                     bot->InterruptSpell(currentSpell->GetCurrentContainer());
                     YieldThread(bot, GetReactDelay());
@@ -3821,6 +3824,7 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
         return false;
     }
 
+    _healAhead = nullptr;
     Spell* spell = new Spell(bot, spellInfo, TRIGGERED_NONE);
 
     bool const isOpeningSpell =
@@ -4529,6 +4533,12 @@ void PlayerbotAI::RequestSpellInterrupt()
 
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
         spellInterruptRequested = true;
+}
+
+void PlayerbotAI::MarkHealAhead()
+{
+    Spell* currentSpell = bot->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    _healAhead = currentSpell && currentSpell->getState() == SPELL_STATE_PREPARING ? currentSpell : nullptr;
 }
 
 bool PlayerbotAI::IsInterruptableSpellCasting(Unit* target, std::string const spell)
