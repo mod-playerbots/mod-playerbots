@@ -20,10 +20,23 @@ public:
     HolyShieldTrigger(PlayerbotAI* botAI);
 };
 
-BUFF_TRIGGER(RighteousFuryTrigger, "righteous fury");
+class RighteousFuryTrigger : public BuffTrigger
+{
+public:
+    RighteousFuryTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "righteous fury") {}
+};
 
-BUFF_TRIGGER(RetributionAuraTrigger, "retribution aura");
-BUFF_TRIGGER(SanctityAuraTrigger, "sanctity aura");
+class RetributionAuraTrigger : public BuffTrigger
+{
+public:
+    RetributionAuraTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "retribution aura") {}
+};
+
+class SanctityAuraTrigger : public BuffTrigger
+{
+public:
+    SanctityAuraTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "sanctity aura") {}
+};
 
 class CrusaderAuraTrigger : public BuffTrigger
 {
@@ -42,16 +55,48 @@ public:
 };
 
 // judgements
-DEBUFF_TRIGGER(JudgementTrigger, "judgement");
-DEBUFF_TRIGGER(JudgementOfLightTrigger, "judgement of light");
-DEBUFF_TRIGGER(JudgementOfWisdomTrigger, "judgement of wisdom");
+class JudgementTrigger : public DebuffTrigger
+{
+public:
+    JudgementTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "judgement") {}
+};
 
-DEBUFF_TRIGGER(ConsecrationTrigger, "consecration");
+class JudgementOfLightTrigger : public DebuffTrigger
+{
+public:
+    JudgementOfLightTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "judgement of light") {}
+};
+
+class JudgementOfWisdomTrigger : public DebuffTrigger
+{
+public:
+    JudgementOfWisdomTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "judgement of wisdom") {}
+};
+
+class ConsecrationTrigger : public DebuffTrigger
+{
+public:
+    ConsecrationTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "consecration") {}
+};
 
 // repentance triggers
-INTERRUPT_HEALER_TRIGGER(RepentanceOnHealerTrigger, "repentance on enemy healer");
-SNARE_TRIGGER(RepentanceSnareTrigger, "repentance on snare target");
-INTERRUPT_TRIGGER(RepentanceInterruptTrigger, "repentance");
+class RepentanceOnHealerTrigger : public InterruptEnemyHealerTrigger
+{
+public:
+    RepentanceOnHealerTrigger(PlayerbotAI* botAI) : InterruptEnemyHealerTrigger(botAI, "repentance on enemy healer") {}
+};
+
+class RepentanceSnareTrigger : public SnareTargetTrigger
+{
+public:
+    RepentanceSnareTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "repentance on snare target") {}
+};
+
+class RepentanceInterruptTrigger : public InterruptSpellTrigger
+{
+public:
+    RepentanceInterruptTrigger(PlayerbotAI* botAI) : InterruptSpellTrigger(botAI, "repentance") {}
+};
 
 class HammerOfJusticeInterruptSpellTrigger : public InterruptSpellTrigger
 {
@@ -96,7 +141,11 @@ public:
     DevotionAuraTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "devotion aura") {}
 };
 
-BUFF_TRIGGER(ConcentrationAuraTrigger, "concentration aura");
+class ConcentrationAuraTrigger : public BuffTrigger
+{
+public:
+    ConcentrationAuraTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "concentration aura") {}
+};
 
 class CleanseCureDiseaseTrigger : public NeedCureTrigger
 {
@@ -172,7 +221,11 @@ public:
     TurnUndeadTrigger(PlayerbotAI* botAI) : HasCcTargetTrigger(botAI, "turn undead") {}
 };
 
-DEBUFF_TRIGGER(AvengerShieldTrigger, "avenger's shield");
+class AvengerShieldTrigger : public DebuffTrigger
+{
+public:
+    AvengerShieldTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "avenger's shield") {}
+};
 
 class BeaconOfLightOnMainTankTrigger : public BuffOnMainTankTrigger
 {

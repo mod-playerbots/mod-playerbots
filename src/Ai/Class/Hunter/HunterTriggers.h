@@ -198,17 +198,37 @@ public:
     ImmolationTrapNoCdTrigger(PlayerbotAI* botAI) : SpellNoCooldownTrigger(botAI, "immolation trap") {}
 };
 
-BEGIN_TRIGGER(HuntersPetDeadTrigger, Trigger)
-END_TRIGGER()
+class HuntersPetDeadTrigger : public Trigger
+{
+public:
+    HuntersPetDeadTrigger(PlayerbotAI* botAI) : Trigger(botAI) {}
 
-BEGIN_TRIGGER(HuntersPetLowHealthTrigger, Trigger)
-END_TRIGGER()
+    bool IsActive() override;
+};
 
-BEGIN_TRIGGER(HuntersPetMediumHealthTrigger, Trigger)
-END_TRIGGER()
+class HuntersPetLowHealthTrigger : public Trigger
+{
+public:
+    HuntersPetLowHealthTrigger(PlayerbotAI* botAI) : Trigger(botAI) {}
 
-BEGIN_TRIGGER(HunterPetNotHappy, Trigger)
-END_TRIGGER()
+    bool IsActive() override;
+};
+
+class HuntersPetMediumHealthTrigger : public Trigger
+{
+public:
+    HuntersPetMediumHealthTrigger(PlayerbotAI* botAI) : Trigger(botAI) {}
+
+    bool IsActive() override;
+};
+
+class HunterPetNotHappy : public Trigger
+{
+public:
+    HunterPetNotHappy(PlayerbotAI* botAI) : Trigger(botAI) {}
+
+    bool IsActive() override;
+};
 
 class VolleyChannelCheckTrigger : public Trigger
 {
