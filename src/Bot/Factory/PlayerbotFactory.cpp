@@ -911,8 +911,12 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
+        std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
+        bool const keepsTalents = tabs[0] + tabs[1] + tabs[2] != 0;
         uint32 specIndex = InitTalentsTree();
-        sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
+        // Below Cat Form only the saved spec tells a cat from a bear, so it must stay with the talents.
+        if (bot->getClass() != CLASS_DRUID || !keepsTalents)
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
     }
     if (botAI)
     {
