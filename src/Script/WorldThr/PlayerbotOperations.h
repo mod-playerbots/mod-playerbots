@@ -455,9 +455,9 @@ public:
 
     bool Execute() override
     {
-        // find and verify bot still exists
+        // find and verify bot still exists, a real player can have taken its place
         Player* bot = ObjectAccessor::FindConnectedPlayer(m_botGuid);
-        if (!bot)
+        if (!bot || !bot->GetSession()->IsHeadless())
             return false;
 
         PlayerbotHolder* holder = &RandomPlayerbotMgr::instance();
