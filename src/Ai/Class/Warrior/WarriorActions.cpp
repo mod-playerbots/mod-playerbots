@@ -24,6 +24,44 @@ bool CastDeathWishAction::isUseful()
     return !bot->HasAura(SPELL_HYSTERIA) && CastBuffSpellAction::isUseful();
 }
 
+// Return false if another buff on the bot, such as Blessing of Might, would block Battle Shout.
+// CheckCast does not test this for area spells, so the shout would use rage and not land.
+bool CastBattleShoutAction::CanApply(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    uint32 spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", "battle shout")->Get();
+    if (!spellId)
+        return false;
+
+    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+    if (!spellInfo)
+        return false;
+
+    uint8 auraMask = 0;
+    for (uint8 eff = 0; eff < MAX_SPELL_EFFECTS; ++eff)
+    {
+        if (spellInfo->Effects[eff].IsAura())
+            auraMask |= 1 << eff;
+    }
+
+    for (uint8 eff = 0; eff < MAX_SPELL_EFFECTS; ++eff)
+    {
+        SpellEffectInfo const& effect = spellInfo->Effects[eff];
+        if (effect.IsAura() && !bot->IsHighestExclusiveAuraEffect(
+                spellInfo, effect.ApplyAuraName, effect.CalcValue(bot), auraMask))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool CastBattleShoutAction::isUseful()
+{
+    return CastBuffSpellAction::isUseful() && CanApply(botAI);
+}
+
 bool CastBerserkerRageAction::isPossible()
 {
     if (botAI->IsInVehicle() && !botAI->IsInVehicle(false, false, true))
