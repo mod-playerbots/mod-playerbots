@@ -7,14 +7,14 @@
 #ifndef _PLAYERBOT_OSSARTHARION_H
 #define _PLAYERBOT_OSSARTHARION_H
 
+#include "SartharionDefensives.h"
 #include "SartharionTanks.h"
-#include "SartharionWindows.h"
 
 namespace ObsidianSanctum
 {
 using OsSartharion::AppendSartharionTargetExclusions;
+using OsSartharion::InsideRoom;
 using OsSartharion::SartharionBurstWindow;
-using OsSartharion::SartharionOpenerBosses;
 }
 
 #endif

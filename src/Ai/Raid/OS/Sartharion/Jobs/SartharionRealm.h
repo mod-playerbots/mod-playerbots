@@ -7,34 +7,29 @@
 #ifndef _PLAYERBOT_SARTHARIONREALM_H
 #define _PLAYERBOT_SARTHARIONREALM_H
 
-#include "SartharionCommon.h"
-
-#include <vector>
-
-class GameObject;
+#include "SartharionFight.h"
 
 namespace OsSartharion
 {
 struct SartharionEncounterState;
 
-bool AcolyteUp(Player* bot);
-bool TwilightRealmWorthEntering(Player* bot);
-GameObject* TwilightPortalFor(Player* bot);
-bool RetreatsFromRealm(Player* bot);
-std::vector<uint32> const& RealmAddsWorthKilling(Player* bot);
+bool RealmWorthEntering(Player* bot);
 Unit* NearestDeathInRealm(Player* bot);
 bool PortalSquadMember(Player* bot);
 bool PlatformDealer(Player* bot);
 bool PlatformHealer(Player* member);
-bool LastPlatformHealer(Player* bot);
-bool TwilightAddsAlive(Player* bot);
-bool TwilightRealmWaveWait(Player* bot);
+
+GameObject* TwilightPortalFor(Player* bot);
+GameObject* DryEntryPortal(Player* bot);
+GameObject* DryExitPortal(Player* bot);
 float PortalUseReach(Player* bot, GameObject* portal);
+bool LeavesRealm(Player* bot);
+bool RealmWaveWait(Player* bot);
+bool LeftRealmRecently(Player* bot);
 
 void UpdateTenebronWait(SartharionEncounterState& state, Player* bot);
 void UpdateShadronTrip(SartharionEncounterState& state, Player* bot);
 void UpdateVesperonTrip(SartharionEncounterState& state, Player* bot);
-void UpdateSquadShort(SartharionEncounterState& state, Player* bot);
 void UpdateRealmRetreat(SartharionEncounterState& state, Player* bot);
 void ElectPortalSquad(SartharionEncounterState& state, Player* bot);
 }

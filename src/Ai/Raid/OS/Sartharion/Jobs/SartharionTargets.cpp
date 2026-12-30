@@ -5,347 +5,408 @@
  */
 
 #include "SartharionTargets.h"
-
 #include "Creature.h"
 #include "EncounterHelpers.h"
-#include "Group.h"
-#include "GroupReference.h"
-#include "OSShared.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "RaidCombatHelpers.h"
 #include "RaidDirectTargeting.h"
-#include "ObjectAccessor.h"
-#include "SartharionDrakes.h"
 #include "SartharionRealm.h"
 #include "SartharionState.h"
-#include "SartharionWindows.h"
-#include "SharedDefines.h"
+#include "SartharionTanks.h"
 #include "Spell.h"
 #include "Timer.h"
-
 #include <algorithm>
-#include <list>
-#include <vector>
+#include <array>
 
 namespace OsSartharion
 {
 namespace
 {
-std::vector<std::vector<uint32>> const REALM_PRIORITY = {
-    {NpcId::AcolyteOfShadron},
-    {NpcId::AcolyteOfVesperon},
-    {NpcId::DiscipleOfShadron},
-    {NpcId::DiscipleOfVesperon},
-};
-
-std::vector<std::vector<uint32>> const PLATFORM_PRIORITY = {
-    {NpcId::Tenebron}, {NpcId::Shadron}, {NpcId::Vesperon}, {NpcId::LavaBlaze}, {NpcId::Sartharion},
-};
+constexpr std::array<uint32, 5> PLATFORM_PRIORITY = {NpcId::Tenebron, NpcId::Shadron, NpcId::Vesperon,
+                                                     NpcId::LavaBlaze, NpcId::Sartharion};
 
 constexpr float PLATFORM_ADD_RANGE = 30.0f;
 constexpr float WHELP_SPLASH_REACH = 12.0f;
+constexpr float TRANQUILIZING_SHOT_RANGE = 35.0f;
+constexpr float TRICKS_RANGE = 20.0f;
+constexpr uint32 LOOSE_BLAZE_MS = 2000;
 
-bool InTiers(std::vector<std::vector<uint32>> const& tiers, uint32 entry)
+constexpr float THREAT_CAP = 0.9f;
+constexpr float THREAT_RELEASE = 0.8f;
+constexpr float DRAG_THREAT_CAP = 0.5f;
+constexpr float DRAKE_THREAT_FLOOR = 8000.0f;
+constexpr float DRAKE_THREAT_END_PCT = 80.0f;
+
+template <class Entries>
+bool Listed(Entries const& entries, uint32 entry)
 {
-    return std::any_of(tiers.begin(), tiers.end(), [entry](std::vector<uint32> const& tier)
-                       { return std::find(tier.begin(), tier.end(), entry) != tier.end(); });
+    return std::find(entries.begin(), entries.end(), entry) != entries.end();
 }
 
-int32 HunterIndex(Player* bot)
+bool IsFightUnit(Unit* unit)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return -1;
-
-    int32 index = 0;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->getClass() != CLASS_HUNTER || !IsOsDutyBot(member))
-            continue;
-
-        if (member == bot)
-            return index;
-
-        ++index;
-    }
-    return -1;
+    return unit && InsideRoom(unit) &&
+           (unit->GetEntry() == NpcId::TwilightWhelp || Listed(PLATFORM_PRIORITY, unit->GetEntry()) ||
+            Listed(TWILIGHT_ADD_ENTRIES, unit->GetEntry()));
 }
 
-bool IsSartharionFightUnit(Unit* unit)
-{
-    if (!unit || !InsideRoom(unit))
-        return false;
-
-    return unit->GetEntry() == NpcId::TwilightWhelp || InTiers(REALM_PRIORITY, unit->GetEntry()) ||
-           InTiers(PLATFORM_PRIORITY, unit->GetEntry());
-}
-
-Unit* FirstOfTiers(Player* bot, std::vector<std::vector<uint32>> const& tiers)
-{
-    for (std::vector<uint32> const& tier : tiers)
-        if (Unit* target = FindUnitByEntries(bot, tier, ROOM_SEARCH_RADIUS))
-            return target;
-
-    return nullptr;
-}
+bool IsBlaze(Unit const* unit) { return unit && unit->GetEntry() == NpcId::LavaBlaze; }
 
 Unit* PlatformDealerAdd(Player* bot)
 {
-    if (!PlatformDealer(bot) || !OnThePlatform(bot) || !TwilightRealmWorthEntering(bot) ||
-        SquadWaitsForTenebron(bot))
-    {
-        return nullptr;
-    }
-
-    std::list<Creature*> found;
-    bot->GetCreatureListWithEntryInGrid(found, OFFTANK_PICKUP_ENTRIES, PLATFORM_ADD_RANGE);
-
-    Creature* pick = nullptr;
-    for (Creature* add : found)
-    {
-        if (!add || !add->IsAlive() || add->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) || !InsideRoom(add) ||
-            bot->GetExactDist2d(add) > PLATFORM_ADD_RANGE)
-        {
-            continue;
-        }
-
-        bool const blaze = add->GetEntry() == NpcId::LavaBlaze;
-        bool const pickBlaze = pick && pick->GetEntry() == NpcId::LavaBlaze;
-        if (!pick || (blaze != pickBlaze ? blaze : add->GetHealth() < pick->GetHealth()))
-            pick = add;
-    }
-    return pick;
-}
-
-Unit* TargetWithDrakesGone(Player* bot)
-{
-    Unit* boss = DrakesGone(bot) ? GetSartharion(bot) : nullptr;
-    if (!boss || !PlayerbotAI::IsRanged(bot))
-        return boss;
-
-    Unit* blaze = FindUnitByEntries(bot, {NpcId::LavaBlaze}, ROOM_SEARCH_RADIUS);
-    return blaze && bot->IsWithinCombatRange(blaze, GET_PLAYERBOT_AI(bot)->GetRange("spell")) ? blaze : boss;
-}
-
-Unit* SearchPriorityTarget(Player* bot)
-{
-    if (Unit* realm = LoneOffTankRaid(bot) ? NearestDeathInRealm(bot) : FirstOfTiers(bot, REALM_PRIORITY))
-        return realm;
-
-    if (Unit* add = PlatformDealerAdd(bot))
-        return add;
-
-    Unit* target = TargetWithDrakesGone(bot);
-    return target ? target : FirstOfTiers(bot, PLATFORM_PRIORITY);
-}
-}
-
-Unit* GetSartharionTarget(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !IsRaidDpsBot(bot) || (!SartharionEncounterActive(bot) && !HasTwilightShift(bot)))
+    if (!PlatformDealer(bot) || !OnThePlatform(bot) || !RealmWorthEntering(bot) || SartharionStateOf(bot).tenebronWait)
         return nullptr;
 
-    if (Unit* skull = GetRaidHumanSkull(botAI, &IsSartharionFightUnit))
-        return skull;
-
-    return PriorityTarget(bot);
+    return Lowest(TargetsNear(bot, OFFTANK_PICKUP_ENTRIES, PLATFORM_ADD_RANGE),
+                  [bot](Creature* add) { return bot->GetExactDist2d(add) <= PLATFORM_ADD_RANGE; },
+                  [](Creature* add) { return std::make_pair(!IsBlaze(add), add->GetHealth()); });
 }
 
-bool SartharionTargetPicks(PlayerbotAI* botAI) { return GetSartharionTarget(botAI) != nullptr; }
+bool OnHealerOrRanged(Creature const* blaze)
+{
+    Player* victim = HeldBy(blaze);
+    return victim && (PlayerbotAI::IsHeal(victim) || PlayerbotAI::IsRanged(victim));
+}
+
+Unit* LooseBlazeFor(Player* bot)
+{
+    float const reach = GET_PLAYERBOT_AI(bot)->GetRange("spell");
+    uint32 const now = getMSTime();
+    std::vector<Creature*> blazes;
+    for (auto const& [guid, sinceMs] : SartharionStateOf(bot).looseBlazes)
+        if (getMSTimeDiff(sinceMs, now) >= LOOSE_BLAZE_MS)
+            blazes.push_back(ObjectAccessor::GetCreature(*bot, guid));
+
+    return NearestTo(bot, blazes,
+                     [=](Creature* blaze) {
+                         return blaze && blaze->IsAlive() && OnHealerOrRanged(blaze) &&
+                                bot->IsWithinCombatRange(blaze, reach);
+                     });
+}
+
+Unit* PlatformTarget(Player* bot)
+{
+    Unit* boss = SartharionStateOf(bot).drakesGone ? ViewOf(bot).boss : nullptr;
+    Unit* blaze = boss && PlayerbotAI::IsRanged(bot) ? LooseBlazeFor(bot) : nullptr;
+    if (boss)
+        return blaze ? blaze : boss;
+
+    for (uint32 const entry : PLATFORM_PRIORITY)
+    {
+        Unit* target = entry == NpcId::LavaBlaze    ? NearestTarget(bot, {entry}, ROOM_SEARCH_RADIUS)
+                       : entry == NpcId::Sartharion ? ViewOf(bot).boss
+                                                    : LandedDrake(bot, entry);
+        if (target)
+            return target;
+    }
+    return nullptr;
+}
 
 Unit* PriorityTarget(Player* bot)
 {
-    thread_local ObjectGuid cachedFor;
-    thread_local uint32 cachedAtMs = 0;
-    thread_local ObjectGuid cachedPick;
-
-    uint32 const now = getMSTime();
-    Unit* target = nullptr;
-    if (cachedAtMs == now && cachedAtMs && cachedFor == bot->GetGUID())
-        target = cachedPick ? ObjectAccessor::GetUnit(*bot, cachedPick) : nullptr;
-    else
-    {
-        target = SearchPriorityTarget(bot);
-        cachedFor = bot->GetGUID();
-        cachedAtMs = now;
-        cachedPick = target ? target->GetGUID() : ObjectGuid::Empty;
-    }
-
-    return target;
-}
-
-bool WhelpSplashHeld(Player* bot)
-{
-    return LoneOffTankRaid(bot) && IsRaidDpsBot(bot) && PlayerbotAI::IsRanged(bot) && OnThePlatform(bot) &&
-           (!TenebronGone(bot) || AcolyteUp(bot));
-}
-
-bool LooseWhelpNear(Player* bot, Unit* aimed)
-{
-    std::list<Creature*> found;
-    bot->GetCreatureListWithEntryInGrid(found, NpcId::TwilightWhelp, ROOM_SEARCH_RADIUS);
-
-    return std::any_of(found.begin(), found.end(),
-                       [bot, aimed](Creature const* whelp)
-                       {
-                           if (!whelp->IsAlive() || whelp->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
-                               return false;
-
-                           Player* victim = whelp->GetVictim() ? whelp->GetVictim()->ToPlayer() : nullptr;
-                           if (victim && PlayerbotAI::IsTank(victim))
-                               return false;
-
-                           return bot->GetExactDist2d(whelp) <= WHELP_SPLASH_REACH ||
-                                  (aimed && aimed->GetExactDist2d(whelp) <= WHELP_SPLASH_REACH);
-                       });
-}
-
-Unit* TranquilizeTargetFor(Player* bot)
-{
-    int32 const index = HunterIndex(bot);
-    if (index < 0)
-        return nullptr;
-
-    std::list<Creature*> found;
-    bot->GetCreatureListWithEntryInGrid(found, NpcId::LavaBlaze, TRANQUILIZING_SHOT_RANGE);
-
-    std::vector<Unit*> enraged;
-    for (Creature* creature : found)
-    {
-        if (!creature || !creature->IsAlive() || creature->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) ||
-            !InsideRoom(creature))
-        {
-            continue;
-        }
-
-        if (creature->HasAura(SpellId::MoltenFury))
-            enraged.push_back(creature);
-    }
-
-    if (enraged.empty())
-        return nullptr;
-
-    std::sort(enraged.begin(), enraged.end(),
-              [](Unit const* lhs, Unit const* rhs) { return lhs->GetGUID() < rhs->GetGUID(); });
-
-    return enraged[index % enraged.size()];
-}
-
-Player* RedirectTarget(Player* bot)
-{
-    Player* mainTank = EncounterHelpers::GetGroupMainTank(bot);
-
-    if (EncounterElapsedMs(bot) < PULL_WINDOW_MS)
-        return mainTank;
-
-    Player* offTank = GetOffTank(bot);
-    if (!offTank)
-        return mainTank;
-
-    if (DrakesGone(bot))
-        return BlazeTankFor(bot);
-
-    if (!LandedDrakes(bot).empty() || FindUnitByEntries(bot, OFFTANK_PICKUP_ENTRIES, ROOM_SEARCH_RADIUS))
-        return offTank;
-
-    return mainTank;
+    return Once(ViewOf(bot).pick,
+                [bot]
+                {
+                    Unit* pick = NearestDeathInRealm(bot);
+                    pick = pick ? pick : PlatformDealerAdd(bot);
+                    return pick ? pick : PlatformTarget(bot);
+                });
 }
 
 Player* BlazeTankFor(Player* bot)
 {
     Unit* shot = bot->GetVictim();
-    if (!shot || shot->GetEntry() != NpcId::LavaBlaze || !shot->IsAlive())
+    if (!IsBlaze(shot) || !shot->IsAlive())
         return nullptr;
 
-    Player* holder = shot->GetVictim() ? shot->GetVictim()->ToPlayer() : nullptr;
-    if (holder && holder != bot && PlayerbotAI::IsAssistTank(holder) && OnThePlatform(holder))
-        return holder;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    Player* nearest = nullptr;
-    float best = 0.0f;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member == bot || !member->IsAlive() || !PlayerbotAI::IsAssistTank(member) ||
-            member->GetMapId() != bot->GetMapId() || !OnThePlatform(member))
-        {
-            continue;
-        }
-
-        float const distance = member->GetExactDist2d(shot);
-        if (!nearest || distance < best)
-        {
-            nearest = member;
-            best = distance;
-        }
-    }
-    return nearest;
+    auto const takes = [bot](Player* member)
+    { return member != bot && PlayerbotAI::IsAssistTank(member) && OnThePlatform(member); };
+    Player* holder = HeldBy(shot);
+    return holder && takes(holder) ? holder : NearestTo(shot, LivingRaiders(bot), takes);
 }
 
-Unit* RedirectDumpTarget(Player* bot)
+Player* HunterRedirectTank(Player* bot)
 {
-    if (!DrakesGone(bot))
-        return PriorityTarget(bot);
+    Player* offTank = OffTankOf(bot);
+    if (EncounterElapsedMs(bot) < PULL_FALLBACK_MS || !offTank)
+        return MainTankOf(bot);
 
-    Unit* shot = bot->GetVictim();
-    return shot && shot->GetEntry() == NpcId::LavaBlaze ? shot : nullptr;
+    if (SartharionStateOf(bot).drakesGone)
+        return BlazeTankFor(bot);
+
+    FightView const& view = ViewOf(bot);
+    bool const addsOnly = !view.inbound && NearestTarget(bot, OFFTANK_PICKUP_ENTRIES, ROOM_SEARCH_RADIUS);
+    return !view.landed.empty() || addsOnly ? offTank : nullptr;
 }
 
-Player* RedirectTankFor(Player* bot)
+Player* RogueRedirectTank(Player* bot)
 {
-    if (!bot || bot->getClass() != CLASS_ROGUE)
-        return RedirectTarget(bot);
+    Player* mainTank = MainTankOf(bot);
+    uint32 const elapsed = EncounterElapsedMs(bot);
+    if (elapsed < PULL_WINDOW_MS)
+        return mainTank && bot->GetDistance(mainTank) <= TRICKS_RANGE ? mainTank : nullptr;
 
     Unit* victim = bot->GetVictim();
-    if (!victim)
-        return nullptr;
+    if (IsDrake(victim))
+        return OffTankOf(bot);
 
-    if (IsDrakeEntry(victim->GetEntry()))
-        return GetOffTank(bot);
-
-    Unit* boss = GetSartharion(bot);
-    return boss && victim == boss ? EncounterHelpers::GetGroupMainTank(bot) : nullptr;
+    bool const onBoss = victim && victim == ViewOf(bot).boss;
+    return onBoss && (SartharionStateOf(bot).drakesGone || elapsed < PULL_FALLBACK_MS) ? mainTank : nullptr;
 }
 
-void UpdateSartharionThreatBrake(SartharionEncounterState& state, Player* bot)
+void HoldSwings(Player* bot, Unit* target)
 {
-    bool const held = state.threatBrake.count(bot->GetGUID()) != 0;
-    bool braked = false;
-    Unit* boss = nullptr;
-    if ((IsRaidDpsBot(bot) || PlayerbotAI::IsAssistTank(bot)) && OnThePlatform(bot))
-    {
-        boss = GetSartharion(bot);
-        Player* tank = EncounterHelpers::GetGroupMainTank(bot);
-        if (boss && boss->IsAlive() && tank && tank != bot && tank->IsAlive())
-        {
-            float const top = boss->GetThreatMgr().GetThreat(tank);
-            float const own = boss->GetThreatMgr().GetThreat(bot);
-            float const share = held ? SARTHARION_THREAT_RELEASE : SARTHARION_THREAT_CAP;
-            braked = top > 0.0f && own > 0.0f && own >= share * top;
-        }
-    }
+    if (bot->GetVictim() == target && bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING))
+        bot->Attack(target, false);
+}
 
-    if (braked && !held)
-        state.threatBrake.insert(bot->GetGUID());
-    else if (!braked && held)
-        state.threatBrake.erase(bot->GetGUID());
-
-    Spell* repeat = braked ? bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL) : nullptr;
-    if (repeat && repeat->m_targets.GetUnitTarget() == boss)
+void HoldShots(Player* bot, Unit* target)
+{
+    Spell* repeat = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
+    if (repeat && repeat->m_targets.GetUnitTarget() == target)
         bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
 }
 
-bool SartharionThreatBraked(Player* bot)
+void ResumeSwings(Player* bot, Unit* target)
 {
-    SartharionEncounterState const* state = bot ? SartharionStateOf(bot) : nullptr;
-    return state && state->threatBrake.count(bot->GetGUID()) != 0;
+    if (target && PlayerbotAI::IsMelee(bot) && bot->GetVictim() == target &&
+        !bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING))
+        bot->Attack(target, true);
+}
+
+bool PullHoldsDealer(SartharionEncounterState const& state, Player* bot, Unit* boss, Player* tank)
+{
+    if (!IsRaidDpsBot(bot) || OsRedirectRunning(bot) ||
+        getMSTimeDiff(state.fightStartMs, getMSTime()) >= PULL_FALLBACK_MS)
+        return false;
+
+    if (Player* human = HumanTankOn(boss))
+        tank = human;
+
+    return boss->GetVictim() != tank ||
+           boss->GetThreatMgr().GetThreat(tank) < SartharionTacticsOf(state).pullThreatFloor;
+}
+
+bool DragHolds(Player* bot, Unit* boss, Player* tank)
+{
+    if (!PullDragOpen(bot))
+        return false;
+
+    if (PlayerbotAI::IsAssistTank(bot))
+        return true;
+
+    if (Player* human = HumanTankOn(boss))
+        tank = human;
+
+    float const own = boss->GetThreatMgr().GetThreat(bot);
+    return own > 0.0f && !tank->IsWithinMeleeRange(boss) &&
+           own >= DRAG_THREAT_CAP * boss->GetThreatMgr().GetThreat(tank);
+}
+
+bool OverDrakeShare(Player* bot, Unit* drake, bool held)
+{
+    Player* human = HumanTankOn(drake);
+    Player* tank = human && PlayerbotAI::IsAssistTank(human) ? human : OffTankOf(bot);
+    if (!tank || !tank->IsAlive() || !OnThePlatform(tank))
+        return false;
+
+    float const top = drake->GetThreatMgr().GetThreat(tank);
+    return top < DRAKE_THREAT_FLOOR ||
+           drake->GetThreatMgr().GetThreat(bot) >= (held ? THREAT_RELEASE : THREAT_CAP) * top;
+}
+}
+
+Unit* SartharionTarget(Player* bot)
+{
+    if (!IsRaidDpsBot(bot) || (!ViewOf(bot).active && !HasTwilightShift(bot)))
+        return nullptr;
+
+    Unit* skull = GetRaidHumanSkull(GET_PLAYERBOT_AI(bot), &IsFightUnit);
+    return skull ? skull : PriorityTarget(bot);
+}
+
+Unit* ReengageTarget(Player* bot)
+{
+    Unit* pick = LeftRealmRecently(bot) && OnThePlatform(bot) ? SartharionTarget(bot) : nullptr;
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    bool const lost = pick && (botAI->GetState() != BOT_STATE_COMBAT ||
+                               (AI_VALUE(Unit*, "current target") != pick &&
+                                AI_VALUE2(bool, "invalid target", "current target")));
+    return lost ? pick : nullptr;
+}
+
+bool Reengage(Player* bot)
+{
+    Unit* pick = SartharionTarget(bot);
+    return pick && EncounterHelpers::SelectTarget(GET_PLAYERBOT_AI(bot), pick);
+}
+
+Unit* TranquilizeTarget(Player* bot)
+{
+    if (bot->getClass() != CLASS_HUNTER || !Fighting(bot))
+        return nullptr;
+
+    std::vector<Player*> hunters = LivingRaiders(bot);
+    std::erase_if(hunters, [](Player* member) { return member->getClass() != CLASS_HUNTER || !IsDutyBot(member); });
+    auto const own = std::find(hunters.begin(), hunters.end(), bot);
+
+    std::vector<Creature*> enraged = TargetsNear(bot, {NpcId::LavaBlaze}, TRANQUILIZING_SHOT_RANGE);
+    std::erase_if(enraged, [](Creature* blaze) { return !blaze->HasAura(SpellId::MoltenFury); });
+    if (own == hunters.end() || enraged.empty())
+        return nullptr;
+
+    std::sort(enraged.begin(), enraged.end(),
+              [](Creature* lhs, Creature* rhs) { return lhs->GetGUID() < rhs->GetGUID(); });
+    Creature* pick = enraged[(own - hunters.begin()) % enraged.size()];
+    return GET_PLAYERBOT_AI(bot)->CanCastSpell("tranquilizing shot", pick) ? pick : nullptr;
+}
+
+bool SplashSparesWhelps(Player* bot)
+{
+    return SartharionStateOf(bot).loneOffTank && IsRaidDpsBot(bot) && PlayerbotAI::IsRanged(bot) &&
+           OnThePlatform(bot) && (!DrakeGone(bot, OS_DATA_TENEBRON) || DamageImmune(bot) || UnderTorment(bot));
+}
+
+bool WhelpInSplash(Player* bot, Unit* aimed)
+{
+    std::vector<Creature*> const whelps = OsCreaturesNear(bot, {NpcId::TwilightWhelp}, ROOM_SEARCH_RADIUS);
+    return std::any_of(whelps.begin(), whelps.end(),
+                       [=](Creature* whelp)
+                       {
+                           Player* victim = HeldBy(whelp);
+                           return Selectable(whelp) && !(victim && PlayerbotAI::IsTank(victim)) &&
+                                  (bot->GetExactDist2d(whelp) <= WHELP_SPLASH_REACH ||
+                                   (aimed && aimed->GetExactDist2d(whelp) <= WHELP_SPLASH_REACH));
+                       });
+}
+
+Player* RedirectTank(Player* bot)
+{
+    return bot->getClass() == CLASS_ROGUE ? RogueRedirectTank(bot) : HunterRedirectTank(bot);
+}
+
+Unit* RedirectDump(Player* bot)
+{
+    if (!SartharionStateOf(bot).drakesGone)
+        return PriorityTarget(bot);
+
+    return IsBlaze(bot->GetVictim()) ? bot->GetVictim() : nullptr;
+}
+
+bool RedirectDue(Player* bot)
+{
+    if ((bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_ROGUE) || !Fighting(bot))
+        return false;
+
+    Player* tank = RedirectTank(bot);
+    return tank && tank != bot;
+}
+
+bool BossThreatBraked(Player* bot)
+{
+    SartharionEncounterState const& state = SartharionStateOf(bot);
+    return state.threatBrake.count(bot->GetGUID()) != 0 || state.pullHold.count(bot->GetGUID()) != 0;
+}
+
+Unit* BrakedDrake(Player* bot)
+{
+    SartharionEncounterState const& state = SartharionStateOf(bot);
+    auto const held = state.drakeBrake.find(bot->GetGUID());
+    return held == state.drakeBrake.end() ? nullptr : ObjectAccessor::GetUnit(*bot, held->second);
+}
+
+void HoldSwingsWhenBraked(Player* bot, Unit* target)
+{
+    bool const pullHeld =
+        target->GetEntry() == NpcId::Sartharion && SartharionStateOf(bot).pullHold.count(bot->GetGUID());
+    if (pullHeld || target == BrakedDrake(bot))
+        HoldSwings(bot, target);
+}
+
+void UpdateLooseBlazes(SartharionEncounterState& state, Player* bot)
+{
+    if (!state.drakesGone || !OnThePlatform(bot))
+        return;
+
+    std::unordered_map<ObjectGuid, uint32> loose;
+    for (Creature* blaze : TargetsNear(bot, {NpcId::LavaBlaze}, ROOM_SEARCH_RADIUS))
+    {
+        auto const since = state.looseBlazes.find(blaze->GetGUID());
+        if (OnHealerOrRanged(blaze))
+            loose[blaze->GetGUID()] = since == state.looseBlazes.end() ? getMSTime() : since->second;
+    }
+    state.looseBlazes.swap(loose);
+}
+
+void UpdateBossThreatBrake(SartharionEncounterState& state, Player* bot)
+{
+    bool const wasPullHeld = state.pullHold.count(bot->GetGUID()) != 0;
+    bool const minds = (IsRaidDpsBot(bot) || PlayerbotAI::IsAssistTank(bot)) && OnThePlatform(bot);
+    Unit* boss = minds ? ViewOf(bot).boss : nullptr;
+    Player* tank = MainTankOf(bot);
+    bool braked = false;
+    bool pullHeld = false;
+    if (boss && tank && tank != bot && tank->IsAlive())
+    {
+        float const top = boss->GetThreatMgr().GetThreat(tank);
+        float const own = boss->GetThreatMgr().GetThreat(bot);
+        float const share = state.threatBrake.count(bot->GetGUID()) ? THREAT_RELEASE : THREAT_CAP;
+        braked = top > 0.0f && own > 0.0f && own >= share * top;
+        pullHeld = PullHoldsDealer(state, bot, boss, tank) || DragHolds(bot, boss, tank);
+    }
+
+    Mark(state.threatBrake, bot, braked);
+    Mark(state.pullHold, bot, pullHeld);
+    if (wasPullHeld && !pullHeld)
+        ResumeSwings(bot, boss);
+    if (braked || pullHeld)
+        HoldShots(bot, boss);
+    if (pullHeld)
+        HoldSwings(bot, boss);
+}
+
+void UpdateDrakeThreatBrake(SartharionEncounterState& state, Player* bot)
+{
+    auto const known = state.drakeBrake.find(bot->GetGUID());
+    ObjectGuid const held = known == state.drakeBrake.end() ? ObjectGuid::Empty : known->second;
+
+    Unit* braked = nullptr;
+    if (IsRaidDpsBot(bot) && OnThePlatform(bot))
+    {
+        bool const redirecting = OsRedirectRunning(bot);
+        for (Unit* drake : ViewOf(bot).landed)
+        {
+            ObjectGuid const guid = drake->GetGUID();
+            if (drake->GetHealthPct() < DRAKE_THREAT_END_PCT)
+                state.drakeBrakeOver.insert(guid);
+
+            bool const free =
+                redirecting || state.drakeBrakeOver.count(guid) || !OverDrakeShare(bot, drake, guid == held);
+            if (!free && (!braked || drake == bot->GetVictim()))
+                braked = drake;
+        }
+    }
+
+    ObjectGuid const next = braked ? braked->GetGUID() : ObjectGuid::Empty;
+    if (next != held)
+    {
+        if (braked)
+            state.drakeBrake[bot->GetGUID()] = next;
+        else
+            state.drakeBrake.erase(bot->GetGUID());
+
+        if (held)
+            ResumeSwings(bot, ObjectAccessor::GetUnit(*bot, held));
+    }
+
+    if (braked)
+    {
+        HoldShots(bot, braked);
+        HoldSwings(bot, braked);
+    }
 }
 }

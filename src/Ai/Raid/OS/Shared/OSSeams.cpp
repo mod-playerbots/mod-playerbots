@@ -5,46 +5,57 @@
  */
 
 #include "OSSeams.h"
-
 #include "Drakes.h"
 #include "OSDefinitions.h"
+#include "OSShared.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
 #include "Sartharion.h"
 
 namespace ObsidianSanctum
 {
 namespace
 {
-std::vector<OsEncounterHooks> const& HookRows()
+struct EncounterHooks
 {
-    static std::vector<OsEncounterHooks> const rows = {
-        {&OsSartharionDefinition, &SartharionBurstWindow, &SartharionOpenerBosses},
-        {&OsTenebronDefinition, nullptr, &TenebronOpenerBosses},
-        {&OsShadronDefinition, &ShadronBurstWindow, &ShadronOpenerBosses},
-        {&OsVesperonDefinition, nullptr, &VesperonOpenerBosses},
-    };
-    return rows;
-}
-}
+    EncounterDefinition const& (*definition)();
+    RaidBurstWindow (*burstWindow)(PlayerbotAI* botAI);
+    std::vector<uint32> openerBosses;
+};
 
-OsEncounterHooks const* OsLiveHooks(PlayerbotAI* botAI)
+EncounterHooks const* LiveHooks(PlayerbotAI* botAI)
 {
-    for (OsEncounterHooks const& row : HookRows())
+    static std::vector<EncounterHooks> const rows = {
+        {&OsSartharionDefinition, &SartharionBurstWindow, {NpcId::Sartharion}},
+        {&OsDrakesTenebronDefinition, nullptr, {NpcId::Tenebron}},
+        {&OsDrakesShadronDefinition, &ShadronBurstWindow, {NpcId::Shadron}},
+        {&OsDrakesVesperonDefinition, nullptr, {NpcId::Vesperon}},
+    };
+    for (EncounterHooks const& row : rows)
         if (row.definition().Live(botAI))
             return &row;
 
     return nullptr;
 }
+}
+
+bool OsRedirectsKeptForPull(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    return (bot->getClass() == CLASS_HUNTER || bot->getClass() == CLASS_ROGUE) && IsDutyBot(bot) &&
+           bot->GetMapId() == OS_MAP_ID && InsideRoom(bot) && !LiveHooks(botAI);
+}
 
 RaidBurstWindow OsLiveBurstWindow(PlayerbotAI* botAI)
 {
-    OsEncounterHooks const* live = OsLiveHooks(botAI);
+    EncounterHooks const* live = LiveHooks(botAI);
     return live && live->burstWindow ? live->burstWindow(botAI) : RaidBurstWindow();
 }
 
 std::vector<uint32> const& OsOpenerBosses(PlayerbotAI* botAI)
 {
     static std::vector<uint32> const none;
-    OsEncounterHooks const* live = OsLiveHooks(botAI);
-    return live && live->openerBosses ? live->openerBosses(botAI) : none;
+    EncounterHooks const* live = LiveHooks(botAI);
+    return live ? live->openerBosses : none;
 }
 }

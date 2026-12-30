@@ -7,14 +7,11 @@
 #ifndef _PLAYERBOT_OSDRAKES_H
 #define _PLAYERBOT_OSDRAKES_H
 
-#include "DrakesWindows.h"
+#include "DrakesFight.h"
 
 namespace ObsidianSanctum
 {
 using OsDrakes::ShadronBurstWindow;
-using OsDrakes::ShadronOpenerBosses;
-using OsDrakes::TenebronOpenerBosses;
-using OsDrakes::VesperonOpenerBosses;
 }
 
 #endif

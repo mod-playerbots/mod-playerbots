@@ -7,8 +7,8 @@
 #ifndef _PLAYERBOT_SARTHARIONTANKS_H
 #define _PLAYERBOT_SARTHARIONTANKS_H
 
-#include "ObjectGuid.h"
-#include "SartharionCommon.h"
+#include "RaidRows.h"
+#include "SartharionFight.h"
 
 enum class TargetValueExclusionType : uint8;
 
@@ -16,20 +16,31 @@ namespace OsSartharion
 {
 struct SartharionEncounterState;
 
-bool MainTankDragDone(Player* bot);
-uint32 MainTankDragArrivedMs(Player* bot);
-uint32 MainTankDragStartedMs(Player* bot);
+inline constexpr Point DRAG_CORNER = {3220.9905f, 485.262f};
 
-Unit* DemoralizeTargetFor(PlayerbotAI* botAI);
-bool MainTankKeepsTarget(PlayerbotAI* botAI);
+bool PullDragOpen(Player* bot);
+bool MainTankAwaitsBoss(Player* bot);
+bool MainTankOnBoss(Player* bot);
+bool MainTankKeepsTarget(Player* bot);
+bool MainTankHolds(Player* bot);
+bool HoldMainTank(RaidTankAction& act, Player* bot);
 
-bool RaidHasSecondOffTank(Player* bot);
-bool LeavesDrakesToOffTank(Player* bot);
+bool TankShapeshiftDue(Player* bot);
+bool ShiftTankForm(Player* bot);
+Unit* DemoralizeTarget(Player* bot);
+
 bool OffTankAtPile(Player* bot);
-Unit* PileAddFor(Player* bot);
-bool DrakeTauntWasted(Player* bot, Unit* drake);
+bool LeavesDrakesToOffTank(Player* bot);
+bool HoldsDrakeBesides(Player* tank, Unit const* except);
+Point OffTankSpot(Player* bot, Unit* drake, bool inbound);
+Point OffTankAnchor(Player* bot);
+bool OffTankHolds(Player* bot);
+bool HoldOffTank(RaidTankAction& act, Player* bot);
 void AppendSartharionTargetExclusions(PlayerbotAI* botAI, GuidSet& exclusions, TargetValueExclusionType type);
 
+bool RaidHasSecondOffTank(Player* bot);
+void UpdateOffTankChase(SartharionEncounterState& state, Player* bot);
+void UpdateOffTankHaul(SartharionEncounterState& state, Player* bot);
 void WarnWithoutOffTank(SartharionEncounterState& state, Player* bot);
 }
 

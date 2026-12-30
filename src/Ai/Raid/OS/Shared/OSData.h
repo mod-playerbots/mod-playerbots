@@ -8,7 +8,6 @@
 #define _PLAYERBOT_OSDATA_H
 
 #include "Define.h"
-
 #include <vector>
 
 namespace ObsidianSanctum
@@ -45,10 +44,12 @@ inline constexpr uint32 GiftOfTwilightFire = 58766;
 inline constexpr uint32 SartharionBerserk = 61632;
 inline constexpr uint32 SartharionFlameBreath = 56908;
 inline constexpr uint32 MoltenFury = 60430;
-inline constexpr uint32 FlameTsunamiDamageAura = 57492;
 inline constexpr uint32 TwilightTormentSartharion = 58835;
 inline constexpr uint32 TwilightTormentVesperon = 57935;
-inline constexpr uint32 PowerOfShadron = 58105;
+inline constexpr uint32 Misdirection = 34477;
+inline constexpr uint32 MisdirectionProc = 35079;
+inline constexpr uint32 TricksOfTheTrade = 57934;
+inline constexpr uint32 TricksOfTheTradeProc = 59628;
 }
 
 namespace GoId

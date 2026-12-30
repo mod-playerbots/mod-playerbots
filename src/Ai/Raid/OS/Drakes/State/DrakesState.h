@@ -7,33 +7,61 @@
 #ifndef _PLAYERBOT_DRAKESSTATE_H
 #define _PLAYERBOT_DRAKESSTATE_H
 
-#include "DrakesCommon.h"
+#include "OSShared.h"
 #include "ObjectGuid.h"
+#include <unordered_set>
 
-class Player;
 class PlayerbotAI;
 
 namespace OsDrakes
 {
+using namespace ObsidianSanctum;
+
+struct DrakeSquad
+{
+    std::unordered_set<ObjectGuid> members;
+    bool elected = false;
+};
+
 struct DrakesEncounterState
 {
-    uint32 fightStartMs = 0;
     uint32 refreshedMs = 0;
-
-    bool shadronSquadElected = false;
-    bool vesperonSquadElected = false;
-    GuidUnorderedSet shadronSquad;
-    GuidUnorderedSet vesperonSquad;
-
+    DrakeSquad shadronSquad;
+    DrakeSquad vesperonSquad;
     bool offTankWarned = false;
 };
 
-DrakesEncounterState const* DrakesStateOf(Player* bot, SoloDrake drake);
+struct SoloDrake
+{
+    uint32 dataId;
+    uint32 entry;
+    uint32 disciple;
+    DrakeSquad DrakesEncounterState::*squad;
+};
 
-void TickTenebron(PlayerbotAI* botAI);
-void TickShadron(PlayerbotAI* botAI);
-void TickVesperon(PlayerbotAI* botAI);
+inline constexpr SoloDrake TENEBRON = {
+    .dataId = OS_DATA_TENEBRON,
+    .entry = NpcId::Tenebron,
+    .disciple = 0,
+    .squad = nullptr,
+};
 
+inline constexpr SoloDrake SHADRON = {
+    .dataId = OS_DATA_SHADRON,
+    .entry = NpcId::Shadron,
+    .disciple = NpcId::DiscipleOfShadron,
+    .squad = &DrakesEncounterState::shadronSquad,
+};
+
+inline constexpr SoloDrake VESPERON = {
+    .dataId = OS_DATA_VESPERON,
+    .entry = NpcId::Vesperon,
+    .disciple = NpcId::DiscipleOfVesperon,
+    .squad = &DrakesEncounterState::vesperonSquad,
+};
+
+bool InDrakeSquad(Player* bot, SoloDrake const& drake);
+void TickSoloDrake(PlayerbotAI* botAI, SoloDrake const& drake);
 void ResetDrakesEncounter(PlayerbotAI* botAI);
 }
 

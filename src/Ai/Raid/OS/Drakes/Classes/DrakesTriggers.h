@@ -7,75 +7,14 @@
 #ifndef _PLAYERBOT_DRAKESTRIGGERS_H
 #define _PLAYERBOT_DRAKESTRIGGERS_H
 
-#include "DrakesCommon.h"
-#include "Trigger.h"
+#include "DrakesFight.h"
+#include "RaidRows.h"
 
-#include <string>
-
-class DrakeTrigger : public Trigger
+class DrakeMeleeBreathTrigger : public ObsidianSanctum::RaidRowTrigger
 {
 public:
-    DrakeTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : Trigger(botAI, name), _drake(drake) {}
-
-protected:
-    OsDrakes::SoloDrake _drake;
-};
-
-class DrakeFissureTrigger : public DrakeTrigger
-{
-public:
-    DrakeFissureTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : DrakeTrigger(botAI, name, drake) {}
-    bool IsActive() override;
-};
-
-class DrakeMainTankTrigger : public DrakeTrigger
-{
-public:
-    DrakeMainTankTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : DrakeTrigger(botAI, name, drake) {}
-    bool IsActive() override;
-};
-
-class DrakeTargetTrigger : public DrakeTrigger
-{
-public:
-    DrakeTargetTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : DrakeTrigger(botAI, name, drake) {}
-    bool IsActive() override;
-};
-
-class DrakePortalEnterTrigger : public DrakeTrigger
-{
-public:
-    DrakePortalEnterTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : DrakeTrigger(botAI, name, drake) {}
-    bool IsActive() override;
-};
-
-class DrakeRealmExitTrigger : public DrakeTrigger
-{
-public:
-    DrakeRealmExitTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : DrakeTrigger(botAI, name, drake) {}
-    bool IsActive() override;
-};
-
-class DrakeTankCooldownTrigger : public DrakeTrigger
-{
-public:
-    DrakeTankCooldownTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : DrakeTrigger(botAI, name, drake) {}
-    bool IsActive() override;
-};
-
-class DrakeMeleeBreathTrigger : public DrakeTrigger
-{
-public:
-    DrakeMeleeBreathTrigger(PlayerbotAI* botAI, std::string const name, OsDrakes::SoloDrake drake)
-        : DrakeTrigger(botAI, name, drake) {}
-    bool IsActive() override;
+    DrakeMeleeBreathTrigger(PlayerbotAI* botAI, char const* name, OsDrakes::SoloDrake const& drake)
+        : RaidRowTrigger(botAI, name, [&drake](Player* bot) { return OsDrakes::InDrakesFront(bot, drake); }) {}
 };
 
 class TenebronMeleeBreathTrigger : public DrakeMeleeBreathTrigger
@@ -83,10 +22,7 @@ class TenebronMeleeBreathTrigger : public DrakeMeleeBreathTrigger
 public:
     static constexpr char const* Name = "tenebron melee breath";
 
-    TenebronMeleeBreathTrigger(PlayerbotAI* botAI)
-        : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Tenebron)
-    {
-    }
+    TenebronMeleeBreathTrigger(PlayerbotAI* botAI) : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::TENEBRON) {}
 };
 
 class ShadronMeleeBreathTrigger : public DrakeMeleeBreathTrigger
@@ -94,10 +30,7 @@ class ShadronMeleeBreathTrigger : public DrakeMeleeBreathTrigger
 public:
     static constexpr char const* Name = "shadron melee breath";
 
-    ShadronMeleeBreathTrigger(PlayerbotAI* botAI)
-        : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Shadron)
-    {
-    }
+    ShadronMeleeBreathTrigger(PlayerbotAI* botAI) : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SHADRON) {}
 };
 
 class VesperonMeleeBreathTrigger : public DrakeMeleeBreathTrigger
@@ -105,10 +38,7 @@ class VesperonMeleeBreathTrigger : public DrakeMeleeBreathTrigger
 public:
     static constexpr char const* Name = "vesperon melee breath";
 
-    VesperonMeleeBreathTrigger(PlayerbotAI* botAI)
-        : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::SoloDrake::Vesperon)
-    {
-    }
+    VesperonMeleeBreathTrigger(PlayerbotAI* botAI) : DrakeMeleeBreathTrigger(botAI, Name, OsDrakes::VESPERON) {}
 };
 
 #endif

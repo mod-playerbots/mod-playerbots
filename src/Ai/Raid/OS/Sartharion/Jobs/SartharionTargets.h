@@ -7,27 +7,30 @@
 #ifndef _PLAYERBOT_SARTHARIONTARGETS_H
 #define _PLAYERBOT_SARTHARIONTARGETS_H
 
-#include "SartharionCommon.h"
+#include "SartharionFight.h"
 
 namespace OsSartharion
 {
 struct SartharionEncounterState;
 
-Unit* GetSartharionTarget(PlayerbotAI* botAI);
-bool SartharionTargetPicks(PlayerbotAI* botAI);
+Unit* SartharionTarget(Player* bot);
+Unit* ReengageTarget(Player* bot);
+bool Reengage(Player* bot);
+Unit* TranquilizeTarget(Player* bot);
+bool SplashSparesWhelps(Player* bot);
+bool WhelpInSplash(Player* bot, Unit* aimed);
 
-Unit* PriorityTarget(Player* bot);
-bool WhelpSplashHeld(Player* bot);
-bool LooseWhelpNear(Player* bot, Unit* aimed);
-Unit* TranquilizeTargetFor(Player* bot);
+Player* RedirectTank(Player* bot);
+Unit* RedirectDump(Player* bot);
+bool RedirectDue(Player* bot);
 
-Player* RedirectTarget(Player* bot);
-Player* BlazeTankFor(Player* bot);
-Player* RedirectTankFor(Player* bot);
-Unit* RedirectDumpTarget(Player* bot);
+bool BossThreatBraked(Player* bot);
+Unit* BrakedDrake(Player* bot);
+void HoldSwingsWhenBraked(Player* bot, Unit* target);
 
-void UpdateSartharionThreatBrake(SartharionEncounterState& state, Player* bot);
-bool SartharionThreatBraked(Player* bot);
+void UpdateLooseBlazes(SartharionEncounterState& state, Player* bot);
+void UpdateBossThreatBrake(SartharionEncounterState& state, Player* bot);
+void UpdateDrakeThreatBrake(SartharionEncounterState& state, Player* bot);
 }
 
 #endif

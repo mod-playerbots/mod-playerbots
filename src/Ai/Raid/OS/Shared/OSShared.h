@@ -7,25 +7,51 @@
 #ifndef _PLAYERBOT_OSSHARED_H
 #define _PLAYERBOT_OSSHARED_H
 
-#include "ObjectGuid.h"
-
+#include "OSData.h"
+#include "OSGeometry.h"
+#include "PlayerbotAI.h"
+#include "RaidFight.h"
+#include "RaidRows.h"
 #include <cstddef>
+#include <string>
 #include <vector>
 
+class Creature;
 class GameObject;
+class InstanceScript;
 class Player;
-class Unit;
 
 namespace ObsidianSanctum
 {
-inline constexpr std::size_t PORTAL_SQUAD_HEALERS = 2;
+InstanceScript* OsInstance(Player* bot);
+bool OsFightInProgress(Player* bot, uint32 dataId);
+Creature* OsBoss(Player* bot, uint32 dataId);
+Creature* OsBossNear(Player* bot, uint32 dataId, float range);
 
-bool IsOsDutyBot(Player* player);
+std::vector<Creature*> OsCreaturesNear(Player* bot, std::vector<uint32> const& entries, float range);
+
 bool HasTwilightShift(Unit const* unit);
-bool InOsPortalUseRange(Player* bot, GameObject* portal);
-bool UseOsPortal(Player* bot, GameObject* portal);
+bool OsTaunt(Player* bot, Unit* target);
+std::string OsTankCallReason(char const* key, char const* text);
+bool OsRedirectWaiting(Player const* bot);
+bool OsRedirectRunning(Player const* bot);
 std::vector<ObjectGuid> OsPortalSquadOf(Player* bot, ObjectGuid lastHealer = ObjectGuid::Empty,
                                         std::size_t healersOut = 1);
+
+bool OsHealerKeepsCombatMode(Player* bot, uint32 dataId);
+bool OsEnterCombatMode(Player* bot);
+
+template <uint32 DataId>
+bool HealerLeftCombatMode(Player* bot)
+{
+    return AiOf(bot)->GetState() == BOT_STATE_NON_COMBAT && OsHealerKeepsCombatMode(bot, DataId);
+}
+
+template <uint32 DataId>
+bool HealerWithoutTarget(Player* bot)
+{
+    return !CurrentTargetOf(bot) && OsHealerKeepsCombatMode(bot, DataId);
+}
 }
 
 #endif

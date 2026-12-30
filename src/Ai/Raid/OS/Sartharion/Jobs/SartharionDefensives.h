@@ -7,28 +7,37 @@
 #ifndef _PLAYERBOT_SARTHARIONDEFENSIVES_H
 #define _PLAYERBOT_SARTHARIONDEFENSIVES_H
 
+#include "RaidBurstWindow.h"
 #include "RaidResistAura.h"
-#include "SartharionCommon.h"
+#include "SartharionFight.h"
+
+class Spell;
 
 namespace OsSartharion
 {
-inline constexpr float OFF_TANK_COOLDOWN_PCT = 40.0f;
+struct SartharionEncounterState;
+
+Spell* FlameBreathCast(Unit* boss);
+int32 FlameBreathLeftMs(Player* bot);
+bool UnderGiftAndTorment(Player* bot);
+bool ArdentDefenderReady(Player* tank);
+bool LastTankDefensiveHeld(Player* tank);
+bool DivineProtectionKeptForTorment(Player* tank);
+
+uint32 MainTankButton(Player* bot);
+uint32 OffTankButton(Player* bot);
+uint32 RealmButton(Player* bot);
+void CallHumanTanks(Player* sender);
 
 uint8 SartharionResistSchools(PlayerbotAI* botAI, uint8 previous);
 bool SartharionResistPaladinHolding(PlayerbotAI* botAI);
-
 inline constexpr RaidResistAuraConfig SARTHARION_RESIST_AURA{OS_MAP_ID, &SartharionResistSchools, nullptr};
+bool MainTankFireAuraDuty(Player* bot);
+bool MainTankFireAuraMissing(Player* bot);
 
-bool MainTankFireAuraDuty(PlayerbotAI* botAI);
-bool MainTankFireAuraMissing(PlayerbotAI* botAI);
-
-uint32 NextMainTankButton(PlayerbotAI* botAI);
-
-bool OffTankCooldownWindowOpen(Player* bot);
-bool RealmDefensiveWindowOpen(PlayerbotAI* botAI);
-bool HealerHoldsDamage(Player* bot);
-
-void CallHumanTanks(Player* sender);
+RaidBurstWindow SartharionBurstWindow(PlayerbotAI* botAI);
+bool ArmyHeldForWhelps(Player* bot);
+void UpdateSartharionWindows(SartharionEncounterState& state, Player* bot);
 }
 
 #endif

@@ -8,20 +8,19 @@
 #define PLAYERBOTS_OSDEFINITIONS_H
 
 #include "RaidEncounter.h"
-
 #include <vector>
 
 EncounterDefinition const& OsSartharionDefinition();
-EncounterDefinition const& OsTenebronDefinition();
-EncounterDefinition const& OsShadronDefinition();
-EncounterDefinition const& OsVesperonDefinition();
+EncounterDefinition const& OsDrakesTenebronDefinition();
+EncounterDefinition const& OsDrakesShadronDefinition();
+EncounterDefinition const& OsDrakesVesperonDefinition();
 EncounterDefinition const& OsRaidWideDefinition();
 
 inline std::vector<EncounterDefinition const*> const& OsEncounterDefinitions()
 {
     static std::vector<EncounterDefinition const*> const definitions = {
-        &OsSartharionDefinition(), &OsTenebronDefinition(), &OsShadronDefinition(),
-        &OsVesperonDefinition(),   &OsRaidWideDefinition(),
+        &OsSartharionDefinition(), &OsDrakesTenebronDefinition(), &OsDrakesShadronDefinition(),
+        &OsDrakesVesperonDefinition(), &OsRaidWideDefinition(),
     };
     return definitions;
 }

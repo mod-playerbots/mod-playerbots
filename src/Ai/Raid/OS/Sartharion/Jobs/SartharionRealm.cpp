@@ -5,24 +5,16 @@
  */
 
 #include "SartharionRealm.h"
-
-#include "EncounterHelpers.h"
+#include "Creature.h"
 #include "GameObject.h"
-#include "Group.h"
-#include "GroupReference.h"
-#include "OSShared.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "RaidCombatHelpers.h"
-#include "SartharionDrakes.h"
 #include "SartharionHealing.h"
 #include "SartharionState.h"
-#include "SartharionTsunami.h"
-#include "SartharionWindows.h"
-#include "SharedDefines.h"
+#include "SartharionWaves.h"
 #include "Timer.h"
-
 #include <algorithm>
 
 namespace OsSartharion
@@ -30,67 +22,86 @@ namespace OsSartharion
 namespace
 {
 constexpr std::size_t PLATFORM_HEALERS = 2;
+constexpr float PORTAL_SEARCH_RANGE = 100.0f;
 constexpr float REALM_RETREAT_PCT = 30.0f;
 constexpr float REALM_RETREAT_PCT_PER_YARD = 1.5f;
 constexpr float REALM_RETREAT_RELEASE_PCT = 80.0f;
 constexpr float REALM_FINISH_PCT = 6.0f;
 constexpr float REALM_GIVE_UP_PCT = 20.0f;
 constexpr float SHADRON_FINISH_PCT = 25.0f;
-constexpr float REALM_ENTER_PCT = 60.0f;
+constexpr float VESPERON_FINISH_PCT = 35.0f;
 constexpr float FRESH_VESPERON_LEAD_PCT = 10.0f;
 constexpr float TENEBRON_WAIT_PCT = 15.0f;
 constexpr uint32 TENEBRON_WAIT_MS = 15000;
+constexpr uint32 REALM_REENGAGE_MS = 10000;
 
-bool AnyoneShifted(Player* bot)
+bool EntersForShadron(Player* bot)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member && member->IsInMap(bot) && HasTwilightShift(member))
-            return true;
-    }
-    return false;
+    SartharionEncounterState const& state = SartharionStateOf(bot);
+    return state.loneOffTank && !state.shadronTripDone;
 }
 
-bool TooHurtForRealm(Player* bot)
+bool LastPlatformHealer(Player* bot)
 {
-    float const enterPct = PlayerbotAI::IsHeal(bot) ? REALM_RETREAT_PCT : REALM_ENTER_PCT;
-    return LoneOffTankRaid(bot) && bot->GetHealthPct() < enterPct;
+    std::vector<Player*> const raiders = Raiders(bot);
+    return PlatformHealer(bot) && !raiders.empty() &&
+           std::none_of(raiders.begin(), raiders.end(),
+                        [bot](Player* member) { return member != bot && PlatformHealer(member); });
 }
+
+bool StaysOut(Player* bot)
+{
+    SartharionEncounterState const& state = SartharionStateOf(bot);
+    if (!RealmWorthEntering(bot) || state.tenebronWait || LastPlatformHealer(bot))
+        return true;
+
+    SartharionTactics const& tactics = SartharionTacticsOf(state);
+    return bot->GetHealthPct() < (PlayerbotAI::IsHeal(bot) ? tactics.realmEnterHealerPct : tactics.realmEnterPct);
+}
+
+std::vector<uint32> RealmAddsWorthKilling(Player* bot)
+{
+    SartharionEncounterState const& state = SartharionStateOf(bot);
+    bool const shadron = !DrakeGone(bot, OS_DATA_SHADRON) && EntersForShadron(bot);
+    bool const vesperon = !DrakeGone(bot, OS_DATA_VESPERON) && !state.finishShadron && !state.finishVesperon;
+
+    std::vector<uint32> adds = TWILIGHT_ADD_ENTRIES;
+    std::erase_if(adds, [=](uint32 entry)
+                  { return entry == NpcId::AcolyteOfShadron || entry == NpcId::DiscipleOfShadron ? !shadron
+                                                                                                 : !vesperon; });
+    return adds;
+}
+
+bool RealmAddsAlive(Player* bot) { return NearestTarget(bot, RealmAddsWorthKilling(bot), ROOM_SEARCH_RADIUS); }
 
 bool SquadLostMember(SartharionEncounterState const& state, Player* bot)
 {
-    bool sentHealer = false;
-    bool livingHealer = false;
+    bool healed = state.squadHealers.empty();
     for (ObjectGuid const& guid : state.portalSquad)
     {
         Player* member = ObjectAccessor::GetPlayer(*bot, guid);
-        bool const healer = member && PlayerbotAI::IsHeal(member);
-        if (!healer && (!member || !member->IsAlive()))
+        bool const lives = member && member->IsAlive();
+        if (state.squadHealers.count(guid))
+            healed = healed || lives;
+        else if (!lives)
             return true;
-
-        sentHealer = sentHealer || healer;
-        livingHealer = livingHealer || (healer && member->IsAlive());
     }
-    return sentHealer && !livingHealer;
+    return !healed;
 }
 
 float RealmRetreatPct(Player* bot)
 {
-    GameObject* exit = bot->FindNearestGameObject(GoId::NormalPortal, 100.0f);
+    GameObject* exit = bot->FindNearestGameObject(GoId::NormalPortal, PORTAL_SEARCH_RANGE);
     float const walk = exit ? std::max(bot->GetExactDist2d(exit) - PortalUseReach(bot, exit), 0.0f) : 0.0f;
     return REALM_RETREAT_PCT + REALM_RETREAT_PCT_PER_YARD * walk;
 }
 
-bool LeavesRealmEarly(SartharionEncounterState const& state, Player* bot, bool leaving)
+bool LeavesRealmEarly(SartharionEncounterState const& state, Player* bot)
 {
     float const health = bot->GetHealthPct();
+    bool const leaving = state.realmRetreat.count(bot->GetGUID()) != 0;
     bool const hurt = health < REALM_RETREAT_RELEASE_PCT && (leaving || health < RealmRetreatPct(bot));
-    bool const givesUp = state.squadShort && UnderTwilightTorment(bot) && ShadronGone(bot);
+    bool const givesUp = state.squadShort && UnderTorment(bot) && DrakeGone(bot, OS_DATA_SHADRON);
     if (!hurt && !givesUp)
         return false;
 
@@ -100,161 +111,115 @@ bool LeavesRealmEarly(SartharionEncounterState const& state, Player* bot, bool l
 
 ObjectGuid PlatformDealerOf(Player* bot)
 {
-    Player* pick = nullptr;
-    for (GroupReference* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != OS_MAP_ID || !IsOsDutyBot(member) ||
-            !IsRaidDpsBot(member) || !PlayerbotAI::IsCaster(member))
-        {
-            continue;
-        }
-
-        bool const mage = member->getClass() == CLASS_MAGE;
-        bool const pickMage = pick && pick->getClass() == CLASS_MAGE;
-        if (!pick || (mage != pickMage ? mage : member->GetGUID() < pick->GetGUID()))
-            pick = member;
-    }
-    return pick ? pick->GetGUID() : ObjectGuid::Empty;
-}
+    auto const deals = [](Player* member)
+    { return IsDutyBot(member) && IsRaidDpsBot(member) && PlayerbotAI::IsCaster(member); };
+    Player* dealer = Lowest(LivingRaiders(bot), deals, [](Player* member)
+                            { return std::make_pair(member->getClass() != CLASS_MAGE, member->GetGUID()); });
+    return dealer ? dealer->GetGUID() : ObjectGuid::Empty;
 }
 
-bool AcolyteUp(Player* bot) { return SartharionDamageImmune(bot) || UnderTwilightTorment(bot); }
+bool FinishesDrake(Unit* drake, float pct) { return drake && drake->GetHealthPct() <= pct; }
+}
 
-bool TwilightRealmWorthEntering(Player* bot)
+bool RealmWorthEntering(Player* bot)
 {
-    if (SartharionDamageImmune(bot) && !ShadronTripDone(bot))
+    if (DamageImmune(bot) && EntersForShadron(bot))
         return true;
 
-    if (!UnderTwilightTorment(bot) || SquadFinishesShadron(bot))
-        return false;
-
-    return !SquadShort(bot) || !ShadronGone(bot);
-}
-
-GameObject* TwilightPortalFor(Player* bot)
-{
-    if (!SartharionEncounterActive(bot) || HasTwilightShift(bot) || !PortalSquadMember(bot))
-        return nullptr;
-
-    if (!TwilightRealmWorthEntering(bot) || SquadWaitsForTenebron(bot) || LastPlatformHealer(bot) ||
-        TooHurtForRealm(bot))
-    {
-        return nullptr;
-    }
-
-    return bot->FindNearestGameObject(GoId::TwilightPortal, 100.0f);
-}
-
-bool RetreatsFromRealm(Player* bot)
-{
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && HasTwilightShift(bot) && state->realmRetreat.count(bot->GetGUID()) != 0;
-}
-
-std::vector<uint32> const& RealmAddsWorthKilling(Player* bot)
-{
-    static std::vector<uint32> const shadronAdds = {NpcId::AcolyteOfShadron, NpcId::DiscipleOfShadron};
-    static std::vector<uint32> const vesperonAdds = {NpcId::AcolyteOfVesperon, NpcId::DiscipleOfVesperon};
-    static std::vector<uint32> const none;
-
-    if (!LoneOffTankRaid(bot))
-        return TWILIGHT_ADD_ENTRIES;
-
-    bool const shadron = !ShadronGone(bot) && !ShadronTripDone(bot);
-    bool const vesperon = !VesperonGone(bot) && !SquadFinishesShadron(bot);
-    if (shadron && vesperon)
-        return TWILIGHT_ADD_ENTRIES;
-
-    if (shadron)
-        return shadronAdds;
-
-    return vesperon ? vesperonAdds : none;
+    SartharionEncounterState const& state = SartharionStateOf(bot);
+    return UnderTorment(bot) && !state.finishShadron && !state.finishVesperon &&
+           (!state.squadShort || !DrakeGone(bot, OS_DATA_SHADRON));
 }
 
 Unit* NearestDeathInRealm(Player* bot)
 {
-    Unit* focus = nullptr;
-    float best = 0.0f;
+    std::vector<Unit*> adds;
     for (uint32 const entry : RealmAddsWorthKilling(bot))
-    {
-        Unit* add = FindUnitByEntries(bot, {entry}, ROOM_SEARCH_RADIUS);
-        if (!add)
-            continue;
+        if (Unit* add = NearestTarget(bot, {entry}, ROOM_SEARCH_RADIUS))
+            adds.push_back(add);
 
-        float const left = add->GetHealthPct() - (entry == NpcId::AcolyteOfVesperon ? FRESH_VESPERON_LEAD_PCT : 0.0f);
-        if (!focus || left < best)
-        {
-            focus = add;
-            best = left;
-        }
-    }
-    return focus;
+    return Lowest(adds, [](Unit*) { return true; },
+                  [](Unit* add)
+                  {
+                      bool const vesperons = add->GetEntry() == NpcId::AcolyteOfVesperon;
+                      return add->GetHealthPct() - (vesperons ? FRESH_VESPERON_LEAD_PCT : 0.0f);
+                  });
 }
 
-bool PortalSquadMember(Player* bot)
-{
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->portalSquad.count(bot->GetGUID()) != 0;
-}
+bool PortalSquadMember(Player* bot) { return SartharionStateOf(bot).portalSquad.count(bot->GetGUID()) != 0; }
 
-bool PlatformDealer(Player* bot)
-{
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->platformDealer.count(bot->GetGUID()) != 0;
-}
+bool PlatformDealer(Player* bot) { return SartharionStateOf(bot).platformDealer.count(bot->GetGUID()) != 0; }
 
 bool PlatformHealer(Player* member)
 {
-    return member && member->IsAlive() && OnThePlatform(member) && InsideRoom(member) && PlayerbotAI::IsHeal(member);
+    return member->IsAlive() && OnThePlatform(member) && InsideRoom(member) && PlayerbotAI::IsHeal(member);
 }
 
-bool LastPlatformHealer(Player* bot)
+GameObject* TwilightPortalFor(Player* bot)
 {
-    Group* group = bot && PlatformHealer(bot) ? bot->GetGroup() : nullptr;
-    if (!group)
-        return false;
+    if (!ViewOf(bot).active || HasTwilightShift(bot) || !PortalSquadMember(bot) || StaysOut(bot))
+        return nullptr;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member != bot && PlatformHealer(member))
-            return false;
-    }
-    return true;
+    return bot->FindNearestGameObject(GoId::TwilightPortal, PORTAL_SEARCH_RANGE);
 }
 
-bool TwilightAddsAlive(Player* bot)
+GameObject* DryEntryPortal(Player* bot)
 {
-    std::vector<uint32> const& adds = RealmAddsWorthKilling(bot);
-    return !adds.empty() && FindUnitByEntries(bot, adds, ROOM_SEARCH_RADIUS) != nullptr;
+    GameObject* portal = bot->FindNearestGameObject(GoId::TwilightPortal, PORTAL_SEARCH_RANGE);
+    return portal && WaveClears(portal->GetPositionY(), ViewOf(bot).wave) ? portal : nullptr;
 }
 
-bool TwilightRealmWaveWait(Player* bot)
+GameObject* DryExitPortal(Player* bot)
 {
-    if (!bot || bot->GetMapId() != OS_MAP_ID || !HasTwilightShift(bot))
-        return false;
+    GameObject* portal = bot->FindNearestGameObject(GoId::NormalPortal, PORTAL_SEARCH_RANGE);
+    bool const dry =
+        portal && (WaveClears(portal->GetPositionY(), ViewOf(bot).wave) || OutrunsLeftWave(bot, portal));
+    return dry ? portal : nullptr;
+}
 
-    return !TwilightAddsAlive(bot) && ClassifyTsunamiWave(bot) != TsunamiWave::None;
+float PortalUseReach(Player* bot, GameObject* portal)
+{
+    return portal->GetInteractionDistance() + portal->GetObjectSize() + bot->GetObjectSize();
+}
+
+bool LeavesRealm(Player* bot)
+{
+    return HasTwilightShift(bot) &&
+           (SartharionStateOf(bot).realmRetreat.count(bot->GetGUID()) != 0 || !RealmAddsAlive(bot));
+}
+
+bool RealmWaveWait(Player* bot)
+{
+    return bot->GetMapId() == OS_MAP_ID && HasTwilightShift(bot) && !RealmAddsAlive(bot) &&
+           ViewOf(bot).wave != Wave::None;
+}
+
+bool LeftRealmRecently(Player* bot)
+{
+    SartharionEncounterState const& state = SartharionStateOf(bot);
+    auto const shifted = state.shiftedMs.find(bot->GetGUID());
+    return !HasTwilightShift(bot) && shifted != state.shiftedMs.end() &&
+           getMSTimeDiff(shifted->second, getMSTime()) <= REALM_REENGAGE_MS;
 }
 
 void UpdateTenebronWait(SartharionEncounterState& state, Player* bot)
 {
-    state.tenebronWait = bool(state.tenebronWait);
-    if (!state.loneOffTank || state.tenebronWaitOver || !OnThePlatform(bot) || !SartharionDamageImmune(bot))
+    if (!state.loneOffTank || state.tenebronWaitOver || !OnThePlatform(bot) || !DamageImmune(bot))
         return;
 
     uint32 const now = getMSTime();
+    std::vector<Player*> const raiders = Raiders(bot);
     bool const timedOut = state.tenebronWait && getMSTimeDiff(state.tenebronWaitStartMs, now) >= TENEBRON_WAIT_MS;
-    if (timedOut || TenebronGone(bot) || AnyoneShifted(bot))
+    if (timedOut || DrakeGone(bot, OS_DATA_TENEBRON) ||
+        std::any_of(raiders.begin(), raiders.end(),
+                    [bot](Player* member) { return member->IsInMap(bot) && HasTwilightShift(member); }))
     {
         state.tenebronWait = false;
         state.tenebronWaitOver = true;
         return;
     }
 
-    Unit* tenebron = LandedTenebron(bot);
-    if (state.tenebronWait || !tenebron || tenebron->GetHealthPct() > TENEBRON_WAIT_PCT)
+    if (state.tenebronWait || !FinishesDrake(LandedDrake(bot, NpcId::Tenebron), TENEBRON_WAIT_PCT))
         return;
 
     state.tenebronWait = true;
@@ -264,50 +229,38 @@ void UpdateTenebronWait(SartharionEncounterState& state, Player* bot)
 void UpdateShadronTrip(SartharionEncounterState& state, Player* bot)
 {
     bool const wasUp = state.giftUp;
-    state.giftUp = OnThePlatform(bot) && GetSartharion(bot) ? SartharionDamageImmune(bot) : wasUp;
-
-    bool const fell = wasUp && !state.giftUp;
-    state.shadronTripDone = state.shadronTripDone || (state.loneOffTank && fell);
+    state.giftUp = OnThePlatform(bot) && ViewOf(bot).boss ? DamageImmune(bot) : wasUp;
+    state.shadronTripDone = state.shadronTripDone || (state.loneOffTank && wasUp && !state.giftUp);
 }
 
 void UpdateVesperonTrip(SartharionEncounterState& state, Player* bot)
 {
-    Player* tank = EncounterHelpers::GetGroupMainTank(bot);
+    Player* tank = MainTankOf(bot);
     bool const wasUp = state.tormentUp;
     if (OnThePlatform(bot) && tank && tank->IsAlive() && tank->IsInMap(bot))
-        state.tormentUp = UnderTwilightTorment(tank);
+        state.tormentUp = UnderTorment(tank);
 
     bool const rose = !wasUp && state.tormentUp;
     bool const fell = wasUp && !state.tormentUp;
+    bool const shadronGone = DrakeGone(bot, OS_DATA_SHADRON);
     if (rose && state.loneOffTank && state.vesperonTripDone)
-    {
-        Unit* shadron = LandedShadron(bot);
-        state.finishShadron = shadron && shadron->GetHealthPct() <= SHADRON_FINISH_PCT;
-    }
+        state.finishShadron = FinishesDrake(LandedDrake(bot, NpcId::Shadron), SHADRON_FINISH_PCT);
     else
-        state.finishShadron = state.finishShadron && !fell && !ShadronGone(bot);
+        state.finishShadron = state.finishShadron && !fell && !shadronGone;
+
+    if (rose && !state.loneOffTank)
+        state.finishVesperon = shadronGone && DrakeGone(bot, OS_DATA_TENEBRON) &&
+                               FinishesDrake(LandedDrake(bot, NpcId::Vesperon), VESPERON_FINISH_PCT);
+    else
+        state.finishVesperon = state.finishVesperon && !fell && !DrakeGone(bot, OS_DATA_VESPERON);
 
     state.vesperonTripDone = state.vesperonTripDone || (state.loneOffTank && fell);
 }
 
-void UpdateSquadShort(SartharionEncounterState& state, Player* bot)
-{
-    state.squadShort = state.loneOffTank && SquadLostMember(state, bot);
-}
-
 void UpdateRealmRetreat(SartharionEncounterState& state, Player* bot)
 {
-    bool const leaving = state.realmRetreat.count(bot->GetGUID()) != 0;
-    bool const leaves = state.loneOffTank && HasTwilightShift(bot) && LeavesRealmEarly(state, bot, leaving);
-    if (leaves && !leaving)
-        state.realmRetreat.insert(bot->GetGUID());
-    else if (!leaves && leaving)
-        state.realmRetreat.erase(bot->GetGUID());
-}
-
-float PortalUseReach(Player* bot, GameObject* portal)
-{
-    return portal->GetInteractionDistance() + portal->GetObjectSize() + bot->GetObjectSize();
+    state.squadShort = state.loneOffTank && SquadLostMember(state, bot);
+    Mark(state.realmRetreat, bot, state.loneOffTank && HasTwilightShift(bot) && LeavesRealmEarly(state, bot));
 }
 
 void ElectPortalSquad(SartharionEncounterState& state, Player* bot)
@@ -316,14 +269,21 @@ void ElectPortalSquad(SartharionEncounterState& state, Player* bot)
         return;
 
     Player const* beacon = BeaconDutyBot(bot);
-    ObjectGuid const beaconGuid = beacon ? beacon->GetGUID() : ObjectGuid::Empty;
     ObjectGuid const dealer = state.loneOffTank ? PlatformDealerOf(bot) : ObjectGuid::Empty;
     if (dealer)
         state.platformDealer.insert(dealer);
 
-    for (ObjectGuid const& member : OsPortalSquadOf(bot, beaconGuid, PLATFORM_HEALERS))
-        if (member != dealer)
-            state.portalSquad.insert(member);
+    for (ObjectGuid const& member :
+         OsPortalSquadOf(bot, beacon ? beacon->GetGUID() : ObjectGuid::Empty, PLATFORM_HEALERS))
+    {
+        if (member == dealer)
+            continue;
+
+        state.portalSquad.insert(member);
+        Player* player = ObjectAccessor::GetPlayer(*bot, member);
+        if (player && PlayerbotAI::IsHeal(player))
+            state.squadHealers.insert(member);
+    }
 
     state.portalSquadElected = true;
 }

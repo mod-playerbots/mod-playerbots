@@ -7,28 +7,31 @@
 #ifndef _PLAYERBOT_SARTHARIONHEALING_H
 #define _PLAYERBOT_SARTHARIONHEALING_H
 
-#include "SartharionCommon.h"
+#include "SartharionFight.h"
 
 namespace OsSartharion
 {
+struct SartharionEncounterState;
+
 inline constexpr uint32 SPELL_BEACON_OF_LIGHT = 53563;
 inline constexpr uint32 SPELL_GUARDIAN_SPIRIT = 47788;
 
 Player* BeaconDutyBot(Player* bot);
-bool BeaconOnMainTank(PlayerbotAI* botAI);
-Player* BeaconDueOn(PlayerbotAI* botAI);
+bool BeaconOnMainTank(Player* bot);
+Player* BeaconDue(Player* bot);
 
-struct WaveHotCast
-{
-    Player* tank = nullptr;
-    uint32 spellId = 0;
-};
-
-WaveHotCast WaveHotFor(PlayerbotAI* botAI);
-
-bool GuardianSpiritKept(PlayerbotAI* botAI);
-Player* GuardianSpiritDueOn(PlayerbotAI* botAI);
+bool GuardianSpiritKept(Player* bot);
+Player* GuardianSpiritDue(Player* bot);
 void InterruptForGuardianSpirit(Player* bot);
+
+bool WaveHotDue(Player* bot);
+bool CastWaveHot(Player* bot);
+
+void UpdatePrediction(SartharionEncounterState& state, Player* bot);
+bool SpikeHealDue(Player* bot);
+bool CastSpikeHeal(Player* bot);
+bool HealAheadDue(Player* bot);
+bool CastHealAhead(Player* bot);
 }
 
 #endif

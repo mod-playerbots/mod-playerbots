@@ -4,38 +4,49 @@
  * or (at your option) any later version.
  */
 
+#include "DrakesFight.h"
 #include "DrakesState.h"
-
-#include "DrakesDefensives.h"
-#include "DrakesRealm.h"
-#include "DrakesStateWrite.h"
 #include "EncounterHelpers.h"
 #include "Log.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "RaidInstanceState.h"
 #include "Timer.h"
 
 namespace OsDrakes
 {
 namespace
 {
-void TickDrake(PlayerbotAI* botAI, SoloDrake drake)
+constexpr uint32 STATE_FRESH_MS = 1000;
+
+RaidInstanceState<DrakesEncounterState> drakesEncounterStates;
+}
+
+bool InDrakeSquad(Player* bot, SoloDrake const& drake)
+{
+    DrakesEncounterState const* state = drake.squad && OsFightInProgress(bot, drake.dataId)
+                                            ? drakesEncounterStates.Find(bot->GetInstanceId())
+                                            : nullptr;
+    return state && getMSTimeDiff(state->refreshedMs, getMSTime()) <= STATE_FRESH_MS &&
+           (state->*drake.squad).members.count(bot->GetGUID()) != 0;
+}
+
+void TickSoloDrake(PlayerbotAI* botAI, SoloDrake const& drake)
 {
     Player* bot = botAI->GetBot();
-    if (!bot || !bot->IsAlive() || !SoloDrakeFightLive(bot, drake))
+    if (!bot || !bot->IsAlive() || !OsFightInProgress(bot, drake.dataId))
         return;
 
     DrakesEncounterState& state = drakesEncounterStates.For(bot->GetInstanceId());
-    uint32 const now = getMSTime();
-    if (!state.fightStartMs)
-        state.fightStartMs = now;
-    state.refreshedMs = now;
+    state.refreshedMs = getMSTime();
 
-    bool const elected = drake == SoloDrake::Shadron    ? state.shadronSquadElected
-                         : drake == SoloDrake::Vesperon ? state.vesperonSquadElected
-                                                        : true;
-    if (!elected)
-        ElectDrakeSquad(state, bot, drake);
+    if (drake.squad && !(state.*drake.squad).elected && bot->GetGroup())
+    {
+        for (ObjectGuid const& member : OsPortalSquadOf(bot))
+            (state.*drake.squad).members.insert(member);
+
+        (state.*drake.squad).elected = true;
+    }
 
     if (!state.offTankWarned && !EncounterHelpers::GetGroupAssistTank(bot, 0))
     {
@@ -46,11 +57,6 @@ void TickDrake(PlayerbotAI* botAI, SoloDrake drake)
     if (EncounterHelpers::IsMechanicTrackerBot(bot, OS_MAP_ID))
         CallHumanDrakeTanks(bot, drake);
 }
-}
 
-void TickTenebron(PlayerbotAI* botAI) { TickDrake(botAI, SoloDrake::Tenebron); }
-
-void TickShadron(PlayerbotAI* botAI) { TickDrake(botAI, SoloDrake::Shadron); }
-
-void TickVesperon(PlayerbotAI* botAI) { TickDrake(botAI, SoloDrake::Vesperon); }
+void ResetDrakesEncounter(PlayerbotAI* botAI) { drakesEncounterStates.Reset(botAI->GetBot()->GetInstanceId()); }
 }

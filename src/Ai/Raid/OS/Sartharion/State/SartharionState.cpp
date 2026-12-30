@@ -5,11 +5,9 @@
  */
 
 #include "SartharionState.h"
-
-#include "InstanceScript.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
-#include "SartharionCommon.h"
+#include "SartharionFight.h"
 #include "SartharionStateWrite.h"
 #include "Timer.h"
 
@@ -21,91 +19,64 @@ namespace
 {
 constexpr uint32 STATE_FRESH_MS = 1000;
 
-bool SartharionFightLive(Player* bot)
-{
-    InstanceScript* instance = bot && bot->GetMapId() == OS_MAP_ID ? bot->GetInstanceScript() : nullptr;
-    return instance && instance->GetBossState(OS_BOSS_SARTHARION) == IN_PROGRESS;
-}
+constexpr SartharionTactics TWO_OFF_TANKS = {
+    SHADRON_TANK_SPOT, RAID_LINE_X, RAID_LINE_TOLERANCE, 20000.0f, 40.0f, 0.0f, 0.0f};
+constexpr SartharionTactics ONE_OFF_TANK = {VESPERON_TANK_SPOT, 3244.0f, 3.5f, 10000.0f, 60.0f, 60.0f, 30.0f};
 }
 
-SartharionEncounterState const* SartharionStateOf(Player* bot)
+SartharionEncounterState const& SartharionStateOf(Player* bot)
 {
-    if (!SartharionFightLive(bot))
-        return nullptr;
+    static SartharionEncounterState const none{};
+    if (!OsFightInProgress(bot, OS_DATA_SARTHARION))
+        return none;
 
     SartharionEncounterState const* state = sartharionEncounterStates.Find(bot->GetInstanceId());
-    if (!state || getMSTimeDiff(state->refreshedMs, getMSTime()) > STATE_FRESH_MS)
-        return nullptr;
-
-    return state;
+    return state && getMSTimeDiff(state->refreshedMs, getMSTime()) <= STATE_FRESH_MS ? *state : none;
 }
 
-bool LoneOffTankRaid(Player* bot)
+SartharionTactics const& SartharionTacticsOf(SartharionEncounterState const& state)
 {
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->loneOffTank;
+    return state.loneOffTank ? ONE_OFF_TANK : TWO_OFF_TANKS;
 }
 
-bool LeftRealmRecently(Player* bot)
+uint32 EncounterElapsedMs(Player* bot)
 {
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    if (!state || HasTwilightShift(bot))
-        return false;
-
-    auto const shifted = state->shiftedMs.find(bot->GetGUID());
-    return shifted != state->shiftedMs.end() && getMSTimeDiff(shifted->second, getMSTime()) <= REALM_REENGAGE_MS;
+    uint32 const startMs = SartharionStateOf(bot).fightStartMs;
+    return startMs ? getMSTimeDiff(startMs, getMSTime()) : 0;
 }
 
-bool DrakesGone(Player* bot)
+void Mark(std::unordered_set<ObjectGuid>& marked, Player* player, bool wanted)
 {
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->drakesGone;
-}
-
-bool SquadWaitsForTenebron(Player* bot)
-{
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->tenebronWait;
-}
-
-bool ShadronTripDone(Player* bot)
-{
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->shadronTripDone;
-}
-
-bool SquadShort(Player* bot)
-{
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->squadShort;
-}
-
-bool SquadFinishesShadron(Player* bot)
-{
-    SartharionEncounterState const* state = SartharionStateOf(bot);
-    return state && state->finishShadron;
-}
-
-void SartharionNoteDragStarted(Player* bot, uint32 startedMs)
-{
-    if (bot)
-        sartharionEncounterStates.For(bot->GetInstanceId()).mainTankDragStartedMs = startedMs;
-}
-
-void SartharionNoteDragArrived(Player* bot, uint32 arrivedMs)
-{
-    if (bot)
-        sartharionEncounterStates.For(bot->GetInstanceId()).mainTankDragArrivedMs = arrivedMs;
-}
-
-void SartharionNoteDragDone(Player* bot)
-{
-    if (bot)
-        sartharionEncounterStates.For(bot->GetInstanceId()).mainTankDragged = true;
+    if (wanted)
+        marked.insert(player->GetGUID());
+    else
+        marked.erase(player->GetGUID());
 }
 
 void ResetSartharionEncounter(PlayerbotAI* botAI)
 {
     sartharionEncounterStates.Reset(botAI->GetBot()->GetInstanceId());
+}
+
+void SartharionNoteDrag(Player* bot, uint32 startedMs, uint32 arrivedMs)
+{
+    SartharionEncounterState& state = sartharionEncounterStates.For(bot->GetInstanceId());
+    state.mainTankDragStartedMs = startedMs;
+    state.mainTankDragArrivedMs = arrivedMs;
+}
+
+void SartharionNoteDragDone(Player* bot)
+{
+    sartharionEncounterStates.For(bot->GetInstanceId()).mainTankDragged = true;
+}
+
+void SartharionNoteHealAhead(Player* healer, PredictiveHealing::HealAhead const& plan)
+{
+    PredictiveHealing::NoteAheadCast(sartharionEncounterStates.For(healer->GetInstanceId()).prediction, healer, plan);
+}
+
+void SartharionNoteSpikeHeal(Player* healer)
+{
+    PredictiveHealing::NoteSpikeCast(sartharionEncounterStates.For(healer->GetInstanceId()).prediction, healer);
 }
 }

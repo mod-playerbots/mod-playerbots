@@ -5,171 +5,152 @@
  */
 
 #include "SartharionMultipliers.h"
-
 #include "Action.h"
-#include "EncounterHelpers.h"
 #include "GenericSpellActions.h"
 #include "MovementActions.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
-#include "Playerbots.h"
 #include "RaidCombatHelpers.h"
-#include "SartharionCommon.h"
+#include "RaidRows.h"
 #include "SartharionDefensives.h"
-#include "SartharionDodges.h"
-#include "SartharionDrakes.h"
+#include "SartharionFight.h"
+#include "SartharionState.h"
 #include "SartharionTanks.h"
 #include "SartharionTargets.h"
-#include "SartharionWindows.h"
-
+#include <algorithm>
 #include <string>
 
-using namespace OsSartharion;
-
+namespace OsSartharion
+{
 namespace
 {
 constexpr float AREA_TAUNT_RADIUS = 10.0f;
 constexpr float AREA_TAUNT_MARGIN = 2.0f;
+constexpr float BOSS_SPLASH_REACH = 30.0f;
+constexpr float DRAKE_SPLASH_REACH = 15.0f;
 
 bool AreaTauntReaches(Player* bot, Unit* unit)
 {
-    if (!OnThePlatform(bot))
+    float const reach = AREA_TAUNT_RADIUS + bot->GetLeewayBonusRadius() + unit->GetCombatReach() + AREA_TAUNT_MARGIN;
+    return OnThePlatform(bot) && bot->GetExactDist(unit) <= reach;
+}
+
+bool TauntWasted(Player* bot, Unit* drake)
+{
+    return drake->GetVictim() == bot || drake->GetDiminishing(DIMINISHING_TAUNT) >= DIMINISHING_LEVEL_TAUNT_IMMUNE;
+}
+
+Unit* AimedAt(Player* bot, Action* action)
+{
+    Unit* target = action->GetTarget();
+    return target ? target : CurrentTargetOf(bot);
+}
+}
+
+bool VetoMainTankTarget(Player* bot, Action* action, RaidSplashCache& /*splash*/)
+{
+    FightView const& view = ViewOf(bot);
+    Unit* target = view.active && PlayerbotAI::IsMainTank(bot) ? action->GetTarget() : nullptr;
+    if (!target || target != view.boss)
+        return target;
+
+    return target->GetVictim() == bot && EncounterElapsedMs(bot) < PULL_FALLBACK_MS &&
+           dynamic_cast<CastSpellAction*>(action);
+}
+
+bool VetoOffTankTaunts(Player* bot, Action* action, RaidSplashCache& /*splash*/)
+{
+    FightView const& view = ViewOf(bot);
+    if (!view.active || !PlayerbotAI::IsAssistTank(bot))
         return false;
 
-    float const reach = AREA_TAUNT_RADIUS + bot->GetLeewayBonusRadius() + unit->GetCombatReach() + AREA_TAUNT_MARGIN;
-    return bot->GetExactDist(unit) <= reach;
-}
-}
-
-float SartharionMainTankTargetMultiplier::GetValue(Action* action)
-{
-    SartharionSnapshot const& state = SartharionSnapshotFor(botAI);
-    if (!state.encounterActive || !PlayerbotAI::IsMainTank(bot))
-        return 1.0f;
-
     Unit* target = action->GetTarget();
-    return target && target != state.boss ? 0.0f : 1.0f;
-}
-
-float SartharionOffTankBossMultiplier::GetValue(Action* action)
-{
-    SartharionSnapshot const& state = SartharionSnapshotFor(botAI);
-    if (!state.encounterActive || !PlayerbotAI::IsAssistTank(bot))
-        return 1.0f;
-
-    Unit* target = action->GetTarget();
-    if (target && target == state.boss)
-        return 0.0f;
-
     bool const leavesDrakes = LeavesDrakesToOffTank(bot);
-    if (target && IsDrakeEntry(target->GetEntry()) &&
-        (leavesDrakes || (dynamic_cast<CastSpellAction*>(action) && DrakeTauntWasted(bot, target))))
-        return 0.0f;
+    if (target == view.boss)
+        return true;
+
+    if (IsDrake(target) && (leavesDrakes || (dynamic_cast<CastSpellAction*>(action) && TauntWasted(bot, target))))
+        return true;
 
     std::string const name = action->getName();
     bool const areaTaunt = name == "challenging shout" || name == "challenging roar";
-    bool const allyTaunt = name == "righteous defense";
-    if (!areaTaunt && !allyTaunt)
-        return 1.0f;
+    if (!areaTaunt && name != "righteous defense")
+        return false;
 
     auto const taunted = [&](Unit* unit)
     { return areaTaunt ? AreaTauntReaches(bot, unit) : target && unit->GetVictim() == target; };
-
-    if (state.boss && taunted(state.boss))
-        return 0.0f;
-
-    if (leavesDrakes)
-        for (Unit* drake : LandedDrakes(bot))
-            if (taunted(drake))
-                return 0.0f;
-
-    return 1.0f;
+    return taunted(view.boss) ||
+           (leavesDrakes && std::any_of(view.landed.begin(), view.landed.end(), taunted));
 }
 
-float SartharionRearFlankMultiplier::GetValue(Action* action)
+bool VetoRearFlank(Player* bot, Action* action, RaidSplashCache& /*splash*/)
 {
-    SartharionSnapshot const& state = SartharionSnapshotFor(botAI);
-    if (!state.encounterActive)
-        return 1.0f;
+    FightView const& view = ViewOf(bot);
+    if (!view.active)
+        return false;
 
     if (dynamic_cast<SetBehindTargetAction*>(action))
-    {
-        Unit* current = AI_VALUE(Unit*, "current target");
-        return current && IsDrakeEntry(current->GetEntry()) ? 0.0f : 1.0f;
-    }
+        return IsDrake(CurrentTargetOf(bot));
 
     Unit* target = action->GetTarget();
-    return target && (target == state.boss || IsDrakeEntry(target->GetEntry())) ? 0.0f : 1.0f;
+    return target == view.boss || IsDrake(target);
 }
 
-float SartharionBossReachMultiplier::GetValue(Action* action)
+bool VetoBossReach(Player* bot, Action* action, RaidSplashCache& /*splash*/)
 {
-    SartharionSnapshot const& state = SartharionSnapshotFor(botAI);
-    if (!state.encounterActive || !state.boss)
-        return 1.0f;
-
-    if (!PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsHeal(bot) && !IsOffTank(bot))
-        return 1.0f;
-
-    return action->GetTarget() == state.boss ? 0.0f : 1.0f;
+    FightView const& view = ViewOf(bot);
+    return view.active && (PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) || IsOffTank(bot)) &&
+           action->GetTarget() == view.boss;
 }
 
-float SartharionMainTankForbearanceMultiplier::GetValue(Action* action)
+bool VetoForbearance(Player* bot, Action* action, RaidSplashCache& /*splash*/)
 {
     if (bot->getClass() != CLASS_PALADIN)
-        return 1.0f;
+        return false;
 
     std::string const name = action->getName();
     if (name != "lay on hands" && name != "lay on hands on party")
-        return 1.0f;
+        return false;
 
     Unit* target = action->GetTarget();
     if (target == bot && PlayerbotAI::IsMainTank(bot) && LastTankDefensiveHeld(bot))
-        return 0.0f;
+        return true;
 
-    Player* tank = EncounterHelpers::GetGroupMainTank(bot);
-    return tank && target == tank && DivineProtectionKeptForTorment(tank) ? 0.0f : 1.0f;
+    Player* tank = MainTankOf(bot);
+    return tank && target == tank && DivineProtectionKeptForTorment(tank);
 }
 
-float SartharionThreatBrakeMultiplier::GetValue(Action* action)
+bool VetoThreat(Player* bot, Action* action, RaidSplashCache& splash)
 {
-    if (!action || dynamic_cast<CastHealingSpellAction*>(action) || !SartharionThreatBraked(bot))
-        return 1.0f;
+    FightView const& view = ViewOf(bot);
+    bool const bossHeld = BossThreatBraked(bot);
+    Unit* drake = BrakedDrake(bot);
+    if ((!bossHeld && !drake) || !view.active || dynamic_cast<CastHealingSpellAction*>(action))
+        return false;
 
-    SartharionSnapshot const& state = SartharionSnapshotFor(botAI);
-    if (!state.encounterActive || !state.boss)
-        return 1.0f;
+    Unit* aimed = AimedAt(bot, action);
+    if ((bossHeld && aimed == view.boss) || (drake && aimed == drake))
+        return true;
 
-    Unit* target = action->GetTarget();
-    Unit* aimed = target ? target : AI_VALUE(Unit*, "current target");
-    if (aimed == state.boss)
-        return 0.0f;
-
-    if (!IsRaidAreaDamage(botAI, action, _splash))
-        return 1.0f;
-
-    bool const nearBoss = bot->GetExactDist2d(state.boss) <= SARTHARION_AREA_THREAT_REACH ||
-                          (aimed && aimed->GetExactDist2d(state.boss) <= SARTHARION_AREA_THREAT_REACH);
-    return nearBoss ? 0.0f : 1.0f;
+    auto const inReach = [&](Unit* held, float reach)
+    { return bot->GetExactDist2d(held) <= reach || (aimed && aimed->GetExactDist2d(held) <= reach); };
+    bool const splashes =
+        (bossHeld && inReach(view.boss, BOSS_SPLASH_REACH)) || (drake && inReach(drake, DRAKE_SPLASH_REACH));
+    return splashes && IsRaidAreaDamage(AiOf(bot), action, splash);
 }
 
-float SartharionHealerTormentMultiplier::GetValue(Action* action)
+bool VetoTormentedHealer(Player* bot, Action* action, RaidSplashCache& /*splash*/)
 {
-    if (!action || !HealerHoldsDamage(bot))
-        return 1.0f;
+    if (!PlayerbotAI::IsHeal(bot) || !UnderTorment(bot) || !SartharionStateOf(bot).loneOffTank)
+        return false;
 
     Unit* target = action->GetTarget();
-    return target && bot->IsValidAttackTarget(target) ? 0.0f : 1.0f;
+    return target && bot->IsValidAttackTarget(target);
 }
 
-float SartharionWhelpSplashMultiplier::GetValue(Action* action)
+bool VetoWhelpSplash(Player* bot, Action* action, RaidSplashCache& splash)
 {
-    if (!action || dynamic_cast<CastHealingSpellAction*>(action) || !WhelpSplashHeld(bot) ||
-        !IsRaidAreaDamage(botAI, action, _splash))
-    {
-        return 1.0f;
-    }
-
-    Unit* target = action->GetTarget();
-    return LooseWhelpNear(bot, target ? target : AI_VALUE(Unit*, "current target")) ? 0.0f : 1.0f;
+    return !dynamic_cast<CastHealingSpellAction*>(action) && SplashSparesWhelps(bot) &&
+           IsRaidAreaDamage(AiOf(bot), action, splash) && WhelpInSplash(bot, AimedAt(bot, action));
+}
 }
