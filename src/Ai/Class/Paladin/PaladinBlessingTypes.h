@@ -7,7 +7,10 @@
 #define PLAYERBOTS_PALADINBLESSINGTYPES_H
 
 #include "Define.h"
+#include <array>
 #include <string>
+#include <utility>
+#include <vector>
 
 class Group;
 class Player;
@@ -61,6 +64,53 @@ namespace ai::blessing
         BASE_KINGS     = 3,
         BASE_SANCTUARY = 4
     };
+
+    enum BlessingAssignmentMode : uint8
+    {
+        BLESSING_ASSIGNMENT_AUTO      = 0,
+        BLESSING_ASSIGNMENT_MIGHT     = 1,
+        BLESSING_ASSIGNMENT_WISDOM    = 2,
+        BLESSING_ASSIGNMENT_KINGS     = 3,
+        BLESSING_ASSIGNMENT_SANCTUARY = 4
+    };
+
+    static constexpr size_t BLESSING_ASSIGNMENT_MODE_COUNT = BLESSING_ASSIGNMENT_SANCTUARY + 1;   // = 5
+
+    // Every master policy and class override, in the order the active policy is resolved.
+    inline constexpr std::array<BlessingAssignmentMode, BLESSING_ASSIGNMENT_MODE_COUNT> BLESSING_ASSIGNMENT_MODES = {
+        BLESSING_ASSIGNMENT_AUTO,
+        BLESSING_ASSIGNMENT_MIGHT,
+        BLESSING_ASSIGNMENT_WISDOM,
+        BLESSING_ASSIGNMENT_KINGS,
+        BLESSING_ASSIGNMENT_SANCTUARY
+    };
+
+    struct BlessingStrategyPreferences
+    {
+        BlessingAssignmentMode master = BLESSING_ASSIGNMENT_AUTO;
+        std::vector<std::pair<uint8, BlessingAssignmentMode>> classOverrides;
+
+        BlessingAssignmentMode ForClass(uint8 classId) const
+        {
+            for (auto const& [overriddenClass, mode] : classOverrides)
+                if (overriddenClass == classId)
+                    return mode;
+            return master;
+        }
+    };
+
+    inline constexpr BaseBlessingCategory BaseBlessingOf(BlessingAssignmentMode mode)
+    {
+        switch (mode)
+        {
+            case BLESSING_ASSIGNMENT_MIGHT:     return BASE_MIGHT;
+            case BLESSING_ASSIGNMENT_WISDOM:    return BASE_WISDOM;
+            case BLESSING_ASSIGNMENT_KINGS:     return BASE_KINGS;
+            case BLESSING_ASSIGNMENT_SANCTUARY: return BASE_SANCTUARY;
+            case BLESSING_ASSIGNMENT_AUTO:
+            default:                            return BASE_NONE;
+        }
+    }
 
     static constexpr size_t BLESSING_CATEGORY_SLOTS = BASE_SANCTUARY + 1;   // = 5
     static constexpr size_t BLESSING_PRIORITY_SLOTS = 4;                    // categories per role

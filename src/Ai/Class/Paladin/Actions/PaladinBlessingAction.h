@@ -49,7 +49,7 @@ namespace ai::blessing
         ai::blessing::BaseBlessingCategory PlanClass(
             ClassGroup const& group,
             std::vector<PaladinFlags> const& bots, std::size_t selfIdx,
-            BlessingConstraints const& constraints, bool renewedHopePresent,
+            bool renewedHopePresent,
             std::vector<ai::blessing::BaseBlessingCategory>& myCats);
 
         PendingBlessing SelectGreater(

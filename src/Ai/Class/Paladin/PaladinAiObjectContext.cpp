@@ -17,6 +17,7 @@
 #include "PaladinTriggers.h"
 #include "Playerbots.h"
 #include "TankPaladinStrategy.h"
+#include <string>
 
 class PaladinStrategyFactoryInternal : public NamedObjectContext<Strategy>
 {
@@ -71,17 +72,28 @@ class PaladinBuffStrategyFactoryInternal : public NamedObjectContext<Strategy>
 public:
     PaladinBuffStrategyFactoryInternal() : NamedObjectContext<Strategy>(false, true)
     {
-        creators["bsanc"] = &PaladinBuffStrategyFactoryInternal::bsanc;
-        creators["bwisdom"] = &PaladinBuffStrategyFactoryInternal::bwisdom;
-        creators["bmight"] = &PaladinBuffStrategyFactoryInternal::bmight;
-        creators["bkings"] = &PaladinBuffStrategyFactoryInternal::bkings;
+        for (ai::blessing::BlessingAssignmentMode mode : ai::blessing::BLESSING_ASSIGNMENT_MODES)
+        {
+            std::string const name = ai::blessing::BlessingAssignmentStrategyName(mode);
+            creators[name] = [name](PlayerbotAI* botAI) { return new PaladinBlessingPolicyStrategy(botAI, name); };
+        }
     }
+};
 
-private:
-    static Strategy* bsanc(PlayerbotAI* botAI) { return new PaladinBuffHealthStrategy(botAI); }
-    static Strategy* bwisdom(PlayerbotAI* botAI) { return new PaladinBuffManaStrategy(botAI); }
-    static Strategy* bmight(PlayerbotAI* botAI) { return new PaladinBuffDpsStrategy(botAI); }
-    static Strategy* bkings(PlayerbotAI* botAI) { return new PaladinBuffStatsStrategy(botAI); }
+class PaladinClassBlessingStrategyFactoryInternal : public NamedObjectContext<Strategy>
+{
+public:
+    explicit PaladinClassBlessingStrategyFactoryInternal(
+        ai::blessing::PaladinBlessingClassStrategyDescriptor descriptor)
+        : NamedObjectContext<Strategy>(false, true)
+    {
+        for (ai::blessing::BlessingAssignmentMode mode : ai::blessing::BLESSING_ASSIGNMENT_MODES)
+        {
+            std::string const name =
+                std::string(ai::blessing::BlessingAssignmentStrategyName(mode)) + "_" + descriptor.suffix;
+            creators[name] = [name](PlayerbotAI* botAI) { return new PaladinBlessingPolicyStrategy(botAI, name); };
+        }
+    }
 };
 
 class PaladinCombatStrategyFactoryInternal : public NamedObjectContext<Strategy>
@@ -412,6 +424,8 @@ void PaladinAiObjectContext::BuildSharedStrategyContexts(SharedNamedObjectContex
     strategyContexts.Add(new PaladinStrategyFactoryInternal());
     strategyContexts.Add(new PaladinCombatStrategyFactoryInternal());
     strategyContexts.Add(new PaladinBuffStrategyFactoryInternal());
+    for (auto const& descriptor : ai::blessing::PaladinBlessingClassStrategies())
+        strategyContexts.Add(new PaladinClassBlessingStrategyFactoryInternal(descriptor));
     strategyContexts.Add(new PaladinResistanceStrategyFactoryInternal());
 }
 
