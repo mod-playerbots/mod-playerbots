@@ -271,20 +271,20 @@ RowAction MakeRow(Args... args)
     return [=](PlayerbotAI* botAI, std::string const& name) { return new Made(botAI, name, args...); };
 }
 
-using Button = uint32 (*)(Player* bot, char const* note);
+using Button = uint32 (*)(Player* bot);
 
 inline RowTrigger WhenReady(Button button)
 {
-    return When([button](Player* bot) { return button(bot, nullptr) != 0; });
+    return When([button](Player* bot) { return button(bot) != 0; });
 }
 
 inline RowAction Do(RaidDoAction::Act act) { return MakeRow<RaidDoAction>(act); }
-inline RowAction Press(Button button, char const* note)
+inline RowAction Press(Button button)
 {
     return Do(
         [=](Player* bot)
         {
-            uint32 const spellId = button(bot, note);
+            uint32 const spellId = button(bot);
             return spellId && AiOf(bot)->CastSpell(spellId, bot);
         });
 }
