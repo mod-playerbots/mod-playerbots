@@ -2640,6 +2640,15 @@ bool RandomPlayerbotMgr::IsSpecPvp(uint32 bot, uint8 cls)
     return !name.empty() && name.find("pvp") != std::string::npos;
 }
 
+bool RandomPlayerbotMgr::IsSpecCat(uint32 bot)
+{
+    uint32 const stored = GetValue(bot, "specNo");
+    if (!stored || stored > MAX_SPECNO)
+        return false;
+
+    return sPlayerbotAIConfig.PremadeSpecName[CLASS_DRUID][stored - 1].starts_with("cat");
+}
+
 uint32 RandomPlayerbotMgr::GetEventValue(uint32 bot, std::string const& event)
 {
     if (CachedEvent* e = FindEvent(bot, event))

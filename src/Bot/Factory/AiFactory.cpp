@@ -36,6 +36,14 @@ constexpr uint32 SPELL_CAT_FORM = 768;
 constexpr uint32 SPELL_DRUID_THICK_HIDE = 16931;
 }
 
+// Without Cat Form the talents of a cat and a bear can be equal, so only the chosen spec tells them apart.
+bool AiFactory::IsCatWithoutCatForm(Player* player)
+{
+    // The session test also works before the bot has its AI. It leaves out player characters, selfbots too.
+    return player->getClass() == CLASS_DRUID && player->GetSession()->IsHeadless() &&
+           !player->HasSpell(SPELL_CAT_FORM) && sRandomPlayerbotMgr.IsSpecCat(player->GetGUID().GetCounter());
+}
+
 AiObjectContext* AiFactory::createAiObjectContext(Player* player, PlayerbotAI* botAI)
 {
     switch (player->getClass())
@@ -362,7 +370,8 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
                 engine->addStrategiesNoInit("resto", "cure", "dps assist", "tranquility", nullptr);
             else
             {
-                if (player->HasSpell(SPELL_CAT_FORM) && !player->HasAura(SPELL_DRUID_THICK_HIDE))
+                if ((player->HasSpell(SPELL_CAT_FORM) && !player->HasAura(SPELL_DRUID_THICK_HIDE)) ||
+                    IsCatWithoutCatForm(player))
                     engine->addStrategiesNoInit("cat", "aoe", "cc", "dps assist", "feral charge", nullptr);
                 else
                     engine->addStrategiesNoInit("bear", "tank assist", "pull", "pull back", "feral charge", nullptr);
@@ -550,7 +559,8 @@ void AiFactory::AddDefaultNonCombatStrategies(Player* player, PlayerbotAI* const
         case CLASS_DRUID:
             if (tab == DRUID_TAB_FERAL)
             {
-                if (player->GetLevel() >= 20 && !player->HasAura(SPELL_DRUID_THICK_HIDE))
+                if ((player->GetLevel() >= 20 && !player->HasAura(SPELL_DRUID_THICK_HIDE)) ||
+                    IsCatWithoutCatForm(player))
                     nonCombatEngine->addStrategy("dps assist", false);
                 else
                     nonCombatEngine->addStrategiesNoInit("tank assist", "pull", nullptr);

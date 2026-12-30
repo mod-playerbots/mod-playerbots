@@ -5,6 +5,7 @@
  */
 
 #include "CatDruidStrategy.h"
+#include "Playerbots.h"
 
 class CatDruidStrategyActionNodeFactory : public NamedObjectFactory<ActionNode>
 {
@@ -88,6 +89,13 @@ CatDruidStrategy::CatDruidStrategy(PlayerbotAI* botAI) : FeralDruidStrategy(botA
 
 std::vector<NextAction> CatDruidStrategy::getDefaultActions()
 {
+    // Without Cat Form the bot fights in Bear Form.
+    if (!botAI->GetBot()->HasSpell(SPELL_CAT_FORM))
+        return {
+            NextAction("maul", ACTION_DEFAULT + 0.1f),
+            NextAction("melee", ACTION_DEFAULT)
+        };
+
     return {
         NextAction("melee", ACTION_DEFAULT)
     };
