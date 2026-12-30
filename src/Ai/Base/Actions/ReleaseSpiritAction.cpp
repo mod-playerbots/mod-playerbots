@@ -5,6 +5,7 @@
  */
 
 #include "ReleaseSpiritAction.h"
+#include "Battleground.h"
 #include "Corpse.h"
 #include "Event.h"
 #include "GameGraveyard.h"
