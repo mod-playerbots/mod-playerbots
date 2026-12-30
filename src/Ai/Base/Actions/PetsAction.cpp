@@ -17,34 +17,131 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include <algorithm>
+#include <array>
 #include <vector>
 
-enum PetSpells
+namespace
 {
-    PET_PROWL_1 = 24450,
-    PET_PROWL_2 = 24452,
-    PET_PROWL_3 = 24453,
-    PET_COWER = 1742,
-    PET_LEAP = 47482,
-    PET_SPELL_LOCK_1 = 19244,
-    PET_SPELL_LOCK_2 = 19647,
-    PET_DEVOUR_MAGIC_1 = 19505,
-    PET_DEVOUR_MAGIC_2 = 19731,
-    PET_DEVOUR_MAGIC_3 = 19734,
-    PET_DEVOUR_MAGIC_4 = 19736,
-    PET_DEVOUR_MAGIC_5 = 27276,
-    PET_DEVOUR_MAGIC_6 = 27277,
-    PET_DEVOUR_MAGIC_7 = 48011,
-    PET_SPIRIT_WOLF_LEAP = 58867
+enum PetSpells : uint32
+{
+    SPELL_PROWL_1 = 24450,
+    SPELL_PROWL_2 = 24452,
+    SPELL_PROWL_3 = 24453,
+    SPELL_COWER = 1742,
+    SPELL_GHOUL_LEAP = 47482,
+    SPELL_SPELL_LOCK_1 = 19244,
+    SPELL_SPELL_LOCK_2 = 19647,
+    SPELL_DEVOUR_MAGIC_1 = 19505,
+    SPELL_DEVOUR_MAGIC_2 = 19731,
+    SPELL_DEVOUR_MAGIC_3 = 19734,
+    SPELL_DEVOUR_MAGIC_4 = 19736,
+    SPELL_DEVOUR_MAGIC_5 = 27276,
+    SPELL_DEVOUR_MAGIC_6 = 27277,
+    SPELL_DEVOUR_MAGIC_7 = 48011,
+    SPELL_SPIRIT_WOLF_LEAP = 58867
 };
 
-static std::vector<uint32> disabledPetSpells = {
-    PET_PROWL_1, PET_PROWL_2, PET_PROWL_3,
-    PET_COWER, PET_LEAP,
-    PET_SPELL_LOCK_1, PET_SPELL_LOCK_2,
-    PET_DEVOUR_MAGIC_1, PET_DEVOUR_MAGIC_2, PET_DEVOUR_MAGIC_3,
-    PET_DEVOUR_MAGIC_4, PET_DEVOUR_MAGIC_5, PET_DEVOUR_MAGIC_6, PET_DEVOUR_MAGIC_7, PET_SPIRIT_WOLF_LEAP
+constexpr std::array disabledPetSpells = {
+    // Warlock bots cast these from their own triggers; autocast would burn the cooldown at random.
+    SPELL_SPELL_LOCK_1, SPELL_SPELL_LOCK_2,
+    SPELL_DEVOUR_MAGIC_1, SPELL_DEVOUR_MAGIC_2, SPELL_DEVOUR_MAGIC_3,
+    SPELL_DEVOUR_MAGIC_4, SPELL_DEVOUR_MAGIC_5, SPELL_DEVOUR_MAGIC_6, SPELL_DEVOUR_MAGIC_7,
+    // Prowl slows down the pet, causing it to fall behind and miss out on the fight.
+    SPELL_PROWL_1, SPELL_PROWL_2, SPELL_PROWL_3,
+    // Cower lowers the pet's damage and speed for reduced threat, which is not a good tradeoff.
+    SPELL_COWER,
+    // Leap jumps to the target ahead of the group, which can pull extra mobs or break positioning.
+    SPELL_GHOUL_LEAP, SPELL_SPIRIT_WOLF_LEAP
 };
+
+// Most pet taunts (Growl, Torment, Suffering, Anguish) are flat threat. Twin Howl is a true taunt.
+bool IsTaunt(SpellInfo const* spellInfo)
+{
+    if (spellInfo->HasAura(SPELL_AURA_MOD_TAUNT) || spellInfo->HasEffect(SPELL_EFFECT_ATTACK_ME))
+        return true;
+
+    for (SpellEffectInfo const& effect : spellInfo->GetEffects())
+    {
+        if (effect.Effect == SPELL_EFFECT_THREAT && effect.CalcValue() > 0)
+            return true;
+    }
+
+    return false;
+}
+
+bool ShouldAutocast(Player* bot, SpellInfo const* spellInfo)
+{
+    if (std::find(disabledPetSpells.begin(), disabledPetSpells.end(), spellInfo->Id) != disabledPetSpells.end())
+        return false;
+
+    // Taunts help a solo or leveling bot but pull mobs off the tank in a grouped dungeon or raid.
+    bool const groupedInDungeon = bot->GetGroup() && bot->GetMap()->IsDungeon();
+    return !groupedInDungeon || !IsTaunt(spellInfo);
+}
+
+bool ToggleGuardianAutocast(Player* bot, Unit* guardian)
+{
+    CharmInfo* charmInfo = guardian->GetCharmInfo();
+    if (!charmInfo)
+        return false;
+
+    bool toggled = false;
+    for (uint8 i = 0; i < MAX_SPELL_CHARM; ++i)
+    {
+        CharmSpellInfo const* charmSpell = charmInfo->GetCharmSpell(i);
+        ActiveStates const state = charmSpell->GetType();
+        if (state != ACT_ENABLED && state != ACT_DISABLED)
+            continue;
+
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(charmSpell->GetAction());
+        if (!spellInfo || !spellInfo->IsAutocastable())
+            continue;
+
+        bool const shouldApply = ShouldAutocast(bot, spellInfo);
+        if (shouldApply == (state == ACT_ENABLED))
+            continue;
+
+        // Guardians keep autocast in their charm spell slots, not in Pet::m_autospells.
+        charmInfo->ToggleCreatureAutocast(spellInfo, shouldApply);
+        charmInfo->SetSpellAutocast(spellInfo, shouldApply);
+        toggled = true;
+    }
+
+    return toggled;
+}
+
+bool TogglePetAutocast(Player* bot, Pet* pet)
+{
+    // Drop autocast entries for spells the pet no longer knows, such as ranks left from setup at a lower level.
+    std::erase_if(pet->m_autospells, [pet](uint32 autospellId) { return !pet->HasSpell(autospellId); });
+
+    bool toggled = false;
+    for (PetSpellMap::const_iterator itr = pet->m_spells.begin(); itr != pet->m_spells.end(); ++itr)
+    {
+        if (itr->second.state == PETSPELL_REMOVED)
+            continue;
+
+        uint32 spellId = itr->first;
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+        if (!spellInfo || !spellInfo->IsAutocastable())
+            continue;
+
+        bool shouldApply = ShouldAutocast(bot, spellInfo);
+        bool isAutoCast =
+            std::find(pet->m_autospells.begin(), pet->m_autospells.end(), spellId) != pet->m_autospells.end();
+        if (shouldApply != isAutoCast)
+        {
+            pet->ToggleAutocast(spellInfo, shouldApply);
+            // Pet::ToggleAutocast leaves the pet bar slot as is; update it so the resent bar is right.
+            if (CharmInfo* charmInfo = pet->GetCharmInfo())
+                charmInfo->SetSpellAutocast(spellInfo, shouldApply);
+            toggled = true;
+        }
+    }
+
+    return toggled;
+}
+}  // namespace
 
 bool PetsAction::Execute(Event event)
 {
@@ -73,11 +170,7 @@ bool PetsAction::Execute(Event event)
     for (Unit::ControlSet::const_iterator itr = bot->m_Controlled.begin(); itr != bot->m_Controlled.end(); ++itr)
     {
         Creature* creature = dynamic_cast<Creature*>(*itr);
-        if (!creature)
-            continue;
-        if (pet && creature == pet)
-            continue;
-        if (creature->IsTotem())
+        if (!creature || (pet && creature == pet) || creature->IsTotem())
             continue;
         targets.push_back(creature);
     }
@@ -186,8 +279,7 @@ bool PetsAction::Execute(Event event)
             return false;
         }
         if (sPlayerbotAIConfig.IsPvpProhibited(bot->GetZoneId(), bot->GetAreaId()) &&
-            (targetUnit->IsPlayer() || targetUnit->IsPet()) &&
-            (!bot->duel || bot->duel->Opponent != targetUnit))
+            (targetUnit->IsPlayer() || targetUnit->IsPet()) && (!bot->duel || bot->duel->Opponent != targetUnit))
         {
             std::string text = PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "pet_pvp_prohibited_error", "I cannot command my pet to attack players in PvP prohibited areas.", {});
@@ -282,8 +374,7 @@ bool PetsAction::Execute(Event event)
                 target->GetMotionMaster()->MoveIdle();
             }
 
-            CharmInfo* charmInfo = target->GetCharmInfo();
-            if (charmInfo)
+            if (CharmInfo* charmInfo = target->GetCharmInfo())
             {
                 // Set charm/pet state flags for "stay".
                 charmInfo->SetCommandState(COMMAND_STAY);
@@ -312,7 +403,9 @@ bool PetsAction::Execute(Event event)
     else
     {
         std::string text = PlayerbotTextMgr::instance().GetBotTextOrDefault(
-            "pet_unknown_command_error", "Unknown pet command: %param. Use: pet <aggressive|defensive|passive|stance|attack|follow|stay>",
+            "pet_unknown_command_error",
+            "Unknown pet command: %param. "
+            "Use: pet <aggressive|defensive|passive|stance|attack|follow|stay>",
             {{"param", param}});
         botAI->TellError(text);
         return false;
@@ -341,60 +434,22 @@ bool PetsAction::Execute(Event event)
 
 bool TogglePetSpellAutoCastAction::Execute(Event /*event*/)
 {
-    Pet* pet = bot->GetPet();
-    if (!pet)
-    {
-        return false;
-    }
-    // hack on high level spell after low level initialization
-    std::vector<unsigned int> shouldRemove;
-    for (unsigned int& m_autospell : pet->m_autospells)
-    {
-        if (!pet->HasSpell(m_autospell))
-        {
-            shouldRemove.push_back(m_autospell);
-        }
-    }
-    for (unsigned int spellId : shouldRemove)
-    {
-        auto autospellItr = std::find(pet->m_autospells.begin(), pet->m_autospells.end(), spellId);
-        if (autospellItr != pet->m_autospells.end())
-            pet->m_autospells.erase(autospellItr);
-    }
     bool toggled = false;
-    for (PetSpellMap::const_iterator itr = pet->m_spells.begin(); itr != pet->m_spells.end(); ++itr)
+    for (Unit* unit : bot->m_Controlled)
     {
-        if (itr->second.state == PETSPELL_REMOVED)
-            continue;
+        if (Pet* pet = unit->ToPet())
+            toggled |= TogglePetAutocast(bot, pet);
+        else if (unit->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN))
+            toggled |= ToggleGuardianAutocast(bot, unit);
+    }
 
-        uint32 spellId = itr->first;
-        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
-        if (!spellInfo || !spellInfo->IsAutocastable())
-            continue;
-
-        bool shouldApply = true;
-        for (uint32 disabledSpell : disabledPetSpells)
-        {
-            if (spellId == disabledSpell)
-            {
-                shouldApply = false;
-                break;
-            }
-        }
-        bool isAutoCast = false;
-        for (unsigned int& m_autospell : pet->m_autospells)
-        {
-            if (m_autospell == spellId)
-            {
-                isAutoCast = true;
-                break;
-            }
-        }
-        if (shouldApply != isAutoCast)
-        {
-            pet->ToggleAutocast(spellInfo, shouldApply);
-            toggled = true;
-        }
+    // The client only redraws the pet bar from SMSG_PET_SPELLS; a charm bar takes precedence, as in Unit::SetMinion.
+    if (toggled && !bot->GetCharmGUID())
+    {
+        if (bot->GetPet())
+            bot->PetSpellInitialize();
+        else
+            bot->CharmSpellInitialize();
     }
 
     // Debug message if pet spells have been toggled and debug is enabled
@@ -452,12 +507,9 @@ bool SetPetStanceAction::Execute(Event /*event*/)
     // Loop through all units controlled by the bot (could be pets, guardians, etc.)
     for (Unit::ControlSet::const_iterator itr = bot->m_Controlled.begin(); itr != bot->m_Controlled.end(); ++itr)
     {
-        // Only add creatures (skip players, vehicles, etc.)
+        // Only add creatures (skip players, vehicles, etc.), and avoid adding the main pet twice
         Creature* creature = dynamic_cast<Creature*>(*itr);
-        if (!creature)
-            continue;
-        // Avoid adding the main pet twice
-        if (pet && creature == pet)
+        if (!creature || (pet && creature == pet))
             continue;
         targets.push_back(creature);
     }

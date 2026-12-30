@@ -80,7 +80,8 @@ void GenericWarlockNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& tr
 {
     NonCombatStrategy::InitTriggers(triggers);
     triggers.push_back(new TriggerNode("has pet", { NextAction("toggle pet spell", 60.0f) }));
-    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 60.0f) }));
+    triggers.push_back(new TriggerNode("new pet", { NextAction("set pet stance", 60.0f),
+                                                    NextAction("toggle pet spell", 60.0f) }));
     triggers.push_back(new TriggerNode("no pet", { NextAction("fel domination", 30.0f) }));
     triggers.push_back(new TriggerNode("no soul shard", { NextAction("create soul shard", 60.0f) }));
     triggers.push_back(new TriggerNode("too many soul shards", { NextAction("destroy soul shard", 60.0f) }));
@@ -91,6 +92,13 @@ void GenericWarlockNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& tr
     triggers.push_back(new TriggerNode("no healthstone", { NextAction("create healthstone", 26.0f) }));
     triggers.push_back(new TriggerNode("no soulstone", { NextAction("create soulstone", 25.0f) }));
     triggers.push_back(new TriggerNode("life tap", { NextAction("life tap", 23.0f) }));
+}
+
+void WarlockRitualOfSoulsStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    RitualOfSoulsStrategy::InitTriggers(triggers);
+    triggers.push_back(
+        new TriggerNode("group needs healthstones", { NextAction("ritual of souls", ACTION_HIGH + 6.5f) }));
 }
 
 // Non-combat strategy for summoning a Imp

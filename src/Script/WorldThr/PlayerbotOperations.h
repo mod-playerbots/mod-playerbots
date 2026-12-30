@@ -17,7 +17,6 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotOperation.h"
-#include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
@@ -415,43 +414,6 @@ private:
     std::string m_arenaTeamName;
 };
 
-// Bot logout group cleanup operation
-class BotLogoutGroupCleanupOperation : public PlayerbotOperation
-{
-public:
-    BotLogoutGroupCleanupOperation(ObjectGuid botGuid) : m_botGuid(botGuid) {}
-
-    bool Execute() override
-    {
-        Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
-        if (!bot)
-            return false;
-
-        PlayerbotAI* botAI = PlayerbotsMgr::instance().GetPlayerbotAI(bot);
-        if (!botAI)
-            return false;
-
-        Group* group = bot->GetGroup();
-        if (group && !bot->InBattleground() && !bot->InBattlegroundQueue() && IsRealPlayer(botAI->GetMaster()))
-            PlayerbotRepository::instance().Save(botAI);
-
-        return true;
-    }
-
-    ObjectGuid GetBotGuid() const override { return m_botGuid; }
-    uint32 GetPriority() const override { return 70; }
-    std::string GetName() const override { return "BotLogoutGroupCleanup"; }
-
-    bool IsValid() const override
-    {
-        Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
-        return bot != nullptr;
-    }
-
-private:
-    ObjectGuid m_botGuid;
-};
-
 // Add player bot operation (for logging in bots from map threads)
 class AddPlayerBotOperation : public PlayerbotOperation
 {
@@ -493,9 +455,9 @@ public:
 
     bool Execute() override
     {
-        // find and verify bot still exists
+        // find and verify bot still exists, a real player can have taken its place
         Player* bot = ObjectAccessor::FindConnectedPlayer(m_botGuid);
-        if (!bot)
+        if (!bot || !bot->GetSession()->IsHeadless())
             return false;
 
         PlayerbotHolder* holder = &RandomPlayerbotMgr::instance();
@@ -585,6 +547,62 @@ public:
 private:
     uint32 m_arenaTeamId;
     ObjectGuid m_botGuid;
+};
+
+// Turn in a guild petition: the core creates the guild inside the handler and the
+// follow-up (emblem, invite rank, starter money) depends on it, so both run together
+// on the world thread.
+class GuildTurnInOperation : public PlayerbotOperation
+{
+public:
+    GuildTurnInOperation(ObjectGuid botGuid, ObjectGuid petitionItemGuid, EmblemInfo emblem)
+        : m_botGuid(botGuid), m_petitionItemGuid(petitionItemGuid), m_emblem(emblem)
+    {
+    }
+
+    bool Execute() override
+    {
+        // The bot can join a guild while this operation waits in the queue.
+        Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
+        if (!bot || !bot->GetSession() || bot->GetGuildId())
+            return false;
+
+        WorldPacket data(CMSG_TURN_IN_PETITION, 8);
+        data << m_petitionItemGuid;
+        bot->GetSession()->HandleTurnInPetitionOpcode(data);
+
+        if (!bot->GetGuildId())
+            return false;
+
+        // Give the bot a minimum of 10g as starter money. HandleSetEmblem without a session does not take money.
+        static constexpr uint32 REQUIRED = 10 * GOLD;
+        uint32 have = bot->GetMoney();               // actual money earned by bot in copper
+        if (have < REQUIRED)
+        {
+            bot->ModifyMoney(int32(REQUIRED - have)); // add only the missing amount to bot to reach 10g
+        }
+
+        Guild* guild = sGuildMgr->GetGuildById(bot->GetGuildId());
+        if (!guild)
+            return false;
+
+        guild->HandleSetEmblem(m_emblem); // official core handling
+
+        // LANG_GUILD_VETERAN -> can invite
+        guild->HandleSetRankInfo(2, {}, GR_RIGHT_GCHATLISTEN | GR_RIGHT_GCHATSPEAK | GR_RIGHT_INVITE);
+        return true;
+    }
+
+    ObjectGuid GetBotGuid() const override { return m_botGuid; }
+
+    std::string GetName() const override { return "GuildTurnIn"; }
+
+    bool IsValid() const override { return ObjectAccessor::FindPlayer(m_botGuid) != nullptr; }
+
+private:
+    ObjectGuid m_botGuid;
+    ObjectGuid m_petitionItemGuid;
+    EmblemInfo m_emblem;
 };
 
 #endif

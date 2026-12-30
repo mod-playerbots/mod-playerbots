@@ -119,7 +119,7 @@ bool TalonKingIkissPositionTankNearPillarAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        SETH_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -144,7 +144,7 @@ bool TalonKingIkissRangedMoveNearTankAction::Execute(Event /*event*/)
     float const destY = victim->GetPositionY() + std::sin(angle) * targetDist;
 
     return MoveTo(
-        SETH_MAP_ID, destX, destY, victim->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, destX, destY, victim->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -177,7 +177,7 @@ bool TalonKingIkissLosArcaneExplosionAction::MoveToPillar(
 
     bot->CastStop();
     return MoveTo(
-        SETH_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -208,7 +208,7 @@ bool TalonKingIkissLosArcaneExplosionAction::MoveAroundPillar(
 
     bot->CastStop();
     return MoveTo(
-        SETH_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -239,6 +239,6 @@ bool TalonKingIkissMoveWithinLosAction::Execute(Event /*event*/)
     float const moveY = pillarCenter.GetPositionY() + radius * sin(stepAngle);
 
     return MoveTo(
-        SETH_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }

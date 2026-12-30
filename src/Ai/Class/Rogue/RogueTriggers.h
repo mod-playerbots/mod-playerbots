@@ -23,10 +23,22 @@ public:
     SliceAndDiceTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "slice and dice") {}
 };
 
+constexpr int32 HFB_REFRESH_EARLY_MS = 5 * IN_MILLISECONDS;
+
 class HungerForBloodTrigger : public BuffTrigger
 {
 public:
-    HungerForBloodTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "hunger for blood") {}
+    HungerForBloodTrigger(PlayerbotAI* botAI)
+        : BuffTrigger(botAI, "hunger for blood", 1, false, true, HFB_REFRESH_EARLY_MS)
+    {
+    }
+};
+
+class RuptureForHungerTrigger : public Trigger
+{
+public:
+    RuptureForHungerTrigger(PlayerbotAI* botAI) : Trigger(botAI, "rupture for hunger", 1) {}
+    bool IsActive() override;
 };
 
 class AdrenalineRushTrigger : public BoostTrigger
@@ -131,6 +143,15 @@ class TricksOfTheTradeOnMainTankTrigger : public BuffOnMainTankTrigger
 {
 public:
     TricksOfTheTradeOnMainTankTrigger(PlayerbotAI* botAI) : BuffOnMainTankTrigger(botAI, "tricks of the trade", true) {}
+};
+
+// Active while the bot has a target from the "lockpick" command.
+class LockpickTargetTrigger : public Trigger
+{
+public:
+    LockpickTargetTrigger(PlayerbotAI* botAI) : Trigger(botAI, "lockpick target") {}
+
+    bool IsActive() override;
 };
 
 #endif

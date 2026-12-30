@@ -44,11 +44,11 @@ public:
     bool Execute(Event event) override;
 };
 
-class MagtheridonAssignDpsPriorityAction : public AttackAction
+class MagtheridonAttackAndMarkChannelersAction : public AttackAction
 {
 public:
-    MagtheridonAssignDpsPriorityAction(PlayerbotAI* botAI)
-        : AttackAction(botAI, "magtheridon assign dps priority") {}
+    MagtheridonAttackAndMarkChannelersAction(PlayerbotAI* botAI)
+        : AttackAction(botAI, "magtheridon attack and mark channelers") {}
     bool Execute(Event event) override;
 };
 
@@ -65,6 +65,14 @@ class MagtheridonWarlockCcBurningAbyssalAction : public Action
 public:
     MagtheridonWarlockCcBurningAbyssalAction(PlayerbotAI* botAI)
         : Action(botAI, "magtheridon warlock cc burning abyssal") {}
+    bool Execute(Event event) override;
+};
+
+class MagtheridonCommandPetTargetAction : public Action
+{
+public:
+    MagtheridonCommandPetTargetAction(PlayerbotAI* botAI)
+        : Action(botAI, "magtheridon command pet target") {}
     bool Execute(Event event) override;
 };
 

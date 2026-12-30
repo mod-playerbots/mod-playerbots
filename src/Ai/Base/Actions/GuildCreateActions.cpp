@@ -5,14 +5,26 @@
  */
 
 #include "GuildCreateActions.h"
+
+#include <string>
+#include <unordered_set>
+
 #include "ArenaTeam.h"
 #include "BudgetValues.h"
 #include "Event.h"
 #include "GuildMgr.h"
+#include "GuildValues.h"
+#include "PlayerbotOperations.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
+
+namespace
+{
+constexpr uint32 ITEM_GUILD_CHARTER = 5863;
+}
 
 bool BuyPetitionAction::Execute(Event /*event*/)
 {
@@ -53,7 +65,9 @@ bool BuyPetitionAction::Execute(Event /*event*/)
         data << uint32(0);  // index
         data << uint32(0);
 
-        bot->GetSession()->HandlePetitionBuyOpcode(data);
+        // The petition handlers are not map-thread safe; the session queue runs
+        // them on the world thread.
+        bot->GetSession()->QueuePacket(new WorldPacket(data));
 
         return true;
     }
@@ -74,7 +88,7 @@ bool BuyPetitionAction::canBuyPetition(Player* bot)
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     AiObjectContext* context = botAI->GetAiObjectContext();
 
-    if (AI_VALUE2(uint32, "item count", "Hitem:5863:"))
+    if (AI_VALUE2(uint32, "item count", "Hitem:" + std::to_string(ITEM_GUILD_CHARTER) + ":"))
         return false;
 
     if (botAI->GetGuilderType() == GuilderType::SOLO)
@@ -96,7 +110,8 @@ bool BuyPetitionAction::canBuyPetition(Player* bot)
 
 bool PetitionOfferAction::Execute(Event event)
 {
-    std::vector<Item*> petitions = AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(5863));
+    std::vector<Item*> petitions =
+        AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
 
     if (petitions.empty())
         return false;
@@ -129,21 +144,7 @@ bool PetitionOfferAction::Execute(Event event)
     data << petitions.front()->GetGUID();
     data << guid;
 
-    QueryResult result =
-        CharacterDatabase.Query("SELECT playerguid FROM petition_sign WHERE player_account = {} AND petitionguid = {}",
-                                player->GetSession()->GetAccountId(), petitions.front()->GetGUID().GetCounter());
-    if (result)
-    {
-        return false;
-    }
-
-    bot->GetSession()->HandleOfferPetitionOpcode(data);
-
-    result = CharacterDatabase.Query("SELECT playerguid FROM petition_sign WHERE petitionguid = {}",
-                                     petitions.front()->GetGUID().GetCounter());
-    uint8 signs = result ? (uint8)result->GetRowCount() : 0;
-
-    context->GetValue<uint8>("petition signs")->Set(signs);
+    bot->GetSession()->QueuePacket(new WorldPacket(data));
 
     return true;
 }
@@ -152,8 +153,17 @@ bool PetitionOfferAction::isUseful() { return !bot->GetGuildId(); }
 
 bool PetitionOfferNearbyAction::Execute(Event /*event*/)
 {
-    uint32 found = 0;
+    std::vector<Item*> petitions =
+        AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
+    if (petitions.empty())
+        return false;
 
+    // Bots share accounts, so check bot signers by character and real players by account.
+    ObjectGuid petitionGuid = petitions.front()->GetGUID();
+    std::unordered_set<uint32> signedAccounts = PetitionSnapshot::Instance().GetSignatureAccounts(petitionGuid);
+    std::unordered_set<ObjectGuid> signedCharacters = PetitionSnapshot::Instance().GetSignatureCharacters(petitionGuid);
+
+    uint32 found = 0;
     GuidVector nearGuids = botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest friendly players")->Get();
     for (auto& i : nearGuids)
     {
@@ -168,20 +178,29 @@ bool PetitionOfferNearbyAction::Execute(Event /*event*/)
         if (player->GetGuildIdInvited())
             continue;
 
+        if (!player->GetSession())
+            continue;
+
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
 
         if (botAI)
         {
+            if (signedCharacters.count(player->GetGUID()))
+                continue;
+
             /*
             if (botAI->GetGrouperType() == SOLO && !botAI->HasGameClientMaster())   // Do not invite solo players.
                 continue;
 
             */
-            if (IsRealPlayer(botAI->GetMaster()))   // Do not invite bots that belong to an active player.
+            if (IsRealPlayer(botAI->GetMaster()))  // Do not invite bots that belong to an active player.
                 continue;
         }
         else
         {
+            if (signedAccounts.count(player->GetSession()->GetAccountId()))
+                continue;
+
             if (!sPlayerbotAIConfig.RandomBotGroupNearby)
                 return false;
         }
@@ -203,14 +222,15 @@ bool PetitionOfferNearbyAction::Execute(Event /*event*/)
 
 bool PetitionOfferNearbyAction::isUseful()
 {
-    return !bot->GetGuildId() && AI_VALUE2(uint32, "item count", chat->FormatQItem(5863)) &&
+    return !bot->GetGuildId() && AI_VALUE2(uint32, "item count", chat->FormatQItem(ITEM_GUILD_CHARTER)) &&
            AI_VALUE(uint8, "petition signs") < sWorld->getIntConfig(CONFIG_MIN_PETITION_SIGNS);
 }
 
 bool PetitionTurnInAction::Execute(Event /*event*/)
 {
     GuidVector vendors = botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest npcs")->Get();
-    std::vector<Item*> petitions = AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(5863));
+    std::vector<Item*> petitions =
+        AI_VALUE2(std::vector<Item*>, "inventory items", chat->FormatQItem(ITEM_GUILD_CHARTER));
 
     if (petitions.empty())
         return false;
@@ -222,45 +242,22 @@ bool PetitionTurnInAction::Execute(Event /*event*/)
         if (!pCreature)
             continue;
 
-        WorldPacket data(CMSG_TURN_IN_PETITION, 8);
-
         Item* petition = petitions.front();
 
         if (!petition)
             return false;
 
-        data << petition->GetGUID();
-
-        bot->GetSession()->HandleTurnInPetitionOpcode(data);
-
-        if (bot->GetGuildId())
-        {
-            // Ensure that bot has at least 10g for HandleSetEmblem can be managed core side
-            // (EMBLEM_PRICE = 10 * GOLD in core)
-            static constexpr uint32 REQUIRED = 10 * GOLD;
-            uint32 have = bot->GetMoney();               // actual money earned by bot in copper
-            if (have < REQUIRED)
-            {
-                bot->ModifyMoney(int32(REQUIRED - have)); // add only the missing amount to bot to reach 10g
-            }
-
-            Guild* guild = sGuildMgr->GetGuildById(bot->GetGuildId());
-
-            uint32 st, cl, br, bc, bg;
-            bg = urand(0, 51);
-            bc = urand(0, 17);
-            cl = urand(0, 17);
-            br = urand(0, 7);
-            st = urand(0, 180);
-            EmblemInfo emblemInfo(st, cl, br, bc, bg);
-
-            guild->HandleSetEmblem(emblemInfo); // official core handling
-
-            // LANG_GUILD_VETERAN -> can invite
-            guild->HandleSetRankInfo(2, {}, GR_RIGHT_GCHATLISTEN | GR_RIGHT_GCHATSPEAK | GR_RIGHT_INVITE);
-        }
-
-        return true;
+        // The handler creates the guild and the follow-up depends on it, so both
+        // run together on the world thread.
+        uint32 st, cl, br, bc, bg;
+        bg = urand(0, 51);
+        bc = urand(0, 17);
+        cl = urand(0, 17);
+        br = urand(0, 7);
+        st = urand(0, 180);
+        EmblemInfo emblem(st, cl, br, bc, bg);
+        auto op = std::make_unique<GuildTurnInOperation>(bot->GetGUID(), petition->GetGUID(), emblem);
+        return PlayerbotWorldThreadProcessor::instance().QueueOperation(std::move(op));
     }
 
     TravelTarget* oldTarget = context->GetValue<TravelTarget*>("travel target")->Get();
@@ -289,7 +286,7 @@ bool PetitionTurnInAction::isUseful()
             inCity = true;
     }
 
-    return inCity && !bot->GetGuildId() && AI_VALUE2(uint32, "item count", chat->FormatQItem(5863)) &&
+    return inCity && !bot->GetGuildId() && AI_VALUE2(uint32, "item count", chat->FormatQItem(ITEM_GUILD_CHARTER)) &&
            AI_VALUE(uint8, "petition signs") >= sWorld->getIntConfig(CONFIG_MIN_PETITION_SIGNS) &&
            !context->GetValue<TravelTarget*>("travel target")->Get()->isTraveling();
 }

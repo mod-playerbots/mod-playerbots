@@ -15,17 +15,28 @@
 class MagtheridonEncounterMultiplier : public Multiplier
 {
 public:
-    MagtheridonEncounterMultiplier(PlayerbotAI* botAI, std::string const name)
+    MagtheridonEncounterMultiplier(PlayerbotAI* botAI, std::string const& name)
         : Multiplier(botAI, name) {}
 
     float GetValue(Action* action) final
     {
-        return EncounterHelpers::IsEncounterInProgress(bot, MagHelpers::MAG_MAP_ID) ?
-            GetValueInEncounter(action) : 1.0f;
+        bool const inProgress = EncounterHelpers::IsBossInProgress(
+            bot, MAP_MAGTHERIDONS_LAIR, MagHelpers::Id(MagHelpers::MagBosses::DATA_MAGTHERIDON));
+        return inProgress ? GetValueInEncounter(action) : 1.0f;
     }
 
 protected:
     virtual float GetValueInEncounter(Action* action) = 0;
+};
+
+class MagtheridonDelayDpsCooldownsMultiplier : public MagtheridonEncounterMultiplier
+{
+public:
+    MagtheridonDelayDpsCooldownsMultiplier(PlayerbotAI* botAI)
+        : MagtheridonEncounterMultiplier(botAI, "magtheridon delay dps cooldowns") {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
 };
 
 class MagtheridonUseManticronCubeMultiplier : public MagtheridonEncounterMultiplier

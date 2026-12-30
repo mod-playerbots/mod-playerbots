@@ -27,14 +27,17 @@ public:
         creators["magtheridon hunter should misdirect channelers"] =
             &RaidMagtheridonTriggerContext::magtheridon_hunter_should_misdirect_channelers;
 
-        creators["magtheridon should assign dps priority"] =
-            &RaidMagtheridonTriggerContext::magtheridon_should_assign_dps_priority;
+        creators["magtheridon should focus attacks on channelers"] =
+            &RaidMagtheridonTriggerContext::magtheridon_should_focus_attacks_on_channelers;
 
         creators["magtheridon dps hold is active"] =
             &RaidMagtheridonTriggerContext::magtheridon_dps_hold_is_active;
 
         creators["magtheridon burning abyssal spawned"] =
             &RaidMagtheridonTriggerContext::magtheridon_burning_abyssal_spawned;
+
+        creators["magtheridon pet should switch target"] =
+            &RaidMagtheridonTriggerContext::magtheridon_pet_should_switch_target;
 
         creators["magtheridon should be tanked"] =
             &RaidMagtheridonTriggerContext::magtheridon_should_be_tanked;
@@ -69,9 +72,9 @@ private:
     {
         return new MagtheridonHunterShouldMisdirectChannelersTrigger(botAI);
     }
-    static Trigger* magtheridon_should_assign_dps_priority(PlayerbotAI* botAI)
+    static Trigger* magtheridon_should_focus_attacks_on_channelers(PlayerbotAI* botAI)
     {
-        return new MagtheridonShouldAssignDpsPriorityTrigger(botAI);
+        return new MagtheridonShouldFocusAttacksOnChannelersTrigger(botAI);
     }
     static Trigger* magtheridon_dps_hold_is_active(PlayerbotAI* botAI)
     {
@@ -80,6 +83,10 @@ private:
     static Trigger* magtheridon_burning_abyssal_spawned(PlayerbotAI* botAI)
     {
         return new MagtheridonBurningAbyssalSpawnedTrigger(botAI);
+    }
+    static Trigger* magtheridon_pet_should_switch_target(PlayerbotAI* botAI)
+    {
+        return new MagtheridonPetShouldSwitchTargetTrigger(botAI);
     }
     static Trigger* magtheridon_should_be_tanked(PlayerbotAI* botAI)
     {

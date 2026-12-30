@@ -105,7 +105,7 @@ bool VazrudenTankPositionBossAction::Execute(Event /*event*/)
     if (!GetStepToPosition(bot, position, arrivalDist, vazruden, moveX, moveY, backwards))
         return false;
 
-    return MoveTo(RAMP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_HELLFIRE_CITADEL_RAMPARTS, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 

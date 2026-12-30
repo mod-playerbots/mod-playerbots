@@ -6,6 +6,7 @@
 
 #include "RogueTriggers.h"
 #include "GenericTriggers.h"
+#include "LockpickTargetValue.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
@@ -13,6 +14,8 @@ namespace
 {
 constexpr uint32 SPELL_STEALTH = 1784;
 constexpr uint32 SPELL_SPRINT_RANK_1 = 2983;
+constexpr uint32 SPELL_HUNGER_FOR_BLOOD = 51662;
+constexpr uint32 SPELL_HUNGER_FOR_BLOOD_AURA = 63848;
 }
 
 // bool AdrenalineRushTrigger::isPossible()
@@ -38,7 +41,7 @@ bool UnstealthTrigger::IsActive()
 
 bool StealthTrigger::IsActive()
 {
-    if (bot->HasAura(SPELL_STEALTH) || bot->IsInCombat() || bot->HasSpellCooldown(SPELL_STEALTH))
+    if (bot->HasAura(SPELL_STEALTH) || bot->IsInCombat() || bot->GetSpellHistory()->HasCooldown(SPELL_STEALTH))
         return false;
 
     float distance = 30.f;
@@ -78,7 +81,7 @@ bool SprintTrigger::IsPossible() { return bot->HasSpell(SPELL_SPRINT_RANK_1); }
 
 bool SprintTrigger::IsActive()
 {
-    if (bot->HasSpellCooldown(SPELL_SPRINT_RANK_1))
+    if (bot->GetSpellHistory()->HasCooldown(SPELL_SPRINT_RANK_1))
         return false;
 
     float distance = botAI->GetMaster() ? 45.0f : 35.0f;
@@ -133,4 +136,29 @@ bool OffHandWeaponNoEnchantTrigger::IsActive()
     if (!itemForSpell || itemForSpell->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT))
         return false;
     return true;
+}
+
+bool RuptureForHungerTrigger::IsActive()
+{
+    if (!bot->HasSpell(SPELL_HUNGER_FOR_BLOOD))
+        return false;
+
+    Aura* hfb = bot->GetAura(SPELL_HUNGER_FOR_BLOOD_AURA, bot->GetGUID());
+    if (hfb && hfb->GetDuration() > HFB_REFRESH_EARLY_MS)
+        return false;
+
+    Unit* target = AI_VALUE(Unit*, "current target");
+    if (!target || !target->IsAlive())
+        return false;
+
+    if (target->HasAuraState(AURA_STATE_BLEEDING))
+        return false;
+
+    uint32 cp = bot->GetComboPoints();
+    return cp >= 1 && cp <= 3;
+}
+
+bool LockpickTargetTrigger::IsActive()
+{
+    return !AI_VALUE(LockpickTarget&, "lockpick target").Guid.IsEmpty();
 }

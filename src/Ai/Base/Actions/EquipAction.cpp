@@ -118,6 +118,9 @@ void EquipAction::EquipItem(Item* item)
         }
 
         uint8 dstSlot = botAI->FindEquipSlot(itemProto, NULL_SLOT, true);
+        if (itemProto->Class == ITEM_CLASS_QUIVER)
+            if (Bag* quiver = ItemUsageValue::GetEquippedQuiver(bot))
+                dstSlot = quiver->GetSlot();  // only one quiver can be equipped
 
         // Check if the item is a weapon and whether the bot can dual wield or use Titan Grip
         bool isWeapon = (itemProto->Class == ITEM_CLASS_WEAPON);
@@ -413,4 +416,15 @@ bool EquipUpgradeAction::Execute(Event /*event*/)
     ItemIds items = SelectInventoryItemsToEquip();
     EquipItems(items);
     return true;
+}
+
+bool LoadAmmoAction::Execute(Event /*event*/)
+{
+    uint32 const ammoId = AI_VALUE(uint32, "ammo to load");
+    if (!ammoId)
+        return false;
+
+    // SetAmmo does not report a failure.
+    bot->SetAmmo(ammoId);
+    return bot->GetUInt32Value(PLAYER_AMMO_ID) == ammoId;
 }

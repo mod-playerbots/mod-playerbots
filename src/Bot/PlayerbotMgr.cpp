@@ -91,8 +91,7 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
         return;
 
     // has bot already been added?
-    Player* bot = ObjectAccessor::FindConnectedPlayer(playerGuid);
-    if (bot && bot->IsInWorld())
+    if (ObjectAccessor::FindConnectedPlayer(playerGuid))
         return;
 
     uint32 accountId = sCharacterCache->GetCharacterAccountIdByGuid(playerGuid);
@@ -167,6 +166,15 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
             {
                 PlayerbotLoginQueryHolder const& holder = static_cast<PlayerbotLoginQueryHolder const&>(queryHolder);
                 uint32 masterAccountId = holder.GetMasterAccountId();
+
+                // check again, the character can come online while its data loads
+                WorldSession* ownSession = sWorldSessionMgr->FindSession(holder.GetAccountId());
+                if (ObjectAccessor::FindConnectedPlayer(holder.GetGuid()) ||
+                    (ownSession && ownSession->PlayerLoading()))
+                {
+                    AbandonPendingLogin(holder.GetGuid());
+                    return;
+                }
 
                 if (masterAccountId)
                 {
@@ -398,10 +406,6 @@ void PlayerbotHolder::LogoutPlayerBot(ObjectGuid guid)
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
         if (!botAI)
             return;
-
-        // Queue group cleanup operation for world thread
-        auto cleanupOp = std::make_unique<BotLogoutGroupCleanupOperation>(guid);
-        PlayerbotWorldThreadProcessor::instance().QueueOperation(std::move(cleanupOp));
 
         LOG_DEBUG("playerbots", "Bot {} logging out", bot->GetName().c_str());
 
@@ -641,7 +645,7 @@ void PlayerbotHolder::OnBotLogin(Player* const bot)
     }
 
     bot->SaveToDB(false, false);
-    bool addClassBot = sRandomPlayerbotMgr.IsAccountType(accountId, 2);
+    bool addClassBot = sRandomPlayerbotMgr.IsAddClassAccount(accountId);
     if (addClassBot && master && abs((int)master->GetLevel() - (int)bot->GetLevel()) > 3)
     {
         // PlayerbotFactory factory(bot, master->GetLevel());
@@ -736,7 +740,7 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
 
     if (cmd == "add" || cmd == "addaccount" || cmd == "login")
     {
-        if (ObjectAccessor::FindPlayer(guid))
+        if (ObjectAccessor::FindConnectedPlayer(guid))
             return "player already logged in";
 
         // For addaccount command, verify it's an account name
@@ -1120,8 +1124,16 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         {
             messages.push_back("SelfBot is now active.");
             PlayerbotsMgr::instance().AddPlayerbotData(master, true);
-            GET_PLAYERBOT_AI(master)->SetMaster(master);
-            PlayerbotRepository::instance().Load(GET_PLAYERBOT_AI(master));
+            PlayerbotAI* botAI = GET_PLAYERBOT_AI(master);
+            botAI->SetMaster(master);
+            botAI->ResetStrategies();
+            PlayerbotRepository::instance().Load(botAI);
+
+            if (sPlayerbotAIConfig.ApplyInstanceStrategies)
+                botAI->ApplyInstanceStrategies(master->GetMapId());
+
+            if (sPlayerbotAIConfig.RestrictHealerDPS)
+                botAI->EvaluateHealerDpsStrategy();
         }
 
         return messages;
@@ -1664,6 +1676,9 @@ void PlayerbotMgr::HandleMasterIncomingPacket(WorldPacket const& packet)
 
 void PlayerbotMgr::HandleMasterOutgoingPacket(WorldPacket const& packet)
 {
+    if (!PlayerbotAI::HandlesMasterOutgoingPacket(packet.GetOpcode()))
+        return;
+
     for (PlayerBotMap::const_iterator it = GetPlayerBotsBegin(); it != GetPlayerBotsEnd(); ++it)
     {
         Player* const bot = it->second;
@@ -1860,6 +1875,17 @@ void PlayerbotsMgr::RemovePlayerBotData(ObjectGuid const& guid, bool is_AI)
     }
 }
 
+// A bot keeps its master as a Player*, and only the bots of sRandomPlayerbotMgr drop it when that player logs out.
+void PlayerbotsMgr::ForgetMaster(Player const* master)
+{
+    for (auto const& [guid, data] : _playerbotsAIMap)
+    {
+        PlayerbotAI* botAI = data->IsBotAI() ? dynamic_cast<PlayerbotAI*>(data) : nullptr;
+        if (botAI && botAI->GetMaster() == master)
+            botAI->SetMaster(nullptr);
+    }
+}
+
 PlayerbotAI* PlayerbotsMgr::GetPlayerbotAI(Player* player)
 {
     if (!(sPlayerbotAIConfig.Enabled) || !player)
@@ -1874,7 +1900,7 @@ PlayerbotAI* PlayerbotsMgr::GetPlayerbotAI(Player* player)
     if (itr != _playerbotsAIMap.end())
     {
         if (itr->second->IsBotAI())
-            return dynamic_cast<PlayerbotAI*>(itr->second);
+            return static_cast<PlayerbotAI*>(itr->second);
     }
 
     return nullptr;

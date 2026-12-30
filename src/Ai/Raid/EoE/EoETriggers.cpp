@@ -11,7 +11,7 @@ uint8 MalygosTrigger::getPhase(Player* bot, Unit* boss)
 {
     uint8 phase = 0;
     Unit* vehicle = bot->GetVehicleBase();
-    if (bot->GetMapId() != EOE_MAP_ID) { return phase; }
+    if (bot->GetMapId() != MAP_THE_EYE_OF_ETERNITY) { return phase; }
 
     if (vehicle && vehicle->GetEntry() == NPC_WYRMREST_SKYTALON)
     {

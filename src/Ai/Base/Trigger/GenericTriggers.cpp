@@ -46,9 +46,10 @@ bool NoPetTrigger::IsActive()
            !bot->GetFirstControlled() && !AI_VALUE2(bool, "mounted", "self target");
 }
 
+// Covers controllable guardians as well as real pets, unlike the "pet target" value.
 bool HasPetTrigger::IsActive()
 {
-    return AI_VALUE(Unit*, "pet target") && !AI_VALUE2(bool, "mounted", "self target");
+    return bot->GetGuardianPet() && !AI_VALUE2(bool, "mounted", "self target");
 }
 
 bool PetAttackTrigger::IsActive()
@@ -253,7 +254,7 @@ bool SpellNoCooldownTrigger::IsActive()
     if (!spellId)
         return false;
 
-    return !bot->HasSpellCooldown(spellId);
+    return !bot->GetSpellHistory()->HasCooldown(spellId);
 }
 
 bool SpellCooldownTrigger::IsActive()
@@ -262,7 +263,7 @@ bool SpellCooldownTrigger::IsActive()
     if (!spellId)
         return false;
 
-    return bot->HasSpellCooldown(spellId);
+    return bot->GetSpellHistory()->HasCooldown(spellId);
 }
 
 RandomTrigger::RandomTrigger(PlayerbotAI* botAI, std::string const name, int32 probability)
@@ -681,16 +682,7 @@ bool HasAreaDebuffTrigger::IsActive() { return AI_VALUE2(bool, "has area debuff"
 
 Value<Unit*>* BuffOnMainTankTrigger::GetTargetValue() { return context->GetValue<Unit*>("main tank", spell); }
 
-bool AmmoCountTrigger::IsActive()
-{
-    if (bot->GetUInt32Value(PLAYER_AMMO_ID) != 0)
-        return ItemCountTrigger::IsActive();  // Ammo already equipped
-
-    if (botAI->FindAmmo())
-        return true;  // Found ammo in inventory but not equipped
-
-    return ItemCountTrigger::IsActive();
-}
+bool NoAmmoTrigger::IsActive() { return AI_VALUE(uint32, "ammo to load") != 0; }
 
 bool NewPetTrigger::IsActive()
 {

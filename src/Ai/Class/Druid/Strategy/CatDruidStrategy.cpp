@@ -5,6 +5,7 @@
  */
 
 #include "CatDruidStrategy.h"
+#include "Playerbots.h"
 
 class CatDruidStrategyActionNodeFactory : public NamedObjectFactory<ActionNode>
 {
@@ -88,6 +89,13 @@ CatDruidStrategy::CatDruidStrategy(PlayerbotAI* botAI) : FeralDruidStrategy(botA
 
 std::vector<NextAction> CatDruidStrategy::getDefaultActions()
 {
+    // Without Cat Form the bot fights in Bear Form.
+    if (!botAI->GetBot()->HasSpell(SPELL_CAT_FORM))
+        return {
+            NextAction("maul", ACTION_DEFAULT + 0.1f),
+            NextAction("melee", ACTION_DEFAULT)
+        };
+
     return {
         NextAction("melee", ACTION_DEFAULT)
     };
@@ -363,7 +371,7 @@ void CatOffhealStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode(
             "party member to heal out of spell range",
             {
-                NextAction("reach party member to heal", 93.0f)
+                NextAction("reach party member to heal", ACTION_MOVE + 9)
             }
         )
     );

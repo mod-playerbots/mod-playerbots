@@ -32,7 +32,7 @@ public:
     bool IsActive() final
     {
         bool const inProgress = _encounter ? Aq40Helpers::IsInEncounter(bot, *_encounter)
-                                           : EncounterHelpers::IsEncounterInProgress(bot, Aq40Helpers::AQ40_MAP_ID);
+                                           : EncounterHelpers::IsEncounterInProgress(bot, MAP_AHN_QIRAJ_TEMPLE);
         return inProgress && !Aq40Helpers::HasTrueFulfillment(bot) && IsActiveInEncounter();
     }
 

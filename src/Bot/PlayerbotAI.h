@@ -22,8 +22,10 @@
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
 #include "SpellAuras.h"
+#include "SpellHistory.h"
 #include "Util.h"
 #include "WorldPacket.h"
+#include <bitset>
 #include <stack>
 #include <unordered_set>
 
@@ -360,6 +362,7 @@ public:
 
 private:
     std::map<uint16, std::string> handlers;
+    std::bitset<NUM_MSG_TYPES> _handledOpcodes;
     std::stack<WorldPacket> queue;
 };
 
@@ -420,7 +423,9 @@ public:
     int32 GetBreathRemainingMs() const;
     void HandleMasterIncomingPacket(WorldPacket const& packet);
     void HandleMasterOutgoingPacket(WorldPacket const& packet);
+    static bool HandlesMasterOutgoingPacket(uint16 opcode);
     void HandleTeleportAck();
+    void TeleportTo(WorldLocation loc, bool resetAI = false);
     void ChangeEngine(BotState type);
     void ChangeEngineOnCombat();
     void ChangeEngineOnNonCombat();
@@ -510,13 +515,15 @@ public:
     bool PlayEmote(uint32 emote);
     void Ping(float x, float y);
     Item* FindPoison() const;
-    Item* FindAmmo() const;
     Item* FindBandage() const;
     Item* FindOpenableItem() const;
+    Item* FindOpenJunkItem() const;
     Item* FindLockedItem() const;
     Item* FindConsumable(uint32 itemId) const;
     Item* FindStoneFor(Item* weapon) const;
     Item* FindOilFor(Item* weapon) const;
+    Item* FindDeadlyPoison() const { return FindHighestRankPoison(true); }
+    Item* FindInstantPoison() const { return FindHighestRankPoison(false); }
     void ImbueItem(Item* item, uint32 targetFlag, ObjectGuid targetGUID);
     void ImbueItem(Item* item, uint8 targetInventorySlot);
     void ImbueItem(Item* item, Unit* target);
@@ -543,7 +550,7 @@ public:
                   int checkStack = -1);
     bool CastSpell(uint32 spellId, Unit* target, Item* itemTarget = nullptr);
     bool CastSpell(uint32 spellId, float x, float y, float z, Item* itemTarget = nullptr);
-    bool canDispel(SpellInfo const* spellInfo, uint32 dispelType);
+    bool canDispel(SpellInfo const* spellInfo);
 
     bool CanCastVehicleSpell(uint32 spellid, Unit* target);
     bool CastVehicleSpell(uint32 spellId, Unit* target);
@@ -574,7 +581,7 @@ public:
     bool HasPlayerNearby(float range = sPlayerbotAIConfig.ReactDistance);
     bool AllowActive(ActivityType activityType);
     bool AllowActivity(ActivityType activityType = ALL_ACTIVITY, bool checkNow = false);
-    bool IsActivityAllowedCached() const { return allowActive[ALL_ACTIVITY]; }
+    bool IsActivityAllowedCached() const { return AllowActiveCached[ALL_ACTIVITY]; }
     uint32 AutoScaleActivity(uint32 mod);
 
     // Check if player is safe to use.
@@ -652,7 +659,11 @@ private:
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
     void UpdateAIGroupMaster();
+    // Gives the reaction engine the instance strategies that the combat or non-combat engine has, and no others.
+    void SyncReactionInstanceStrategies();
     Item* FindItemInInventory(std::function<bool(ItemTemplate const*)> checkItem) const;
+    void ForEachItemInInventory(std::function<bool(Item* item, ItemTemplate const* proto)> visit) const;
+    Item* FindHighestRankPoison(bool deadly) const;
     void HandleCommands();
     void HandleCommand(uint32 type, std::string const& text, Player& fromPlayer, const uint32 lang = LANG_UNIVERSAL);
     inline bool IsValidUnit(Unit const* unit) const
@@ -683,8 +694,9 @@ protected:
     std::map<std::string, time_t> whispers;
     std::pair<ChatMsg, time_t> currentChat;
     static std::set<std::string> unsecuredCommands;
-    bool allowActive[MAX_ACTIVITY_TYPE];
-    time_t allowActiveCheckTimer[MAX_ACTIVITY_TYPE];
+    bool AllowActiveCached[MAX_ACTIVITY_TYPE];
+    bool AllowActiveCheckStarted[MAX_ACTIVITY_TYPE];
+    uint32 AllowActiveCheckTimer[MAX_ACTIVITY_TYPE];
     ReactionEngine* reactionEngine = nullptr;
     bool inCombat = false;
     BotCheatMask cheatMask = BotCheatMask::none;

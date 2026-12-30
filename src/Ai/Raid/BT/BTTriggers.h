@@ -18,14 +18,14 @@ class BlackTempleEncounterTrigger : public Trigger
 {
 public:
     BlackTempleEncounterTrigger(
-        PlayerbotAI* botAI, std::string const name, BtHelpers::BtBosses boss,
+        PlayerbotAI* botAI, std::string const& name, BtHelpers::BtBosses boss,
         int32 checkInterval = 1)
         : Trigger(botAI, name, checkInterval), _boss(boss) {}
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsBossInProgress(
-            bot, BtHelpers::BT_MAP_ID, BtHelpers::Id(_boss)) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_BLACK_TEMPLE, BtHelpers::Id(_boss)) &&
+            IsActiveInEncounter();
     }
 
 protected:
@@ -52,6 +52,40 @@ public:
     bool IsActive() override;
 };
 
+class BlackTempleShouldRecordBossPullTrigger : public Trigger
+{
+public:
+    BlackTempleShouldRecordBossPullTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "black temple should record boss pull") {}
+    bool IsActive() override;
+};
+
+class BlackTempleAssistTankPullHoldIsActiveTrigger : public Trigger
+{
+public:
+    BlackTempleAssistTankPullHoldIsActiveTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "black temple assist tank pull hold is active") {}
+    bool IsActive() override;
+};
+
+class BlackTempleDpsPullHoldIsActiveTrigger : public Trigger
+{
+public:
+    BlackTempleDpsPullHoldIsActiveTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "black temple dps pull hold is active") {}
+    bool IsActive() override;
+};
+
+class BlackTempleShouldManagePetAggressionTrigger : public Trigger
+{
+public:
+    BlackTempleShouldManagePetAggressionTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "black temple should manage pet aggression") {}
+    bool IsActive() override;
+};
+
+// Used for High Warlord Naj'entus, Supremus, Teron Gorefiend, Gurtogg Bloodboil, Mother Shahraz,
+// and the Illidari Council.
 class BlackTempleHunterShouldMisdirectTrigger : public BlackTempleEncounterTrigger
 {
 public:
@@ -65,11 +99,27 @@ protected:
 
 // Trash
 
+class SisterOfPleasureShouldBeMarkedTrigger : public Trigger
+{
+public:
+    SisterOfPleasureShouldBeMarkedTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "sister of pleasure should be marked") {}
+    bool IsActive() override;
+};
+
 class SisterOfPleasureShouldBeFocusedTrigger : public Trigger
 {
 public:
     SisterOfPleasureShouldBeFocusedTrigger(PlayerbotAI* botAI)
         : Trigger(botAI, "sister of pleasure should be focused") {}
+    bool IsActive() override;
+};
+
+class SisterOfPainShouldControlPetTrigger : public Trigger
+{
+public:
+    SisterOfPainShouldControlPetTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "sister of pain should control pet") {}
     bool IsActive() override;
 };
 
@@ -222,12 +272,13 @@ protected:
 
 // Shade of Akama
 
-class ShadeOfAkamaShouldAttackChannelersAndSorcerersTrigger : public BlackTempleEncounterTrigger
+class ShadeOfAkamaShouldFocusAttacksOnChannelersAndSorcerersTrigger
+    : public BlackTempleEncounterTrigger
 {
 public:
-    ShadeOfAkamaShouldAttackChannelersAndSorcerersTrigger(PlayerbotAI* botAI)
+    ShadeOfAkamaShouldFocusAttacksOnChannelersAndSorcerersTrigger(PlayerbotAI* botAI)
         : BlackTempleEncounterTrigger(
-            botAI, "shade of akama should attack channelers and sorcerers",
+            botAI, "shade of akama should focus attacks on channelers and sorcerers",
             BtHelpers::BtBosses::DATA_SHADE_OF_AKAMA) {}
 
 protected:
@@ -444,35 +495,49 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
-class MotherShahrazBeingPositionedTrigger : public BlackTempleEncounterTrigger
+class MotherShahrazMeleeShouldWaitForPositioningTrigger : public BlackTempleEncounterTrigger
 {
 public:
-    MotherShahrazBeingPositionedTrigger(PlayerbotAI* botAI)
+    MotherShahrazMeleeShouldWaitForPositioningTrigger(PlayerbotAI* botAI)
         : BlackTempleEncounterTrigger(
-            botAI, "mother shahraz being positioned", BtHelpers::BtBosses::DATA_MOTHER_SHAHRAZ) {}
-
-protected:
-    bool IsActiveInEncounter() override;
-};
-
-class MotherShahrazRangedShouldPositionUnderStatueTrigger : public BlackTempleEncounterTrigger
-{
-public:
-    MotherShahrazRangedShouldPositionUnderStatueTrigger(PlayerbotAI* botAI)
-        : BlackTempleEncounterTrigger(
-            botAI, "mother shahraz ranged should position under statue",
+            botAI, "mother shahraz melee should wait for positioning",
             BtHelpers::BtBosses::DATA_MOTHER_SHAHRAZ) {}
 
 protected:
     bool IsActiveInEncounter() override;
 };
 
-class MotherShahrazFatalAttractionTrigger : public BlackTempleEncounterTrigger
+class MotherShahrazRangedShouldStandUnderSouthStatueTrigger : public BlackTempleEncounterTrigger
 {
 public:
-    MotherShahrazFatalAttractionTrigger(PlayerbotAI* botAI)
+    MotherShahrazRangedShouldStandUnderSouthStatueTrigger(PlayerbotAI* botAI)
         : BlackTempleEncounterTrigger(
-            botAI, "mother shahraz fatal attraction", BtHelpers::BtBosses::DATA_MOTHER_SHAHRAZ) {}
+            botAI, "mother shahraz ranged should stand under south statue",
+            BtHelpers::BtBosses::DATA_MOTHER_SHAHRAZ) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
+class MotherShahrazMeleeShouldStandUnderNorthStatueTrigger : public BlackTempleEncounterTrigger
+{
+public:
+    MotherShahrazMeleeShouldStandUnderNorthStatueTrigger(PlayerbotAI* botAI)
+        : BlackTempleEncounterTrigger(
+            botAI, "mother shahraz melee should stand under north statue",
+            BtHelpers::BtBosses::DATA_MOTHER_SHAHRAZ) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
+class MotherShahrazBotHasFatalAttractionTrigger : public BlackTempleEncounterTrigger
+{
+public:
+    MotherShahrazBotHasFatalAttractionTrigger(PlayerbotAI* botAI)
+        : BlackTempleEncounterTrigger(
+            botAI, "mother shahraz bot has fatal attraction",
+            BtHelpers::BtBosses::DATA_MOTHER_SHAHRAZ) {}
 
 protected:
     bool IsActiveInEncounter() override;
@@ -564,6 +629,18 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
+class IllidariCouncilMageTankShouldBeHealedTrigger : public BlackTempleEncounterTrigger
+{
+public:
+    IllidariCouncilMageTankShouldBeHealedTrigger(PlayerbotAI* botAI)
+        : BlackTempleEncounterTrigger(
+            botAI, "illidari council mage tank should be healed",
+            BtHelpers::BtBosses::DATA_ILLIDARI_COUNCIL) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
 class IllidariCouncilRangedInterrupterShouldRepositionTrigger : public BlackTempleEncounterTrigger
 {
 public:
@@ -588,12 +665,36 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
+class IllidariCouncilZerevorIsInTheWayTrigger : public BlackTempleEncounterTrigger
+{
+public:
+    IllidariCouncilZerevorIsInTheWayTrigger(PlayerbotAI* botAI)
+        : BlackTempleEncounterTrigger(
+            botAI, "illidari council zerevor is in the way",
+            BtHelpers::BtBosses::DATA_ILLIDARI_COUNCIL) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
 class IllidariCouncilRangedShouldSpreadTrigger : public BlackTempleEncounterTrigger
 {
 public:
     IllidariCouncilRangedShouldSpreadTrigger(PlayerbotAI* botAI)
         : BlackTempleEncounterTrigger(
             botAI, "illidari council ranged should spread",
+            BtHelpers::BtBosses::DATA_ILLIDARI_COUNCIL) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
+class IllidariCouncilShouldManagePetAggressionTrigger : public BlackTempleEncounterTrigger
+{
+public:
+    IllidariCouncilShouldManagePetAggressionTrigger(PlayerbotAI* botAI)
+        : BlackTempleEncounterTrigger(
+            botAI, "illidari council should manage pet aggression",
             BtHelpers::BtBosses::DATA_ILLIDARI_COUNCIL) {}
 
 protected:
@@ -887,12 +988,12 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
-class IllidanStormrageShouldManageDpsTimersTrigger : public BlackTempleEncounterTrigger
+class IllidanStormrageShouldTrackPhasesTrigger : public BlackTempleEncounterTrigger
 {
 public:
-    IllidanStormrageShouldManageDpsTimersTrigger(PlayerbotAI* botAI)
+    IllidanStormrageShouldTrackPhasesTrigger(PlayerbotAI* botAI)
         : BlackTempleEncounterTrigger(
-            botAI, "illidan stormrage should manage dps timers",
+            botAI, "illidan stormrage should track phases",
             BtHelpers::BtBosses::DATA_ILLIDAN_STORMRAGE) {}
 
 protected:

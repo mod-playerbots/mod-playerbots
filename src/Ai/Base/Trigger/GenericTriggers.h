@@ -580,12 +580,11 @@ protected:
     int32 count;
 };
 
-class AmmoCountTrigger : public ItemCountTrigger
+class NoAmmoTrigger : public Trigger
 {
 public:
-    AmmoCountTrigger(PlayerbotAI* botAI, std::string const item, uint32 count = 1,
-                     int32 interval = 30 * IN_MILLISECONDS)
-        : ItemCountTrigger(botAI, item, count, interval) {}
+    NoAmmoTrigger(PlayerbotAI* botAI) : Trigger(botAI, "no ammo", 10 * IN_MILLISECONDS) {}
+
     bool IsActive() override;
 };
 
@@ -959,6 +958,14 @@ public:
     SelfResurrectTrigger(PlayerbotAI* botAI) : Trigger(botAI, "can self resurrect") {}
 
     bool IsActive() override { return !bot->IsAlive() && bot->GetUInt32Value(PLAYER_SELF_RES_SPELL); }
+};
+
+class ResurrectPendingTrigger : public Trigger
+{
+public:
+    ResurrectPendingTrigger(PlayerbotAI* botAI) : Trigger(botAI, "resurrect request pending") {}
+
+    bool IsActive() override { return bot->isResurrectRequested(); }
 };
 
 class NewPetTrigger : public Trigger

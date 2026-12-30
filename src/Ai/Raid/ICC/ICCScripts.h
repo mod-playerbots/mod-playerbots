@@ -57,7 +57,8 @@ namespace IcecrownHelpers
     struct ValithriaCloudSync
     {
         ObjectGuid targetCloudGuid;
-        uint32 moveOnAfterMs = 0;
+        uint32 MoveOnStartMs = 0;
+        bool MoveOnStarted = false;
     };
 
     struct SpreadSlotState
@@ -133,7 +134,6 @@ namespace IcecrownHelpers
     std::vector<Position> ActiveGooPositions(uint32 instanceId, uint32 lifetimeMs);
 }
 
-constexpr uint32 ICC_MAP_ID = 631;
 constexpr uint32 ICC_RESET_GRACE_MS = 5000;
 
 // Putricide - Mutated Abomination vehicle

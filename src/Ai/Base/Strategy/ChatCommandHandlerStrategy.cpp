@@ -6,21 +6,6 @@
 
 #include "ChatCommandHandlerStrategy.h"
 
-class ChatCommandActionNodeFactoryInternal : public NamedObjectFactory<ActionNode>
-{
-public:
-    ChatCommandActionNodeFactoryInternal() { creators["tank attack chat shortcut"] = &tank_attack_chat_shortcut; }
-
-private:
-    static ActionNode* tank_attack_chat_shortcut(PlayerbotAI* /*botAI*/)
-    {
-        return new ActionNode("tank attack chat shortcut",
-                              /*P*/ {},
-                              /*A*/ {},
-                              /*C*/ { NextAction("attack my target", 100.0f) });
-    }
-};
-
 // Commands where trigger name =/= action name.
 void ChatCommandHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
@@ -79,6 +64,7 @@ void ChatCommandHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
     triggers.push_back(new TriggerNode("disperse", { NextAction("disperse set", relevance) }));
     triggers.push_back(new TriggerNode("qi", { NextAction("query item usage", relevance) }));
     triggers.push_back(new TriggerNode("focus heal", { NextAction("focus heal targets", relevance) }));
+    triggers.push_back(new TriggerNode("ritual of souls", { NextAction("ritual of souls command", relevance) }));
 }
 
 void ChatCommandHandlerStrategy::InitReactionTriggers(std::vector<TriggerNode*>& triggers)
@@ -89,8 +75,6 @@ void ChatCommandHandlerStrategy::InitReactionTriggers(std::vector<TriggerNode*>&
 // Commands where trigger name == action name.
 ChatCommandHandlerStrategy::ChatCommandHandlerStrategy(PlayerbotAI* botAI) : PassThroughStrategy(botAI)
 {
-    actionNodeFactories.Add(new ChatCommandActionNodeFactoryInternal());
-
     supported.push_back("quests");
     supported.push_back("stats");
     supported.push_back("leave");
@@ -138,7 +122,6 @@ ChatCommandHandlerStrategy::ChatCommandHandlerStrategy(PlayerbotAI* botAI) : Pas
     supported.push_back("summon");
     supported.push_back("who");
     supported.push_back("formation");
-    supported.push_back("stance");
     supported.push_back("cancel tree form");
     supported.push_back("cancel travel form");
     supported.push_back("cancel bear form");
@@ -174,6 +157,7 @@ ChatCommandHandlerStrategy::ChatCommandHandlerStrategy(PlayerbotAI* botAI) : Pas
     supported.push_back("open items");
     supported.push_back("unlock items");
     supported.push_back("unlock traded item");
+    supported.push_back("lockpick");
     supported.push_back("wipe");
     supported.push_back("tame");
     supported.push_back("glyphs");

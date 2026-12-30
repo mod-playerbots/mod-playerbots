@@ -28,7 +28,6 @@ enum class OnyNpcs : uint32
     NPC_ONYXIA_40   = 301000,
 };
 
-inline constexpr uint32 ONYXIAS_LAIR_MAP_ID = 249;
 inline constexpr float ONYXIA_PHASE_THREE_HEALTH_PCT = 40.0f;
 
 // The main tank must lead a bot by this much before it may start an attack on her; a running attack

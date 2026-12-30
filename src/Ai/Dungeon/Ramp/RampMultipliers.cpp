@@ -10,13 +10,11 @@
 #include "Playerbots.h"
 #include "RampActions.h"
 #include "RampBossHelper.h"
-#include "RampShared.h"
 #include "ReachTargetActions.h"
 #include "ShamanActions.h"
 #include "ThreatHelpers.h"
 
 using namespace EncounterHelpers;
-using namespace RampShared;
 
 // Omor the Unscarred
 

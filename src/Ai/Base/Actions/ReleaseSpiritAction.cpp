@@ -5,6 +5,7 @@
  */
 
 #include "ReleaseSpiritAction.h"
+#include "Battleground.h"
 #include "Corpse.h"
 #include "Event.h"
 #include "GameGraveyard.h"
@@ -174,23 +175,20 @@ bool AutoReleaseSpiritAction::ShouldAutoRelease() const
         return true;
 
     Player* groupLeader = botAI->GetGroupLeader();
-    if (!groupLeader || groupLeader == bot)
+    if (!groupLeader || (groupLeader == bot && !IsSelfBot(bot)))
         return true;
 
-    if (!IsRealPlayer(botAI->GetMaster()))
+    if (!botAI->HasGameClientMaster())
         return true;
 
-    if (IsRealPlayer(botAI->GetMaster()) &&
-        groupLeader->GetMapId() == bot->GetMapId() &&
-        bot->GetMap() &&
+    if (groupLeader->GetMapId() == bot->GetMapId() && bot->GetMap() &&
         (bot->GetMap()->IsRaid() || bot->GetMap()->IsDungeon()))
     {
         return false;
     }
 
     return ServerFacade::instance().IsDistanceGreaterThan(
-        AI_VALUE2(float, "distance", "group leader"),
-        sPlayerbotAIConfig.SightDistance);
+        AI_VALUE2(float, "distance", "group leader"), sPlayerbotAIConfig.SightDistance);
 }
 
 bool AutoReleaseSpiritAction::ShouldDelayBattlegroundRelease() const

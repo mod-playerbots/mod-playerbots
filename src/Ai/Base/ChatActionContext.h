@@ -37,6 +37,7 @@
 #include "LeaveGroupAction.h"
 #include "ListQuestsActions.h"
 #include "ListSpellsAction.h"
+#include "LockpickAction.h"
 #include "LogLevelAction.h"
 #include "LootRollAction.h"
 #include "LootStrategyAction.h"
@@ -65,7 +66,6 @@
 #include "SetHomeAction.h"
 #include "ShareQuestAction.h"
 #include "SkipSpellsListAction.h"
-#include "Stances.h"
 #include "StatsAction.h"
 #include "TameAction.h"
 #include "TaxiAction.h"
@@ -98,6 +98,7 @@ public:
         creators["open items"] = &ChatActionContext::open_items;
         creators["unlock items"] = &ChatActionContext::unlock_items;
         creators["unlock traded item"] = &ChatActionContext::unlock_traded_item;
+        creators["lockpick"] = &ChatActionContext::Lockpick;
         creators["range"] = &ChatActionContext::range;
         creators["stats"] = &ChatActionContext::stats;
         creators["quests"] = &ChatActionContext::quests;
@@ -176,7 +177,6 @@ public:
         creators["tell attackers"] = &ChatActionContext::tell_attackers;
         creators["tell target"] = &ChatActionContext::tell_target;
         creators["formation"] = &ChatActionContext::formation;
-        creators["stance"] = &ChatActionContext::stance;
         creators["sendmail"] = &ChatActionContext::sendmail;
         creators["mail"] = &ChatActionContext::mail;
         creators["go"] = &ChatActionContext::go;
@@ -216,6 +216,7 @@ private:
     static Action* open_items(PlayerbotAI* botAI) { return new OpenItemAction(botAI); }
     static Action* unlock_items(PlayerbotAI* botAI) { return new UnlockItemAction(botAI); }
     static Action* unlock_traded_item(PlayerbotAI* botAI) { return new UnlockTradedItemAction(botAI); }
+    static Action* Lockpick(PlayerbotAI* botAI) { return new LockpickAction(botAI); }
     static Action* range(PlayerbotAI* botAI) { return new RangeAction(botAI); }
     static Action* flag(PlayerbotAI* botAI) { return new FlagAction(botAI); }
     static Action* craft(PlayerbotAI* botAI) { return new SetCraftAction(botAI); }
@@ -227,7 +228,6 @@ private:
     static Action* go(PlayerbotAI* botAI) { return new GoAction(botAI); }
     static Action* sendmail(PlayerbotAI* botAI) { return new SendMailAction(botAI); }
     static Action* formation(PlayerbotAI* botAI) { return new SetFormationAction(botAI); }
-    static Action* stance(PlayerbotAI* botAI) { return new SetStanceAction(botAI); }
     static Action* tell_attackers(PlayerbotAI* botAI) { return new TellAttackersAction(botAI); }
     static Action* max_dps_chat_shortcut(PlayerbotAI* botAI) { return new MaxDpsChatShortcutAction(botAI); }
     static Action* who(PlayerbotAI* botAI) { return new WhoAction(botAI); }

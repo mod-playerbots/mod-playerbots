@@ -18,17 +18,17 @@
 class BlackTempleEncounterMultiplier : public Multiplier
 {
 public:
-    BlackTempleEncounterMultiplier(PlayerbotAI* botAI, std::string const name)
+    BlackTempleEncounterMultiplier(PlayerbotAI* botAI, std::string const& name)
         : Multiplier(botAI, name) {}
     BlackTempleEncounterMultiplier(
-        PlayerbotAI* botAI, std::string const name, BtHelpers::BtBosses boss)
+        PlayerbotAI* botAI, std::string const& name, BtHelpers::BtBosses boss)
         : Multiplier(botAI, name), _boss(boss) {}
 
     float GetValue(Action* action) final
     {
         bool const inProgress = _boss ?
-            EncounterHelpers::IsBossInProgress(bot, BtHelpers::BT_MAP_ID, BtHelpers::Id(*_boss)) :
-            EncounterHelpers::IsEncounterInProgress(bot, BtHelpers::BT_MAP_ID);
+            EncounterHelpers::IsBossInProgress(bot, MAP_BLACK_TEMPLE, BtHelpers::Id(*_boss)) :
+            EncounterHelpers::IsEncounterInProgress(bot, MAP_BLACK_TEMPLE);
         return inProgress ? GetValueInEncounter(action) : 1.0f;
     }
 
@@ -73,16 +73,28 @@ protected:
     float GetValueInEncounter(Action* action) override;
 };
 
-// Trash
-
-class ShadowmoonReaverHoldChargeBuildingSpellsMultiplier : public Multiplier
+class BlackTempleSuppressAssistTankPullThreatMultiplier : public BlackTempleEncounterMultiplier
 {
 public:
-    ShadowmoonReaverHoldChargeBuildingSpellsMultiplier(PlayerbotAI* botAI)
-        : Multiplier(botAI, "shadowmoon reaver hold charge building spells") {}
+    BlackTempleSuppressAssistTankPullThreatMultiplier(PlayerbotAI* botAI)
+        : BlackTempleEncounterMultiplier(
+            botAI, "black temple suppress assist tank pull threat") {}
 
-    float GetValue(Action* action) override;
+protected:
+    float GetValueInEncounter(Action* action) override;
 };
+
+class BlackTempleHoldDpsOnPullMultiplier : public BlackTempleEncounterMultiplier
+{
+public:
+    BlackTempleHoldDpsOnPullMultiplier(PlayerbotAI* botAI)
+        : BlackTempleEncounterMultiplier(botAI, "black temple hold dps on pull") {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
+};
+
+// Trash
 
 class SisterOfPainHoldDpsMultiplier : public Multiplier
 {
@@ -93,15 +105,24 @@ public:
     float GetValue(Action* action) override;
 };
 
+class ShadowmoonReaverHoldChargeBuildingSpellsMultiplier : public Multiplier
+{
+public:
+    ShadowmoonReaverHoldChargeBuildingSpellsMultiplier(PlayerbotAI* botAI)
+        : Multiplier(botAI, "shadowmoon reaver hold charge building spells") {}
+
+    float GetValue(Action* action) override;
+};
+
 // High Warlord Naj'entus
 
-class HighWarlordNajentusDisableCombatFormationMoveMultiplier
+class HighWarlordNajentusDisableDisperseAndTankFaceMultiplier
     : public BlackTempleEncounterMultiplier
 {
 public:
-    HighWarlordNajentusDisableCombatFormationMoveMultiplier(PlayerbotAI* botAI)
+    HighWarlordNajentusDisableDisperseAndTankFaceMultiplier(PlayerbotAI* botAI)
         : BlackTempleEncounterMultiplier(
-            botAI, "high warlord naj'entus disable combat formation move",
+            botAI, "high warlord naj'entus disable disperse and tank face",
             BtHelpers::BtBosses::DATA_HIGH_WARLORD_NAJENTUS) {}
 
 protected:
@@ -408,8 +429,6 @@ protected:
     float GetValueInEncounter(Action* action) override;
 
 private:
-    float GetTargetingValue(
-        BtHelpers::IllidanPhase phase, Action* action, bool isTankAssist, bool isDpsAssist);
     float GetTankMovementValue(Unit* illidan, BtHelpers::IllidanPhase phase, Action* action);
     float GetNonTankMovementValue(Unit* illidan, BtHelpers::IllidanPhase phase, Action* action);
 };
@@ -455,6 +474,18 @@ public:
     IllidanStormrageHoldDpsMultiplier(PlayerbotAI* botAI)
         : BlackTempleEncounterMultiplier(
             botAI, "illidan stormrage hold dps", BtHelpers::BtBosses::DATA_ILLIDAN_STORMRAGE) {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
+};
+
+class IllidanStormrageControlMisdirectionMultiplier : public BlackTempleEncounterMultiplier
+{
+public:
+    IllidanStormrageControlMisdirectionMultiplier(PlayerbotAI* botAI)
+        : BlackTempleEncounterMultiplier(
+            botAI, "illidan stormrage control misdirection",
+            BtHelpers::BtBosses::DATA_ILLIDAN_STORMRAGE) {}
 
 protected:
     float GetValueInEncounter(Action* action) override;
