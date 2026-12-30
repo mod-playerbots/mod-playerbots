@@ -146,10 +146,11 @@ Unit* GetMagtheridonPetTarget(PlayerbotAI* botAI, Creature* pet)
     if (!target || !pet->IsValidAttackTarget(target))
         return nullptr;
 
-    Player* bot = botAI->GetBot();
-    Unit* magtheridon = GetMagtheridon(bot);
-    if (target == magtheridon && IsMagtheridonDpsHoldActive(bot, magtheridon))
+    if (target->GetEntry() == Id(MagNpcs::NPC_MAGTHERIDON) &&
+        IsMagtheridonDpsHoldActive(botAI->GetBot(), target))
+    {
         return nullptr;
+    }
 
     return target;
 }
