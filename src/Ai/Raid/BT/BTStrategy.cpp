@@ -10,6 +10,7 @@
 #include "EncounterHelpers.h"
 #include "Playerbots.h"
 #include <algorithm>
+#include <optional>
 
 using namespace BtHelpers;
 using namespace EncounterHelpers;
@@ -25,9 +26,27 @@ void RaidBlackTempleStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("black temple class roles should be assigned",
         { NextAction("black temple assign class roles", ACTION_EMERGENCY + 9) }));
 
+    triggers.push_back(new TriggerNode("black temple should record boss pull",
+        { NextAction("black temple record boss pull", ACTION_EMERGENCY + 10) }));
+
+    triggers.push_back(new TriggerNode("black temple assist tank pull hold is active",
+        { NextAction("black temple select target for hold", ACTION_RAID) }));
+
+    triggers.push_back(new TriggerNode("black temple dps pull hold is active",
+        { NextAction("black temple select target for hold", ACTION_RAID + 2) }));
+
+    triggers.push_back(new TriggerNode("black temple should manage pet aggression",
+        { NextAction("black temple set pet stance", ACTION_RAID + 4) }));
+
     // Trash
+    triggers.push_back(new TriggerNode("sister of pleasure should be marked",
+        { NextAction("sister of pleasure mark with skull", ACTION_RAID + 1) }));
+
     triggers.push_back(new TriggerNode("sister of pleasure should be focused",
         { NextAction("sister of pleasure focus dps", ACTION_RAID + 1) }));
+
+    triggers.push_back(new TriggerNode("sister of pain should control pet",
+        { NextAction("sister of pain control pet", ACTION_RAID + 2) }));
 
     triggers.push_back(new TriggerNode("shadowmoon reaver wand builds charges",
         { NextAction("shadowmoon reaver stop wand", ACTION_EMERGENCY + 1) }));
@@ -77,8 +96,10 @@ void RaidBlackTempleStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("supremus reach around fire", ACTION_RAID - 1) }));
 
     // Shade of Akama
-    triggers.push_back(new TriggerNode("shade of akama should attack channelers and sorcerers",
-        { NextAction("shade of akama attack channelers and sorcerers", ACTION_RAID + 1) }));
+    triggers.push_back(new TriggerNode(
+        "shade of akama should focus attacks on channelers and sorcerers",
+        { NextAction(
+            "shade of akama attack and mark channelers and sorcerers", ACTION_RAID + 1) }));
 
     // Teron Gorefiend
     triggers.push_back(new TriggerNode("teron gorefiend hunter should misdirect",
@@ -143,15 +164,18 @@ void RaidBlackTempleStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("mother shahraz misdirect to main tank", ACTION_RAID + 2) }));
 
     triggers.push_back(new TriggerNode("mother shahraz should be tanked",
-        { NextAction("mother shahraz tanks position boss under pillar", ACTION_RAID + 1) }));
+        { NextAction("mother shahraz tanks position boss", ACTION_RAID + 1) }));
 
-    triggers.push_back(new TriggerNode("mother shahraz being positioned",
-        { NextAction("mother shahraz melee dps wait at safe position", ACTION_EMERGENCY + 1) }));
+    triggers.push_back(new TriggerNode("mother shahraz melee should wait for positioning",
+        { NextAction("mother shahraz move under south statue", ACTION_EMERGENCY + 1) }));
 
-    triggers.push_back(new TriggerNode("mother shahraz ranged should position under statue",
-        { NextAction("mother shahraz position ranged under statue", ACTION_RAID + 1) }));
+    triggers.push_back(new TriggerNode("mother shahraz ranged should stand under south statue",
+        { NextAction("mother shahraz move under south statue", ACTION_RAID + 1) }));
 
-    triggers.push_back(new TriggerNode("mother shahraz fatal attraction",
+    triggers.push_back(new TriggerNode("mother shahraz melee should stand under north statue",
+        { NextAction("mother shahraz move under north statue", ACTION_RAID + 1) }));
+
+    triggers.push_back(new TriggerNode("mother shahraz bot has fatal attraction",
         { NextAction("mother shahraz break fatal attraction", ACTION_EMERGENCY + 10) }));
 
     // Illidari Council
@@ -180,14 +204,24 @@ void RaidBlackTempleStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("illidari council mage tank healer should reposition",
         { NextAction("illidari council position mage tank healer", ACTION_RAID + 1) }));
 
+    // Lower than any standard heal so this action runs only if all default heals failed.
+    triggers.push_back(new TriggerNode("illidari council mage tank should be healed",
+        { NextAction("illidari council heal mage tank", ACTION_LIGHT_HEAL - 1.0f) }));
+
     triggers.push_back(new TriggerNode("illidari council ranged interrupter should reposition",
         { NextAction("illidari council position to interrupt malande", ACTION_RAID) }));
 
     triggers.push_back(new TriggerNode("illidari council non-tanks should avoid zerevor",
         { NextAction("illidari council non-tanks avoid zerevor", ACTION_EMERGENCY + 2) }));
 
+    triggers.push_back(new TriggerNode("illidari council zerevor is in the way",
+        { NextAction("illidari council move around zerevor", ACTION_RAID + 3) }));
+
     triggers.push_back(new TriggerNode("illidari council ranged should spread",
         { NextAction("illidari council spread ranged", ACTION_RAID + 2) }));
+
+    triggers.push_back(new TriggerNode("illidari council should manage pet aggression",
+        { NextAction("illidari council set pet stance", ACTION_RAID + 4) }));
 
     triggers.push_back(new TriggerNode("illidari council pet should switch target",
         { NextAction("illidari council command pet target", ACTION_RAID + 3) }));
@@ -263,8 +297,8 @@ void RaidBlackTempleStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("illidan stormrage should assign target priority",
         { NextAction("illidan stormrage assign target priority", ACTION_EMERGENCY + 1) }));
 
-    triggers.push_back(new TriggerNode("illidan stormrage should manage dps timers",
-        { NextAction("illidan stormrage manage dps timers", ACTION_EMERGENCY + 11) }));
+    triggers.push_back(new TriggerNode("illidan stormrage should track phases",
+        { NextAction("illidan stormrage track phases", ACTION_EMERGENCY + 11) }));
 
     triggers.push_back(new TriggerNode("illidan stormrage should clear hazards before landing",
         { NextAction("illidan stormrage clear hazards", ACTION_EMERGENCY + 10) }));
@@ -276,13 +310,15 @@ void RaidBlackTempleStrategy::InitMultipliers(std::vector<Multiplier*>& multipli
     multipliers.push_back(new BlackTempleDelayDpsCooldownsMultiplier(botAI));
     multipliers.push_back(new BlackTempleDisableKillingSpreeMultiplier(botAI));
     multipliers.push_back(new BlackTempleNoThreatRedirectsMultiplier(botAI));
+    multipliers.push_back(new BlackTempleSuppressAssistTankPullThreatMultiplier(botAI));
+    multipliers.push_back(new BlackTempleHoldDpsOnPullMultiplier(botAI));
 
     // Trash
-    multipliers.push_back(new ShadowmoonReaverHoldChargeBuildingSpellsMultiplier(botAI));
     multipliers.push_back(new SisterOfPainHoldDpsMultiplier(botAI));
+    multipliers.push_back(new ShadowmoonReaverHoldChargeBuildingSpellsMultiplier(botAI));
 
     // High Warlord Naj'entus
-    multipliers.push_back(new HighWarlordNajentusDisableCombatFormationMoveMultiplier(botAI));
+    multipliers.push_back(new HighWarlordNajentusDisableDisperseAndTankFaceMultiplier(botAI));
     multipliers.push_back(new HighWarlordNajentusTidalShieldHoldPositionMultiplier(botAI));
 
     // Supremus
@@ -327,6 +363,7 @@ void RaidBlackTempleStrategy::InitMultipliers(std::vector<Multiplier*>& multipli
     multipliers.push_back(new IllidanStormrageHoldGuardianSummonsMultiplier(botAI));
     multipliers.push_back(new IllidanStormrageHoldTotemsMultiplier(botAI));
     multipliers.push_back(new IllidanStormrageHoldDpsMultiplier(botAI));
+    multipliers.push_back(new IllidanStormrageControlMisdirectionMultiplier(botAI));
     multipliers.push_back(new IllidanStormrageDisableTankSoulshatterMultiplier(botAI));
     multipliers.push_back(new IllidanStormrageDisableAoeOnShadowDemonsMultiplier(botAI));
 
@@ -368,22 +405,22 @@ void AppendShadowmoonReaverExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
     }
 }
 
-// Tanks and ranged other than shadow priests leave channelers and sorcerers to melee DPS while
+// Tanks and ranged other than DPS priests leave Channelers and Sorcerers to melee DPS while
 // another add is up. The exclusion ensures the skull doesn't affect targeting.
-void AppendShadeOfAkamaChannelerExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
+void AppendShadeOfAkamaAddExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 {
     Player* bot = botAI->GetBot();
-    if (PlayerbotAI::IsDps(bot) && (bot->getClass() == CLASS_PRIEST || PlayerbotAI::IsMelee(bot)))
+    if (ShouldFocusShadeOfAkamaAdds(bot))
         return;
 
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    auto const& addGuids = context->GetValue<GuidVector>("shade of akama adds")->RefGet();
+    auto const& addGuids = GetShadeOfAkamaAdds(bot);
     if (addGuids.empty())
         return;
 
-    for (auto const& attackerGuids : context->GetValue<GuidVector>("attackers")->RefGet())
+    for (ObjectGuid const& attackerGuid :
+         botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->RefGet())
     {
-        if (std::find(addGuids.begin(), addGuids.end(), attackerGuids) == addGuids.end())
+        if (std::ranges::find(addGuids, attackerGuid) == addGuids.end())
         {
             exclusions.insert(addGuids.begin(), addGuids.end());
             return;
@@ -391,15 +428,26 @@ void AppendShadeOfAkamaChannelerExclusions(PlayerbotAI* botAI, GuidSet& exclusio
     }
 }
 
-// Shadowy Constructs can be damaged only by a Spirit of Vengeance.
-void AppendShadowyConstructExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
+// Shadowy Constructs can be damaged only by a Vengeful Spirit.
+void AppendShadowyConstructExclusions(Player* bot, GuidSet& exclusions)
 {
-    if (botAI->GetBot()->HasAura(Id(BtSpells::SPELL_SPIRITUAL_VENGEANCE)))
+    if (bot->HasAura(Id(BtSpells::SPELL_SPIRITUAL_VENGEANCE)))
         return;
 
-    auto const& constructGuids = botAI->GetAiObjectContext()
-        ->GetValue<GuidVector>("teron gorefiend shadowy constructs")->RefGet();
+    GuidVector const& constructGuids = GetShadowyConstructGuids(bot);
     exclusions.insert(constructGuids.begin(), constructGuids.end());
+}
+
+// Exclude secondary DoTs on Zerevor to not take aggro from the mage tank at pull (and after pull,
+// Zerevor will be out of range anyway).
+void AppendZerevorDebuffExclusion(Player* bot, GuidSet& exclusions)
+{
+    Player* mageTank = GetZerevorMageTank(bot);
+    if (!mageTank || mageTank == bot)
+        return;
+
+    if (Unit* zerevor = GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR))
+        exclusions.insert(zerevor->GetGUID());
 }
 
 void AppendIllidanMeleeExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
@@ -414,9 +462,11 @@ void AppendIllidanMeleeExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 
     // Skip Shadowfiends with standard targeting. IllidanStormrageAssignTargetPriorityAction directs
     // melee to attack them if under 50% HP and in melee range.
-    auto const& shadowfiendGuids = botAI->GetAiObjectContext()
-        ->GetValue<GuidVector>("illidan stormrage parasitic shadowfiends")->RefGet();
-    exclusions.insert(shadowfiendGuids.begin(), shadowfiendGuids.end());
+    for (ObjectGuid const& guid : GetIllidanUnits(bot))
+    {
+        if (guid.GetEntry() == Id(BtNpcs::NPC_PARASITIC_SHADOWFIEND))
+            exclusions.insert(guid);
+    }
 
     if (GetIllidanPhase(illidan) != IllidanPhase::Demon)
         return;
@@ -424,21 +474,6 @@ void AppendIllidanMeleeExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
     exclusions.insert(illidan->GetGUID());
     if (Unit* demon = GetShadowDemonMovingToWarlockTank(botAI))
         exclusions.insert(demon->GetGUID());
-}
-
-// Exclude secondary DoTs on Zerevor to not take aggro from the Mage tank at pull (and after pull,
-// Zerevor will be out of range anyway).
-void AppendZerevorDebuffExclusion(Player* bot, GuidSet& exclusions)
-{
-    if (!IsBossInProgress(bot, MAP_BLACK_TEMPLE, Id(BtBosses::DATA_ILLIDARI_COUNCIL)))
-        return;
-
-    Player* mageTank = GetZerevorMageTank(bot);
-    if (!mageTank || mageTank == bot)
-        return;
-
-    if (Unit* zerevor = GetIllidariCouncilMembers(bot).zerevor)
-        exclusions.insert(zerevor->GetGUID());
 }
 
 } // end anonymous namespace
@@ -456,15 +491,38 @@ void RaidBlackTempleStrategy::AppendTargetExclusions(
         AppendShadowmoonReaverExclusions(botAI, exclusions);
     }
 
-    if (!IsEncounterInProgress(bot, MAP_BLACK_TEMPLE))
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_BLACK_TEMPLE);
+    if (!bossId)
         return;
 
-    if (type == TargetValueExclusionType::TankTarget || type == TargetValueExclusionType::DpsTarget)
-        AppendShadeOfAkamaChannelerExclusions(botAI, exclusions);
-
-    if (type == TargetValueExclusionType::DebuffTarget)
-        AppendZerevorDebuffExclusion(bot, exclusions);
-
-    AppendShadowyConstructExclusions(botAI, exclusions);
-    AppendIllidanMeleeExclusions(botAI, exclusions);
+    switch (static_cast<BtBosses>(*bossId))
+    {
+        case BtBosses::DATA_SHADE_OF_AKAMA:
+        {
+            if (type == TargetValueExclusionType::TankTarget ||
+                type == TargetValueExclusionType::DpsTarget)
+            {
+                AppendShadeOfAkamaAddExclusions(botAI, exclusions);
+            }
+            break;
+        }
+        case BtBosses::DATA_TERON_GOREFIEND:
+        {
+            AppendShadowyConstructExclusions(bot, exclusions);
+            break;
+        }
+        case BtBosses::DATA_ILLIDARI_COUNCIL:
+        {
+            if (type == TargetValueExclusionType::DebuffTarget)
+                AppendZerevorDebuffExclusion(bot, exclusions);
+            break;
+        }
+        case BtBosses::DATA_ILLIDAN_STORMRAGE:
+        {
+            AppendIllidanMeleeExclusions(botAI, exclusions);
+            break;
+        }
+        default:
+            break;
+    }
 }

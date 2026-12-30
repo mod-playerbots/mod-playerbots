@@ -36,6 +36,9 @@ public:
         creators["magtheridon warlock cc burning abyssal"] =
             &RaidMagtheridonActionContext::magtheridon_warlock_cc_burning_abyssal;
 
+        creators["magtheridon command pet target"] =
+            &RaidMagtheridonActionContext::magtheridon_command_pet_target;
+
         creators["magtheridon main tank position boss"] =
             &RaidMagtheridonActionContext::magtheridon_main_tank_position_boss;
 
@@ -80,6 +83,10 @@ private:
     static Action* magtheridon_warlock_cc_burning_abyssal(PlayerbotAI* botAI)
     {
         return new MagtheridonWarlockCcBurningAbyssalAction(botAI);
+    }
+    static Action* magtheridon_command_pet_target(PlayerbotAI* botAI)
+    {
+        return new MagtheridonCommandPetTargetAction(botAI);
     }
     static Action* magtheridon_main_tank_position_boss(PlayerbotAI* botAI)
     {

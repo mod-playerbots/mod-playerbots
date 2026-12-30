@@ -22,9 +22,24 @@ public:
         creators["black temple assign class roles"] =
             &RaidBlackTempleActionContext::black_temple_assign_class_roles;
 
+        creators["black temple record boss pull"] =
+            &RaidBlackTempleActionContext::black_temple_record_boss_pull;
+
+        creators["black temple select target for hold"] =
+            &RaidBlackTempleActionContext::black_temple_select_target_for_hold;
+
+        creators["black temple set pet stance"] =
+            &RaidBlackTempleActionContext::black_temple_set_pet_stance;
+
         // Trash
+        creators["sister of pleasure mark with skull"] =
+            &RaidBlackTempleActionContext::sister_of_pleasure_mark_with_skull;
+
         creators["sister of pleasure focus dps"] =
             &RaidBlackTempleActionContext::sister_of_pleasure_focus_dps;
+
+        creators["sister of pain control pet"] =
+            &RaidBlackTempleActionContext::sister_of_pain_control_pet;
 
         creators["shadowmoon reaver stop wand"] =
             &RaidBlackTempleActionContext::shadowmoon_reaver_stop_wand;
@@ -72,8 +87,8 @@ public:
             &RaidBlackTempleActionContext::supremus_reach_around_fire;
 
         // Shade of Akama
-        creators["shade of akama attack channelers and sorcerers"] =
-            &RaidBlackTempleActionContext::shade_of_akama_attack_channelers_and_sorcerers;
+        creators["shade of akama attack and mark channelers and sorcerers"] =
+            &RaidBlackTempleActionContext::shade_of_akama_attack_and_mark_channelers_and_sorcerers;
 
         // Teron Gorefiend
         creators["teron gorefiend misdirect to main tank"] =
@@ -136,14 +151,14 @@ public:
         creators["mother shahraz misdirect to main tank"] =
             &RaidBlackTempleActionContext::mother_shahraz_misdirect_to_main_tank;
 
-        creators["mother shahraz tanks position boss under pillar"] =
-            &RaidBlackTempleActionContext::mother_shahraz_tanks_position_boss_under_pillar;
+        creators["mother shahraz tanks position boss"] =
+            &RaidBlackTempleActionContext::mother_shahraz_tanks_position_boss;
 
-        creators["mother shahraz melee dps wait at safe position"] =
-            &RaidBlackTempleActionContext::mother_shahraz_melee_dps_wait_at_safe_position;
+        creators["mother shahraz move under south statue"] =
+            &RaidBlackTempleActionContext::mother_shahraz_move_under_south_statue;
 
-        creators["mother shahraz position ranged under statue"] =
-            &RaidBlackTempleActionContext::mother_shahraz_position_ranged_under_statue;
+        creators["mother shahraz move under north statue"] =
+            &RaidBlackTempleActionContext::mother_shahraz_move_under_north_statue;
 
         creators["mother shahraz break fatal attraction"] =
             &RaidBlackTempleActionContext::mother_shahraz_break_fatal_attraction;
@@ -173,14 +188,23 @@ public:
         creators["illidari council position mage tank healer"] =
             &RaidBlackTempleActionContext::illidari_council_position_mage_tank_healer;
 
+        creators["illidari council heal mage tank"] =
+            &RaidBlackTempleActionContext::illidari_council_heal_mage_tank;
+
         creators["illidari council position to interrupt malande"] =
             &RaidBlackTempleActionContext::illidari_council_position_to_interrupt_malande;
 
         creators["illidari council non-tanks avoid zerevor"] =
             &RaidBlackTempleActionContext::illidari_council_non_tanks_avoid_zerevor;
 
+        creators["illidari council move around zerevor"] =
+            &RaidBlackTempleActionContext::illidari_council_move_around_zerevor;
+
         creators["illidari council spread ranged"] =
             &RaidBlackTempleActionContext::illidari_council_spread_ranged;
+
+        creators["illidari council set pet stance"] =
+            &RaidBlackTempleActionContext::illidari_council_set_pet_stance;
 
         creators["illidari council command pet target"] =
             &RaidBlackTempleActionContext::illidari_council_command_pet_target;
@@ -255,8 +279,8 @@ public:
         creators["illidan stormrage assign target priority"] =
             &RaidBlackTempleActionContext::illidan_stormrage_assign_target_priority;
 
-        creators["illidan stormrage manage dps timers"] =
-            &RaidBlackTempleActionContext::illidan_stormrage_manage_dps_timers;
+        creators["illidan stormrage track phases"] =
+            &RaidBlackTempleActionContext::illidan_stormrage_track_phases;
 
         creators["illidan stormrage clear hazards"] =
             &RaidBlackTempleActionContext::illidan_stormrage_clear_hazards;
@@ -275,11 +299,31 @@ private:
     {
         return new BlackTempleAssignClassRolesAction(botAI);
     }
+    static Action* black_temple_record_boss_pull(PlayerbotAI* botAI)
+    {
+        return new BlackTempleRecordBossPullAction(botAI);
+    }
+    static Action* black_temple_select_target_for_hold(PlayerbotAI* botAI)
+    {
+        return new BlackTempleSelectTargetForHoldAction(botAI);
+    }
+    static Action* black_temple_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new BlackTempleSetPetStanceAction(botAI);
+    }
 
     // Trash
+    static Action* sister_of_pleasure_mark_with_skull(PlayerbotAI* botAI)
+    {
+        return new SisterOfPleasureMarkWithSkullAction(botAI);
+    }
     static Action* sister_of_pleasure_focus_dps(PlayerbotAI* botAI)
     {
         return new SisterOfPleasureFocusDpsAction(botAI);
+    }
+    static Action* sister_of_pain_control_pet(PlayerbotAI* botAI)
+    {
+        return new SisterOfPainControlPetAction(botAI);
     }
     static Action* shadowmoon_reaver_stop_wand(PlayerbotAI* botAI)
     {
@@ -357,9 +401,9 @@ private:
     }
 
     // Shade of Akama
-    static Action* shade_of_akama_attack_channelers_and_sorcerers(PlayerbotAI* botAI)
+    static Action* shade_of_akama_attack_and_mark_channelers_and_sorcerers(PlayerbotAI* botAI)
     {
-        return new ShadeOfAkamaAttackChannelersAndSorcerersAction(botAI);
+        return new ShadeOfAkamaAttackAndMarkChannelersAndSorcerersAction(botAI);
     }
 
     // Teron Gorefiend
@@ -460,17 +504,17 @@ private:
             botAI, "mother shahraz misdirect to main tank",
             BtHelpers::BtBosses::DATA_MOTHER_SHAHRAZ);
     }
-    static Action* mother_shahraz_tanks_position_boss_under_pillar(PlayerbotAI* botAI)
+    static Action* mother_shahraz_tanks_position_boss(PlayerbotAI* botAI)
     {
-        return new MotherShahrazTanksPositionBossUnderPillarAction(botAI);
+        return new MotherShahrazTanksPositionBossAction(botAI);
     }
-    static Action* mother_shahraz_melee_dps_wait_at_safe_position(PlayerbotAI* botAI)
+    static Action* mother_shahraz_move_under_south_statue(PlayerbotAI* botAI)
     {
-        return new MotherShahrazMeleeDpsWaitAtSafePositionAction(botAI);
+        return new MotherShahrazMoveUnderSouthStatueAction(botAI);
     }
-    static Action* mother_shahraz_position_ranged_under_statue(PlayerbotAI* botAI)
+    static Action* mother_shahraz_move_under_north_statue(PlayerbotAI* botAI)
     {
-        return new MotherShahrazPositionRangedUnderStatueAction(botAI);
+        return new MotherShahrazMoveUnderNorthStatueAction(botAI);
     }
     static Action* mother_shahraz_break_fatal_attraction(PlayerbotAI* botAI)
     {
@@ -511,6 +555,10 @@ private:
     {
         return new IllidariCouncilPositionMageTankHealerAction(botAI);
     }
+    static Action* illidari_council_heal_mage_tank(PlayerbotAI* botAI)
+    {
+        return new IllidariCouncilHealMageTankAction(botAI);
+    }
     static Action* illidari_council_position_to_interrupt_malande(PlayerbotAI* botAI)
     {
         return new IllidariCouncilPositionToInterruptMalandeAction(botAI);
@@ -519,10 +567,18 @@ private:
     {
         return new IllidariCouncilNonTanksAvoidZerevorAction(botAI);
     }
+    static Action* illidari_council_move_around_zerevor(PlayerbotAI* botAI)
+    {
+        return new IllidariCouncilMoveAroundZerevorAction(botAI);
+    }
     static Action* illidari_council_spread_ranged(PlayerbotAI* botAI)
     {
         return new BlackTempleSpreadRangedAction(
             botAI, "illidari council spread ranged", BtHelpers::COUNCIL_RANGED_SPREAD_DISTANCE);
+    }
+    static Action* illidari_council_set_pet_stance(PlayerbotAI* botAI)
+    {
+        return new IllidariCouncilSetPetStanceAction(botAI);
     }
     static Action* illidari_council_command_pet_target(PlayerbotAI* botAI)
     {
@@ -622,9 +678,9 @@ private:
     {
         return new IllidanStormrageAssignTargetPriorityAction(botAI);
     }
-    static Action* illidan_stormrage_manage_dps_timers(PlayerbotAI* botAI)
+    static Action* illidan_stormrage_track_phases(PlayerbotAI* botAI)
     {
-        return new IllidanStormrageManageDpsTimersAction(botAI);
+        return new IllidanStormrageTrackPhasesAction(botAI);
     }
     static Action* illidan_stormrage_clear_hazards(PlayerbotAI* botAI)
     {

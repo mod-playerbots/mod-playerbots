@@ -10,6 +10,7 @@
 #include "PlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
 #include "SharedDefines.h"
+#include "SpellInfo.h"
 #include "SpellMgr.h"
 
 bool AutoMaintenanceOnLevelupAction::Execute(Event /*event*/)
@@ -86,6 +87,7 @@ void AutoMaintenanceOnLevelupAction::LearnTrainerSpells(std::ostringstream* /*ou
     factory.InitSkills();
     factory.InitClassSpells();
     factory.InitAvailableSpells();
+    factory.InitSpecialSpells();
     factory.InitPet();
 }
 

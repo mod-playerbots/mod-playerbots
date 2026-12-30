@@ -36,6 +36,7 @@ public:
     static BotRoles GetPlayerRoles(Player* player);
     static std::string GetPlayerSpecName(Player* player);
     static bool IsCatWithoutCatForm(Player* player);
+    static bool FollowsMasterInBattleground(Player* player, PlayerbotAI* const facade);
 };
 
 #endif

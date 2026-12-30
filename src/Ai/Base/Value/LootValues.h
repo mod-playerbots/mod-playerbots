@@ -24,28 +24,11 @@ public:
     LootGroups Groups;          // groups have own (optimized) processing, grouped entries go there
 };
 
-//                   itemId, entry
-// Multi: one item has many droppers.
-typedef std::unordered_multimap<uint32, int32> DropMap;
-
-// Returns the loot map of all entries
-class DropMapValue : public SingleCalculatedValue<DropMap*>
+// Finds the loot template of a creature, gameobject, or item
+class DropMapValue
 {
 public:
-    DropMapValue(PlayerbotAI* botAI) : SingleCalculatedValue(botAI, "drop map") {}
-
     static LootTemplateAccess const* GetLootTemplate(ObjectGuid guid, LootType type = LOOT_CORPSE);
-
-    DropMap* Calculate() override;
-};
-
-// Returns the entries that drop a specific item
-class ItemDropListValue : public SingleCalculatedValue<std::vector<int32>>, public Qualified
-{
-public:
-    ItemDropListValue(PlayerbotAI* botAI) : SingleCalculatedValue(botAI, "item drop list") {}
-
-    std::vector<int32> Calculate() override;
 };
 
 // Returns the items a specific entry can drop

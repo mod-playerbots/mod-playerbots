@@ -56,6 +56,12 @@ private:
             if (!player || !player->IsAlive() || !IsCubeClicker(player))
                 continue;
 
+            if (!player->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+                !player->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            {
+                continue;
+            }
+
             PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
             if (!botAI || !botAI->HasStrategy("magtheridon", BOT_STATE_COMBAT))
                 continue;
@@ -87,6 +93,12 @@ public:
             Player* player = it->GetSource();
             if (!player || !player->IsAlive())
                 continue;
+
+            if (!player->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+                !player->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            {
+                continue;
+            }
 
             PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
             if (!botAI || !botAI->HasStrategy("magtheridon", BOT_STATE_COMBAT) ||

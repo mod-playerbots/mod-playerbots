@@ -465,7 +465,6 @@ public:
     Player* GetPlayer();
 
     bool HasNpcFlag(NPCFlags flag);
-    bool IsCreatureOrGOAccessible(); // For loaded grids check if the creature/gameobject is in world + alive
 
     operator bool() const { return !IsEmpty(); }
     bool operator==(ObjectGuid const& guid) const { return GetRawValue() == guid.GetRawValue(); }

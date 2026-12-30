@@ -75,6 +75,9 @@ constexpr float LIFT_STOP_HEIGHT = 8.0f;
 constexpr time_t FLIGHT_REFUSED_BAR_SECONDS = 300;
 constexpr float LIFT_SEARCH_DISTANCE = 75.0f;
 
+// tan(50 degrees). Same cut as the navmesh's steep-ground tag, applied to the drop from the bot to a flee point.
+constexpr float MAX_FLEE_DROP_RATIO = 1.1917536f;
+
 bool IsSet(WorldPosition const& p) { return p.GetMapId() != MAPID_INVALID; }
 
 void WalkStraight(Unit* unit, Position const& to)
@@ -1250,57 +1253,55 @@ void MovementAction::ClearIdleState()
 
 // Moves away from the target. It starts at the angle directly away from the target, and then
 // tries angles in PI/8 steps on the two sides until it finds a valid move.
-bool MovementAction::MoveAway(Unit* target, float distance, bool backwards)
+bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, RetreatPolicy policy)
 {
     if (!target)
         return false;
 
     EmitDebugMove("MoveAway", "mmap", target->GetPositionX(), target->GetPositionY(), target->GetPositionZ());
     float init_angle = target->GetAngle(bot);
+    bool rejectDrops = false;
+    if (policy == RetreatPolicy::RejectDrops && bot->GetMap()->IsDungeon() && !bot->GetVehicle() &&
+        !bot->GetTransport())
+    {
+        // Refresh stale swim and water-walk flags before the ground check.
+        UpdateMovementState();
+        rejectDrops = !bot->IsFlying() && !bot->isSwimming() && !bot->Unit::IsFalling() &&
+                      !bot->HasUnitMovementFlag(MOVEMENTFLAG_HOVER | MOVEMENTFLAG_WATERWALKING) &&
+                      !(bot->GetLiquidData().Status & MAP_LIQUID_STATUS_IN_CONTACT);
+    }
+
+    auto tryDirection = [&](float angle)
+    {
+        float x, y, z;
+        bot->GetPosition(x, y, z);
+        float const requestedX = x + cos(angle) * distance;
+        float const requestedY = y + sin(angle) * distance;
+        float dx = requestedX;
+        float dy = requestedY;
+        float dz = z;
+        bool const exact = bot->GetMap()->CheckCollisionAndGetValidCoords(bot, x, y, z, dx, dy, dz);
+
+        // A failed check can send the original point over a ledge. Even a valid point can be on the floor below.
+        if (rejectDrops && (!exact || z - dz > MAX_FLEE_DROP_RATIO * bot->GetExactDist2d(dx, dy)))
+            return false;
+
+        float const destX = exact ? dx : requestedX;
+        float const destY = exact ? dy : requestedY;
+        float const destZ = exact ? dz : z;
+
+        // MoveTo refuses a repeat of the current destination, which would turn the bot to the next angle.
+        if (bot->isMoving() && IsDuplicateMove(destX, destY, destZ))
+            return true;
+
+        return MoveTo(target->GetMapId(), destX, destY, destZ, false, false, true, exact,
+                      MovementPriority::MOVEMENT_COMBAT, false, backwards);
+    };
 
     for (float delta = 0; delta <= M_PI / 2; delta += M_PI / 8)
     {
-        float angle = init_angle + delta;
-        float dx = bot->GetPositionX() + cos(angle) * distance;
-        float dy = bot->GetPositionY() + sin(angle) * distance;
-        float dz = bot->GetPositionZ();
-        bool exact = true;
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), dx, dy, dz))
-        {
-            // disable prediction if position is invalid
-            dx = bot->GetPositionX() + cos(angle) * distance;
-            dy = bot->GetPositionY() + sin(angle) * distance;
-            dz = bot->GetPositionZ();
-            exact = false;
-        }
-        if (MoveTo(target->GetMapId(), dx, dy, dz, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false,
-                   backwards))
-        {
+        if (tryDirection(init_angle + delta) || (delta != 0 && tryDirection(init_angle - delta)))
             return true;
-        }
-        if (delta == 0)
-            continue;
-
-        exact = true;
-        angle = init_angle - delta;
-        dx = bot->GetPositionX() + cos(angle) * distance;
-        dy = bot->GetPositionY() + sin(angle) * distance;
-        dz = bot->GetPositionZ();
-        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                            bot->GetPositionZ(), dx, dy, dz))
-        {
-            // disable prediction if position is invalid
-            dx = bot->GetPositionX() + cos(angle) * distance;
-            dy = bot->GetPositionY() + sin(angle) * distance;
-            dz = bot->GetPositionZ();
-            exact = false;
-        }
-        if (MoveTo(target->GetMapId(), dx, dy, dz, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT, false,
-                   backwards))
-        {
-            return true;
-        }
     }
     return false;
 }
@@ -1539,7 +1540,8 @@ void MovementAction::DoMovePoint(Unit* unit, float x, float y, float z, bool gen
 
 bool FleeAction::Execute(Event /*event*/)
 {
-    return MoveAway(AI_VALUE(Unit*, "current target"), sPlayerbotAIConfig.FleeDistance, true);
+    return MoveAway(AI_VALUE(Unit*, "current target"), sPlayerbotAIConfig.FleeDistance, true,
+                    RetreatPolicy::RejectDrops);
 }
 
 bool FleeAction::isUseful()
@@ -2047,7 +2049,9 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
         if (spot.GetExactDist(centre) < radius || !fits(spot))
             continue;
 
-        if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT))
+        // MoveTo refuses a repeat of the current destination, which would turn the bot to the next spot.
+        if ((bot->isMoving() && IsDuplicateMove(x, y, z)) ||
+            MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT))
         {
             RecordFlee(centre, radius, bot->GetAngle(&spot));
             return true;
@@ -2200,6 +2204,55 @@ Position CombatFormationMoveAction::GetNearestPosition(std::vector<Position> con
     return result;
 }
 
+// The distance for GetNearPoint, which adds the target's combat reach.
+float CombatFormationMoveAction::GetTurnDistance(Unit* target)
+{
+    float const meleeRange = bot->GetMeleeRange(target);
+    float distance = bot->GetExactDist2d(target);
+
+    // The straight walk round the target cuts closer to it. Keep the distance of the point where the walk ends.
+    if (bot->isMoving())
+    {
+        float const endDistance = target->GetExactDist2d(AI_VALUE(LastMovement&, "last movement").lastMoveShort);
+        if (endDistance <= meleeRange)
+            distance = std::max(distance, endDistance);
+    }
+
+    // At less than half the melee range, the target moves backward.
+    return std::max(distance, meleeRange / 2) - target->GetCombatReach();
+}
+
+// Walks to the nearer of the two angles round the target. The bot keeps its distance to the target.
+bool CombatFormationMoveAction::MoveRoundTarget(Unit* target, float angle1, float angle2)
+{
+    float const dist = GetTurnDistance(target);
+    std::vector<Position> availablePos;
+    for (float const goodAngle : {angle1, angle2})
+    {
+        float x, y, z;
+        target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle);
+        if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                                                            bot->GetPositionZ(), x, y, z))
+            continue;
+
+        /// @todo: movement control now is a mess, prepare to rewrite
+        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
+        Position const pos(x, y, z);
+        if (CheckLastFlee(bot->GetAngle(&pos), infoList))
+            availablePos.push_back(pos);
+    }
+
+    if (availablePos.empty())
+        return false;
+
+    Position const nearest = GetNearestPosition(availablePos);
+    // A duplicate means that the walk to this point goes on. Do not let "reach melee" replace it.
+    return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_COMBAT) ||
+           (bot->isMoving() &&
+            IsDuplicateMove(nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ()));
+}
+
 Player* CombatFormationMoveAction::NearestGroupMember(float dis)
 {
     float nearestDis = 10000.0f;
@@ -2257,41 +2310,7 @@ bool TankFaceAction::Execute(Event /*event*/)
     float goodAngle1 = Position::NormalizeOrientation(averageAngle + M_PI * 3 / 5);
     float goodAngle2 = Position::NormalizeOrientation(averageAngle - M_PI * 3 / 5);
 
-    // if dist < bot->GetMeleeRange(target) / 2, target will move backward
-    float dist = std::max(bot->GetExactDist(target), bot->GetMeleeRange(target) / 2) - bot->GetCombatReach() -
-                 target->GetCombatReach();
-    std::vector<Position> availablePos;
-    float x, y, z;
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        /// @todo: movement control now is a mess, prepare to rewrite
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle2);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    if (availablePos.empty())
-        return false;
-    Position nearest = GetNearestPosition(availablePos);
-    return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
-                  false, true, MovementPriority::MOVEMENT_COMBAT);
+    return MoveRoundTarget(target, goodAngle1, goodAngle2);
 }
 
 bool RearFlankAction::isUseful()
@@ -2547,40 +2566,7 @@ bool SetBehindTargetAction::Execute(Event /*event*/)
     float goodAngle1 = Position::NormalizeOrientation(target->GetOrientation() + M_PI * 3 / 5);
     float goodAngle2 = Position::NormalizeOrientation(target->GetOrientation() - M_PI * 3 / 5);
 
-    float dist = std::max(bot->GetExactDist(target), bot->GetMeleeRange(target) / 2) - bot->GetCombatReach() -
-                 target->GetCombatReach();
-    std::vector<Position> availablePos;
-    float x, y, z;
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle1);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        /// @todo: movement control now is a mess, prepare to rewrite
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    target->GetNearPoint(bot, x, y, z, 0.0f, dist, goodAngle2);
-    if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                       bot->GetPositionZ(), x, y, z))
-    {
-        std::list<FleeInfo>& infoList = AI_VALUE(std::list<FleeInfo>&, "recently flee info");
-        Position pos(x, y, z);
-        float angle = bot->GetAngle(&pos);
-        if (CheckLastFlee(angle, infoList))
-        {
-            availablePos.push_back(Position(x, y, z));
-        }
-    }
-    if (availablePos.empty())
-        return false;
-    Position nearest = GetNearestPosition(availablePos);
-    return MoveTo(bot->GetMapId(), nearest.GetPositionX(), nearest.GetPositionY(), nearest.GetPositionZ(), false, false,
-                  false, true, MovementPriority::MOVEMENT_COMBAT);
+    return MoveRoundTarget(target, goodAngle1, goodAngle2);
 }
 
 bool MoveOutOfCollisionAction::Execute(Event /*event*/)

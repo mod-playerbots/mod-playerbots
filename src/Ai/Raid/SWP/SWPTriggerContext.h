@@ -59,6 +59,9 @@ public:
         creators["kalecgos dps hold is active"] =
             &RaidSwpTriggerContext::kalecgos_dps_hold_is_active;
 
+        creators["kalecgos assist tank pull hold is active"] =
+            &RaidSwpTriggerContext::kalecgos_assist_tank_pull_hold_is_active;
+
         creators["kalecgos should manage pet aggression"] =
             &RaidSwpTriggerContext::kalecgos_should_manage_pet_aggression;
 
@@ -341,6 +344,10 @@ private:
     static Trigger* kalecgos_dps_hold_is_active(PlayerbotAI* botAI)
     {
         return new KalecgosDpsHoldIsActiveTrigger(botAI);
+    }
+    static Trigger* kalecgos_assist_tank_pull_hold_is_active(PlayerbotAI* botAI)
+    {
+        return new KalecgosAssistTankPullHoldIsActiveTrigger(botAI);
     }
     static Trigger* kalecgos_should_manage_pet_aggression(PlayerbotAI* botAI)
     {

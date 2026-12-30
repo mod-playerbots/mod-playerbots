@@ -126,7 +126,8 @@ void RaidHyjalStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("archimonde move boss to initial position", ACTION_RAID) }));
 
     triggers.push_back(new TriggerNode("archimonde shaman should protect against fear",
-        { NextAction("archimonde set tremor totem", ACTION_RAID + 1) }));
+        { NextAction("set tremor totem", ACTION_RAID + 2),
+          NextAction("archimonde set tremor totem", ACTION_RAID + 1) }));
 
     triggers.push_back(new TriggerNode("archimonde casting air burst",
         { NextAction("archimonde keep air burst away from tank", ACTION_EMERGENCY + 8) }));
