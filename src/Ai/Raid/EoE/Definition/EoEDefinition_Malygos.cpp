@@ -51,11 +51,9 @@ bool OnPlatform(Player* bot)
     return phase == MalygosPhase::P1 || phase == MalygosPhase::P2 || phase == MalygosPhase::Transition;
 }
 
-bool HealersKeepCombatMode(Player* bot) { return OnPlatform(bot) && !ViewOf(bot).speedKill; }
-
 bool HealerLeftCombatMode(Player* bot)
 {
-    return AiOf(bot)->GetState() == BOT_STATE_NON_COMBAT && bot->IsInCombat() && HealersKeepCombatMode(bot) &&
+    return AiOf(bot)->GetState() == BOT_STATE_NON_COMBAT && bot->IsInCombat() && OnPlatform(bot) &&
            PlayerbotAI::IsHeal(bot);
 }
 
@@ -187,7 +185,7 @@ void DefineMalygos(EncounterBuilder& e)
     e.Block("malygos", Role::Any, Rule<&InPhase<MalygosPhase::P1>>,
             Family::Flee | Family::RunAway | Family::Blink | Family::Disengage | Family::Follow);
     e.Block("malygos", Role::Dps, Rule<&InPhase<MalygosPhase::P1>>, Family::DropTarget | Family::DpsAssist);
-    e.Block("malygos", Role::Heal, Rule<&HealersKeepCombatMode>, Family::DropTarget);
+    e.Block("malygos", Role::Heal, Rule<&OnPlatform>, Family::DropTarget);
     e.Block("malygos", Role::Any, Rule<&HasMalygos>, Family::Reach | Family::ReachHeal);
     e.Block("malygos", Role::Any, Rule<&MainTankWaits>, Family::Reach | Family::Charge);
     e.OwnMovement("malygos", Role::Any, Rule<&OffMainTank>, Family::ReachHeal,
