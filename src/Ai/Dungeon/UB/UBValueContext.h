@@ -88,10 +88,10 @@ private:
 class TbcDungeonUnderbogValueContext : public NamedObjectContext<UntypedValue>
 {
 public:
-    TbcDungeonUnderbogValueContext() { creators["ub mushrooms"] = &TbcDungeonUnderbogValueContext::ub_mushrooms; }
-
-private:
-    static UntypedValue* ub_mushrooms(PlayerbotAI* botAI) { return new UnderbogMushroomsValue(botAI); }
+    TbcDungeonUnderbogValueContext()
+    {
+        Register<UnderbogMushroomsValue>("ub mushrooms");
+    }
 };
 
 #endif

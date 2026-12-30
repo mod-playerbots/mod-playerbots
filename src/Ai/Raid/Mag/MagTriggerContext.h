@@ -15,98 +15,24 @@ class RaidMagtheridonTriggerContext : public NamedObjectContext<Trigger>
 public:
     RaidMagtheridonTriggerContext() : NamedObjectContext<Trigger>()
     {
-        creators["magtheridon no encounter in progress"] =
-            &RaidMagtheridonTriggerContext::magtheridon_no_encounter_in_progress;
-
-        creators["magtheridon main tank should tank channelers"] =
-            &RaidMagtheridonTriggerContext::magtheridon_main_tank_should_tank_channelers;
-
-        creators["magtheridon assist tanks should tank channelers"] =
-            &RaidMagtheridonTriggerContext::magtheridon_assist_tanks_should_tank_channelers;
-
-        creators["magtheridon hunter should misdirect channelers"] =
-            &RaidMagtheridonTriggerContext::magtheridon_hunter_should_misdirect_channelers;
-
-        creators["magtheridon should focus attacks on channelers"] =
-            &RaidMagtheridonTriggerContext::magtheridon_should_focus_attacks_on_channelers;
-
-        creators["magtheridon dps hold is active"] =
-            &RaidMagtheridonTriggerContext::magtheridon_dps_hold_is_active;
-
-        creators["magtheridon burning abyssal spawned"] =
-            &RaidMagtheridonTriggerContext::magtheridon_burning_abyssal_spawned;
-
-        creators["magtheridon pet should switch target"] =
-            &RaidMagtheridonTriggerContext::magtheridon_pet_should_switch_target;
-
-        creators["magtheridon should be tanked"] =
-            &RaidMagtheridonTriggerContext::magtheridon_should_be_tanked;
-
-        creators["magtheridon ranged should spread"] =
-            &RaidMagtheridonTriggerContext::magtheridon_ranged_should_spread;
-
-        creators["magtheridon standing in debris"] =
-            &RaidMagtheridonTriggerContext::magtheridon_standing_in_debris;
-
-        creators["magtheridon incoming blast nova"] =
-            &RaidMagtheridonTriggerContext::magtheridon_incoming_blast_nova;
-
-        creators["magtheridon should manage timers and assignments"] =
-            &RaidMagtheridonTriggerContext::magtheridon_should_manage_timers_and_assignments;
-    }
-
-private:
-    static Trigger* magtheridon_no_encounter_in_progress(PlayerbotAI* botAI)
-    {
-        return new MagtheridonNoEncounterInProgressTrigger(botAI);
-    }
-    static Trigger* magtheridon_main_tank_should_tank_channelers(PlayerbotAI* botAI)
-    {
-        return new MagtheridonMainTankShouldTankChannelersTrigger(botAI);
-    }
-    static Trigger* magtheridon_assist_tanks_should_tank_channelers(PlayerbotAI* botAI)
-    {
-        return new MagtheridonAssistTanksShouldTankChannelersTrigger(botAI);
-    }
-    static Trigger* magtheridon_hunter_should_misdirect_channelers(PlayerbotAI* botAI)
-    {
-        return new MagtheridonHunterShouldMisdirectChannelersTrigger(botAI);
-    }
-    static Trigger* magtheridon_should_focus_attacks_on_channelers(PlayerbotAI* botAI)
-    {
-        return new MagtheridonShouldFocusAttacksOnChannelersTrigger(botAI);
-    }
-    static Trigger* magtheridon_dps_hold_is_active(PlayerbotAI* botAI)
-    {
-        return new MagtheridonDpsHoldIsActiveTrigger(botAI);
-    }
-    static Trigger* magtheridon_burning_abyssal_spawned(PlayerbotAI* botAI)
-    {
-        return new MagtheridonBurningAbyssalSpawnedTrigger(botAI);
-    }
-    static Trigger* magtheridon_pet_should_switch_target(PlayerbotAI* botAI)
-    {
-        return new MagtheridonPetShouldSwitchTargetTrigger(botAI);
-    }
-    static Trigger* magtheridon_should_be_tanked(PlayerbotAI* botAI)
-    {
-        return new MagtheridonShouldBeTankedTrigger(botAI);
-    }
-    static Trigger* magtheridon_ranged_should_spread(PlayerbotAI* botAI)
-    {
-        return new MagtheridonRangedShouldSpreadTrigger(botAI);
-    }
-    static Trigger* magtheridon_standing_in_debris(PlayerbotAI* botAI)
-    {
-        return new MagtheridonStandingInDebrisTrigger(botAI);
-    }
-    static Trigger* magtheridon_incoming_blast_nova(PlayerbotAI* botAI)
-    {
-        return new MagtheridonIncomingBlastNovaTrigger(botAI);
-    }
-    static Trigger* magtheridon_should_manage_timers_and_assignments(PlayerbotAI* botAI)
-    {
-        return new MagtheridonShouldManageTimersAndAssignmentsTrigger(botAI);
+        Register<MagtheridonNoEncounterInProgressTrigger>("magtheridon no encounter in progress");
+        Register<MagtheridonMainTankShouldTankChannelersTrigger>(
+            "magtheridon main tank should tank channelers");
+        Register<MagtheridonAssistTanksShouldTankChannelersTrigger>(
+            "magtheridon assist tanks should tank channelers");
+        Register<MagtheridonHunterShouldMisdirectChannelersTrigger>(
+            "magtheridon hunter should misdirect channelers");
+        Register<MagtheridonShouldFocusAttacksOnChannelersTrigger>(
+            "magtheridon should focus attacks on channelers");
+        Register<MagtheridonDpsHoldIsActiveTrigger>("magtheridon dps hold is active");
+        Register<MagtheridonBurningAbyssalSpawnedTrigger>("magtheridon burning abyssal spawned");
+        Register<MagtheridonPetShouldSwitchTargetTrigger>("magtheridon pet should switch target");
+        Register<MagtheridonShouldBeTankedTrigger>("magtheridon should be tanked");
+        Register<MagtheridonRangedShouldSpreadTrigger>("magtheridon ranged should spread");
+        Register<MagtheridonStandingInDebrisTrigger>("magtheridon standing in debris");
+        Register<MagtheridonIncomingBlastNovaTrigger>("magtheridon incoming blast nova");
+        Register<MagtheridonShouldManageTimersAndAssignmentsTrigger>(
+            "magtheridon should manage timers and assignments");
     }
 };
 
