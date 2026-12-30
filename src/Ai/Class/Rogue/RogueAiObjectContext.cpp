@@ -10,6 +10,7 @@
 #include "CombatRogueStrategy.h"
 #include "GenericRogueNonCombatStrategy.h"
 #include "GenericRogueStrategy.h"
+#include "LockpickAction.h"
 #include "NamedObjectContext.h"
 #include "Playerbots.h"
 #include "PullStrategy.h"
@@ -86,6 +87,7 @@ public:
             &RogueTriggerFactoryInternal::tricks_of_the_trade_on_main_tank;
         creators["adrenaline rush"] = &RogueTriggerFactoryInternal::adrenaline_rush;
         creators["blade flurry"] = &RogueTriggerFactoryInternal::blade_flurry;
+        creators["lockpick target"] = &RogueTriggerFactoryInternal::LockpickTarget;
     }
 
 private:
@@ -123,6 +125,7 @@ private:
     }
     static Trigger* adrenaline_rush(PlayerbotAI* botAI) { return new AdrenalineRushTrigger(botAI); }
     static Trigger* blade_flurry(PlayerbotAI* botAI) { return new BladeFlurryTrigger(botAI); }
+    static Trigger* LockpickTarget(PlayerbotAI* botAI) { return new LockpickTargetTrigger(botAI); }
 };
 
 class RogueAiObjectContextInternal : public NamedObjectContext<Action>
@@ -168,6 +171,7 @@ public:
         creators["fan of knives"] = &RogueAiObjectContextInternal::fan_of_knives;
         creators["killing spree"] = &RogueAiObjectContextInternal::killing_spree;
         creators["cold blood"] = &RogueAiObjectContextInternal::cold_blood;
+        creators["pick lock target"] = &RogueAiObjectContextInternal::PickLockTarget;
     }
 
 private:
@@ -230,6 +234,7 @@ private:
     static Action* fan_of_knives(PlayerbotAI* botAI) { return new FanOfKnivesAction(botAI); }
     static Action* killing_spree(PlayerbotAI* botAI) { return new CastKillingSpreeAction(botAI); }
     static Action* cold_blood(PlayerbotAI* botAI) { return new CastColdBloodAction(botAI); }
+    static Action* PickLockTarget(PlayerbotAI* botAI) { return new PickLockTargetAction(botAI); }
 };
 
 SharedNamedObjectContextList<Strategy> RogueAiObjectContext::sharedStrategyContexts;

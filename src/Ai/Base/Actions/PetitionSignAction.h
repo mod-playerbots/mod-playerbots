@@ -7,7 +7,10 @@
 #ifndef PLAYERBOTS_PETITIONSIGNACTION_H
 #define PLAYERBOTS_PETITIONSIGNACTION_H
 
+#include <map>
+
 #include "Action.h"
+#include "ObjectGuid.h"
 
 class PlayerbotAI;
 
@@ -17,6 +20,14 @@ public:
     PetitionSignAction(PlayerbotAI* botAI) : Action(botAI, "petition sign") {}
 
     bool Execute(Event event) override;
+
+private:
+    struct DeferredOffer
+    {
+        uint32 since = 0;
+        uint8 attempts = 0;
+    };
+    std::map<ObjectGuid, DeferredOffer> _deferredOffers;
 };
 
 #endif

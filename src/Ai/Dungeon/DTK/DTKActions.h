@@ -50,10 +50,10 @@ public:
     CastSlayingStrikeAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "slaying strike") {}
 };
 
-class CastTauntAction : public CastSpellAction
+class CastTharonjaTauntAction : public CastSpellAction
 {
 public:
-    CastTauntAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "taunt") {}
+    CastTharonjaTauntAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "taunt") {}
 };
 
 class CastBoneArmorAction : public CastSpellAction
