@@ -3237,7 +3237,7 @@ bool PlayerbotAI::TellMasterNoFacing(std::string const text, PlayerbotSecurityLe
 bool PlayerbotAI::TellError(std::string const text, PlayerbotSecurityLevel securityLevel)
 {
     Player* master = GetMaster();
-    if (!IsTellAllowed(securityLevel) || !master || GET_PLAYERBOT_AI(master))
+    if (!HasGameClientMaster() || !IsTellAllowed(securityLevel))
         return false;
 
     if (PlayerbotMgr* mgr = GET_PLAYERBOT_MGR(master))
