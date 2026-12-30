@@ -626,8 +626,7 @@ bool MuruVoidSpawnCastShadowBoltVolleyAction::CallOffFromDarknessTarget(Unit* vo
 
 bool MuruMoveClearOfVoidZonesAndFiendsAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
+    if (IsLastStepInProgress(bot, _lastStepMs))
         return false;
 
     Position destination;
@@ -645,9 +644,15 @@ bool MuruMoveClearOfVoidZonesAndFiendsAction::Execute(Event /*event*/)
     }
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
-    return MoveTo(
-        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+    if (!MoveTo(
+            MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false))
+    {
+        return false;
+    }
+
+    _lastStepMs = getMSTime();
+    return true;
 }
 
 bool MuruEscapeTheSingularityAction::Execute(Event /*event*/)

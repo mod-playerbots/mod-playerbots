@@ -10,6 +10,7 @@
 #include "Common.h"
 #include "ObjectGuid.h"
 #include "Position.h"
+#include <optional>
 #include <type_traits>
 
 class Creature;
@@ -190,9 +191,9 @@ enum class SwpNpcs : uint32
     NPC_SINISTER_REFLECTION      = 25708,
     NPC_ARMAGEDDON_TARGET        = 25735,
 
-    // Player pets
+    // Pets that PetAI keeps at spell range while they have mana to cast
     NPC_IMP                      = 416,
-    NPC_WATER_ELEMENTAL          = 510,
+    NPC_WATER_ELEMENTAL_TEMP     = 510,
     NPC_WATER_ELEMENTAL_PERM     = 37994,
 };
 
@@ -234,6 +235,7 @@ bool GetTankPathStep(
     float& stepY, bool& backwards);
 Position ClosestPointOnSegment(
     Position const& position, Position const& start, Position const& end);
+bool IsLastStepInProgress(Player* bot, std::optional<uint32> const& lastStepMs);
 
 // Trash
 

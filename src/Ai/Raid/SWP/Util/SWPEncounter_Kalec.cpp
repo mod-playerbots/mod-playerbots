@@ -865,6 +865,16 @@ bool IsKalecgosPetHoldActive(Player* bot)
         });
 }
 
+bool IsKalecgosAssistTankPullHoldActive(Player* bot)
+{
+    if (!PlayerbotAI::IsAssistTank(bot))
+        return false;
+
+    KalecgosEncounterState const* state = FindKalecgosState(bot->GetInstanceId());
+    return !state || !state->encounterStartMs ||
+        getMSTimeDiff(*state->encounterStartMs, getMSTime()) < KALECGOS_PULL_THREAT_SUPPRESSION_MS;
+}
+
 // Shared encounter state
 
 KalecgosEncounterState& KalecgosState(uint32 instanceId)
