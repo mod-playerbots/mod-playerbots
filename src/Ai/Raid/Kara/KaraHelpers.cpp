@@ -243,7 +243,7 @@ Unit* GetManaWarpToStun(PlayerbotAI* botAI)
         return nullptr;
 
     AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* target = context->GetValue<Unit*>("current target")->Get();
+    Unit* target = AI_VALUE(Unit*, "current target");
     bool const needsComboPoints = NeedsComboPointsForManaWarpStun(bot);
     if (IsManaWarpToStun(bot, target, reach) &&
         (!needsComboPoints || bot->GetComboPoints(target)))

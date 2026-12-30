@@ -191,7 +191,8 @@ void RaidSscStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("lady vashj assign grounding shaman", ACTION_EMERGENCY + 14) }));
 
     triggers.push_back(new TriggerNode("lady vashj shaman should ground shock blast",
-        { NextAction("lady vashj set grounding totem in main tank group", ACTION_EMERGENCY + 1) }));
+        { NextAction("lady vashj set grounding totem in main tank group", ACTION_EMERGENCY + 1),
+          NextAction("set grounding totem", ACTION_RAID + 1) }));
 
     triggers.push_back(new TriggerNode("lady vashj static charge on group member",
         { NextAction("lady vashj static charge move away from group", ACTION_EMERGENCY + 7) }));

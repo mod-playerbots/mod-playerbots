@@ -69,6 +69,16 @@ bool MagtheridonBurningAbyssalSpawnedTrigger::IsActiveInEncounter()
     return bot->getClass() == CLASS_WARLOCK && !GetBurningAbyssals(bot).empty();
 }
 
+bool MagtheridonPetShouldSwitchTargetTrigger::IsActiveInEncounter()
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet || !pet->IsAlive() || pet->HasReactState(REACT_PASSIVE))
+        return false;
+
+    Unit* target = GetMagtheridonPetTarget(botAI, pet);
+    return target && pet->GetVictim() != target;
+}
+
 bool MagtheridonShouldBeTankedTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsTank(bot))

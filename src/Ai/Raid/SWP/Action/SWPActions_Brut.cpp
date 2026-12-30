@@ -55,10 +55,6 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
             return false;
         }
 
-        constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-        if (IsWaitingForLastMove(priority))
-            return false;
-
         // Brutallus keeps running at a victim that moves before he has stopped.
         if (brutallus->isMoving())
             return false;
@@ -76,8 +72,8 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
             return false;
 
         return MoveTo(
-            MAP_THE_SUNWELL, moveX, moveY, moveZ, false, false, false, false, priority, true,
-            backwards);
+            MAP_THE_SUNWELL, moveX, moveY, moveZ, false, false, false, false,
+            MovementPriority::MOVEMENT_COMBAT, true, backwards);
     }
 
     if (assistTank == bot)
@@ -87,10 +83,6 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
         {
             return botAI->DoSpecificAction("taunt spell", event, true);
         }
-
-        constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-        if (IsWaitingForLastMove(priority))
-            return false;
 
         float const mainTankAngle = GetBrutallusMainTankAngle(*brutallus, mainTank);
         Position const position = GetBrutallusPositionAtAngle(
@@ -108,7 +100,7 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
 
         return MoveTo(
             MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
-            priority, true, backwards);
+            MovementPriority::MOVEMENT_COMBAT, true, backwards);
     }
 
     return false;
@@ -116,10 +108,6 @@ bool BrutallusTanksPositionAndSwapAction::Execute(Event event)
 
 bool BrutallusPositionMeleeAtRearCenterAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* brutallus = GetSwpBoss(bot, SwpBosses::DATA_BRUTALLUS);
     if (!brutallus)
         return false;
@@ -143,8 +131,8 @@ bool BrutallusPositionMeleeAtRearCenterAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 bool BrutallusPositionRangedInTwoGroupsAction::Execute(Event /*event*/)
@@ -233,10 +221,6 @@ bool BrutallusPositionRangedInTwoGroupsAction::Execute(Event /*event*/)
 
 bool BrutallusPositionRangedInTwoGroupsAction::StepToPosition(Position const& position)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     float moveX;
     float moveY;
     if (!GetPathStepTowardPoint(
@@ -246,8 +230,8 @@ bool BrutallusPositionRangedInTwoGroupsAction::StepToPosition(Position const& po
     }
 
     return MoveTo(
-        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 bool BrutallusIsolateBurnAction::Execute(Event /*event*/)
@@ -339,10 +323,6 @@ bool BrutallusIsolateBurnAction::isUseful()
 
 bool BrutallusIsolateBurnAction::StepToPosition(Position const& position)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     float moveX;
     float moveY;
     if (!GetPathStepTowardPoint(
@@ -352,6 +332,6 @@ bool BrutallusIsolateBurnAction::StepToPosition(Position const& position)
     }
 
     return MoveTo(
-        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }

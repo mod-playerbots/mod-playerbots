@@ -130,6 +130,17 @@ Position ClosestPointOnSegment(Position const& position, Position const& start, 
         start.GetPositionZ());
 }
 
+// True while the bot is still moving on a step it took less than one step's travel time ago. A
+// caller that searches for its next step skips the search until then.
+bool IsLastStepInProgress(Player* bot, std::optional<uint32> const& lastStepMs)
+{
+    if (!lastStepMs || !bot->isMoving())
+        return false;
+
+    float const stepMs = PATH_STEP_DISTANCE / bot->GetSpeed(MOVE_RUN) * IN_MILLISECONDS;
+    return GetMSTimeDiffToNow(*lastStepMs) < stepMs;
+}
+
 SwpInstanceState& SwpState(uint32 instanceId)
 {
     std::lock_guard lock(swpStateMutex);
