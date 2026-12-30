@@ -46,6 +46,8 @@ Read the matching doc(s) BEFORE starting the task:
 - Reviewing a changeset or PR → `.agents/docs/code-review.md`
 - Touching the travel graph (`src/Mgr/Travel/`, the travel node SQL) →
   `.agents/docs/systems/travel-nodes.md`
+- Touching `playerbots_quest_poi_z`, `QuestPoiZGeometryWorker` or the POI Z baker →
+  `.agents/docs/systems/quest-poi-z.md`
 - Self-reviewing, or opening or updating a PR → also `.agents/docs/self-review-rules.md`
 - Writing a commit, or opening or updating a PR → `.agents/docs/pull-requests.md`;
   the `pr-title` skill proposes titles, the body is human-authored

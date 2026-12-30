@@ -1,5 +1,8 @@
 # Travel nodes
 
+The quest POI Z bake and its native worldserver geometry worker are documented in
+`quest-poi-z.md`.
+
 The travel graph is in the `acore_playerbots` database: `playerbots_travelnode` (nodes),
 `playerbots_travelnode_link` (links) and `playerbots_travelnode_path` (the path points of each link).
 Link types: 1 walk, 2 area trigger, 3 transport, 4 flight path, 6 static portal (5 is reserved and not used).
