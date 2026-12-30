@@ -7,6 +7,7 @@
 #include "RevealGatheringItemAction.h"
 #include "CellImpl.h"
 #include "ChatHelper.h"
+#include "DBCStores.h"
 #include "Event.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"

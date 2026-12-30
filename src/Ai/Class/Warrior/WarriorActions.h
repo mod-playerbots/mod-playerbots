@@ -19,8 +19,15 @@ BUFF_ACTION(CastDefensiveStanceAction, "defensive stance");
 BUFF_ACTION(CastBerserkerStanceAction, "berserker stance");
 
 // shouts
-BUFF_ACTION(CastBattleShoutAction, "battle shout");
-MELEE_ACTION_U(CastBattleShoutTauntAction, "battle shout", CastSpellAction::isUseful());  // useful to rebuff
+class CastBattleShoutAction : public CastBuffSpellAction
+{
+public:
+    CastBattleShoutAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "battle shout") {}
+
+    static bool CanApply(PlayerbotAI* botAI);
+    bool isUseful() override;
+};
+
 // DEBUFF_ACTION_R(CastDemoralizingShoutAction, "demoralizing shout", 8.0f);                 // low range debuff
 
 class CastDemoralizingShoutAction : public CastMeleeDebuffSpellAction
@@ -98,7 +105,13 @@ BUFF_ACTION(CastEnragedRegenerationAction, "enraged regeneration");
 BUFF_ACTION(CastHeroicFuryAction, "heroic fury");
 
 // fury talents
-BUFF_ACTION(CastDeathWishAction, "death wish");
+class CastDeathWishAction : public CastBuffSpellAction
+{
+public:
+    CastDeathWishAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "death wish") {}
+    bool isUseful() override;
+};
+
 BUFF_ACTION(CastRecklessnessAction, "recklessness");
 MELEE_ACTION(CastBloodthirstAction, "bloodthirst");
 DEBUFF_ACTION_R(CastPiercingHowlAction, "piercing howl", 8.0f);

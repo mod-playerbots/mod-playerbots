@@ -19,6 +19,7 @@
 #include "Item.h"
 #include "ItemPackets.h"
 #include "ItemTemplate.h"
+#include "ItemUsageValue.h"
 #include "ItemVisitors.h"
 #include "Log.h"
 #include "LootMgr.h"
@@ -44,6 +45,8 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -169,11 +172,22 @@ bool HasCreatureSpawnRow(uint32 entry)
         for (auto const& itr : sObjectMgr->GetAllCreatureData())
         {
             CreatureData const& data = itr.second;
-            entries.insert(data.id);
-            if (data.id2)
-                entries.insert(data.id2);
-            if (data.id3)
-                entries.insert(data.id3);
+
+            // A group's entry list replaces the entries of its members
+            SpawnGroupRollData const* groupRoll =
+                sObjectMgr->GetSpawnGroupRollData(data.spawnGroupId, SPAWN_TYPE_CREATURE);
+            if (groupRoll && !groupRoll->entries.empty())
+            {
+                for (SpawnGroupEntryLimit const& limit : groupRoll->entries)
+                    entries.insert(limit.entry);
+            }
+            else if (SpawnEntryList const* choices = sObjectMgr->GetSpawnEntries(SPAWN_TYPE_CREATURE, data.spawnId))
+            {
+                for (SpawnEntryChoice const& choice : *choices)
+                    entries.insert(choice.entry);
+            }
+            else
+                entries.insert(data.id);
         }
         return entries;
     }();
@@ -906,6 +920,7 @@ void PlayerbotFactory::Randomize(bool incremental)
 
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Talents");
     LOG_DEBUG("playerbots", "Initializing talents...");
+    RestoreTalents();
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
@@ -997,12 +1012,6 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (pmo)
         pmo->finish();
 
-    pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reagents");
-    LOG_DEBUG("playerbots", "Initializing reagents...");
-    InitReagents();
-    if (pmo)
-        pmo->finish();
-
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Keys");
     LOG_DEBUG("playerbots", "Initializing keys...");
     InitKeyring();
@@ -1042,6 +1051,13 @@ void PlayerbotFactory::Randomize(bool incremental)
     LOG_DEBUG("playerbots", "Initializing glyphs...");
     InitGlyphs();
     // bot->SaveToDB(false, false);
+
+    // After InitGlyphs, because InitReagents reads the glyphs.
+    pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reagents");
+    LOG_DEBUG("playerbots", "Initializing reagents...");
+    InitReagents();
+    if (pmo)
+        pmo->finish();
 
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Guilds");
     // bot->SaveToDB(false, false);
@@ -1102,7 +1118,6 @@ void PlayerbotFactory::Refresh()
     ClearInventory();
     InitAmmo();
     InitFood();
-    InitReagents();
     InitConsumables();
     InitPotions();
     InitPet();
@@ -1112,6 +1127,7 @@ void PlayerbotFactory::Refresh()
     InitAvailableSpells();
     InitReputation();
     InitSpecialSpells();
+    InitReagents();
     InitMounts();
     InitKeyring();
     if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
@@ -1705,6 +1721,30 @@ void PlayerbotFactory::ResetQuests()
         bot->RemoveRewardedQuest(entry);
         bot->RemoveActiveQuest(entry, false);
 
+    }
+}
+
+// The reset removes the spells and auras of talents that the bot keeps. Give them back.
+void PlayerbotFactory::RestoreTalents()
+{
+    for (auto const& [spellId, talent] : bot->GetTalentMap())
+    {
+        if (talent->State == PLAYERSPELL_REMOVED || !talent->IsInSpec(bot->GetActiveSpec()))
+            continue;
+
+        // The core does not apply a taught passive spell again while the bot still knows it.
+        bot->_removeTalentAurasAndSpells(spellId);
+
+        if (talent->inSpellBook)
+            bot->learnSpell(spellId);
+
+        for (SpellEffectInfo const& effect : sSpellMgr->AssertSpellInfo(spellId)->GetEffects())
+        {
+            if (effect.IsEffect(SPELL_EFFECT_LEARN_SPELL) && sSpellMgr->IsAdditionalTalentSpell(effect.TriggerSpell))
+                bot->learnSpell(effect.TriggerSpell);
+        }
+
+        bot->_addTalentAurasAndSpells(spellId);
     }
 }
 
@@ -3691,12 +3731,46 @@ void PlayerbotFactory::InitClassSpells()
     }
 }
 
+// The item with the lowest level, then the lowest skill rank, that teaches a spell. Returns nullptr if no item does.
+static ItemTemplate const* GetItemTeachingSpell(uint32 spellId)
+{
+    static std::unordered_map<uint32, ItemTemplate const*> const teachers = []
+    {
+        std::unordered_map<uint32, ItemTemplate const*> found;
+        for (auto const& [entry, proto] : *sObjectMgr->GetItemTemplateStore())
+        {
+            for (auto const& itemSpell : proto.Spells)
+            {
+                if (itemSpell.SpellTrigger != ITEM_SPELLTRIGGER_LEARN_SPELL_ID || itemSpell.SpellId <= 0)
+                    continue;
+
+                auto [itr, inserted] = found.try_emplace(uint32(itemSpell.SpellId), &proto);
+                if (!inserted && std::tie(proto.RequiredLevel, proto.RequiredSkillRank) <
+                                     std::tie(itr->second->RequiredLevel, itr->second->RequiredSkillRank))
+                    itr->second = &proto;
+            }
+        }
+        return found;
+    }();
+
+    auto itr = teachers.find(spellId);
+    return itr != teachers.end() ? itr->second : nullptr;
+}
+
 void PlayerbotFactory::InitSpecialSpells()
 {
-    for (std::vector<uint32>::iterator i = sPlayerbotAIConfig.RandomBotSpellIds.begin();
-         i != sPlayerbotAIConfig.RandomBotSpellIds.end(); ++i)
+    for (uint32 spellId : sPlayerbotAIConfig.RandomBotSpellIds)
     {
-        uint32 spellId = *i;
+        // A spell that an item teaches (Cold Weather Flying) needs the level and the skill of that item.
+        if (ItemTemplate const* teacher = GetItemTeachingSpell(spellId))
+        {
+            if (bot->GetLevel() < teacher->RequiredLevel)
+                continue;
+
+            if (teacher->RequiredSkill && bot->GetSkillValue(teacher->RequiredSkill) < teacher->RequiredSkillRank)
+                continue;
+        }
+
         bot->learnSpell(spellId);
     }
     // to leave DK starting area
@@ -4495,11 +4569,52 @@ void PlayerbotFactory::InitReagents()
         default:
             break;
     }
+    std::unordered_set<uint32> listed;
     for (std::pair item : items)
     {
+        listed.insert(item.first);
         int count = (int)item.second - (int)bot->GetItemCount(item.first);
         if (count > 0)
             StoreItem(item.first, count);
+    }
+
+    // One stack of each other reagent a known class spell uses (Fish Oil, Light Feather).
+    // SellAction keeps these, because ItemUsageValue::SpellsUsingItem counts their spells too.
+    for (auto const& [spellId, playerSpell] : bot->GetSpellMap())
+    {
+        if (playerSpell->State == PLAYERSPELL_REMOVED || !playerSpell->Active)
+            continue;
+
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+        if (!spellInfo || !ItemUsageValue::IsClassSpell(spellInfo) || bot->CanNoReagentCast(spellInfo))
+            continue;
+
+        // Lower ranks stay active and some use an older reagent, so skip ones the bot has outgrown.
+        bool outgrown = false;
+        for (SpellInfo const* next = spellInfo->GetNextRankSpell(); next && !outgrown; next = next->GetNextRankSpell())
+            outgrown = bot->HasSpell(next->Id);
+
+        if (outgrown)
+            continue;
+
+        for (uint8 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+        {
+            if (spellInfo->ReagentCount[i] <= 0 || spellInfo->Reagent[i] <= 0)
+                continue;
+
+            uint32 itemId = uint32(spellInfo->Reagent[i]);
+            if (!listed.insert(itemId).second)
+                continue;
+
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+            if (!proto)
+                continue;
+
+            int count = (int)std::max<uint32>(proto->GetMaxStackSize(), spellInfo->ReagentCount[i]) -
+                        (int)bot->GetItemCount(itemId);
+            if (count > 0)
+                StoreItem(itemId, count);
+        }
     }
 }
 

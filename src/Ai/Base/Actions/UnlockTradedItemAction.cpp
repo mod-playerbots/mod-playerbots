@@ -5,6 +5,7 @@
  */
 
 #include "UnlockTradedItemAction.h"
+#include "DBCStores.h"
 #include "PlayerbotAI.h"
 #include "SpellInfo.h"
 #include "TradeData.h"

@@ -57,24 +57,10 @@ public:
     bool IsActive() override;
 };
 
-class HunterLowAmmoTrigger : public AmmoCountTrigger
+class HunterLowAmmoTrigger : public ItemCountTrigger
 {
 public:
-    HunterLowAmmoTrigger(PlayerbotAI* botAI) : AmmoCountTrigger(botAI, "ammo", 1, 30) {}
-
-    bool IsActive() override;
-};
-
-class HunterNoAmmoTrigger : public AmmoCountTrigger
-{
-public:
-    HunterNoAmmoTrigger(PlayerbotAI* botAI) : AmmoCountTrigger(botAI, "ammo", 1, 10) {}
-};
-
-class HunterHasAmmoTrigger : public AmmoCountTrigger
-{
-public:
-    HunterHasAmmoTrigger(PlayerbotAI* botAI) : AmmoCountTrigger(botAI, "ammo", 1, 10) {}
+    HunterLowAmmoTrigger(PlayerbotAI* botAI) : ItemCountTrigger(botAI, "ammo", 1, 30) {}
 
     bool IsActive() override;
 };

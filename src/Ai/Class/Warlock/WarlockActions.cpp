@@ -5,21 +5,138 @@
  */
 
 #include "WarlockActions.h"
+#include "ChatHelper.h"
 #include "Event.h"
+#include "Group.h"
 #include "Item.h"
+#include "MotionMaster.h"
 #include "ObjectGuid.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "RitualOfSoulsValues.h"
 #include "ServerFacade.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
 #include "Timer.h"
 #include "Unit.h"
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 const int ITEM_SOUL_SHARD = 6265;
+
+// Outlasts the cached "should cast ritual of souls" value, so a stale yes can't recast
+static constexpr uint32 RITUAL_CAST_RESERVATION_MS = 8000;
+
+// Group GUID to cast time. The first warlock to cast holds the group so others back off.
+static std::unordered_map<ObjectGuid, uint32> ritualCastReservations;
+static std::mutex ritualCastReservationsMutex;
+
+static bool IsRitualCastReserved(ObjectGuid groupGuid)
+{
+    std::lock_guard<std::mutex> lock(ritualCastReservationsMutex);
+    uint32 const now = getMSTime();
+    std::erase_if(ritualCastReservations, [now](auto const& entry)
+                  { return getMSTimeDiff(entry.second, now) >= RITUAL_CAST_RESERVATION_MS; });
+    return ritualCastReservations.contains(groupGuid);
+}
+
+bool CastRitualOfSoulsAction::isUseful()
+{
+    if (bot->IsInCombat() || !CastBuffSpellAction::isUseful())
+        return false;
+
+    Group* group = bot->GetGroup();
+    return group && !IsRitualCastReserved(group->GetGUID());
+}
+
+bool CastRitualOfSoulsAction::Execute(Event event)
+{
+    Group* group = bot->GetGroup();
+    if (!group)
+        return false;
+
+    // The "melee" and "queue" formations keep following the master, which would break the channel
+    bot->GetMotionMaster()->Clear();
+    if (bot->isMoving())
+        bot->StopMoving();
+
+    if (!CastBuffSpellAction::Execute(event))
+        return false;
+
+    std::lock_guard<std::mutex> lock(ritualCastReservationsMutex);
+    ritualCastReservations[group->GetGUID()] = getMSTime();
+    return true;
+}
+
+bool RitualOfSoulsCommandAction::Execute(Event event)
+{
+    // Another warlock is already casting it. Return here, or this one replies that it can't.
+    Group* group = bot->GetGroup();
+    if (group && IsRitualCastReserved(group->GetGUID()))
+        return false;
+
+    uint32 const spellId =
+        bot->HasSpell(SPELL_RITUAL_OF_SOULS_R2) ? SPELL_RITUAL_OF_SOULS_R2 : SPELL_RITUAL_OF_SOULS_R1;
+
+    std::string key;
+    std::string text;
+    if (!bot->HasSpell(spellId))
+    {
+        key = "ritual_of_souls_unknown";
+        text = "I don't know %spell";
+    }
+    else if (bot->IsInCombat())
+    {
+        key = "ritual_of_souls_combat";
+        text = "I can't cast %spell in combat";
+    }
+    else if (bot->GetSpellHistory()->HasCooldown(spellId))
+    {
+        key = "ritual_of_souls_cooldown";
+        text = "%spell is on cooldown";
+    }
+    else if (!bot->HasItemCount(ITEM_SOUL_SHARD))
+    {
+        key = "ritual_of_souls_no_shard";
+        text = "I need a %item to cast %spell";
+    }
+    else
+    {
+        // The cast fails while the bot moves or sits
+        bot->GetMotionMaster()->Clear();
+        if (bot->isMoving())
+            bot->StopMoving();
+        if (!bot->IsStandState())
+            bot->SetStandState(UNIT_STAND_STATE_STAND);
+
+        if (botAI->DoSpecificAction("ritual of souls", Event(), true))
+            return true;
+
+        key = "ritual_of_souls_cannot_cast";
+        text = "I can't cast %spell right now";
+    }
+
+    std::map<std::string, std::string> placeholders;
+    if (SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId))
+        placeholders["%spell"] = ChatHelper::FormatSpell(spellInfo);
+    if (ItemTemplate const* shard = sObjectMgr->GetItemTemplate(ITEM_SOUL_SHARD))
+        placeholders["%item"] = ChatHelper::FormatItem(shard);
+
+    std::string const reply = PlayerbotTextMgr::instance().GetBotTextOrDefault(key, text, placeholders);
+    Player* requester = event.getOwner();
+    if (requester && requester != GetMaster())
+        botAI->Whisper(reply, requester->GetName());
+    else
+        botAI->TellMasterNoFacing(reply);
+
+    return false;
+}
 
 // Checks if the bot has less than 26 soul shards, and if so, allows casting Drain Soul
 bool CastDrainSoulAction::isUseful() { return AI_VALUE2(uint32, "item count", "soul shard") < 26; }
@@ -106,11 +223,8 @@ bool CastImmolationAuraAction::isUseful()
     return bot->IsWithinCombatRange(target, 5.0f);  // 5 yard AoE radius
 }
 
-// Checks if the "warlock tank" strategy is active, and if so, prevents the use of Soulshatter
 bool CastSoulshatterAction::isUseful()
 {
-    if (botAI->HasStrategy("tank", BOT_STATE_COMBAT))
-        return false;
     Unit* target = AI_VALUE(Unit*, "current target");
     return !(target && target->IsPlayer());  // players have no threat
 }
@@ -247,22 +361,38 @@ bool UseSoulstoneSelfAction::Execute(Event /*event*/)
     return UseItem(items[0], ObjectGuid::Empty, nullptr, bot);
 }
 
-// Reservation map for soulstone targets (GUID -> reservation expiry in ms)
+// Reservation map for soulstone targets (GUID -> reservation start in ms)
 static std::unordered_map<ObjectGuid, uint32> soulstoneReservations;
 static std::mutex soulstoneReservationsMutex;
+static constexpr uint32 SOULSTONE_RESERVE_MS = 2500;
 
 // Helper to clean up expired reservations
 void CleanupSoulstoneReservations()
 {
-    uint32 now = getMSTime();
     std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+    uint32 const now = getMSTime();
     for (auto it = soulstoneReservations.begin(); it != soulstoneReservations.end();)
     {
-        if (it->second <= now)
+        if (now - it->second >= SOULSTONE_RESERVE_MS)
             it = soulstoneReservations.erase(it);
         else
             ++it;
     }
+}
+
+bool ReserveSoulstoneTarget(Player* bot, Player* target)
+{
+    std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
+    uint32 const now = getMSTime();
+    auto const itr = soulstoneReservations.find(target->GetGUID());
+    if (itr != soulstoneReservations.end() && now - itr->second < SOULSTONE_RESERVE_MS)
+        return false;
+
+    if (ServerFacade::instance().GetDistance2d(bot, target) >= 30.0f || !bot->IsWithinLOSInMap(target))
+        return false;
+
+    soulstoneReservations[target->GetGUID()] = now;
+    return true;
 }
 
 // Use the soulstone item on the bot's master with nc strategy "ss master"
@@ -278,14 +408,14 @@ bool UseSoulstoneMasterAction::Execute(Event /*event*/)
     if (!master || HasSoulstoneAura(master))
         return false;
 
-    uint32 now = getMSTime();
-
     {
         std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
-        if (soulstoneReservations.count(master->GetGUID()) && soulstoneReservations[master->GetGUID()] > now)
+        uint32 const now = getMSTime();
+        if (soulstoneReservations.count(master->GetGUID()) &&
+            now - soulstoneReservations[master->GetGUID()] < SOULSTONE_RESERVE_MS)
             return false;  // Already being soulstoned
 
-        soulstoneReservations[master->GetGUID()] = now + 2500;  // Reserve for 2.5 seconds
+        soulstoneReservations[master->GetGUID()] = now;  // Reserve for 2.5 seconds
     }
 
     float distance = ServerFacade::instance().GetDistance2d(bot, master);
@@ -310,7 +440,6 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
 
     Player* chosenTank = nullptr;
     Group* group = bot->GetGroup();
-    uint32 now = getMSTime();
 
     // First: Try to soulstone the main tank
     if (group)
@@ -319,19 +448,10 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
         {
             Player* member = gref->GetSource();
             if (member && member->IsAlive() && PlayerbotAI::IsTank(member) && PlayerbotAI::IsMainTank(member) &&
-                !HasSoulstoneAura(member))
+                !HasSoulstoneAura(member) && ReserveSoulstoneTarget(bot, member))
             {
-                std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
-                if (soulstoneReservations.count(member->GetGUID()) && soulstoneReservations[member->GetGUID()] > now)
-                    continue;  // Already being soulstoned
-
-                float distance = ServerFacade::instance().GetDistance2d(bot, member);
-                if (distance < 30.0f && bot->IsWithinLOSInMap(member))
-                {
-                    chosenTank = member;
-                    soulstoneReservations[chosenTank->GetGUID()] = now + 2500;  // Reserve for 2.5 seconds
-                    break;
-                }
+                chosenTank = member;
+                break;
             }
         }
 
@@ -341,20 +461,11 @@ bool UseSoulstoneTankAction::Execute(Event /*event*/)
             for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
             {
                 Player* member = gref->GetSource();
-                if (member && member->IsAlive() && PlayerbotAI::IsTank(member) && !HasSoulstoneAura(member))
+                if (member && member->IsAlive() && PlayerbotAI::IsTank(member) && !HasSoulstoneAura(member) &&
+                    ReserveSoulstoneTarget(bot, member))
                 {
-                    std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
-                    if (soulstoneReservations.count(member->GetGUID()) &&
-                        soulstoneReservations[member->GetGUID()] > now)
-                        continue;  // Already being soulstoned
-
-                    float distance = ServerFacade::instance().GetDistance2d(bot, member);
-                    if (distance < 30.0f && bot->IsWithinLOSInMap(member))
-                    {
-                        chosenTank = member;
-                        soulstoneReservations[chosenTank->GetGUID()] = now + 2500;  // Reserve for 2.5 seconds
-                        break;
-                    }
+                    chosenTank = member;
+                    break;
                 }
             }
         }
@@ -378,28 +489,16 @@ bool UseSoulstoneHealerAction::Execute(Event /*event*/)
 
     Player* healer = nullptr;
     Group* group = bot->GetGroup();
-    uint32 now = getMSTime();
     if (group)
     {
         for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
         {
             Player* member = gref->GetSource();
-            if (member && member->IsAlive() && PlayerbotAI::IsHeal(member) && !HasSoulstoneAura(member))
+            if (member && member->IsAlive() && PlayerbotAI::IsHeal(member) && !HasSoulstoneAura(member) &&
+                ReserveSoulstoneTarget(bot, member))
             {
-                {
-                    std::lock_guard<std::mutex> lock(soulstoneReservationsMutex);
-                    if (soulstoneReservations.count(member->GetGUID()) &&
-                        soulstoneReservations[member->GetGUID()] > now)
-                        continue;  // Already being soulstoned
-
-                    float distance = ServerFacade::instance().GetDistance2d(bot, member);
-                    if (distance < 30.0f && bot->IsWithinLOSInMap(member))
-                    {
-                        healer = member;
-                        soulstoneReservations[healer->GetGUID()] = now + 2500;  // Reserve for 2.5 seconds
-                        break;
-                    }
-                }
+                healer = member;
+                break;
             }
         }
     }

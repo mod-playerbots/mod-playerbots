@@ -5,6 +5,7 @@
  */
 
 #include "EnemyPlayerValue.h"
+#include "Battleground.h"
 #include "CombatManager.h"
 #include "Playerbots.h"
 #include "PvpValues.h"

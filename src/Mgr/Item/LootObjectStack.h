@@ -7,10 +7,10 @@
 #ifndef PLAYERBOTS_LOOTOBJECTSTACK_H
 #define PLAYERBOTS_LOOTOBJECTSTACK_H
 
+#include "ObjectGuid.h"
 #include <array>
 #include <chrono>
-
-#include "ObjectGuid.h"
+#include <vector>
 
 class AiObjectContext;
 class Player;
@@ -52,6 +52,7 @@ public:
     bool IsAtInteractDistance(Player* bot);
     void Refresh(Player* bot, ObjectGuid guid);
     WorldObject* GetWorldObject(Player* bot);
+    static std::vector<Player*> GetQuestLootReceivers(Player* bot, bool corpse = false);
     uint32 GetLockType() const { return _lockType; }
     ObjectGuid guid;
 

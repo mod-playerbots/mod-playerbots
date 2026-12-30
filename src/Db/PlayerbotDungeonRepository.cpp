@@ -12,6 +12,7 @@
 #include "QueryResult.h"    // Required due to a poor implementation by AC
 #include "Timer.h"
 #include "World.h"
+#include "WorldConfig.h"
 
 std::vector<DungeonSuggestion> const PlayerbotDungeonRepository::GetDungeonSuggestions()
 {

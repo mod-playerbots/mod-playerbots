@@ -30,7 +30,7 @@ void WotlkDungeonDTKStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("tharon'ja out of melee",
         { NextAction("reach melee", ACTION_NORMAL + 3) }));
     triggers.push_back(new TriggerNode("gift of tharon'ja",
-        { NextAction("taunt", ACTION_NORMAL + 2) }));
+        { NextAction("tharonja taunt", ACTION_NORMAL + 2) }));
     triggers.push_back(new TriggerNode("gift of tharon'ja",
         { NextAction("slaying strike", ACTION_NORMAL + 2) }));
 }

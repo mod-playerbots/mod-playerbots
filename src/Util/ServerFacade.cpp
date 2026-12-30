@@ -5,8 +5,10 @@
  */
 
 #include "ServerFacade.h"
+#include "Creature.h"
 #include "Player.h"
 #include "TargetedMovementGenerator.h"
+#include "WorldSession.h"
 
 float ServerFacade::GetDistance2d(Unit* unit, WorldObject* wo)
 {

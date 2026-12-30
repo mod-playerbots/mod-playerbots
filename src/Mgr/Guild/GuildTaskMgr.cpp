@@ -6,6 +6,7 @@
 
 #include "GuildTaskMgr.h"
 #include "PlayerbotsDatabase.h"
+#include "CharacterCache.h"
 #include "ChatHelper.h"
 #include "Group.h"
 #include "GuildMgr.h"
