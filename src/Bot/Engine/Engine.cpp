@@ -88,14 +88,19 @@ Engine::~Engine(void)
 
 void Engine::Reset()
 {
-    strategyTypeMask = 0;
-
     ActionNode* action = nullptr;
 
     while ((action = queue.Pop()) != nullptr)
     {
         delete action;
     }
+
+    ClearStrategyData();
+}
+
+void Engine::ClearStrategyData()
+{
+    strategyTypeMask = 0;
 
     for (TriggerNode* trigger : triggers)
     {
@@ -112,13 +117,14 @@ void Engine::Reset()
     multipliers.clear();
 
     actionNodeFactories.creators.clear();
+
+    hasTargetExclusions = false;
 }
 
 void Engine::Init()
 {
     Reset();
 
-    hasTargetExclusions = false;
     for (std::map<std::string, Strategy*>::iterator i = strategies.begin(); i != strategies.end(); i++)
     {
         Strategy* strategy = i->second;
@@ -354,9 +360,11 @@ ActionResult Engine::ExecuteAction(std::string const name, Event event, std::str
         return ACTION_RESULT_IMPOSSIBLE;
     }
 
-    action->MakeVerbose();
-
+    action->SetVerbose(true);
     result = ListenAndExecute(action, event);
+    // Triggers use the same cached action.
+    action->SetVerbose(false);
+
     MultiplyAndPush(action->getContinuers(), 0.0f, false, event, "default");
 
     delete actionNode;

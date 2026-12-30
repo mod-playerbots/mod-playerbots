@@ -55,6 +55,7 @@
 #include "RemoveAuraAction.h"
 #include "ResetInstancesAction.h"
 #include "RevealGatheringItemAction.h"
+#include "RitualOfSoulsActions.h"
 #include "RpgAction.h"
 #include "RpgSubActions.h"
 #include "RtiAction.h"
@@ -115,6 +116,7 @@ public:
         creators["healthstone"] = &ActionContext::healthstone;
         creators["healing potion"] = &ActionContext::healing_potion;
         creators["mana potion"] = &ActionContext::mana_potion;
+        creators["offensive potion"] = &ActionContext::offensive_potion;
         creators["eat"] = &ActionContext::eat;
         creators["drink"] = &ActionContext::drink;
         creators["tank assist"] = &ActionContext::tank_assist;
@@ -283,6 +285,8 @@ public:
         creators["new rpg outdoor pvp"] = &ActionContext::new_rpg_outdoor_pvp;
         creators["new rpg do gather"] = &ActionContext::new_rpg_do_gather;
         creators["wait for attack keep safe distance"] = &ActionContext::wait_for_attack_keep_safe_distance;
+        creators["join ritual of souls"] = &ActionContext::join_ritual_of_souls;
+        creators["use soulwell"] = &ActionContext::use_soulwell;
     }
 
 private:
@@ -362,6 +366,7 @@ private:
     static Action* drink(PlayerbotAI* botAI) { return new DrinkAction(botAI); }
     static Action* eat(PlayerbotAI* botAI) { return new EatAction(botAI); }
     static Action* mana_potion(PlayerbotAI* botAI) { return new UseManaPotion(botAI); }
+    static Action* offensive_potion(PlayerbotAI* botAI) { return new UseOffensivePotion(botAI); }
     static Action* healing_potion(PlayerbotAI* botAI) { return new UseHealingPotion(botAI); }
     static Action* healthstone(PlayerbotAI* botAI) { return new UseItemAction(botAI, "healthstone"); }
     static Action* move_out_of_enemy_contact(PlayerbotAI* botAI) { return new MoveOutOfEnemyContactAction(botAI); }
@@ -494,6 +499,8 @@ private:
     static Action* new_rpg_outdoor_pvp(PlayerbotAI* botAI) { return new NewRpgOutdoorPvpAction(botAI); }
     static Action* new_rpg_do_gather(PlayerbotAI* botAI) { return new NewRpgDoGatherAction(botAI); }
     static Action* wait_for_attack_keep_safe_distance(PlayerbotAI* botAI) { return new WaitForAttackKeepSafeDistanceAction(botAI); }
+    static Action* join_ritual_of_souls(PlayerbotAI* botAI) { return new JoinRitualOfSoulsAction(botAI); }
+    static Action* use_soulwell(PlayerbotAI* botAI) { return new UseSoulwellAction(botAI); }
 };
 
 #endif

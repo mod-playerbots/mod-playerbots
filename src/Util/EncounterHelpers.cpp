@@ -39,6 +39,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
+#include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include <algorithm>
@@ -1102,7 +1103,7 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
     if (!PlayerbotAI::IsDps(bot))
         return false;
 
-    if (dynamic_cast<UseTrinketAction*>(action))
+    if (dynamic_cast<UseTrinketAction*>(action) || dynamic_cast<UseOffensivePotion*>(action))
         return true;
 
     bool isClassCooldown = false;
@@ -1848,6 +1849,29 @@ bool ClassTauntReady(PlayerbotAI* botAI)
     char const* taunt = ClassTauntSpell(botAI->GetBot());
     uint32 const spellId = taunt ? botAI->GetAiObjectContext()->GetValue<uint32>("spell id", taunt)->Get() : 0;
     return spellId && !botAI->GetBot()->GetSpellHistory()->HasCooldown(spellId);
+}
+
+char const* TankFormSpell(PlayerbotAI* botAI)
+{
+    Player* bot = botAI ? botAI->GetBot() : nullptr;
+    if (!bot)
+        return nullptr;
+
+    ShapeshiftForm const form = bot->GetShapeshiftForm();
+    if (bot->getClass() == CLASS_WARRIOR)
+    {
+        bool const due = form != FORM_DEFENSIVESTANCE && botAI->CanCastSpell("defensive stance", bot);
+        return due ? "defensive stance" : nullptr;
+    }
+
+    if (bot->getClass() != CLASS_DRUID || form == FORM_BEAR || form == FORM_DIREBEAR)
+        return nullptr;
+
+    for (char const* spell : {"dire bear form", "bear form"})
+        if (botAI->CanCastSpell(spell, bot))
+            return spell;
+
+    return nullptr;
 }
 
 int32 SpellCooldownMs(Player* bot, uint32 spellId)

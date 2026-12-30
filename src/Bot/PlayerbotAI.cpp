@@ -45,6 +45,7 @@
 #include "RaceMgr.h"
 #include "RandomPlayerbotMgr.h"
 #include "ReactionEngine.h"
+#include "RitualOfSoulsValues.h"
 #include "SayAction.h"
 #include "ScriptMgr.h"
 #include "ServerFacade.h"
@@ -141,8 +142,9 @@ PlayerbotAI::PlayerbotAI()
 
     for (uint8 i = 0; i < MAX_ACTIVITY_TYPE; i++)
     {
-        allowActiveCheckTimer[i] = 0;
-        allowActive[i] = false;
+        AllowActiveCached[i] = false;
+        AllowActiveCheckStarted[i] = false;
+        AllowActiveCheckTimer[i] = 0;
     }
 }
 
@@ -160,8 +162,9 @@ PlayerbotAI::PlayerbotAI(Player* bot)
 
     for (uint8 i = 0; i < MAX_ACTIVITY_TYPE; i++)
     {
-        allowActiveCheckTimer[i] = 0;
-        allowActive[i] = false;
+        AllowActiveCached[i] = false;
+        AllowActiveCheckStarted[i] = false;
+        AllowActiveCheckTimer[i] = 0;
     }
 
     accountId = bot->GetSession()->GetAccountId();
@@ -304,6 +307,12 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
             // "attackers" is cached for 1 s; refresh it so the assist actions see the new attacker
             // this tick.
             aiObjectContext->GetValue<GuidVector>("attackers")->Reset();
+            if (IsChannelingRitualOfSouls(bot))
+            {
+                bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+                isCasting = bot->IsNonMeleeSpellCast(true);
+            }
+
             if (!isCasting)
                 ResetActionDuration();
         }
@@ -1169,7 +1178,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
         (filtered.size() > 3 && filtered.substr(0, 3) == "do "))
     {
         std::string const action = filtered.substr(filtered.find(" ") + 1);
-        DoSpecificAction(action);
+        DoSpecificAction(action, Event("do", "", fromPlayer));
     }
     else if (type != CHAT_MSG_WHISPER && filtered.size() > 6 && filtered.substr(0, 6) == "queue ")
     {
@@ -1763,6 +1772,9 @@ void PlayerbotAI::ChangeStrategy(std::string const names, BotState type)
         return;
 
     e->ChangeStrategy(names);
+
+    if (type == BOT_STATE_COMBAT || type == BOT_STATE_NON_COMBAT)
+        SyncReactionInstanceStrategies();
 }
 
 void PlayerbotAI::ClearStrategies(BotState type)
@@ -1791,6 +1803,8 @@ void PlayerbotAI::SelectiveResetStrategies(BotState type)
 
     if (sPlayerbotAIConfig.ApplyInstanceStrategies)
         ApplyInstanceStrategies(bot->GetMapId());
+    else
+        SyncReactionInstanceStrategies();
 
     e->Init();
 }
@@ -1804,7 +1818,7 @@ std::vector<std::string> PlayerbotAI::GetStrategies(BotState type)
     return e->GetStrategies();
 }
 
-void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
+static std::unordered_map<uint32, std::string> const& GetInstanceStrategies()
 {
     static std::unordered_map<uint32, std::string> const instanceStrategies = {
         // Vanilla
@@ -1858,19 +1872,40 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         {MAP_VIOLET_HOLD, "wotlk-vh"},
     };
 
+    return instanceStrategies;
+}
+
+void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
+{
+    std::unordered_map<uint32, std::string> const& instanceStrategies = GetInstanceStrategies();
     for (auto const& entry : instanceStrategies)
     {
         engines[BOT_STATE_COMBAT]->removeStrategy(entry.second);
         engines[BOT_STATE_NON_COMBAT]->removeStrategy(entry.second);
     }
 
+    engines[BOT_STATE_COMBAT]->removeStrategy("raid prepull");
+    engines[BOT_STATE_NON_COMBAT]->removeStrategy("raid prepull");
+
+    // keep this above the early return, or a raid with no strategy of its own gets no countdown
+    MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
+    if (mapEntry && mapEntry->IsRaid())
+    {
+        engines[BOT_STATE_COMBAT]->addStrategy("raid prepull");
+        engines[BOT_STATE_NON_COMBAT]->addStrategy("raid prepull");
+    }
+
     auto const it = instanceStrategies.find(mapId);
     if (it == instanceStrategies.end())
+    {
+        SyncReactionInstanceStrategies();
         return;
+    }
 
     std::string const& strategyName = it->second;
     engines[BOT_STATE_COMBAT]->addStrategy(strategyName);
     engines[BOT_STATE_NON_COMBAT]->addStrategy(strategyName);
+    SyncReactionInstanceStrategies();
 
     if (tellMaster)
     {
@@ -1878,6 +1913,29 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         out << "Added " << strategyName << " instance strategy";
         TellMasterNoFacing(out.str());
     }
+}
+
+void PlayerbotAI::SyncReactionInstanceStrategies()
+{
+    bool changed = false;
+    for (auto const& entry : GetInstanceStrategies())
+    {
+        std::string const& name = entry.second;
+        bool const wanted = HasStrategy(name, BOT_STATE_COMBAT) || HasStrategy(name, BOT_STATE_NON_COMBAT);
+        if (wanted == reactionEngine->HasStrategy(name))
+            continue;
+
+        if (wanted)
+            reactionEngine->addStrategy(name, false);
+        else
+            reactionEngine->removeStrategy(name, false);
+
+        changed = true;
+    }
+
+    // Keeps queued reactions, such as chat commands sent with a "co" or "nc", or before a selfbot changes map.
+    if (changed)
+        reactionEngine->RefreshStrategies();
 }
 
 bool PlayerbotAI::IsInNonRaidDungeon() const
@@ -1996,6 +2054,8 @@ void PlayerbotAI::ResetStrategies(bool /*load*/)
     AiFactory::AddDefaultReactionStrategies(bot, this, reactionEngine);
     if (sPlayerbotAIConfig.ApplyInstanceStrategies)
         ApplyInstanceStrategies(bot->GetMapId());
+    else
+        SyncReactionInstanceStrategies();
 
     for (uint8 i = 0; i < BOT_STATE_MAX; i++)
         engines[i]->Init();
@@ -4966,19 +5026,28 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
 bool PlayerbotAI::AllowActivity(ActivityType activityType, bool checkNow)
 {
     const int activityIndex = static_cast<int>(activityType);
+    constexpr uint32 ACTIVITY_CACHE_BASE_MS = 4500;
+    constexpr uint32 ACTIVITY_CACHE_OFFSET_MS = 500;
+    uint32 const now = getMSTime();
 
-    if (!allowActiveCheckTimer[activityIndex])
-        allowActiveCheckTimer[activityIndex] = getMSTime();
+    if (!AllowActiveCheckStarted[activityIndex])
+    {
+        bool const allowed = AllowActive(activityType);
+        AllowActiveCached[activityIndex] = allowed;
+        AllowActiveCheckTimer[activityIndex] = now;
+        AllowActiveCheckStarted[activityIndex] = true;
+        return allowed;
+    }
 
     // 4500ms base + 0–499ms per-bot offset = 4500–4999ms, capping at just under 5 seconds
-    uint32 offset = bot->GetGUID().GetCounter() % 500;
+    uint32 offset = bot->GetGUID().GetCounter() % ACTIVITY_CACHE_OFFSET_MS;
 
-    if (!checkNow && getMSTime() < (allowActiveCheckTimer[activityIndex] + 4500 + offset))
-        return allowActive[activityIndex];
+    if (!checkNow && now - AllowActiveCheckTimer[activityIndex] < ACTIVITY_CACHE_BASE_MS + offset)
+        return AllowActiveCached[activityIndex];
 
     const bool allowed = AllowActive(activityType);
-    allowActive[activityIndex] = allowed;
-    allowActiveCheckTimer[activityIndex] = getMSTime();
+    AllowActiveCached[activityIndex] = allowed;
+    AllowActiveCheckTimer[activityIndex] = now;
 
     return allowed;
 }
@@ -7203,6 +7272,36 @@ void PlayerbotAI::AddTimedEvent(std::function<void()> callback, uint32 delayMs)
 
     // Every Player already owns an EventMap called m_Events
     bot->m_Events.AddEvent(new LambdaEvent(std::move(callback)), bot->m_Events.CalculateTime(delayMs));
+}
+
+std::vector<uint32> const& GetOffensivePotionLadder(Player* bot, bool bySpec)
+{
+    static std::vector<uint32> const spellPowerLadder = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
+                                                         ITEM_HASTE_POTION};
+    static std::vector<uint32> const strengthLadder = {ITEM_POTION_OF_SPEED, ITEM_INSANE_STRENGTH_POTION,
+                                                       ITEM_HASTE_POTION};
+    static std::vector<uint32> const hasteLadder = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+    static std::vector<uint32> const tankLadder = {ITEM_INDESTRUCTIBLE_POTION};
+
+    if (sPlayerbotAIConfig.RaidPrePull && PlayerbotAI::IsTank(bot, bySpec))
+        return tankLadder;
+
+    uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+        case CLASS_PALADIN:
+        case CLASS_DEATH_KNIGHT:
+            return strengthLadder;
+        case CLASS_MAGE:
+            return spellPowerLadder;
+        case CLASS_WARLOCK:
+            return tab == WARLOCK_TAB_AFFLICTION ? hasteLadder : spellPowerLadder;
+        case CLASS_SHAMAN:
+            return tab == SHAMAN_TAB_ELEMENTAL ? spellPowerLadder : hasteLadder;
+        default:
+            return hasteLadder;
+    }
 }
 
 void PlayerbotAI::EvaluateHealerDpsStrategy()
