@@ -1286,8 +1286,16 @@ bool MovementAction::MoveAway(Unit* target, float distance, bool backwards, Retr
         if (rejectDrops && (!exact || z - dz > MAX_FLEE_DROP_RATIO * bot->GetExactDist2d(dx, dy)))
             return false;
 
-        return MoveTo(target->GetMapId(), exact ? dx : requestedX, exact ? dy : requestedY, exact ? dz : z, false,
-                      false, true, exact, MovementPriority::MOVEMENT_COMBAT, false, backwards);
+        float const destX = exact ? dx : requestedX;
+        float const destY = exact ? dy : requestedY;
+        float const destZ = exact ? dz : z;
+
+        // MoveTo refuses a repeat of the current destination, which would turn the bot to the next angle.
+        if (bot->isMoving() && IsDuplicateMove(destX, destY, destZ))
+            return true;
+
+        return MoveTo(target->GetMapId(), destX, destY, destZ, false, false, true, exact,
+                      MovementPriority::MOVEMENT_COMBAT, false, backwards);
     };
 
     for (float delta = 0; delta <= M_PI / 2; delta += M_PI / 8)
@@ -2041,7 +2049,9 @@ bool MovementAction::StepOutOfArea(Position const& centre, float radius, std::ve
         if (spot.GetExactDist(centre) < radius || !fits(spot))
             continue;
 
-        if (MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT))
+        // MoveTo refuses a repeat of the current destination, which would turn the bot to the next spot.
+        if ((bot->isMoving() && IsDuplicateMove(x, y, z)) ||
+            MoveTo(bot->GetMapId(), x, y, z, false, false, true, false, MovementPriority::MOVEMENT_COMBAT))
         {
             RecordFlee(centre, radius, bot->GetAngle(&spot));
             return true;
