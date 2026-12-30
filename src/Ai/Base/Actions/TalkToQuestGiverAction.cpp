@@ -244,7 +244,7 @@ void TalkToQuestGiverAction::AskToSelectReward(Quest const* quest, std::ostrings
     }
 
     // The player must pick, so this goes out in silent mode too.
-    PlayerbotAI::ReplyScope const reply(botAI, botAI->GetMaster() != bot);
+    PlayerbotAI::ReplyScope const reply(botAI, GetMaster() && GetMaster() != bot);
     botAI->TellMaster(msg);
     out << "Reward pending";
 }
