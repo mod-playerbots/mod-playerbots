@@ -54,8 +54,13 @@ void LastMovement::Set([[maybe_unused]] Unit* follow)
     setPath(TravelPath());
 }
 
+// A move that outranks an active hold ends the hold. Otherwise, Set would give the hold that move's
+// priority, and the hold would refuse every later move at that priority until it ended.
 void LastMovement::Set(uint32 mapId, float x, float y, float z, float ori, MovementPriority pri)
 {
+    if (IsHoldActive() && pri > priority)
+        holdDurationMs = 0;
+
     lastMoveShort = WorldPosition(mapId, x, y, z, ori);
     msTime = getMSTime();
     priority = pri;
