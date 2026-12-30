@@ -2671,10 +2671,11 @@ Playerbots.RandomBotSayWithoutMaster = 0
 # suppress those consumable-use messages (bots still sit and eat, just silently).
 # Default: 1 (enabled)
 Playerbots.AnnounceConsumableUse = 1
-# Silent mode: a bot sends most whispers and say, yell, party and raid lines only when they answer a player, so for
-# example no "Added <name> instance strategy" and no "I am out of reagents for ...". Boss strategy messages and ready
-# check reports still come. It does not stop guild, world and channel chat (EnableBroadcasts), the "reveal" strategy,
-# TellWhenAvoidAoe, or emote replies. A player changes it per bot with "silent on" or "silent off".
+# Silent mode: a bot sends chat to players only to answer them. This stops most whispers and say, yell, party and
+# raid lines, for example "Added <name> instance strategy" and "I am out of reagents for ...". Boss strategy messages
+# and ready check reports still come. Guild, world and channel chat (EnableBroadcasts), the "reveal" strategy,
+# TellWhenAvoidAoe and emote replies are not affected. A silent self-bot does not answer its own player.
+# A player changes the mode per bot with "silent on" or "silent off".
 # Default: 0 (disabled)
 Playerbots.SilentByDefault = 0
 

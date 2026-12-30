@@ -3557,7 +3557,7 @@ bool IccLichKingAddsAction::HandleDefileMechanics(Unit* boss, Difficulty diff)
     if (!target || !target->IsAlive())
         return false;
 
-    // Main tank yells once per cast.
+    // Main tank calls it once per cast.
     uint32& lastYellMs = IcecrownHelpers::IccState(bot->GetInstanceId()).lkLastYellMs;
     if (PlayerbotAI::IsMainTank(bot) && info.castTime != lastYellMs)
     {
