@@ -160,12 +160,6 @@ GameObject* FindRitualPortalToJoin(PlayerbotAI* botAI)
     return nullptr;
 }
 
-bool RitualWalkAction::WalkTo(GameObject* go)
-{
-    // Above the priority of stay and follow. True while the bot walks, so that no lower action runs.
-    return MoveTo(go, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT) || bot->isMoving();
-}
-
 bool RitualSummonAction::Execute(Event event)
 {
     auto fail = [this](char const* key, char const* text, std::map<std::string, std::string> const& placeholders = {})
@@ -294,7 +288,8 @@ bool UseRitualStoneAction::Execute(Event /*event*/)
     }
 
     if (!bot->IsWithinDistInMap(stone, stone->GetInteractionDistance()))
-        return WalkTo(stone);
+        // Above the priority of stay and follow. True while the bot walks, so that no lower action runs.
+        return MoveTo(stone, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT) || bot->isMoving();
 
     StopForCast(bot);
     // GameObject::Use() summons the player that the user has selected.
@@ -316,7 +311,7 @@ bool UseRitualPortalAction::Execute(Event /*event*/)
         return false;
 
     if (!bot->IsWithinDistInMap(portal, portal->GetInteractionDistance()))
-        return WalkTo(portal);
+        return MoveTo(portal, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT) || bot->isMoving();
 
     StopForCast(bot);
     WorldPacket use(CMSG_GAMEOBJ_USE, 8);
