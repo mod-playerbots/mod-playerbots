@@ -13,6 +13,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
+#include "WorldConfig.h"
 
 bool ChangeTalentsAction::Execute(Event event)
 {

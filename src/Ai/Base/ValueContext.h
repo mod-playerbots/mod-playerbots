@@ -52,6 +52,7 @@
 #include "LeastHpTargetValue.h"
 #include "LfgValues.h"
 #include "LineTargetValue.h"
+#include "LockpickTargetValue.h"
 #include "LogLevelValue.h"
 #include "LootStrategyValue.h"
 #include "LootValues.h"
@@ -113,6 +114,7 @@ public:
         creators["nearest game objects"] = &ValueContext::nearest_game_objects;
         creators["nearest game objects no los"] = &ValueContext::nearest_game_objects_no_los;
         creators["closest game objects"] = &ValueContext::closest_game_objects;
+        creators["lockpick target"] = &ValueContext::LockpickTarget;
         creators["nearest npcs"] = &ValueContext::nearest_npcs;
         creators["nearest hostile npcs"] = &ValueContext::nearest_hostile_npcs;
         creators["nearest totems"] = &ValueContext::nearest_totems;
@@ -195,6 +197,7 @@ public:
 
         creators["item count"] = &ValueContext::item_count;
         creators["inventory items"] = &ValueContext::inventory_item;
+        creators["ammo to load"] = &ValueContext::ammo_to_load;
 
         creators["spell id"] = &ValueContext::spell_id;
         creators["vehicle spell id"] = &ValueContext::vehicle_spell_id;
@@ -391,6 +394,7 @@ private:
     static UntypedValue* vehicle_spell_id(PlayerbotAI* botAI) { return new VehicleSpellIdValue(botAI); }
     static UntypedValue* inventory_item(PlayerbotAI* botAI) { return new InventoryItemValue(botAI); }
     static UntypedValue* item_count(PlayerbotAI* botAI) { return new ItemCountValue(botAI); }
+    static UntypedValue* ammo_to_load(PlayerbotAI* botAI) { return new AmmoToLoadValue(botAI); }
     static UntypedValue* behind(PlayerbotAI* botAI) { return new IsBehindValue(botAI); }
     static UntypedValue* facing(PlayerbotAI* botAI) { return new IsFacingValue(botAI); }
     static UntypedValue* moving(PlayerbotAI* botAI) { return new IsMovingValue(botAI); }
@@ -420,6 +424,7 @@ private:
     static UntypedValue* pet_happy(PlayerbotAI* botAI) { return new PetIsHappyValue(botAI); }
     static UntypedValue* pet_dead(PlayerbotAI* botAI) { return new PetIsDeadValue(botAI); }
     static UntypedValue* has_mana(PlayerbotAI* botAI) { return new HasManaValue(botAI); }
+    static UntypedValue* LockpickTarget(PlayerbotAI* botAI) { return new LockpickTargetValue(botAI); }
     static UntypedValue* nearest_game_objects(PlayerbotAI* botAI) { return new NearestGameObjects(botAI); }
     static UntypedValue* nearest_game_objects_no_los(PlayerbotAI* botAI)
     {
