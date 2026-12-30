@@ -78,12 +78,6 @@ public:
     RaiseDeadTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "raise dead") {}
 };
 
-class RuneStrikeTrigger : public SpellCanBeCastTrigger
-{
-public:
-    RuneStrikeTrigger(PlayerbotAI* botAI) : SpellCanBeCastTrigger(botAI, "rune strike") {}
-};
-
 class DeathCoilTrigger : public SpellCanBeCastTrigger
 {
 public:

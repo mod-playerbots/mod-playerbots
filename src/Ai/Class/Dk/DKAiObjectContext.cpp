@@ -133,12 +133,12 @@ public:
         Register<CastStrangulateAction>("strangulate");
         Register<CastBloodBoilAction>("blood boil");
         Register<CastHeartStrikeAction>("heart strike");
-        Register<CastMarkOfBloodAction>("mark of_blood");
+        Register<CastMarkOfBloodAction>("mark of blood");
         Register<CastBloodPresenceAction>("blood presence");
         Register<CastRuneTapAction>("rune tap");
         Register<CastVampiricBloodAction>("vampiric blood");
         Register<CastDeathPactAction>("death pact");
-        Register<CastDeathRuneMasteryAction>("death rune_mastery");
+        Register<CastDeathRuneMasteryAction>("death rune mastery");
         Register<CastHysteriaAction>("hysteria");
         Register<CastDancingRuneWeaponAction>("dancing rune weapon");
         Register<CastDarkCommandAction>("dark command");

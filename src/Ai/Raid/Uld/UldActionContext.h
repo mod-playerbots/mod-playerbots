@@ -54,6 +54,7 @@ public:
         Register<ThorimMarkDpsTargetAction>("thorim mark dps target action");
         Register<ThorimArenaPositioningAction>("thorim arena positioning action");
         Register<ThorimGauntletPositioningAction>("thorim gauntlet positioning action");
+        Register<ThorimFallFromFloorAction>("thorim fall from floor action");
         Register<ThorimPhase2PositioningAction>("thorim phase 2 positioning action");
         Register<BossFireResistanceAction>("mimiron fire resistance action", "mimiron");
         Register<MimironShockBlastAction>("mimiron shock blast action");
