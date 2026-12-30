@@ -35,6 +35,7 @@ public:
     static std::map<uint8, uint32> GetPlayerSpecTabs(Player* player);
     static BotRoles GetPlayerRoles(Player* player);
     static std::string GetPlayerSpecName(Player* player);
+    static bool FollowsMasterInBattleground(Player* player, PlayerbotAI* const facade);
 };
 
 #endif
