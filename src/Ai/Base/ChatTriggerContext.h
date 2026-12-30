@@ -129,7 +129,7 @@ public:
         creators["wts"] = &ChatTriggerContext::wts;
         // creators["hire"] = &ChatTriggerContext::hire;  // Not correctly implemented at this time, would cause crash and other issues.
         creators["craft"] = &ChatTriggerContext::craft;
-        creators["flag"] = &ChatTriggerContext::craft;
+        creators["flag"] = &ChatTriggerContext::flag;
         creators["range"] = &ChatTriggerContext::range;
         creators["ra"] = &ChatTriggerContext::ra;
         creators["give leader"] = &ChatTriggerContext::give_leader;
