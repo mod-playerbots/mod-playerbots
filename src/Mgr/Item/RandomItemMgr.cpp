@@ -2723,6 +2723,10 @@ void RandomItemMgr::BuildCachePotion()
         if (!spellInfo)
             continue;
 
+        // skip potions that do not stack, a bot would get one of them or none
+        if (proto->GetMaxStackSize() == 1)
+            continue;
+
         // skip potions that only work in some areas
         SpellAreaMapBounds const areas = sSpellMgr->GetSpellAreaMapBounds(spellInfo->Id);
         if (areas.first != areas.second)
