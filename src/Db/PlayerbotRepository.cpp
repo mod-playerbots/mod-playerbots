@@ -52,15 +52,15 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
 
 void PlayerbotRepository::Save(PlayerbotAI* botAI)
 {
-    Player* bot = botAI->GetBot();
-    ObjectGuid::LowType guid = bot->GetGUID().GetCounter();
+    if (botAI->GetBot()->InBattleground())
+        return;
+
+    ObjectGuid::LowType guid = botAI->GetBot()->GetGUID().GetCounter();
 
     PlayerbotsDatabaseTransaction trans = PlayerbotsDatabase.BeginTransaction();
-    // Battleground strategies do not replace saved strategies, which are restored after the bot leaves.
-    bool const inBattleground = bot->InBattleground();
 
-    PlayerbotsDatabasePreparedStatement* deleteStatement = PlayerbotsDatabase.GetPreparedStatement(
-        inBattleground ? PLAYERBOTS_DEL_DB_STORE_KEEP_STRATEGIES : PLAYERBOTS_DEL_DB_STORE);
+    PlayerbotsDatabasePreparedStatement* deleteStatement =
+        PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_DB_STORE);
     deleteStatement->SetData(0, guid);
     trans->Append(deleteStatement);
 
@@ -70,11 +70,8 @@ void PlayerbotRepository::Save(PlayerbotAI* botAI)
         SaveValue(trans, guid, "value", *i);
     }
 
-    if (!inBattleground)
-    {
-        SaveValue(trans, guid, "co", FormatStrategies("co", botAI->GetStrategies(BOT_STATE_COMBAT)));
-        SaveValue(trans, guid, "nc", FormatStrategies("nc", botAI->GetStrategies(BOT_STATE_NON_COMBAT)));
-    }
+    SaveValue(trans, guid, "co", FormatStrategies("co", botAI->GetStrategies(BOT_STATE_COMBAT)));
+    SaveValue(trans, guid, "nc", FormatStrategies("nc", botAI->GetStrategies(BOT_STATE_NON_COMBAT)));
     SaveValue(trans, guid, "dead", FormatStrategies("dead", botAI->GetStrategies(BOT_STATE_DEAD)));
 
     PlayerbotsDatabase.DirectCommitTransaction(trans);

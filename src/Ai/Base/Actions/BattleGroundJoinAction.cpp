@@ -13,7 +13,6 @@
 #include "GroupMgr.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotOperations.h"
-#include "PlayerbotRepository.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
@@ -741,10 +740,6 @@ bool BGStatusAction::LeaveBG(PlayerbotAI* botAI)
     bot->GetSession()->HandleBattlefieldLeaveOpcode(packet);
 
     botAI->ResetStrategies(!isRandomBot);
-    // PlayerBotsBGScript also loads saved strategies, but it can run before the reset above.
-    if (botAI->IsAltBot() || IsSelfBot(bot))
-        PlayerbotRepository::instance().Load(botAI);
-
     botAI->GetAiObjectContext()->GetValue<uint32>("bg type")->Set(0);
     botAI->GetAiObjectContext()->GetValue<uint32>("bg role")->Set(0);
     botAI->GetAiObjectContext()->GetValue<uint32>("arena type")->Set(0);

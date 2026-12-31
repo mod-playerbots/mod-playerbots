@@ -25,7 +25,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotCommandScript.h"
 #include "PlayerbotGuildMgr.h"
-#include "PlayerbotRepository.h"
+#include "PlayerbotOperations.h"
 #include "PlayerbotSpellRepository.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "RandomPlayerbotMgr.h"
@@ -646,8 +646,8 @@ public:
         if (!botAI || (!botAI->IsAltBot() && !IsSelfBot(player)))
             return;
 
-        botAI->ResetStrategies();
-        PlayerbotRepository::instance().Load(botAI);
+        PlayerbotWorldThreadProcessor::instance().QueueOperation(
+            std::make_unique<ReloadStrategiesOperation>(player->GetGUID()));
     }
 };
 

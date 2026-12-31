@@ -17,6 +17,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotOperation.h"
+#include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
@@ -603,6 +604,45 @@ private:
     ObjectGuid m_botGuid;
     ObjectGuid m_petitionItemGuid;
     EmblemInfo m_emblem;
+};
+
+// Restores a bot's saved strategies after it leaves a battleground.
+// Queued because map threads must not wait for a database query.
+class ReloadStrategiesOperation : public PlayerbotOperation
+{
+public:
+    explicit ReloadStrategiesOperation(ObjectGuid botGuid) : m_botGuid(botGuid) {}
+
+    bool Execute() override
+    {
+        Player* bot = ObjectAccessor::FindConnectedPlayer(m_botGuid);
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        if (!botAI)
+            return false;
+
+        botAI->ResetStrategies();
+        PlayerbotRepository::instance().Load(botAI);
+
+        if (sPlayerbotAIConfig.ApplyInstanceStrategies)
+            botAI->ApplyInstanceStrategies(bot->GetMapId());
+
+        if (sPlayerbotAIConfig.RestrictHealerDPS)
+            botAI->EvaluateHealerDpsStrategy();
+
+        return true;
+    }
+
+    ObjectGuid GetBotGuid() const override { return m_botGuid; }
+
+    std::string GetName() const override { return "ReloadStrategies"; }
+
+    bool IsValid() const override
+    {
+        return ObjectAccessor::FindConnectedPlayer(m_botGuid) != nullptr;
+    }
+
+private:
+    ObjectGuid m_botGuid;
 };
 
 #endif
