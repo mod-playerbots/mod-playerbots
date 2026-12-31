@@ -1222,7 +1222,7 @@ Playerbots.LimitEnchantExpansion = 1
 
 # Enable expansion limitation for gear
 # If enabled, bots will not equip TBC gear until level 61 or WotLK gear until level 71
-# The same levels apply to the potions that bots get from maintenance, level-up and gear initialization.
+# The same levels apply to all potions that the module gives to bots.
 # Bots can still use potions they get another way.
 # Default: 1 (enabled)
 Playerbots.LimitGearExpansion = 1
