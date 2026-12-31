@@ -66,7 +66,7 @@ std::list<ActionBasket*> Queue::TakeCommands()
     for (auto it = actions.begin(); it != actions.end();)
     {
         ActionBasket* basket = *it;
-        if (!basket->getEvent().getOwner())
+        if (!basket->getEvent().HasOwner())
         {
             ++it;
             continue;
