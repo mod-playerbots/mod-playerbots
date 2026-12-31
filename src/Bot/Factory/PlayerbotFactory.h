@@ -208,6 +208,7 @@ private:
     void RestoreTalents();
     uint32 GetCurrentSpecTab();
     uint32 GetCurrentSpecNo();
+    std::vector<std::vector<uint32>> GetSavedLinkTalents();
     void KeepSpec(uint32 specNo);
     void InitTalents(uint32 specNo);
     void InitTalentsByTemplate(uint32 specNo);

@@ -1782,8 +1782,23 @@ uint32 PlayerbotFactory::GetCurrentSpecNo()
     return sPlayerbotAIConfig.RandomClassSpecIndex[bot->getClass()][GetCurrentSpecTab()] + 1;
 }
 
+std::vector<std::vector<uint32>> PlayerbotFactory::GetSavedLinkTalents()
+{
+    std::string const link = sRandomPlayerbotMgr.GetData(bot->GetGUID().GetCounter(), "specLink");
+    if (link.empty())
+        return {};
+
+    return PlayerbotAIConfig::ParseTempTalentsOrder(bot->getClass(), link);
+}
+
 void PlayerbotFactory::KeepSpec(uint32 specNo)
 {
+    if (!GetSavedLinkTalents().empty())
+    {
+        InitTalentsTree(true);
+        return;
+    }
+
     std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
     if (specNo && tabs[0] + tabs[1] + tabs[2] == 0)
         InitTalentsBySpecNo(bot, specNo - 1, false);
@@ -1798,7 +1813,18 @@ void PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_templa
     uint8 cls = bot->getClass();
     std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
     uint32 total_tabs = tabs[0] + tabs[1] + tabs[2];
-    if (increment && total_tabs != 0)
+    std::vector<std::vector<uint32>> linkTalents;
+    if (increment || (total_tabs != 0 && !reset))
+        linkTalents = GetSavedLinkTalents();
+
+    if (!linkTalents.empty())
+    {
+        InitTalentsByParsedSpecLink(bot, linkTalents, reset);
+        reset = false;
+        // The code below uses the points that the link does not use.
+        specTab = GetCurrentSpecTab();
+    }
+    else if (increment && total_tabs != 0)
     {
         /// @todo: match current talent with template
         specTab = GetCurrentSpecTab();
@@ -1834,6 +1860,7 @@ void PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_templa
             sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo",
                                          sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab] + 1);
             sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", 0);
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specLink", 0);
         }
     }
     if (reset)
@@ -1966,6 +1993,22 @@ void PlayerbotFactory::InitTalentsBySpecNo(Player* bot, int specNo, bool reset)
     sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", (uint32)specNo + 1);
 }
 
+static uint32 GetTalentRank(Player* bot, uint32 talentId)
+{
+    TalentEntry const* talentInfo = sTalentStore.LookupEntry(talentId);
+    if (!talentInfo)
+        return 0;
+
+    for (uint32 rank = MAX_TALENT_RANK; rank > 0; --rank)
+    {
+        uint32 const spellId = talentInfo->RankID[rank - 1];
+        if (spellId && bot->HasTalent(spellId, bot->GetActiveSpec()))
+            return rank;
+    }
+
+    return 0;
+}
+
 void PlayerbotFactory::InitTalentsByParsedSpecLink(Player* bot, std::vector<std::vector<uint32>> parsedSpecLink,
                                                    bool reset)
 {
@@ -2021,7 +2064,9 @@ void PlayerbotFactory::InitTalentsByParsedSpecLink(Player* bot, std::vector<std:
             }
             talentID = talentInfo->TalentID;
         }
-        bot->LearnTalent(talentID, std::min(lvl, bot->GetFreeTalentPoints()) - 1);
+        // At level-up the bot has one free point, so count the ranks that it already has.
+        uint32 const reachableRank = GetTalentRank(bot, talentID) + bot->GetFreeTalentPoints();
+        bot->LearnTalent(talentID, std::min(lvl, reachableRank) - 1);
         if (bot->GetFreeTalentPoints() == 0)
         {
             break;
