@@ -14,7 +14,7 @@ class PlayerbotAI;
 class OffensivePotionTrigger : public Trigger
 {
 public:
-    OffensivePotionTrigger(PlayerbotAI* botAI) : Trigger(botAI, "offensive potion") {}
+    OffensivePotionTrigger(PlayerbotAI* botAI) : Trigger(botAI, "offensive potion", 1 * IN_MILLISECONDS) {}
 
     bool IsActive() override;
 };

@@ -1014,7 +1014,8 @@ std::vector<uint32> const& RandomItemMgr::GetOffensivePotions(Player* bot, bool 
     static std::vector<uint32> const spellPowerFirst = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
                                                         ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
 
-    // Bloodlust brings the main spell of these specs near its shortest cast time, so more haste adds little damage.
+    // With good gear, Bloodlust brings the main spell of these specs near its shortest cast time.
+    // Thus more haste adds little damage.
     uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
     bool wastesHasteInBloodlust = false;
     switch (bot->getClass())
