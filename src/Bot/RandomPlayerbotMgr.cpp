@@ -2229,7 +2229,8 @@ void RandomPlayerbotMgr::Randomize(Player* bot)
 
     if (bot->GetLevel() < 3 || (bot->GetLevel() < 56 && bot->getClass() == CLASS_DEATH_KNIGHT))
     {
-        RandomizeFirst(bot, RandomizeMode::FollowConfig);
+        // A new bot can already have a spec from its start level.
+        RandomizeFirst(bot, RandomizeMode::KeepSpec);
     }
     else if (bot->GetLevel() < sPlayerbotAIConfig.RandomBotMaxLevel || !sPlayerbotAIConfig.DowngradeMaxLevelBot)
     {
@@ -2240,7 +2241,7 @@ void RandomPlayerbotMgr::Randomize(Player* bot)
     }
     else
     {
-        RandomizeFirst(bot, RandomizeMode::FollowConfig);
+        RandomizeFirst(bot, RandomizeMode::FullReroll);
     }
 }
 
@@ -2363,7 +2364,7 @@ void RandomPlayerbotMgr::RandomizeMin(Player* bot)
     uint32 level = sPlayerbotAIConfig.RandomBotMinLevel;
     SetValue(bot, "level", level);
     PlayerbotFactory factory(bot, level);
-    factory.Randomize(RandomizeMode::FollowConfig);
+    factory.Randomize(RandomizeMode::FullReroll);
 
     uint32 randomTime =
         urand(sPlayerbotAIConfig.MinRandomBotRandomizeTime, sPlayerbotAIConfig.MaxRandomBotRandomizeTime);

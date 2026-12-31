@@ -58,11 +58,9 @@ enum class RandomizeMode : uint8
 {
     // The bot gets a new spec and new items. This mode ignores EquipAndSpecPersistence.
     FullReroll,
-    // The bot keeps its spec. EquipAndSpecPersistence controls the items.
+    // The bot keeps its spec and gets new equipped items.
     KeepSpec,
-    // EquipAndSpecPersistence controls the spec and the items.
-    FollowConfig,
-    // This mode is the same as FollowConfig, but the bot also keeps its spells, skills, quests and pet.
+    // EquipAndSpecPersistence controls the spec and the equipped items. The bot keeps its spells, skills and quests.
     Incremental
 };
 
