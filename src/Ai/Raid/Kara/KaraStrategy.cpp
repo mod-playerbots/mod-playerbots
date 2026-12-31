@@ -21,7 +21,8 @@ void RaidKarazhanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("karazhan reset encounter states", ACTION_EMERGENCY + 10) }));
 
     triggers.push_back(new TriggerNode("karazhan shaman should protect against fear",
-        { NextAction("karazhan set tremor totem", ACTION_RAID) }));
+        { NextAction("set tremor totem", ACTION_RAID + 1),
+          NextAction("karazhan set tremor totem", ACTION_RAID) }));
 
     // Trash (Mana Warps)
     triggers.push_back(new TriggerNode("mana warp incoming warp breach",
@@ -65,7 +66,8 @@ void RaidKarazhanStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("maiden of virtue position ranged between pillars", ACTION_RAID + 1) }));
 
     triggers.push_back(new TriggerNode("maiden of virtue shaman should ground holy fire",
-        { NextAction("maiden of virtue set grounding totem", ACTION_RAID) }));
+        { NextAction("set grounding totem", ACTION_RAID + 1),
+          NextAction("maiden of virtue set grounding totem", ACTION_RAID) }));
 
     // The Big Bad Wolf
     triggers.push_back(new TriggerNode("big bad wolf should be tanked",

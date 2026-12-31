@@ -110,10 +110,126 @@ public:
 
 // Trash
 
-class BwlDeathTalonWyrmguardTankTrigger : public Trigger
+class BwlDeathTalonWyrmguardTrackTrigger : public Trigger
 {
 public:
-    BwlDeathTalonWyrmguardTankTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl death talon wyrmguard tank") {}
+    BwlDeathTalonWyrmguardTrackTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bwl death talon wyrmguard track") {}
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardPullTaggedTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardPullTaggedTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard pull tagged")
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardResetTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardResetTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard reset", 5 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardMarkTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardMarkTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard mark", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardHoldActiveTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardHoldActiveTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard hold active", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardTakeTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardTakeTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard take", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardTankSpreadTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardTankSpreadTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard tank spread") {}
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardPullBackTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardPullBackTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard pull back") {}
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardEbonrocCallTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardEbonrocCallTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard ebonroc call", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardWaitFollowTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardWaitFollowTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard wait follow", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardTakePositionTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardTakePositionTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard take position", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardBearFormTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardBearFormTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard bear form", 1 * IN_MILLISECONDS)
+    {
+    }
+    bool IsActive() override;
+};
+
+class BwlDeathTalonWyrmguardDefensiveStanceTrigger : public Trigger
+{
+public:
+    BwlDeathTalonWyrmguardDefensiveStanceTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "bwl death talon wyrmguard defensive stance", 1 * IN_MILLISECONDS)
+    {
+    }
     bool IsActive() override;
 };
 

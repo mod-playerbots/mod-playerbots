@@ -45,4 +45,13 @@ public:
     std::vector<Item*> Calculate() override;
 };
 
+/** The item ID of the ammo in the bags that the bot should load, or 0 if there is nothing to change. */
+class AmmoToLoadValue : public Uint32CalculatedValue
+{
+public:
+    AmmoToLoadValue(PlayerbotAI* botAI) : Uint32CalculatedValue(botAI, "ammo to load") {}
+
+    uint32 Calculate() override;
+};
+
 #endif

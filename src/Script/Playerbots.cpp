@@ -19,6 +19,7 @@
 #include "GatherNodeMgr.h"
 #include "GlobalScript.h"
 #include "GuildTaskMgr.h"
+#include "GuildValues.h"
 #include "LootAction.h"
 #include "PlayerScript.h"
 #include "PlayerbotAIConfig.h"
@@ -131,6 +132,7 @@ public:
     PlayerbotsPlayerScript() : PlayerScript("PlayerbotsPlayerScript", {
         PLAYERHOOK_ON_LOGIN,
         PLAYERHOOK_ON_BEFORE_LOGOUT,
+        PLAYERHOOK_CAN_MARK_ACCOUNT_OFFLINE,
         PLAYERHOOK_ON_AFTER_UPDATE,
         PLAYERHOOK_ON_CREATURE_KILL_CREDIT,
         PLAYERHOOK_ON_BEFORE_PETITION_SIGN,
@@ -184,6 +186,18 @@ public:
         }
 
         sRandomPlayerbotMgr.OnPlayerLogout(player);
+
+        if (player->GetSession()->IsHeadless())
+            _headlessLoggingOut = player->GetGUID();
+    }
+
+    bool OnPlayerCanMarkAccountOffline(ObjectGuid guid, uint32 /*accountId*/) override
+    {
+        if (guid != _headlessLoggingOut)
+            return true;
+
+        _headlessLoggingOut.Clear();
+        return false;
     }
 
     void OnPlayerCreatureKillCredit(Player* player, Creature* killed) override
@@ -411,6 +425,9 @@ public:
         // otherwise apply bot XP multiplier.
         amount = static_cast<uint32>(std::round(static_cast<float>(amount) * sPlayerbotAIConfig.RandomBotXPRate));
     }
+
+private:
+    static inline thread_local ObjectGuid _headlessLoggingOut;
 };
 
 class PlayerbotsMiscScript : public MiscScript
@@ -420,6 +437,8 @@ public:
 
     void OnDestructPlayer(Player* player) override
     {
+        PlayerbotsMgr::instance().ForgetMaster(player);
+
         PlayerbotAI* botAI = PlayerbotsMgr::instance().GetPlayerbotAI(player);
 
         if (botAI != nullptr)
@@ -571,6 +590,7 @@ public:
         PlayerbotHolder::UpdatePendingLogins();  // Headless sessions whose login holder is in flight
         sRandomPlayerbotMgr.UpdateSessions();  // Per-bot packet queues, world thread only
         PlayerbotWorldThreadProcessor::instance().Update(diff);
+        PetitionSnapshot::Instance().Refresh();
         sRandomPlayerbotMgr.UpdateAI(diff);  // World thread only
     }
 
@@ -644,6 +664,7 @@ void AddSC_RubySanctumBotScripts();
 void AddSC_SerpentshrineCavernBotScripts();
 void AddSC_TempestKeepBotScripts();
 void AddSC_SunwellBotScripts();
+void AddSC_ZulGurubBotScripts();
 void AddSC_randombot_level_mgr();
 
 void AddPlayerbotsScripts()
@@ -671,5 +692,6 @@ void AddPlayerbotsScripts()
     AddSC_SerpentshrineCavernBotScripts();
     AddSC_TempestKeepBotScripts();
     AddSC_SunwellBotScripts();
+    AddSC_ZulGurubBotScripts();
     AddSC_randombot_level_mgr();
 }

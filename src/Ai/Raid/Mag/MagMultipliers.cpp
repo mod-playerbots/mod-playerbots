@@ -16,6 +16,24 @@
 using namespace MagHelpers;
 using namespace EncounterHelpers;
 
+float MagtheridonDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
+{
+    if (!IsDpsCooldownAction(bot, action))
+        return 1.0f;
+
+    Creature* channeler = GetChanneler(bot, SOUTH_CHANNELER_DB_GUID);
+    if (channeler && channeler->GetHealthPct() > CHANNELER_ENGAGED_HEALTH_PCT)
+        return 0.0f;
+
+    if (IsAnyChannelerAlive(bot))
+        return 1.0f;
+
+    // Hold again from the last Channeler's death to the end of the DPS hold on Magtheridon.
+    Unit* magtheridon = GetMagtheridon(bot);
+    return !IsMagtheridonActive(magtheridon) || IsMagtheridonDpsHoldActive(bot, magtheridon) ?
+        0.0f : 1.0f;
+}
+
 float MagtheridonUseManticronCubeMultiplier::GetValueInEncounter(Action* action)
 {
     if (dynamic_cast<AttackAction*>(action) ||

@@ -22,9 +22,27 @@ public:
         creators["black temple class roles should be assigned"] =
             &RaidBlackTempleTriggerContext::black_temple_class_roles_should_be_assigned;
 
+        creators["black temple should record boss pull"] =
+            &RaidBlackTempleTriggerContext::black_temple_should_record_boss_pull;
+
+        creators["black temple assist tank pull hold is active"] =
+            &RaidBlackTempleTriggerContext::black_temple_assist_tank_pull_hold_is_active;
+
+        creators["black temple dps pull hold is active"] =
+            &RaidBlackTempleTriggerContext::black_temple_dps_pull_hold_is_active;
+
+        creators["black temple should manage pet aggression"] =
+            &RaidBlackTempleTriggerContext::black_temple_should_manage_pet_aggression;
+
         // Trash
+        creators["sister of pleasure should be marked"] =
+            &RaidBlackTempleTriggerContext::sister_of_pleasure_should_be_marked;
+
         creators["sister of pleasure should be focused"] =
             &RaidBlackTempleTriggerContext::sister_of_pleasure_should_be_focused;
+
+        creators["sister of pain should control pet"] =
+            &RaidBlackTempleTriggerContext::sister_of_pain_should_control_pet;
 
         creators["shadowmoon reaver wand builds charges"] =
             &RaidBlackTempleTriggerContext::shadowmoon_reaver_wand_builds_charges;
@@ -73,8 +91,9 @@ public:
             &RaidBlackTempleTriggerContext::supremus_reach_blocked_by_fire;
 
         // Shade of Akama
-        creators["shade of akama should attack channelers and sorcerers"] =
-            &RaidBlackTempleTriggerContext::shade_of_akama_should_attack_channelers_and_sorcerers;
+        creators["shade of akama should focus attacks on channelers and sorcerers"] =
+            &RaidBlackTempleTriggerContext::
+                shade_of_akama_should_focus_attacks_on_channelers_and_sorcerers;
 
         // Teron Gorefiend
         creators["teron gorefiend hunter should misdirect"] =
@@ -140,14 +159,17 @@ public:
         creators["mother shahraz should be tanked"] =
             &RaidBlackTempleTriggerContext::mother_shahraz_should_be_tanked;
 
-        creators["mother shahraz being positioned"] =
-            &RaidBlackTempleTriggerContext::mother_shahraz_being_positioned;
+        creators["mother shahraz melee should wait for positioning"] =
+            &RaidBlackTempleTriggerContext::mother_shahraz_melee_should_wait_for_positioning;
 
-        creators["mother shahraz ranged should position under statue"] =
-            &RaidBlackTempleTriggerContext::mother_shahraz_ranged_should_position_under_statue;
+        creators["mother shahraz ranged should stand under south statue"] =
+            &RaidBlackTempleTriggerContext::mother_shahraz_ranged_should_stand_under_south_statue;
 
-        creators["mother shahraz fatal attraction"] =
-            &RaidBlackTempleTriggerContext::mother_shahraz_fatal_attraction;
+        creators["mother shahraz melee should stand under north statue"] =
+            &RaidBlackTempleTriggerContext::mother_shahraz_melee_should_stand_under_north_statue;
+
+        creators["mother shahraz bot has fatal attraction"] =
+            &RaidBlackTempleTriggerContext::mother_shahraz_bot_has_fatal_attraction;
 
         // Illidari Council
         creators["illidari council hunter should misdirect"] =
@@ -174,14 +196,23 @@ public:
         creators["illidari council mage tank healer should reposition"] =
             &RaidBlackTempleTriggerContext::illidari_council_mage_tank_healer_should_reposition;
 
+        creators["illidari council mage tank should be healed"] =
+            &RaidBlackTempleTriggerContext::illidari_council_mage_tank_should_be_healed;
+
         creators["illidari council ranged interrupter should reposition"] =
             &RaidBlackTempleTriggerContext::illidari_council_ranged_interrupter_should_reposition;
 
         creators["illidari council non-tanks should avoid zerevor"] =
             &RaidBlackTempleTriggerContext::illidari_council_non_tanks_should_avoid_zerevor;
 
+        creators["illidari council zerevor is in the way"] =
+            &RaidBlackTempleTriggerContext::illidari_council_zerevor_is_in_the_way;
+
         creators["illidari council ranged should spread"] =
             &RaidBlackTempleTriggerContext::illidari_council_ranged_should_spread;
+
+        creators["illidari council should manage pet aggression"] =
+            &RaidBlackTempleTriggerContext::illidari_council_should_manage_pet_aggression;
 
         creators["illidari council pet should switch target"] =
             &RaidBlackTempleTriggerContext::illidari_council_pet_should_switch_target;
@@ -258,8 +289,8 @@ public:
         creators["illidan stormrage should assign target priority"] =
             &RaidBlackTempleTriggerContext::illidan_stormrage_should_assign_target_priority;
 
-        creators["illidan stormrage should manage dps timers"] =
-            &RaidBlackTempleTriggerContext::illidan_stormrage_should_manage_dps_timers;
+        creators["illidan stormrage should track phases"] =
+            &RaidBlackTempleTriggerContext::illidan_stormrage_should_track_phases;
 
         creators["illidan stormrage should clear hazards before landing"] =
             &RaidBlackTempleTriggerContext::illidan_stormrage_should_clear_hazards_before_landing;
@@ -271,16 +302,39 @@ private:
     {
         return new BlackTempleNoEncounterInProgressTrigger(botAI);
     }
-
     static Trigger* black_temple_class_roles_should_be_assigned(PlayerbotAI* botAI)
     {
         return new BlackTempleClassRolesShouldBeAssignedTrigger(botAI);
     }
+    static Trigger* black_temple_should_record_boss_pull(PlayerbotAI* botAI)
+    {
+        return new BlackTempleShouldRecordBossPullTrigger(botAI);
+    }
+    static Trigger* black_temple_assist_tank_pull_hold_is_active(PlayerbotAI* botAI)
+    {
+        return new BlackTempleAssistTankPullHoldIsActiveTrigger(botAI);
+    }
+    static Trigger* black_temple_dps_pull_hold_is_active(PlayerbotAI* botAI)
+    {
+        return new BlackTempleDpsPullHoldIsActiveTrigger(botAI);
+    }
+    static Trigger* black_temple_should_manage_pet_aggression(PlayerbotAI* botAI)
+    {
+        return new BlackTempleShouldManagePetAggressionTrigger(botAI);
+    }
 
     // Trash
+    static Trigger* sister_of_pleasure_should_be_marked(PlayerbotAI* botAI)
+    {
+        return new SisterOfPleasureShouldBeMarkedTrigger(botAI);
+    }
     static Trigger* sister_of_pleasure_should_be_focused(PlayerbotAI* botAI)
     {
         return new SisterOfPleasureShouldBeFocusedTrigger(botAI);
+    }
+    static Trigger* sister_of_pain_should_control_pet(PlayerbotAI* botAI)
+    {
+        return new SisterOfPainShouldControlPetTrigger(botAI);
     }
     static Trigger* shadowmoon_reaver_wand_builds_charges(PlayerbotAI* botAI)
     {
@@ -351,9 +405,10 @@ private:
     }
 
     // Shade of Akama
-    static Trigger* shade_of_akama_should_attack_channelers_and_sorcerers(PlayerbotAI* botAI)
+    static Trigger* shade_of_akama_should_focus_attacks_on_channelers_and_sorcerers(
+        PlayerbotAI* botAI)
     {
-        return new ShadeOfAkamaShouldAttackChannelersAndSorcerersTrigger(botAI);
+        return new ShadeOfAkamaShouldFocusAttacksOnChannelersAndSorcerersTrigger(botAI);
     }
 
     // Teron Gorefiend
@@ -449,17 +504,21 @@ private:
     {
         return new MotherShahrazShouldBeTankedTrigger(botAI);
     }
-    static Trigger* mother_shahraz_being_positioned(PlayerbotAI* botAI)
+    static Trigger* mother_shahraz_melee_should_wait_for_positioning(PlayerbotAI* botAI)
     {
-        return new MotherShahrazBeingPositionedTrigger(botAI);
+        return new MotherShahrazMeleeShouldWaitForPositioningTrigger(botAI);
     }
-    static Trigger* mother_shahraz_ranged_should_position_under_statue(PlayerbotAI* botAI)
+    static Trigger* mother_shahraz_ranged_should_stand_under_south_statue(PlayerbotAI* botAI)
     {
-        return new MotherShahrazRangedShouldPositionUnderStatueTrigger(botAI);
+        return new MotherShahrazRangedShouldStandUnderSouthStatueTrigger(botAI);
     }
-    static Trigger* mother_shahraz_fatal_attraction(PlayerbotAI* botAI)
+    static Trigger* mother_shahraz_melee_should_stand_under_north_statue(PlayerbotAI* botAI)
     {
-        return new MotherShahrazFatalAttractionTrigger(botAI);
+        return new MotherShahrazMeleeShouldStandUnderNorthStatueTrigger(botAI);
+    }
+    static Trigger* mother_shahraz_bot_has_fatal_attraction(PlayerbotAI* botAI)
+    {
+        return new MotherShahrazBotHasFatalAttractionTrigger(botAI);
     }
 
     // Illidari Council
@@ -497,6 +556,10 @@ private:
     {
         return new IllidariCouncilMageTankHealerShouldRepositionTrigger(botAI);
     }
+    static Trigger* illidari_council_mage_tank_should_be_healed(PlayerbotAI* botAI)
+    {
+        return new IllidariCouncilMageTankShouldBeHealedTrigger(botAI);
+    }
     static Trigger* illidari_council_ranged_interrupter_should_reposition(PlayerbotAI* botAI)
     {
         return new IllidariCouncilRangedInterrupterShouldRepositionTrigger(botAI);
@@ -505,9 +568,17 @@ private:
     {
         return new IllidariCouncilNonTanksShouldAvoidZerevorTrigger(botAI);
     }
+    static Trigger* illidari_council_zerevor_is_in_the_way(PlayerbotAI* botAI)
+    {
+        return new IllidariCouncilZerevorIsInTheWayTrigger(botAI);
+    }
     static Trigger* illidari_council_ranged_should_spread(PlayerbotAI* botAI)
     {
         return new IllidariCouncilRangedShouldSpreadTrigger(botAI);
+    }
+    static Trigger* illidari_council_should_manage_pet_aggression(PlayerbotAI* botAI)
+    {
+        return new IllidariCouncilShouldManagePetAggressionTrigger(botAI);
     }
     static Trigger* illidari_council_pet_should_switch_target(PlayerbotAI* botAI)
     {
@@ -607,9 +678,9 @@ private:
     {
         return new IllidanStormrageShouldAssignTargetPriorityTrigger(botAI);
     }
-    static Trigger* illidan_stormrage_should_manage_dps_timers(PlayerbotAI* botAI)
+    static Trigger* illidan_stormrage_should_track_phases(PlayerbotAI* botAI)
     {
-        return new IllidanStormrageShouldManageDpsTimersTrigger(botAI);
+        return new IllidanStormrageShouldTrackPhasesTrigger(botAI);
     }
     static Trigger* illidan_stormrage_should_clear_hazards_before_landing(PlayerbotAI* botAI)
     {
