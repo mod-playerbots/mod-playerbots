@@ -18,6 +18,9 @@
 #include "RitualStateValue.h"
 #include "SpellHistory.h"
 
+#include <mutex>
+#include <unordered_map>
+
 namespace
 {
 constexpr uint32 SPELL_RITUAL_OF_SUMMONING = 698;
@@ -111,20 +114,34 @@ void StopForCast(Player* bot)
 }
 }  // namespace
 
+namespace
+{
+// Portals that a player ended a walk to, with "follow" for example. Suppressed until the portal
+// disappears, so the stopped bot does not turn around and walk to the very same one.
+std::mutex s_suppressedPortalsMutex;
+std::unordered_map<ObjectGuid, ObjectGuid> s_suppressedPortals;  // bot -> portal
+}  // namespace
+
 void AbandonRitual(PlayerbotAI* botAI)
 {
     RitualState& state = botAI->GetAiObjectContext()->GetValue<RitualState&>("ritual state")->Get();
     // "follow" does not stop a channel, and the bot stays at the portal.
-    if (state.channelSpell)
+    if (state.ChannelSpell)
         botAI->GetBot()->CastStop();
-    // The walk to a stone outranks follow, so end it.
-    if (state.stone)
+    // A walk to a stone or a portal outranks follow, so end it.
+    if (state.Stone || !state.Portal.IsEmpty())
     {
         botAI->GetBot()->StopMoving();
         botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get().clear();
     }
 
-    targetClaims.Release(state.target, botAI->GetBot()->GetGUID());
+    if (!state.Portal.IsEmpty())
+    {
+        std::lock_guard<std::mutex> const guard(s_suppressedPortalsMutex);
+        s_suppressedPortals[botAI->GetBot()->GetGUID()] = state.Portal;
+    }
+
+    targetClaims.Release(state.Target, botAI->GetBot()->GetGUID());
     state.Clear();
 }
 
@@ -136,8 +153,24 @@ GameObject* FindRitualPortalToJoin(PlayerbotAI* botAI)
     if (!bot->GetGroup() || !master || (!IsRealPlayer(master) && !IsSelfBot(master)))
         return nullptr;
 
+    ObjectGuid suppressed;
+    {
+        std::lock_guard<std::mutex> const guard(s_suppressedPortalsMutex);
+        auto const entry = s_suppressedPortals.find(bot->GetGUID());
+        if (entry != s_suppressedPortals.end())
+        {
+            if (ObjectAccessor::GetGameObject(*bot, entry->second))
+                suppressed = entry->second;
+            else
+                s_suppressedPortals.erase(entry);  // the portal went away, so the stop did its job
+        }
+    }
+
     for (ObjectGuid const guid : botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest game objects")->Get())
     {
+        if (guid == suppressed)
+            continue;
+
         GameObject* go = botAI->GetGameObject(guid);
         if (!go || !go->isSpawned() || go->GetGoType() != GAMEOBJECT_TYPE_SUMMONING_RITUAL ||
             std::find(SUMMON_PORTALS.begin(), SUMMON_PORTALS.end(), go->GetEntry()) == SUMMON_PORTALS.end() ||
@@ -220,7 +253,7 @@ bool RitualSummonAction::Execute(Event event)
         return fail("ritual_in_combat", "I am in combat");
 
     RitualState& state = AI_VALUE(RitualState&, "ritual state");
-    if (state.stone || state.channelSpell)
+    if (state.Stone || state.ChannelSpell)
         return fail("ritual_busy", "I am already in a ritual");
 
     time_t const now = time(nullptr);
@@ -233,9 +266,9 @@ bool RitualSummonAction::Execute(Event event)
                 return false;
 
             state.Clear();
-            state.target = target->GetGUID();
-            state.stone = stone->GetGUID();
-            state.until = now + STONE_WALK_SECONDS;
+            state.Target = target->GetGUID();
+            state.Stone = stone->GetGUID();
+            state.Until = now + STONE_WALK_SECONDS;
             botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "ritual_stone_summon", "Summoning %name at the meeting stone, one more of us has to click the portal",
                 named));
@@ -265,9 +298,9 @@ bool RitualSummonAction::Execute(Event event)
     }
 
     state.Clear();
-    state.target = target->GetGUID();
-    state.channelSpell = SPELL_RITUAL_OF_SUMMONING;
-    state.since = now;
+    state.Target = target->GetGUID();
+    state.ChannelSpell = SPELL_RITUAL_OF_SUMMONING;
+    state.Since = now;
     botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
         "ritual_warlock_summon", "Summoning %name, two more of us have to click the portal", named));
     return true;
@@ -276,12 +309,12 @@ bool RitualSummonAction::Execute(Event event)
 bool UseRitualStoneAction::Execute(Event /*event*/)
 {
     RitualState& state = AI_VALUE(RitualState&, "ritual state");
-    Player* target = ObjectAccessor::FindPlayer(state.target);
-    GameObject* stone = botAI->GetGameObject(state.stone);
-    if (!target || !stone || !bot->IsInSameRaidWith(target) || time(nullptr) > state.until)
+    Player* target = ObjectAccessor::FindPlayer(state.Target);
+    GameObject* stone = botAI->GetGameObject(state.Stone);
+    if (!target || !stone || !bot->IsInSameRaidWith(target) || time(nullptr) > state.Until)
     {
-        targetClaims.Release(state.target, bot->GetGUID());
-        state.Clear();
+        // Ends the walk first: its movement outranks follow while it lasts.
+        AbandonRitual(botAI);
         botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
             "ritual_stone_failed", "I could not use the meeting stone", {}));
         return false;
@@ -298,17 +331,26 @@ bool UseRitualStoneAction::Execute(Event /*event*/)
     use << stone->GetGUID();
     bot->GetSession()->HandleGameObjectUseOpcode(use);
 
-    state.stone.Clear();
-    state.channelSpell = SPELL_MEETING_STONE_SUMMON;
-    state.since = time(nullptr);
+    state.Stone.Clear();
+    state.ChannelSpell = SPELL_MEETING_STONE_SUMMON;
+    state.Since = time(nullptr);
     return true;
 }
 
 bool UseRitualPortalAction::Execute(Event /*event*/)
 {
-    GameObject* portal = FindRitualPortalToJoin(botAI);
+    RitualState& state = AI_VALUE(RitualState&, "ritual state");
+    GameObject* portal = botAI->GetGameObject(state.Portal);
     if (!portal)
-        return false;
+    {
+        // Not walking yet, or the cached portal went away: pick one and remember it for the walk.
+        state.Portal.Clear();
+        portal = FindRitualPortalToJoin(botAI);
+        if (!portal)
+            return false;
+
+        state.Portal = portal->GetGUID();
+    }
 
     if (!bot->IsWithinDistInMap(portal, portal->GetInteractionDistance()))
         return MoveTo(portal, INTERACTION_DISTANCE / 2, MovementPriority::MOVEMENT_COMBAT) || bot->isMoving();
@@ -320,10 +362,9 @@ bool UseRitualPortalAction::Execute(Event /*event*/)
 
     // GameObject::Use() keeps the bot in the ritual while it channels this spell.
     GameObjectTemplate const* info = portal->GetGOInfo();
-    RitualState& state = AI_VALUE(RitualState&, "ritual state");
     state.Clear();
-    state.channelSpell = info->summoningRitual.animSpell ? info->summoningRitual.animSpell : portal->GetSpellId();
-    state.since = time(nullptr);
+    state.ChannelSpell = info->summoningRitual.animSpell ? info->summoningRitual.animSpell : portal->GetSpellId();
+    state.Since = time(nullptr);
     return true;
 }
 
@@ -332,42 +373,42 @@ bool HoldRitualChannelAction::Execute(Event /*event*/)
     RitualState& state = AI_VALUE(RitualState&, "ritual state");
     Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
     // A stone or a portal can start a different channel than the first spell, so take the first one seen.
-    if (channel && time(nullptr) - state.since <= CHANNEL_START_SECONDS)
+    if (channel && time(nullptr) - state.Since <= CHANNEL_START_SECONDS)
     {
-        state.channelSpell = channel->GetSpellInfo()->Id;
-        state.channelSeen = true;
+        state.ChannelSpell = channel->GetSpellInfo()->Id;
+        state.ChannelSeen = true;
     }
 
-    bool const channeling = channel && channel->GetSpellInfo()->Id == state.channelSpell;
-    if (!channeling && time(nullptr) - state.since > CHANNEL_START_SECONDS)
+    bool const channeling = channel && channel->GetSpellInfo()->Id == state.ChannelSpell;
+    if (!channeling && time(nullptr) - state.Since > CHANNEL_START_SECONDS)
     {
         // A filled Ritual of Summoning portal leaves the caster a summoning stone, where the summon starts.
-        GameObject* stone = state.channelSpell == SPELL_RITUAL_OF_SUMMONING && state.target
+        GameObject* stone = state.ChannelSpell == SPELL_RITUAL_OF_SUMMONING && state.Target
                                 ? FindMeetingStone(botAI, bot->GetGUID())
                                 : nullptr;
         if (stone)
         {
-            targetClaims.Claim(state.target, bot->GetGUID(), STONE_WALK_SECONDS);
-            state.channelSpell = 0;
-            state.channelSeen = false;
-            state.stone = stone->GetGUID();
-            state.until = time(nullptr) + STONE_WALK_SECONDS;
+            targetClaims.Claim(state.Target, bot->GetGUID(), STONE_WALK_SECONDS);
+            state.ChannelSpell = 0;
+            state.ChannelSeen = false;
+            state.Stone = stone->GetGUID();
+            state.Until = time(nullptr) + STONE_WALK_SECONDS;
             return true;
         }
 
-        if (state.target && !state.channelSeen)
+        if (state.Target && !state.ChannelSeen)
             botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "ritual_not_started", "The summon did not start", {}));
 
-        targetClaims.Release(state.target, bot->GetGUID());
+        targetClaims.Release(state.Target, bot->GetGUID());
         state.Clear();
         return false;
     }
 
-    if (state.target)
+    if (state.Target)
     {
-        bot->SetSelection(state.target);
-        targetClaims.Claim(state.target, bot->GetGUID(), CLAIM_SECONDS);
+        bot->SetSelection(state.Target);
+        targetClaims.Claim(state.Target, bot->GetGUID(), CLAIM_SECONDS);
     }
 
     return true;

@@ -15,12 +15,13 @@ class PlayerbotAI;
 // The summon that a bot leads or helps with.
 struct RitualState
 {
-    ObjectGuid target;         // player to summon, empty when the bot helps at the portal of another
-    ObjectGuid stone;          // meeting stone that the bot must still reach and use
-    uint32 channelSpell = 0;   // channel that keeps the bot in the ritual
-    bool channelSeen = false;  // the channel did start
-    time_t since = 0;          // start time of the channel
-    time_t until = 0;          // end of the walk to the meeting stone
+    ObjectGuid Target;         // player to summon, empty when the bot helps at the portal of another
+    ObjectGuid Stone;          // meeting stone that the bot must still reach and use
+    ObjectGuid Portal;         // ritual portal the bot is walking to
+    uint32 ChannelSpell = 0;   // channel that keeps the bot in the ritual
+    bool ChannelSeen = false;  // the channel did start
+    time_t Since = 0;          // start time of the channel
+    time_t Until = 0;          // end of the walk to the meeting stone
 
     void Clear() { *this = RitualState(); }
 };
