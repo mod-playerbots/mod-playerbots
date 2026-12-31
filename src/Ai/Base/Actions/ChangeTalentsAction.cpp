@@ -100,7 +100,7 @@ std::string ChangeTalentsAction::TalentsHelp()
 {
     std::ostringstream out;
     out << "Talents usage: talents switch <1/2>, talents autopick, talents spec list, "
-           "talents spec <specName>, talents apply <link>.";
+           "talents spec <specName>, talents apply <link> [pvp].";
     return out.str();
 }
 
@@ -145,6 +145,7 @@ std::string ChangeTalentsAction::SpecPick(std::string param)
         if (sPlayerbotAIConfig.PremadeSpecName[cls][specNo] == param)
         {
             PlayerbotFactory::InitTalentsBySpecNo(bot, specNo, true);
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", 0);
 
             PlayerbotFactory factory(bot, bot->GetLevel());
             factory.InitGlyphs(false);
@@ -161,19 +162,27 @@ std::string ChangeTalentsAction::SpecPick(std::string param)
 
 std::string ChangeTalentsAction::SpecApply(std::string param)
 {
+    std::string const pvpSuffix = " pvp";
+    bool const isPvp = param.ends_with(pvpSuffix);
+    if (isPvp)
+        param.resize(param.size() - pvpSuffix.size());
+
     int cls = bot->getClass();
     std::ostringstream out;
-    std::vector<std::vector<uint32>> parsedSpecLink = PlayerbotAIConfig::ParseTempTalentsOrder(cls, param);
+    std::vector<std::vector<uint32>> parsedSpecLink;
+    // The parser accepts all characters, so check them here.
+    if (param.find_first_not_of("012345-") == std::string::npos)
+        parsedSpecLink = PlayerbotAIConfig::ParseTempTalentsOrder(cls, param);
     if (parsedSpecLink.size() == 0)
     {
         out << "Invalid link " << param;
         return out.str();
     }
     PlayerbotFactory::InitTalentsByParsedSpecLink(bot, parsedSpecLink, true);
-    // A link replaces the premade spec, so a druid must not stay a cat by that spec.
-    if (AiFactory::IsCatWithoutCatForm(bot))
-        sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", 0);
-    out << "Applying " << param;
+    // A link replaces the premade spec, so do not keep the old saved spec.
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", 0);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", isPvp);
+    out << "Applying " << param << (isPvp ? " as a pvp spec" : "");
     return out.str();
 }
 

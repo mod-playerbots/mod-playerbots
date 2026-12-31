@@ -2623,7 +2623,8 @@ CachedEvent* RandomPlayerbotMgr::FindEvent(uint32 bot, std::string const& event)
     CachedEvent& e = it->second;
 
     // remove expired events
-    if (e.validIn && (NowSeconds() - e.lastChangeTime) >= e.validIn && event != "specNo" && event != "specLink")
+    if (e.validIn && (NowSeconds() - e.lastChangeTime) >= e.validIn && event != "specNo" && event != "specLink" &&
+        event != "specPvp")
     {
         cache.events.erase(it);
         return nullptr;
@@ -2634,6 +2635,10 @@ CachedEvent* RandomPlayerbotMgr::FindEvent(uint32 bot, std::string const& event)
 
 bool RandomPlayerbotMgr::IsSpecPvp(uint32 bot, uint8 cls)
 {
+    // The player set this flag with "talents apply <link> pvp".
+    if (GetValue(bot, "specPvp"))
+        return true;
+
     uint32 stored = GetValue(bot, "specNo");
     if (!stored)
         return false;

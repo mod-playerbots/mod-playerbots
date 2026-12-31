@@ -1830,8 +1830,11 @@ void PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_templa
 
         // A bot that keeps its talents must also keep its saved spec.
         if (total_tabs == 0 || reset)
+        {
             sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo",
                                          sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab] + 1);
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", 0);
+        }
     }
     if (reset)
     {
