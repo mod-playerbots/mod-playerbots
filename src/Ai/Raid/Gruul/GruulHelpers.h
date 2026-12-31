@@ -42,6 +42,7 @@ enum class GruulSpells : uint32
     SPELL_SPELL_SHIELD      = 33054, // Krosh Firehand
 
     // Mage
+    SPELL_EVOCATION         = 12051,
     SPELL_SPELLSTEAL        = 30449,
 
     // Gruul the Dragonkiller
@@ -80,10 +81,11 @@ inline constexpr EncounterHelpers::ClassRole KIGGLER_MOONKIN_TANK_ROLE = {
     .role = { "class_role_kiggler_moonkin_tank", "Kiggler moonkin tank" },
     .candidate = { "class_role_class_balance_druid", "Balance Druid" },
 };
-// 90 yd is about the distance from Maulgar to where the hallway opens into the council room.
-inline constexpr float MAULGAR_CLASS_ROLE_ANNOUNCE_DISTANCE = 90.0f;
-// 150 yd is short of the instance portal and Gruul's room.
-inline constexpr float MAULGAR_CLASS_ROLE_REARM_DISTANCE = 150.0f;
+// The announce and rearm distances are measured from MAULGAR_ROOM_CENTER. 60 yd is about the
+// distance to where the hallway opens into the council room.
+inline constexpr float MAULGAR_CLASS_ROLE_ANNOUNCE_DISTANCE = 60.0f;
+// 130 yd is short of the instance portal and Gruul's room.
+inline constexpr float MAULGAR_CLASS_ROLE_REARM_DISTANCE = 130.0f;
 
 // Hold DPS cooldowns until Blindeye drops to this health. Hunters stop misdirecting then too.
 inline constexpr float BLINDEYE_ENGAGED_HEALTH_PCT = 75.0f;
@@ -94,21 +96,30 @@ inline constexpr float KIGGLER_ARCANE_EXPLOSION_CLEARANCE =
     KIGGLER_ARCANE_EXPLOSION_HAZARD_RADIUS + 2.0f;
 inline constexpr float KROSH_BLAST_WAVE_HAZARD_RADIUS = 15.0f;
 inline constexpr float KROSH_BLAST_WAVE_CLEARANCE = KROSH_BLAST_WAVE_HAZARD_RADIUS + 2.0f;
+// The mage tank casts Evocation only with this much time left on Spell Shield, which reduces all
+// magic damage taken by 75%. Evocation lasts 8s without haste, and the extra second covers AI ticks
+// and lag. The mage tank can't steal the next Spell Shield until it stops channeling.
+inline constexpr int32 EVOCATION_MIN_SPELL_SHIELD_MS = 9 * IN_MILLISECONDS;
+// The mage tank doesn't cast a spell that would leave it without mana for this many Spellsteals.
+// One isn't enough because it can miss. Free spells are always allowed, so the mage tank can still
+// use Evocation and its wand.
+inline constexpr int32 SPELLSTEAL_RESERVE_CASTS = 2;
 // Whirlwind's padding is greater than usual because melee DPS often end up between Maulgar and a
 // wall. When a bot can't run straight away from him, MoveAway has it run the same distance at an
 // angle, so it doesn't get as far from him.
 inline constexpr float MAULGAR_WHIRLWIND_HAZARD_RADIUS = 8.0f;
 inline constexpr float MAULGAR_WHIRLWIND_CLEARANCE = MAULGAR_WHIRLWIND_HAZARD_RADIUS + 4.0f;
 inline constexpr float MAULGAR_WHIRLWIND_HOLD_DISTANCE = 15.0f;
-// Measured from Maulgar's spawn. The ogre tank positions are all within about 60 yd of it, so
-// 100 yd covers the whole room.
-inline constexpr float MAULGAR_COUNCIL_SEARCH_RADIUS = 100.0f;
+// Measured from MAULGAR_ROOM_CENTER. The ogres have no evade boundary, so 70 yd covers the whole
+// room, from the closed portcullis to about 10 yd into the entrance hallway.
+inline constexpr float MAULGAR_COUNCIL_SEARCH_RADIUS = 70.0f;
 inline constexpr uint32 MAULGAR_COUNCIL_CACHE_INTERVAL_MS = 1000;
 // Olm summons a Wild Fel Stalker every 48.5s, so in practice you won't see more than 1 or 2.
 inline constexpr uint32 WILD_FEL_STALKER_CACHE_INTERVAL_MS = 1000;
 inline constexpr float WILD_FEL_STALKER_SEARCH_RADIUS = MAULGAR_COUNCIL_SEARCH_RADIUS;
 
-inline Position const MAULGAR_SPAWN_POSITION = { 145.786f, 190.979f, -11.542f };
+// The center of the smallest circle that covers the council room.
+inline Position const MAULGAR_ROOM_CENTER    = { 107.700f, 185.500f, -11.627f };
 inline Position const MAULGAR_TANK_POSITION  = {  90.686f, 167.047f, -13.234f };
 inline Position const OLM_TANK_POSITION      = { 101.050f, 219.359f,  -9.503f };
 inline Position const BLINDEYE_TANK_POSITION = {  99.681f, 213.989f, -10.345f };
@@ -121,6 +132,7 @@ bool UpdateGruulClassRoles(PlayerbotAI* botAI);
 bool UpdateMaulgarClassRoleAnnouncement(PlayerbotAI* botAI);
 Player* GetKroshMageTank(PlayerbotAI* botAI);
 bool IsKroshMageTank(PlayerbotAI* botAI);
+bool WouldSpendSpellstealReserve(Player* bot, uint32 spellId);
 Player* GetKigglerMoonkinTank(PlayerbotAI* botAI);
 bool IsKigglerMoonkinTank(PlayerbotAI* botAI);
 GuidVector FindWildFelStalkerGuids(Player* bot);
@@ -138,8 +150,11 @@ inline constexpr float CAVE_IN_RADIUS = 10.0f;
 // Distance for the multiplier. As usual, it's wider than the avoidance so bots don't run back in.
 inline constexpr float CAVE_IN_CONTROL_RADIUS = CAVE_IN_RADIUS + 5.0f;
 inline constexpr float CAVE_IN_SEARCH_RADIUS = CAVE_IN_CONTROL_RADIUS + 2.0f;
-// Shatter hits everybody within 20 yd of each player, center to center. The closer they are,
-// the more damage they take.
+// Cave In lands on a random player, so ranged bots spread to keep it from hitting anybody else.
+// After a Ground Slam, bots spread by GRUUL_SHATTER_CLEARANCE instead.
+inline constexpr float GRUUL_RANGED_SPREAD_DISTANCE = CAVE_IN_RADIUS;
+// Shatter hits everybody within 20 yd of each player, center to center. The closer they are, the
+// more damage they take.
 inline constexpr float GRUUL_SHATTER_HAZARD_RADIUS = 20.0f;
 // Other players are still landing from Ground Slam and moving when a bot starts to spread. That's
 // why bots try to get well past the hazard radius.
@@ -149,9 +164,17 @@ inline constexpr float GRUUL_SHATTER_STEP_TOLERANCE = 0.5f;
 // The portcullis (at x = 170.2) closes during the fight, but bots can path through it because it's
 // a gameobject. This line keeps them from spreading past it.
 inline constexpr float GRUUL_ROOM_MIN_X = 172.0f;
-// The tank stops moving once Gruul is within this distance of the center. Gruul follows a moving
-// tank more closely than a standing one, so he can end up to 4 yd past the center. If this were any
-// smaller than that, the tank could keep dragging him back and forth across the center.
+// The tank drags Gruul by backing out this far past the distance at which he stops chasing (12 yd,
+// center to center, plus 1 yd per Growth stack). That's still in melee range, where he runs at the
+// tank itself until he is back in range and the tank has stopped. He checks for that every 400ms,
+// so at 18 yd/s, he moves up to about 7 yd each time.
+inline constexpr float GRUUL_DRAG_MARGIN = 0.3f;
+// This must be more than 0.2 yd smaller than the margin, or the tank could stop before Gruul
+// follows, because he ignores a victim until it is more than 0.2 yd from where he last reacted
+// to it.
+inline constexpr float GRUUL_DRAG_ARRIVAL_DISTANCE = 0.05f;
+// The tank stops dragging once Gruul is this close to the center. If this were much smaller, he
+// could run past the center and out the other side, and the tank would drag him back and forth.
 inline constexpr float GRUUL_BOSS_ARRIVAL_DISTANCE = 5.0f;
 
 // Where the tank holds Gruul: the center of his room, with the most open floor (42 yd to the

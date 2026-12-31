@@ -8,6 +8,7 @@
 
 #include "PaladinBlessingTypes.h"
 #include "Player.h"
+#include "SpellInfo.h"
 #include "SpellMgr.h"
 #include <array>
 #include <cstddef>

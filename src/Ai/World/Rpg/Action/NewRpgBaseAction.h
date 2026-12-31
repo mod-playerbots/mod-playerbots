@@ -41,6 +41,7 @@ protected:
     bool MoveRandomNear(float moveStep = 50.0f, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, WorldObject* center = nullptr);
 
     /* QUEST RELATED CHECK */
+    bool IsQuestAcceptableFromMenu(uint32 questId, Quest const* quest);
     bool InteractWithNpcOrGameObjectForQuest(ObjectGuid guid);
     bool IsWithinInteractionDist(Object* object);
     uint32 BestRewardIndex(Quest const* quest);
@@ -54,6 +55,7 @@ protected:
 
 protected:
     bool GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector<POIInfo>& poiInfo, bool toComplete = false);
+    bool AddQuestPoi(QuestPOI const& poi, std::vector<POIInfo>& poiInfo);
     static WorldPosition SelectRandomGrindPos(Player* bot);
     static WorldPosition SelectRandomCampPos(Player* bot);
     bool SelectRandomFlightTaxiNode(uint32& flightMasterEntry, WorldPosition& flightMasterPos, std::vector<uint32>& path);
@@ -75,8 +77,7 @@ protected:
     /* FOR QUEST GIVER */
     // Time on one giver, walking and interacting, after which it is skipped until the next IDLE.
     const uint32 questGiverGiveUpTime = 60 * IN_MILLISECONDS;
-    // A longer pause (combat, eating) starts the timer over.
-    const uint32 questGiverRetryGap = 5 * IN_MILLISECONDS;
+    const uint32 questGiverRetryGap = 30 * IN_MILLISECONDS;
 };
 
 #endif

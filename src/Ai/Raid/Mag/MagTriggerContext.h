@@ -36,6 +36,9 @@ public:
         creators["magtheridon burning abyssal spawned"] =
             &RaidMagtheridonTriggerContext::magtheridon_burning_abyssal_spawned;
 
+        creators["magtheridon pet should switch target"] =
+            &RaidMagtheridonTriggerContext::magtheridon_pet_should_switch_target;
+
         creators["magtheridon should be tanked"] =
             &RaidMagtheridonTriggerContext::magtheridon_should_be_tanked;
 
@@ -80,6 +83,10 @@ private:
     static Trigger* magtheridon_burning_abyssal_spawned(PlayerbotAI* botAI)
     {
         return new MagtheridonBurningAbyssalSpawnedTrigger(botAI);
+    }
+    static Trigger* magtheridon_pet_should_switch_target(PlayerbotAI* botAI)
+    {
+        return new MagtheridonPetShouldSwitchTargetTrigger(botAI);
     }
     static Trigger* magtheridon_should_be_tanked(PlayerbotAI* botAI)
     {
