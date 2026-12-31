@@ -12,6 +12,7 @@
 #include "ItemPackets.h"
 #include "ItemUsageValue.h"
 #include "LootObjectStack.h"
+#include "OffensivePotionsStrategy.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
@@ -629,7 +630,7 @@ bool UseOffensivePotion::Execute(Event /*event*/)
 
 bool UseOffensivePotion::isUseful()
 {
-    return PlayerbotAI::IsDps(bot) && !bot->GetLastPotionId() && IsFightingBoss(bot);
+    return OffensivePotionsStrategy::IsEnabledFor(bot) && !bot->GetLastPotionId() && IsFightingBoss(bot);
 }
 
 bool UseOffensivePotion::isPossible()

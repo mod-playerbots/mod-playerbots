@@ -22,7 +22,11 @@ float SaveOffensivePotionMultiplier::GetValue(Action* action)
 bool OffensivePotionsStrategy::IsEnabledFor(Player* bot)
 {
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    return botAI && botAI->HasStrategy("offensive potions", BOT_STATE_COMBAT) && PlayerbotAI::IsDps(bot);
+    if (!botAI || !botAI->HasStrategy("offensive potions", BOT_STATE_COMBAT))
+        return false;
+
+    // IsDps() stays true for a DPS bot switched to tank or healer, because its non-combat "dps assist" counts as DPS.
+    return PlayerbotAI::IsDps(bot) && !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot);
 }
 
 void OffensivePotionsStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
