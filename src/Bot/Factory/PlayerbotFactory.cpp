@@ -44,7 +44,6 @@
 #include "World.h"
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <limits>
 #include <map>
 #include <tuple>
@@ -216,15 +215,11 @@ std::vector<std::vector<uint32>> const& TargetSpecLinkOrder(uint8 cls, uint32 sp
     return builds[level];
 }
 
-// Each talent update spends all points, so the free points show how many levels ago the last one was.
-uint32 GetLastTalentUpdateLevel(Player* bot)
+// The level at which a bot normally has this number of talent points. Rate.Talent, bonus points and the
+// death knight start area can make it different from the level of the bot.
+uint32 GetEffectiveTalentLevel(uint32 talentPoints)
 {
-    uint32 const freePoints = bot->GetFreeTalentPoints();
-    if (!freePoints)
-        return bot->GetLevel();
-
-    uint32 const levels = static_cast<uint32>(std::ceil(freePoints / sWorld->getRate(RATE_TALENT)));
-    return bot->GetLevel() - std::min<uint32>(levels, bot->GetLevel() - 1);
+    return talentPoints + 9;
 }
 
 // The number of ranks that the bot has in this talent.
@@ -1850,8 +1845,10 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
 
         // The old talents can have ranks that the new target build does not use.
         uint32 const specNo = sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
-        if (use_template && &TargetSpecLinkOrder(cls, specNo, GetLastTalentUpdateLevel(bot)) !=
-                                &TargetSpecLinkOrder(cls, specNo, bot->GetLevel()))
+        uint32 const points = bot->CalculateTalentsPoints();
+        uint32 const spentPoints = points - std::min(points, bot->GetFreeTalentPoints());
+        if (use_template && &TargetSpecLinkOrder(cls, specNo, GetEffectiveTalentLevel(spentPoints)) !=
+                                &TargetSpecLinkOrder(cls, specNo, GetEffectiveTalentLevel(points)))
             reset = true;
     }
     else
@@ -1885,7 +1882,8 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
 
     uint32 const specIndex = sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
     static std::vector<std::vector<uint32>> const noBuild;
-    ApplyTalentBuild(use_template ? TargetSpecLinkOrder(cls, specIndex, bot->GetLevel()) : noBuild, reset);
+    uint32 const talentLevel = GetEffectiveTalentLevel(bot->CalculateTalentsPoints());
+    ApplyTalentBuild(use_template ? TargetSpecLinkOrder(cls, specIndex, talentLevel) : noBuild, reset);
     return specIndex;
 }
 
@@ -1968,7 +1966,8 @@ void PlayerbotFactory::ApplyTalentBuild(std::vector<std::vector<uint32>> const& 
 void PlayerbotFactory::InitTalentsBySpecNo(Player* bot, int specNo, bool reset)
 {
     PlayerbotFactory factory(bot, bot->GetLevel());
-    factory.ApplyTalentBuild(TargetSpecLinkOrder(bot->getClass(), specNo, bot->GetLevel()), reset);
+    uint32 const talentLevel = GetEffectiveTalentLevel(bot->CalculateTalentsPoints());
+    factory.ApplyTalentBuild(TargetSpecLinkOrder(bot->getClass(), specNo, talentLevel), reset);
     sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", (uint32)specNo + 1);
 }
 

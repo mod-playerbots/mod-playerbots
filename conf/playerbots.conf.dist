@@ -1862,9 +1862,8 @@ Playerbots.MaxRandomBotTeleportInterval = 18000
 
 # Playerbots.PremadeSpecName.<class>.<specno> = <name>         #Name of the talent specialisation
 # Playerbots.PremadeSpecLink.<class>.<specno>.<level> = <link> #Wowhead style link the bot should work towards at given level.
-# A bot uses only the build at the nearest level at or above its own level.
-# For example, with builds at 60 and 80, a level 61 bot uses the 80 build.
-# If there is no such build, the bot uses the build at the nearest level below its own level.
+# A bot uses the nearest build at or above its level. If there is none, it uses the nearest build below.
+# For this selection, level = talent points + 9.
 # Playerbots.PremadeSpecGlyph.<class>.<specno> = <major 1>,<minor 1>,<major 2>,<minor 2>,<minor 3>,<major 3>   #ItemId of the glyphs
 # e.g., formulate the link on https://www.wowhead.com/wotlk/talent-calc/warrior/3022032123335100202012013031251-32505010002
 # 0 <= specno < 20, 1 <= level <= 80
