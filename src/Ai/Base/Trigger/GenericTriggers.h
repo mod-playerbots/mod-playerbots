@@ -647,6 +647,7 @@ class TankAssistTrigger : public NoAttackersTrigger
 public:
     TankAssistTrigger(PlayerbotAI* botAI) : NoAttackersTrigger(botAI) {}
 
+    Event Check() override;
     bool IsActive() override;
 };
 

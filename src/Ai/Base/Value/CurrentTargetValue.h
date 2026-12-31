@@ -22,9 +22,13 @@ public:
 
     Unit* Get() override;
     void Set(Unit* unit) override;
+    static CurrentTargetValue* GetCurrent(AiObjectContext* context);
+    void MarkLastSheep(ObjectGuid guid) { lastSheep = selection == guid; }
+    bool IsLastSheep() const { return lastSheep; }
 
 private:
     ObjectGuid selection;
+    bool lastSheep = false;
 };
 
 #endif

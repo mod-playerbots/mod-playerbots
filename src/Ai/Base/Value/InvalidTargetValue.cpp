@@ -6,8 +6,10 @@
 
 #include "InvalidTargetValue.h"
 #include "AttackersValue.h"
+#include "CurrentTargetValue.h"
 #include "Playerbots.h"
 #include "PvpValues.h"
+#include "TankTargetValue.h"
 #include "Unit.h"
 
 bool InvalidTargetValue::Calculate()
@@ -24,7 +26,10 @@ bool InvalidTargetValue::Calculate()
     {
         return target->GetMapId() != bot->GetMapId() || target->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) ||
                target->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) || target->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE_2) ||
-               !target->IsVisible() || !target->IsAlive() || target->IsPolymorphed() ||
+               !target->IsVisible() || !target->IsAlive() ||
+               (target->IsPolymorphed() &&
+                (!CurrentTargetValue::GetCurrent(context)->IsLastSheep() ||
+                 !botAI->HasStrategy("tank assist", botAI->GetState()) || TankTargetValue::FindLastSheep(botAI) != target)) ||
                (target->IsCharmed() && target->IsPlayer() &&  // only a mind-controlled teammate is off limits
                 target->ToPlayer()->GetTeamId(true) == bot->GetTeamId(true)) ||
                target->HasFearAura() || target->HasUnitState(UNIT_STATE_ISOLATED) || target->IsFriendlyTo(bot) ||

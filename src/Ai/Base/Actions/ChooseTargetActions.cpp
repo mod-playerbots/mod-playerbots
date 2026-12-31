@@ -8,6 +8,7 @@
 
 #include "Battleground.h"
 #include "ChooseRpgTargetAction.h"
+#include "CurrentTargetValue.h"
 #include "Event.h"
 #include "LootObjectStack.h"
 #include "NewRpgStrategy.h"
@@ -17,6 +18,7 @@
 #include "PvpValues.h"
 #include "RtiTargetValue.h"
 #include "ServerFacade.h"
+#include "TankTargetValue.h"
 
 bool AttackEnemyPlayerAction::isUseful()
 {
@@ -166,6 +168,31 @@ bool AttackAnythingAction::isUseful()
 }
 
 bool AttackAnythingAction::isPossible() { return GetTarget() && AttackAction::isPossible(); }
+
+bool TankAssistAction::Execute(Event event)
+{
+    std::string const source = event.GetSource();
+    if (source != "last sheep" && source != "tank assist")
+        return AttackAction::Execute(event);
+
+    if (!botAI->HasStrategy("tank assist", botAI->GetState()))
+        return false;
+
+    // The queue keeps the first event when two assists coalesce. Recheck both paths.
+    CurrentTargetValue* current = CurrentTargetValue::GetCurrent(context);
+    if (Unit* target = GetTarget())
+        return (source != "last sheep" || !current->Get()) && AI_VALUE(uint8, "attacker count") && Attack(target);
+
+    if (current->Get())
+        return false;
+
+    Unit* sheep = TankTargetValue::FindLastSheep(botAI);
+    if (!sheep || !Attack(sheep))
+        return false;
+
+    current->MarkLastSheep(sheep->GetGUID());
+    return true;
+}
 
 bool DpsAssistAction::isUseful()
 {

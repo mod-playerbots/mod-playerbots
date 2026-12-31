@@ -483,6 +483,17 @@ bool TimerBGTrigger::IsActive()
 
 bool HasNoAuraTrigger::IsActive() { return !botAI->HasAura(getName(), GetTarget()); }
 
+Event TankAssistTrigger::Check()
+{
+    if (IsActive())
+        return Event("tank assist");
+
+    if (bot->GetGroup() && !AI_VALUE(Unit*, "current target") && AI_VALUE(bool, "last sheep"))
+        return Event("last sheep");
+
+    return {};
+}
+
 bool TankAssistTrigger::IsActive()
 {
     if (!AI_VALUE(uint8, "attacker count"))

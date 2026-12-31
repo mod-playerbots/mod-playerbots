@@ -17,6 +17,15 @@ public:
     TankTargetValue(PlayerbotAI* botAI, std::string const name = "tank target") : RtiTargetValue(botAI, "rti", name) {}
 
     Unit* Calculate() override;
+    static Unit* FindLastSheep(PlayerbotAI* botAI);
+};
+
+class LastSheepValue : public BoolCalculatedValue
+{
+public:
+    explicit LastSheepValue(PlayerbotAI* botAI) : BoolCalculatedValue(botAI, "last sheep", IN_MILLISECONDS) {}
+
+    bool Calculate() override { return TankTargetValue::FindLastSheep(botAI) != nullptr; }
 };
 
 #endif
