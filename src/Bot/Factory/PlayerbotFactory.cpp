@@ -924,12 +924,7 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
-        std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
-        bool const keepsTalents = tabs[0] + tabs[1] + tabs[2] != 0;
-        uint32 specIndex = InitTalentsTree();
-        // Below Cat Form only the saved spec tells a cat from a bear, so it must stay with the talents.
-        if (bot->getClass() != CLASS_DRUID || !keepsTalents)
-            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
+        InitTalentsTree();
     }
     if (botAI)
     {
@@ -1752,7 +1747,7 @@ void PlayerbotFactory::RestoreTalents()
     }
 }
 
-uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_template /*true*/, bool reset /*false*/)
+void PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_template /*true*/, bool reset /*false*/)
 {
     uint32 specTab;
     uint8 cls = bot->getClass();
@@ -1804,6 +1799,11 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
             specTab = 0;
             LOG_ERROR("playerbots", "Fail to select spec num for bot {}! Set to 0.", bot->GetName());
         }
+
+        // A bot that keeps its talents must also keep its saved spec.
+        if (total_tabs == 0 || reset)
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo",
+                                         sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab] + 1);
     }
     if (reset)
     {
@@ -1828,7 +1828,6 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
     }
 
     bot->SendTalentsInfoData(false);
-    return sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
 }
 
 // LimitTalentsExpansion: up to level 60 rows 0-5 and the middle talent of row 6, up to 70 rows 0-7 and the
