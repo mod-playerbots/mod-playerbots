@@ -1674,6 +1674,9 @@ void PlayerbotFactory::ClearEverything()
     bot->SetUInt32Value(PLAYER_XP, 0);
     LOG_INFO("playerbots", "Resetting player...");
     bot->resetTalents(true);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", 0);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", 0);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specLink", 0);
     ClearSkills();
     ClearSpells();
     ClearInventory();
@@ -1784,6 +1787,10 @@ uint32 PlayerbotFactory::GetCurrentSpecNo()
 
 std::vector<std::vector<uint32>> PlayerbotFactory::GetSavedLinkTalents()
 {
+    // The value is the talent spec that the link is for, counted from 1.
+    if (sRandomPlayerbotMgr.GetValue(bot->GetGUID().GetCounter(), "specLink") != bot->GetActiveSpec() + 1u)
+        return {};
+
     std::string const link = sRandomPlayerbotMgr.GetData(bot->GetGUID().GetCounter(), "specLink");
     if (link.empty())
         return {};

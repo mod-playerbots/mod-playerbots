@@ -183,7 +183,7 @@ std::string ChangeTalentsAction::SpecApply(std::string param)
     // A link replaces the premade spec, so do not keep the old saved spec.
     sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", 0);
     sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", isPvp);
-    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specLink", 1, param);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specLink", bot->GetActiveSpec() + 1, param);
     out << "Applying " << param << (isPvp ? " as a pvp spec" : "");
     return out.str();
 }
