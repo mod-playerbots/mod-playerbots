@@ -13,6 +13,7 @@
 #include "GroupMgr.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotOperations.h"
+#include "PlayerbotRepository.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
@@ -722,8 +723,8 @@ bool BGStatusAction::LeaveBG(PlayerbotAI* botAI)
     botAI->ChangeStrategy("-eye", BOT_STATE_NON_COMBAT);
     botAI->ChangeStrategy("-isle", BOT_STATE_COMBAT);
     botAI->ChangeStrategy("-isle", BOT_STATE_NON_COMBAT);
-    botAI->ChangeStrategy("-Battleground", BOT_STATE_COMBAT);
-    botAI->ChangeStrategy("-Battleground", BOT_STATE_NON_COMBAT);
+    botAI->ChangeStrategy("-battleground", BOT_STATE_COMBAT);
+    botAI->ChangeStrategy("-battleground", BOT_STATE_NON_COMBAT);
     botAI->ChangeStrategy("-arena", BOT_STATE_COMBAT);
     botAI->ChangeStrategy("-arena", BOT_STATE_NON_COMBAT);
 
@@ -740,6 +741,10 @@ bool BGStatusAction::LeaveBG(PlayerbotAI* botAI)
     bot->GetSession()->HandleBattlefieldLeaveOpcode(packet);
 
     botAI->ResetStrategies(!isRandomBot);
+    // PlayerBotsBGScript also loads saved strategies, but it can run before the reset above.
+    if (botAI->IsAltBot() || IsSelfBot(bot))
+        PlayerbotRepository::instance().Load(botAI);
+
     botAI->GetAiObjectContext()->GetValue<uint32>("bg type")->Set(0);
     botAI->GetAiObjectContext()->GetValue<uint32>("bg role")->Set(0);
     botAI->GetAiObjectContext()->GetValue<uint32>("arena type")->Set(0);

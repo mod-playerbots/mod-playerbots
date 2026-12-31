@@ -25,6 +25,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotCommandScript.h"
 #include "PlayerbotGuildMgr.h"
+#include "PlayerbotRepository.h"
 #include "PlayerbotSpellRepository.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "RandomPlayerbotMgr.h"
@@ -637,6 +638,16 @@ public:
     void OnBattlegroundEnd(Battleground* bg, TeamId /*winnerTeam*/) override
     {
         BGTactics::ClearBotStrategies(bg->GetInstanceID());
+    }
+
+    void OnBattlegroundRemovePlayerAtLeave(Battleground* /*bg*/, Player* player) override
+    {
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
+        if (!botAI || (!botAI->IsAltBot() && !IsSelfBot(player)))
+            return;
+
+        botAI->ResetStrategies();
+        PlayerbotRepository::instance().Load(botAI);
     }
 };
 
