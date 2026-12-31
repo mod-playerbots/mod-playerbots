@@ -82,6 +82,8 @@ bool TradeStatusExtendedAction::Execute(Event event)
             }
             else
             {
+                // The trader put the locked item in, so the refusal answers the player.
+                PlayerbotAI::ReplyScope const reply(botAI, (IsRealPlayer(trader) || IsSelfBot(trader)) && trader != bot);
                 botAI->TellMaster("I can't unlock this item.");
             }
         }
