@@ -2723,6 +2723,11 @@ void RandomItemMgr::BuildCachePotion()
         if (!spellInfo)
             continue;
 
+        // skip potions that only work in some areas
+        SpellAreaMapBounds const areas = sSpellMgr->GetSpellAreaMapBounds(spellInfo->Id);
+        if (areas.first != areas.second)
+            continue;
+
         // skip potions whose primary effect is not heal or energize
         if (spellInfo->Effects[EFFECT_0].Effect != SPELL_EFFECT_HEAL &&
             spellInfo->Effects[EFFECT_0].Effect != SPELL_EFFECT_ENERGIZE)
