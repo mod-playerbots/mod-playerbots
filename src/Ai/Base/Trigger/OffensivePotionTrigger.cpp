@@ -14,6 +14,13 @@ bool OffensivePotionTrigger::IsActive()
     if (!bot->IsInCombat() || bot->GetLastPotionId())
         return false;
 
+    // A bot cannot use an item during a cast. Without the reset, each check can come during a different cast.
+    if (bot->IsNonMeleeSpellCast(false, false, true))
+    {
+        lastCheckTime = 0;
+        return false;
+    }
+
     // The core ignores item use, without an error, while the bot controls a vehicle.
     if (bot->m_mover != bot)
         return false;
