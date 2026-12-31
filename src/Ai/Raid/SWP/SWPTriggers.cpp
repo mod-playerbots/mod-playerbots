@@ -140,6 +140,11 @@ bool KalecgosDpsHoldIsActiveTrigger::IsActiveInEncounter()
     return GetKalecgosDpsHold(bot) != KalecgosDpsHold::None;
 }
 
+bool KalecgosAssistTankPullHoldIsActiveTrigger::IsActiveInEncounter()
+{
+    return IsKalecgosAssistTankPullHoldActive(bot);
+}
+
 bool KalecgosShouldManagePetAggressionTrigger::IsActiveInEncounter()
 {
     if (!HasControllableMinion(bot))
@@ -705,14 +710,22 @@ bool MuruWarlockHasEnslavedVoidSpawnTrigger::IsActiveInEncounter()
 
 bool MuruVoidZoneIsNearTrigger::IsActiveInEncounter()
 {
-    return !IsMuruPhaseActive(GetEncounterBoss()) && IsMuruVoidZoneNear(botAI);
+    Unit* muru = GetEncounterBoss();
+    if (muru && IsMuruPhaseActive(muru))
+        return false;
+
+    return IsMuruVoidZoneNear(botAI);
 }
 
 // Phase 1 fiends spawn around M'uru, where Mass Dispel kills them before they reach anyone, so
 // no one needs to move away from them.
 bool MuruDarkFiendIsNearTrigger::IsActiveInEncounter()
 {
-    return !IsMuruPhaseActive(GetEncounterBoss()) && IsMuruDarkFiendNear(botAI);
+    Unit* muru = GetEncounterBoss();
+    if (muru && IsMuruPhaseActive(muru))
+        return false;
+
+    return IsMuruDarkFiendNear(botAI);
 }
 
 bool MuruTheSingularityIsNearTrigger::IsActiveInEncounter()
@@ -731,7 +744,9 @@ bool MuruShouldManagePetAggressionTrigger::IsActiveInEncounter()
     if (!HasControllableMinion(bot) || GetEnslavedVoidSpawn(bot))
         return false;
 
-    return IsMinionStanceWrongForHold(bot, ShouldMuruPetsBePassive(botAI, GetEncounterBoss()));
+    Unit* muru = GetEncounterBoss();
+    bool const shouldBePassive = muru && ShouldMuruPetsBePassive(botAI, muru);
+    return IsMinionStanceWrongForHold(bot, shouldBePassive);
 }
 
 bool MuruPetShouldSwitchTargetTrigger::IsActiveInEncounter()

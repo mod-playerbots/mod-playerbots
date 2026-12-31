@@ -61,6 +61,9 @@ public:
         creators["kalecgos select target for hold"] =
             &RaidSwpActionContext::kalecgos_select_target_for_hold;
 
+        creators["kalecgos assist tank select boss"] =
+            &RaidSwpActionContext::kalecgos_assist_tank_select_boss;
+
         creators["kalecgos set pet stance"] = &RaidSwpActionContext::kalecgos_set_pet_stance;
 
         // Brutallus
@@ -356,6 +359,10 @@ private:
     static Action* kalecgos_select_target_for_hold(PlayerbotAI* botAI)
     {
         return new KalecgosSelectTargetForHoldAction(botAI);
+    }
+    static Action* kalecgos_assist_tank_select_boss(PlayerbotAI* botAI)
+    {
+        return new KalecgosAssistTankSelectBossAction(botAI);
     }
     static Action* kalecgos_set_pet_stance(PlayerbotAI* botAI)
     {

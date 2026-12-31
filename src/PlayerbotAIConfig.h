@@ -424,6 +424,7 @@ public:
     int32 EquipAndSpecPersistenceLevel;
     int32 GroupInvitationPermission;
     bool AllowBattlegroundCommands;
+    bool BattlegroundBotsFollowMaster;
     bool KeepAltsInGroup = false;
     bool AllowSummonInCombat;
     bool AllowSummonWhenMasterIsDead;

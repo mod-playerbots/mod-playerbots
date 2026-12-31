@@ -183,6 +183,15 @@ public:
     bool isUseful() override;
 };
 
+class KalecgosAssistTankSelectBossAction : public Action
+{
+public:
+    KalecgosAssistTankSelectBossAction(PlayerbotAI* botAI)
+        : Action(botAI, "kalecgos assist tank select boss") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
 class KalecgosSetPetStanceAction : public Action
 {
 public:
@@ -314,6 +323,17 @@ public:
         : MovementAction(botAI, "felmyst avoid demonic vapor") {}
     bool Execute(Event event) override;
     bool isUseful() override;
+    bool ResetLastStep()
+    {
+        if (!_lastStepMs)
+            return false;
+
+        _lastStepMs.reset();
+        return true;
+    }
+
+private:
+    std::optional<uint32> _lastStepMs;
 };
 
 class FelmystKiteDemonicVaporAction : public MovementAction
@@ -324,12 +344,16 @@ public:
     bool Execute(Event event) override;
     bool ResetRouteProgress()
     {
-        if (_demonicVaporGuid.IsEmpty() && !_route && !_routePointIndex && !_throughPosition)
+        if (_demonicVaporGuid.IsEmpty() && !_route && !_routePointIndex && !_throughPosition &&
+            !_lastStepMs)
+        {
             return false;
+        }
         _demonicVaporGuid = ObjectGuid::Empty;
         _route = nullptr;
         _routePointIndex = 0;
         _throughPosition = nullptr;
+        _lastStepMs.reset();
         return true;
     }
 
@@ -341,6 +365,7 @@ private:
     size_t _routePointIndex = 0;
     // G1, which the first vapor's target passes through if the second vapor picks it again.
     Position const* _throughPosition = nullptr;
+    std::optional<uint32> _lastStepMs;
 };
 
 class FelmystCcUnyieldingDeadAction : public Action
@@ -358,6 +383,17 @@ public:
     FelmystMoveToSafeFogLaneAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "felmyst move to safe fog lane") {}
     bool Execute(Event event) override;
+    bool ResetLastStep()
+    {
+        if (!_lastStepMs)
+            return false;
+
+        _lastStepMs.reset();
+        return true;
+    }
+
+private:
+    std::optional<uint32> _lastStepMs;
 };
 
 class FelmystMeleeClearTargetAction : public Action
@@ -702,6 +738,17 @@ public:
     MuruMoveClearOfVoidZonesAndFiendsAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "m'uru move clear of void zones and fiends") {}
     bool Execute(Event event) override;
+    bool ResetLastStep()
+    {
+        if (!_lastStepMs)
+            return false;
+
+        _lastStepMs.reset();
+        return true;
+    }
+
+private:
+    std::optional<uint32> _lastStepMs;
 };
 
 class MuruEscapeTheSingularityAction : public MovementAction

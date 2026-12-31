@@ -124,7 +124,9 @@ bool HighKingMaulgarMageTankAttackKroshAction::AttackAndCast(Unit* krosh)
     if (bot->HasAura(Id(GruulSpells::SPELL_SPELL_SHIELD)))
         return false;
 
-    return botAI->CanCastSpell("fire ward", bot) && botAI->CastSpell("fire ward", bot);
+    uint32 const fireWard = AI_VALUE2(uint32, "spell id", "fire ward");
+    return !WouldSpendSpellstealReserve(bot, fireWard) && botAI->CanCastSpell(fireWard, bot) &&
+        botAI->CastSpell(fireWard, bot);
 }
 
 // The mage tank uses its tank position only if Krosh can be tanked from there without Blast Wave
@@ -464,9 +466,9 @@ bool GruulTheDragonkillerSpreadRangedAction::Execute(Event /*event*/)
             MovementPriority::MOVEMENT_COMBAT, true, backwards);
     }
 
-    constexpr float minSpreadDistance = 10.0f;
-    Player* nearestPlayer = GetNearestPlayerInRadius(bot, minSpreadDistance);
-    return nearestPlayer && FleePosition(nearestPlayer->GetPosition(), minSpreadDistance);
+    Player* nearestPlayer = GetNearestPlayerInRadius(bot, GRUUL_RANGED_SPREAD_DISTANCE);
+    return nearestPlayer &&
+        FleePosition(nearestPlayer->GetPosition(), GRUUL_RANGED_SPREAD_DISTANCE);
 }
 
 // Bots have their own Cave In avoidance because avoid aoe reacts only once a bot is already taking
@@ -485,10 +487,6 @@ bool GruulTheDragonkillerGetOutOfCaveInAction::Execute(Event /*event*/)
 // Closer members have more effect on the direction it picks.
 bool GruulTheDragonkillerShatterSpreadAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Group* group = bot->GetGroup();
     if (!group)
         return false;
@@ -533,7 +531,8 @@ bool GruulTheDragonkillerShatterSpreadAction::Execute(Event /*event*/)
 
         return MoveTo(
             MAP_GRUULS_LAIR, destination.GetPositionX(), destination.GetPositionY(),
-            bot->GetPositionZ(), false, false, false, false, priority, true, false);
+            bot->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+            true, false);
     }
 
     return false;
