@@ -27,6 +27,8 @@ bool OffensivePotionsStrategy::IsEnabledFor(Player* bot)
 
 void OffensivePotionsStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    UsePotionsStrategy::InitTriggers(triggers);
+
     triggers.push_back(new TriggerNode("offensive potion", { NextAction("offensive potion", ACTION_HIGH) }));
 }
 

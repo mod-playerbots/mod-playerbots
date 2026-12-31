@@ -78,8 +78,6 @@ public:
         creators["duel"] = &StrategyContext::duel;
         creators["start duel"] = &StrategyContext::start_duel;
         creators["kite"] = &StrategyContext::kite;
-        creators["potions"] = &StrategyContext::potions;
-        creators["offensive potions"] = &StrategyContext::offensive_potions;
         creators["react"] = &StrategyContext::react;
         creators["cast time"] = &StrategyContext::cast_time;
         creators["threat"] = &StrategyContext::threat;
@@ -144,8 +142,6 @@ private:
     static Strategy* threat(PlayerbotAI* botAI) { return new ThreatStrategy(botAI); }
     static Strategy* focus(PlayerbotAI* botAI) { return new FocusStrategy(botAI); }
     static Strategy* cast_time(PlayerbotAI* botAI) { return new CastTimeStrategy(botAI); }
-    static Strategy* potions(PlayerbotAI* botAI) { return new UsePotionsStrategy(botAI); }
-    static Strategy* offensive_potions(PlayerbotAI* botAI) { return new OffensivePotionsStrategy(botAI); }
     static Strategy* react(PlayerbotAI* botAI) { return new ReactionStrategy(botAI); }
     static Strategy* kite(PlayerbotAI* botAI) { return new KiteStrategy(botAI); }
     static Strategy* duel(PlayerbotAI* botAI) { return new DuelStrategy(botAI); }
@@ -241,6 +237,20 @@ private:
     static Strategy* dps_assist(PlayerbotAI* botAI) { return new DpsAssistStrategy(botAI); }
     static Strategy* dps_aoe(PlayerbotAI* botAI) { return new DpsAoeStrategy(botAI); }
     static Strategy* tank_assist(PlayerbotAI* botAI) { return new TankAssistStrategy(botAI); }
+};
+
+class PotionStrategyContext : public NamedObjectContext<Strategy>
+{
+public:
+    PotionStrategyContext() : NamedObjectContext<Strategy>(false, true)
+    {
+        creators["potions"] = &PotionStrategyContext::potions;
+        creators["offensive potions"] = &PotionStrategyContext::offensive_potions;
+    }
+
+private:
+    static Strategy* potions(PlayerbotAI* botAI) { return new UsePotionsStrategy(botAI); }
+    static Strategy* offensive_potions(PlayerbotAI* botAI) { return new OffensivePotionsStrategy(botAI); }
 };
 
 class QuestStrategyContext : public NamedObjectContext<Strategy>

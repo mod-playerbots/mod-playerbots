@@ -7,7 +7,7 @@
 #ifndef PLAYERBOTS_OFFENSIVEPOTIONSSTRATEGY_H
 #define PLAYERBOTS_OFFENSIVEPOTIONSSTRATEGY_H
 
-#include "Strategy.h"
+#include "UsePotionsStrategy.h"
 
 class Player;
 class PlayerbotAI;
@@ -21,10 +21,10 @@ public:
     float GetValue(Action* action) override;
 };
 
-class OffensivePotionsStrategy : public Strategy
+class OffensivePotionsStrategy : public UsePotionsStrategy
 {
 public:
-    OffensivePotionsStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
+    OffensivePotionsStrategy(PlayerbotAI* botAI) : UsePotionsStrategy(botAI) {}
 
     static bool IsEnabledFor(Player* bot);
 
