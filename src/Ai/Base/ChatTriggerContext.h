@@ -20,6 +20,7 @@ public:
         creators["open items"] = &ChatTriggerContext::open_items;
         creators["unlock items"] = &ChatTriggerContext::unlock_items;
         creators["unlock traded item"] = &ChatTriggerContext::unlock_traded_item;
+        creators["lockpick"] = &ChatTriggerContext::Lockpick;
         creators["quests"] = &ChatTriggerContext::quests;
         creators["stats"] = &ChatTriggerContext::stats;
         creators["leave"] = &ChatTriggerContext::leave;
@@ -151,6 +152,7 @@ public:
         creators["glyph equip"] = &ChatTriggerContext::glyph_equip; // Added for custom Glyphs
         creators["pet"] = &ChatTriggerContext::pet;
         creators["pet attack"] = &ChatTriggerContext::pet_attack;
+        creators["ritual of souls"] = &ChatTriggerContext::ritual_of_souls;
         creators["roll"] = &ChatTriggerContext::roll_action;
         creators["wait for attack time"] = &ChatTriggerContext::wait_for_attack_time;
         creators["focus heal"] = &ChatTriggerContext::focus_heal;
@@ -160,6 +162,7 @@ private:
     static Trigger* open_items(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "open items"); }
     static Trigger* unlock_items(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "unlock items"); }
     static Trigger* unlock_traded_item(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "unlock traded item"); }
+    static Trigger* Lockpick(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "lockpick"); }
     static Trigger* ra(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "ra"); }
     static Trigger* range(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "range"); }
     static Trigger* flag(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "flag"); }
@@ -283,6 +286,7 @@ private:
     static Trigger* glyph_equip(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "glyph equip"); } // Added for custom Glyphs
     static Trigger* pet(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "pet"); }
     static Trigger* pet_attack(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "pet attack"); }
+    static Trigger* ritual_of_souls(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "ritual of souls"); }
     static Trigger* roll_action(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "roll"); }
     static Trigger* wait_for_attack_time(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "wait for attack time"); }
     static Trigger* focus_heal(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "focus heal"); }

@@ -1884,9 +1884,8 @@ void AssignCthunSpots(Player* bot)
         if (ElapsedSinceEncounterStart(bot) < CTHUN_PULLER_BEAM_MS)
             if (Spell* beam = eye->GetCurrentSpell(CURRENT_GENERIC_SPELL))
                 if (beam->m_spellInfo->Id == Id(Aq40Spells::SPELL_EYE_BEAM))
-                    if (Unit* target = beam->m_targets.GetUnitTarget())
-                        if (target->IsPlayer())
-                            state.cthunPuller = target->GetGUID();
+                    if (Player* target = ObjectAccessor::GetPlayer(*eye, beam->m_targets.GetUnitTargetGUID()))
+                        state.cthunPuller = target->GetGUID();
     }
 
     auto role = [](Player* member)

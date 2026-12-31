@@ -10,7 +10,7 @@
 void WorldPacketTrigger::ExternalEvent(WorldPacket& revData, Player* eventOwner)
 {
     packet = revData;
-    owner = eventOwner;
+    _ownerGuid = eventOwner ? eventOwner->GetGUID() : ObjectGuid::Empty;
     triggered = true;
 }
 
@@ -19,7 +19,7 @@ Event WorldPacketTrigger::Check()
     if (!triggered)
         return Event();
 
-    return Event(getName(), packet, owner);
+    return Event(getName(), packet, _ownerGuid);
 }
 
 void WorldPacketTrigger::Reset() { triggered = false; }

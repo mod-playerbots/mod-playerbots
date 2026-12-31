@@ -184,6 +184,18 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
+class KalecgosAssistTankPullHoldIsActiveTrigger : public SunwellEncounterTrigger
+{
+public:
+    KalecgosAssistTankPullHoldIsActiveTrigger(PlayerbotAI* botAI)
+        : SunwellEncounterTrigger(
+            botAI, "kalecgos assist tank pull hold is active",
+            SwpHelpers::SwpBosses::DATA_KALECGOS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
 class KalecgosShouldManagePetAggressionTrigger : public SunwellEncounterTrigger
 {
 public:

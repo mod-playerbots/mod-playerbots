@@ -31,7 +31,7 @@ private:
     static Action* novos_positioning(PlayerbotAI* botAI) { return new NovosDefaultPositionAction(botAI); }
     static Action* novos_target_priority(PlayerbotAI* botAI) { return new NovosTargetPriorityAction(botAI); }
     static Action* slaying_strike(PlayerbotAI* botAI) { return new CastSlayingStrikeAction(botAI); }
-    static Action* taunt(PlayerbotAI* botAI) { return new CastTauntAction(botAI); }
+    static Action* taunt(PlayerbotAI* botAI) { return new CastTharonjaTauntAction(botAI); }
     static Action* bone_armor(PlayerbotAI* botAI) { return new CastBoneArmorAction(botAI); }
     static Action* touch_of_life(PlayerbotAI* botAI) { return new CastTouchOfLifeAction(botAI); }
 };

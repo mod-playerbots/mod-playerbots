@@ -26,6 +26,7 @@
 #include "DestroyItemAction.h"
 #include "DropQuestAction.h"
 #include "EmoteAction.h"
+#include "EquipAction.h"
 #include "FishingAction.h"
 #include "FollowActions.h"
 #include "FoodActions.h"
@@ -44,7 +45,13 @@
 #include "MovementActions.h"
 #include "NewRpgAction.h"
 #include "NewRpgDoGather.h"
+#include "NewRpgDoQuest.h"
+#include "NewRpgGoCamp.h"
+#include "NewRpgGoGrind.h"
 #include "NewRpgOutdoorPvP.h"
+#include "NewRpgTravelFlight.h"
+#include "NewRpgWanderNpc.h"
+#include "NewRpgWanderRandom.h"
 #include "OutfitAction.h"
 #include "PetsAction.h"
 #include "PositionAction.h"
@@ -55,6 +62,7 @@
 #include "RemoveAuraAction.h"
 #include "ResetInstancesAction.h"
 #include "RevealGatheringItemAction.h"
+#include "RitualOfSoulsActions.h"
 #include "RpgAction.h"
 #include "RpgSubActions.h"
 #include "RtiAction.h"
@@ -117,6 +125,7 @@ public:
         creators["mana potion"] = &ActionContext::mana_potion;
         creators["eat"] = &ActionContext::eat;
         creators["drink"] = &ActionContext::drink;
+        creators["load ammo"] = &ActionContext::load_ammo;
         creators["tank assist"] = &ActionContext::tank_assist;
         creators["dps assist"] = &ActionContext::dps_assist;
         creators["dps aoe"] = &ActionContext::dps_aoe;
@@ -283,6 +292,8 @@ public:
         creators["new rpg outdoor pvp"] = &ActionContext::new_rpg_outdoor_pvp;
         creators["new rpg do gather"] = &ActionContext::new_rpg_do_gather;
         creators["wait for attack keep safe distance"] = &ActionContext::wait_for_attack_keep_safe_distance;
+        creators["join ritual of souls"] = &ActionContext::join_ritual_of_souls;
+        creators["use soulwell"] = &ActionContext::use_soulwell;
     }
 
 private:
@@ -360,6 +371,7 @@ private:
     static Action* attack_rti_target(PlayerbotAI* botAI) { return new AttackRtiTargetAction(botAI); }
     static Action* tank_assist(PlayerbotAI* botAI) { return new TankAssistAction(botAI); }
     static Action* drink(PlayerbotAI* botAI) { return new DrinkAction(botAI); }
+    static Action* load_ammo(PlayerbotAI* botAI) { return new LoadAmmoAction(botAI); }
     static Action* eat(PlayerbotAI* botAI) { return new EatAction(botAI); }
     static Action* mana_potion(PlayerbotAI* botAI) { return new UseManaPotion(botAI); }
     static Action* healing_potion(PlayerbotAI* botAI) { return new UseHealingPotion(botAI); }
@@ -494,6 +506,8 @@ private:
     static Action* new_rpg_outdoor_pvp(PlayerbotAI* botAI) { return new NewRpgOutdoorPvpAction(botAI); }
     static Action* new_rpg_do_gather(PlayerbotAI* botAI) { return new NewRpgDoGatherAction(botAI); }
     static Action* wait_for_attack_keep_safe_distance(PlayerbotAI* botAI) { return new WaitForAttackKeepSafeDistanceAction(botAI); }
+    static Action* join_ritual_of_souls(PlayerbotAI* botAI) { return new JoinRitualOfSoulsAction(botAI); }
+    static Action* use_soulwell(PlayerbotAI* botAI) { return new UseSoulwellAction(botAI); }
 };
 
 #endif

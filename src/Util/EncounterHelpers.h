@@ -99,12 +99,12 @@ bool UpdateClassRoleAssignments(
     PlayerbotAI* botAI, uint32 mapId, std::initializer_list<ClassRoleSlot> slots);
 // Announces any unannounced choice once the bot is within 2D announceDistance of the boss's spawn
 // point, and forgets what was announced once it is beyond 2D rearmDistance. The announcement also
-// requires that the boss be found alive within 3D rearmDistance and the blocker not be. The
-// blocker is for a boss whose 2D area overlaps another's, such as Illidan above the Council.
+// requires that the boss be found alive within 3D rearmDistance. minAnnounceZ is for a boss above
+// an area the raid visits earlier, such as Illidan above the Council. It doesn't affect the rearm.
 bool UpdateClassRoleAnnouncement(
     PlayerbotAI* botAI, uint32 bossEntry, Position const& bossSpawn, float announceDistance,
     float rearmDistance, std::initializer_list<ClassRoleSlot> slots,
-    std::optional<uint32> blockerEntry = std::nullopt);
+    std::optional<float> minAnnounceZ = std::nullopt);
 // Null if nobody has the role, or its player is dead or not in the bot's instance.
 Player* GetClassRolePlayer(Player* bot, ClassRoleAssignment const& assignment);
 // Unlike GetClassRolePlayer, returns the GUID even while the player is dead or out of the instance.
