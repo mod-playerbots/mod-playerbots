@@ -212,6 +212,8 @@ private:
     void CancelAuras();
     bool IsDesiredReplacement(Item* item);
     void InitOffensivePotions();
+    // Returns false if a bot of this level must not get the potion.
+    bool StockPotion(uint32 itemId);
     void InitInventory();
     void InitInventoryTrade();
     void InitInventoryEquip();

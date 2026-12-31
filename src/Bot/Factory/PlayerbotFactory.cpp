@@ -4351,6 +4351,9 @@ void PlayerbotFactory::InitPotions()
     }
 
     InitOffensivePotions();
+
+    if (PlayerbotAI::IsTank(bot))
+        StockPotion(ITEM_INDESTRUCTIBLE_POTION);
 }
 
 void PlayerbotFactory::InitOffensivePotions()
@@ -4362,21 +4365,27 @@ void PlayerbotFactory::InitOffensivePotions()
     {
         for (uint32 itemId : RandomItemMgr::GetOffensivePotions(bot, hasBloodlust))
         {
-            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
-            if (!RandomItemMgr::IsValidItem(proto) || proto->RequiredLevel > level ||
-                !RandomItemMgr::IsAllowedForLevelExpansion(itemId, level))
-                continue;
-
-            if (bot->HasItemCount(itemId))
+            if (StockPotion(itemId))
                 break;
-
-            uint32 const maxCount = proto->GetMaxStackSize();
-            if (Item* newItem = StoreNewItemInInventorySlot(bot, itemId, urand(maxCount / 2, maxCount)))
-                newItem->AddToUpdateQueueOf(bot);
-
-            break;
         }
     }
+}
+
+bool PlayerbotFactory::StockPotion(uint32 itemId)
+{
+    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+    if (!RandomItemMgr::IsValidItem(proto) || proto->RequiredLevel > level ||
+        !RandomItemMgr::IsAllowedForLevelExpansion(itemId, level))
+        return false;
+
+    if (bot->HasItemCount(itemId))
+        return true;
+
+    uint32 const maxCount = proto->GetMaxStackSize();
+    if (Item* newItem = StoreNewItemInInventorySlot(bot, itemId, urand(maxCount / 2, maxCount)))
+        newItem->AddToUpdateQueueOf(bot);
+
+    return true;
 }
 
 std::vector<uint32> PlayerbotFactory::GetCurrentGemsCount()

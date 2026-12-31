@@ -50,6 +50,8 @@ enum OffensivePotionId
     ITEM_POTION_OF_WILD_MAGIC = 40212
 };
 
+constexpr uint32 ITEM_INDESTRUCTIBLE_POTION = 40093;
+
 struct WeightScaleInfo
 {
     uint32 id;

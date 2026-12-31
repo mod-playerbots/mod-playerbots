@@ -111,6 +111,9 @@ ItemUsage ItemUsageValue::Calculate()
             return ITEM_USAGE_KEEP;
     }
 
+    if (itemId == ITEM_INDESTRUCTIBLE_POTION && PlayerbotAI::IsTank(bot))
+        return ITEM_USAGE_KEEP;
+
     if (bot->GetGuildId() && GuildTaskMgr::instance().IsGuildTaskItem(itemId, bot->GetGuildId()))
         return ITEM_USAGE_GUILD_TASK;
 
