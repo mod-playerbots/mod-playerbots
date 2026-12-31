@@ -198,13 +198,20 @@ bool HasCreatureSpawnRow(uint32 entry)
     return spawnedEntries.find(entry) != spawnedEntries.end();
 }
 
-// The premade build at the nearest level at or above the given level. Empty if there is none.
+// The premade build at the nearest level at or above the given level. If there is none, the build at the
+// nearest level below it. Empty if the spec has no builds.
 std::vector<std::vector<uint32>> const& TargetSpecLinkOrder(uint8 cls, uint32 specNo, uint32 level)
 {
     auto const& builds = sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specNo];
     level = std::min<uint32>(level, DEFAULT_MAX_LEVEL);
-    while (level < DEFAULT_MAX_LEVEL && builds[level].empty())
-        ++level;
+    for (uint32 higher = level; higher <= DEFAULT_MAX_LEVEL; ++higher)
+    {
+        if (!builds[higher].empty())
+            return builds[higher];
+    }
+
+    while (level > 1 && builds[level].empty())
+        --level;
 
     return builds[level];
 }
@@ -991,12 +998,8 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
-        std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
-        bool const keepsTalents = tabs[0] + tabs[1] + tabs[2] != 0;
         uint32 specIndex = InitTalentsTree();
-        // Below Cat Form only the saved spec tells a cat from a bear, so it must stay with the talents.
-        if (bot->getClass() != CLASS_DRUID || !keepsTalents)
-            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
+        sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
     }
     if (botAI)
     {
@@ -1153,6 +1156,9 @@ void PlayerbotFactory::Randomize(bool incremental)
     {
         bot->RemovePet(nullptr, PET_SAVE_AS_CURRENT, true);
         bot->RemovePet(nullptr, PET_SAVE_NOT_IN_SLOT, true);
+        // InitPet keeps a dismissed hunter pet, but a full randomize replaces it.
+        if (bot->GetPetStable() && bot->GetPetStable()->GetUnslottedHunterPet())
+            bot->GetPetStable()->UnslottedPets.clear();
         // bot->SaveToDB(false, false);
     }
     if (bot->GetLevel() >= 10)
@@ -1587,7 +1593,9 @@ void PlayerbotFactory::InitPet()
 {
     Pet* pet = bot->GetPet();
 
-    if (!pet && bot->GetPetStable() && bot->GetPetStable()->CurrentPet)
+    // A talent reset dismisses the pet. A new pet deletes the dismissed pet from the database.
+    PetStable const* petStable = bot->GetPetStable();
+    if (!pet && petStable && (petStable->CurrentPet || petStable->GetUnslottedHunterPet()))
         return;
 
     if (!pet)
@@ -1652,13 +1660,6 @@ void PlayerbotFactory::InitPet()
                 bot->RemovePet(nullptr, PET_SAVE_AS_CURRENT);
                 bot->RemovePet(nullptr, PET_SAVE_NOT_IN_SLOT);
             }
-            if (bot->GetPetStable() && bot->GetPetStable()->GetUnslottedHunterPet())
-            {
-                bot->GetPetStable()->UnslottedPets.clear();
-                bot->RemovePet(nullptr, PET_SAVE_AS_CURRENT);
-                bot->RemovePet(nullptr, PET_SAVE_NOT_IN_SLOT);
-            }
-            // }
             pet = bot->CreateTamedPetFrom(co->Entry, 0);
             if (!pet)
             {
@@ -1855,6 +1856,9 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
     }
     else
     {
+        // The old talents can belong to a different spec than the one selected here.
+        reset = true;
+
         uint32 pointSum = 0;
         for (int i = 0; i < MAX_SPECNO; i++)
         {
