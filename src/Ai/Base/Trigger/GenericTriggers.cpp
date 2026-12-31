@@ -10,13 +10,13 @@
 #include "GenericBuffUtils.h"
 #include "ItemVisitors.h"
 #include "LastSpellCastValue.h"
-#include "LiquidUtils.h"
 #include "ObjectGuid.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "ServerFacade.h"
 #include "SharedDefines.h"
 #include "TargetValue.h"
 #include "TemporarySummon.h"
@@ -623,7 +623,10 @@ bool NewPlayerNearbyTrigger::IsActive() { return AI_VALUE(ObjectGuid, "new playe
 
 bool CollisionTrigger::IsActive() { return AI_VALUE2(bool, "collision", "self target"); }
 
-bool HarmfulLiquidTrigger::IsActive() { return bot->IsAlive() && ai::liquid::IsHarmful(bot->GetLiquidData()); }
+bool HarmfulLiquidTrigger::IsActive()
+{
+    return bot->IsAlive() && ServerFacade::instance().IsHarmfulLiquid(bot->GetLiquidData());
+}
 
 bool ReturnToStayPositionTrigger::IsActive()
 {

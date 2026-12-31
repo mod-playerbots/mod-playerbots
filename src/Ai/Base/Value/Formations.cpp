@@ -7,7 +7,6 @@
 #include "Formations.h"
 #include "Arrow.h"
 #include "Event.h"
-#include "LiquidUtils.h"
 #include "Map.h"
 #include "PlayerbotRepository.h"
 #include "Playerbots.h"
@@ -57,7 +56,7 @@ WorldLocation MoveAheadFormation::GetLocation()
         return spot;
 
     // If the spot is in harmful liquid and the master is not, use the position of the master. It is safe.
-    if (!ai::liquid::IsHarmful(master->GetLiquidData()) && IsInHarmfulLiquid(spot))
+    if (!ServerFacade::instance().IsHarmfulLiquid(master->GetLiquidData()) && IsInHarmfulLiquid(spot))
         return WorldLocation(master->GetMapId(), master->GetPositionX(), master->GetPositionY(),
                              master->GetPositionZ());
 
@@ -113,7 +112,8 @@ bool MoveAheadFormation::IsInHarmfulLiquid(WorldLocation const& spot)
         _checkedSpot = spot;
         _checkedMs = getMSTime();
         _checkedSpotHarmful =
-            ai::liquid::IsHarmfulAt(bot, spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ());
+            ServerFacade::instance().IsHarmfulLiquidAt(bot, spot.GetPositionX(), spot.GetPositionY(),
+                                                       spot.GetPositionZ());
     }
 
     return _checkedSpotHarmful;

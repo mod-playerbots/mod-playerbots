@@ -24,7 +24,6 @@
 #include "GameObject.h"
 #include "GameObjectModel.h"
 #include "LastMovementValue.h"
-#include "LiquidUtils.h"
 #include "LootObjectStack.h"
 #include "Map.h"
 #include "ModelIgnoreFlags.h"
@@ -2599,7 +2598,8 @@ bool MoveOutOfHarmfulLiquidAction::isUseful()
     if (_lastFailedMs && GetMSTimeDiffToNow(_lastFailedMs) < SEARCH_RETRY_MS)
         return false;
 
-    return ai::liquid::IsHarmful(bot->GetLiquidData()) && !IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED);
+    return ServerFacade::instance().IsHarmfulLiquid(bot->GetLiquidData()) &&
+           !IsWaitingForLastMove(MovementPriority::MOVEMENT_FORCED);
 }
 
 bool MoveOutOfHarmfulLiquidAction::isPossible()
@@ -2650,6 +2650,8 @@ bool MoveOutOfHarmfulLiquidAction::FindDryGround()
                                                          20.0f, 25.0f, 30.0f, 40.0f, 50.0f, 60.0f};
     constexpr uint32 DIRECTIONS = 16;
     constexpr float MAX_FLOOR_STEP = 5.0f;
+    // The core searches for navmesh in this distance from the start of a path.
+    constexpr float MAX_NAVMESH_OFFSET = 3.0f;
 
     Map* map = bot->GetMap();
     if (!map)
@@ -2657,7 +2659,8 @@ bool MoveOutOfHarmfulLiquidAction::FindDryGround()
 
     float const botX = bot->GetPositionX();
     float const botY = bot->GetPositionY();
-    float const botZ = bot->GetPositionZ();
+    // A bot that falls into the liquid goes to the bottom. The shore can be far above the bottom.
+    float const surfaceZ = std::max(bot->GetPositionZ(), bot->GetLiquidData().Level);
 
     // In each ring, try the points in the direction of the master first. The bot goes there next.
     float startAngle = bot->GetOrientation() + static_cast<float>(M_PI);
@@ -2667,10 +2670,11 @@ bool MoveOutOfHarmfulLiquidAction::FindDryGround()
             startAngle = bot->GetAngle(master);
     }
 
+    bool found = false;
     float const angleStep = 2.0f * static_cast<float>(M_PI) / DIRECTIONS;
     for (float const radius : RING_RADII)
     {
-        // Refuse a floor more than 45 degrees or 5 yd above or below the bot, for example a ledge or a cliff.
+        // Refuse a floor more than 45 degrees or 5 yd above or below the surface, for example a ledge or a cliff.
         float const maxStep = std::min(radius, MAX_FLOOR_STEP);
         for (uint32 i = 0; i < DIRECTIONS; ++i)
         {
@@ -2681,22 +2685,33 @@ bool MoveOutOfHarmfulLiquidAction::FindDryGround()
             float const pointY = botY + std::sin(angle) * radius;
 
             float const floorZ =
-                map->GetHeight(bot->GetPhaseMask(), pointX, pointY, botZ + maxStep, true, 2 * MAX_FLOOR_STEP);
-            if (floorZ <= INVALID_HEIGHT || std::abs(floorZ - botZ) > maxStep)
+                map->GetHeight(bot->GetPhaseMask(), pointX, pointY, surfaceZ + maxStep, true, 2 * MAX_FLOOR_STEP);
+            if (floorZ <= INVALID_HEIGHT || std::abs(floorZ - surfaceZ) > maxStep)
                 continue;
 
-            if (ai::liquid::IsHarmfulAt(bot, pointX, pointY, floorZ))
+            if (ServerFacade::instance().IsHarmfulLiquidAt(bot, pointX, pointY, floorZ))
                 continue;
 
             if (!bot->IsWithinLOS(pointX, pointY, floorZ))
                 continue;
 
-            _dryGround.Relocate(pointX, pointY, floorZ);
-            return true;
+            // Follow does not move a bot that has no navmesh near it. Use such a point only if there is no other.
+            float horizontal = 0.0f;
+            float vertical = 0.0f;
+            bool const hasNavMesh =
+                WorldPosition(bot->GetMapId(), pointX, pointY, floorZ).GetNavMeshOffset(bot, horizontal, vertical) &&
+                horizontal <= MAX_NAVMESH_OFFSET && std::abs(vertical) <= MAX_FLOOR_STEP;
+            if (hasNavMesh || !found)
+                _dryGround.Relocate(pointX, pointY, floorZ);
+
+            if (hasNavMesh)
+                return true;
+
+            found = true;
         }
     }
 
-    return false;
+    return found;
 }
 
 bool MoveRandomAction::Execute(Event /*event*/)
