@@ -9,6 +9,8 @@
 #include "DBCStores.h"
 #include "ItemTemplate.h"
 #include "Playerbots.h"
+#include <algorithm>
+#include <iterator>
 
 std::unordered_set<uint32> RandomItemMgr::itemCache;
 
@@ -979,31 +981,47 @@ uint32 RandomItemMgr::GetAmmo(uint32 level, uint32 subClass) const
 
 bool RandomItemMgr::IsAllowedForLevelExpansion(uint32 itemId, uint32 level)
 {
-    if (!sPlayerbotAIConfig.LimitGearExpansion)
+    if (!sPlayerbotAIConfig.LimitGearExpansion || level > 70)
         return true;
 
     static constexpr uint32 EXPANSION_ITEM_ID_TBC   = 23728; // approx. first item in TBC content (patch 2.0)
     static constexpr uint32 EXPANSION_ITEM_ID_WOTLK = 35570; // approx. first item in WotLK content (patch 3.0)
-    uint32 const maxEntryId = level <= 60 ? EXPANSION_ITEM_ID_TBC :
-                              level <= 70 ? EXPANSION_ITEM_ID_WOTLK :
-                              std::numeric_limits<uint32>::max();
+    if (itemId >= (level <= 60 ? EXPANSION_ITEM_ID_TBC : EXPANSION_ITEM_ID_WOTLK))
+        return false;
 
-    return itemId < maxEntryId;
+    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+    if (!proto || !proto->IsPotion())
+        return true;
+
+    // Many TBC potions and the Runic potions have ids below these limits, but higher item levels than older potions.
+    static constexpr uint32 MAX_POTION_ITEM_LEVEL_CLASSIC = 60;
+    static constexpr uint32 MAX_POTION_ITEM_LEVEL_TBC     = 75;
+
+    return proto->ItemLevel <= (level <= 60 ? MAX_POTION_ITEM_LEVEL_CLASSIC : MAX_POTION_ITEM_LEVEL_TBC);
 }
 
 uint32 RandomItemMgr::GetRandomPotion(uint32 level, uint32 effect) const
 {
-    level = NormalizeLevel(level);
+    // At the last levels of an expansion, the cache can hold only potions of the next one.
+    // Then the bot gets a potion of a lower level.
+    for (uint32 potionLevel = NormalizeLevel(level); potionLevel > 0; --potionLevel)
+    {
+        auto const levelItr = potionCache.find(potionLevel);
+        if (levelItr == potionCache.end())
+            continue;
 
-    auto const levelItr = potionCache.find(level);
-    if (levelItr == potionCache.end())
-        return 0;
+        auto const effectItr = levelItr->second.find(effect);
+        if (effectItr == levelItr->second.end())
+            continue;
 
-    auto const effectItr = levelItr->second.find(effect);
-    if (effectItr == levelItr->second.end() || effectItr->second.empty())
-        return 0;
+        RandomItemList allowed;
+        std::copy_if(effectItr->second.begin(), effectItr->second.end(), std::back_inserter(allowed),
+                     [level](uint32 itemId) { return IsAllowedForLevelExpansion(itemId, level); });
+        if (!allowed.empty())
+            return Acore::Containers::SelectRandomContainerElement(allowed);
+    }
 
-    return Acore::Containers::SelectRandomContainerElement(effectItr->second);
+    return 0;
 }
 
 std::vector<uint32> const& RandomItemMgr::GetOffensivePotions(Player* bot, bool hasBloodlust)
