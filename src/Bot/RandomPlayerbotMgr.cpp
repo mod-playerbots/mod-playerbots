@@ -2229,18 +2229,18 @@ void RandomPlayerbotMgr::Randomize(Player* bot)
 
     if (bot->GetLevel() < 3 || (bot->GetLevel() < 56 && bot->getClass() == CLASS_DEATH_KNIGHT))
     {
-        RandomizeFirst(bot);
+        RandomizeFirst(bot, RandomizeMode::FollowConfig);
     }
     else if (bot->GetLevel() < sPlayerbotAIConfig.RandomBotMaxLevel || !sPlayerbotAIConfig.DowngradeMaxLevelBot)
     {
         uint8 level = bot->GetLevel();
         PlayerbotFactory factory(bot, level);
-        factory.Randomize(true);
+        factory.Randomize(RandomizeMode::Incremental);
         // IncreaseLevel(bot);
     }
     else
     {
-        RandomizeFirst(bot);
+        RandomizeFirst(bot, RandomizeMode::FollowConfig);
     }
 }
 
@@ -2260,14 +2260,14 @@ void RandomPlayerbotMgr::IncreaseLevel(Player* bot)
     if (lastLevel != level)
     {
         PlayerbotFactory factory(bot, level);
-        factory.Randomize(true);
+        factory.Randomize(RandomizeMode::Incremental);
     }
 
     if (pmo)
         pmo->finish();
 }
 
-void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
+void RandomPlayerbotMgr::RandomizeFirst(Player* bot, RandomizeMode mode)
 {
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
@@ -2328,7 +2328,7 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
 
     SetValue(bot, "level", level);
     PlayerbotFactory factory(bot, level);
-    factory.Randomize(false);
+    factory.Randomize(mode);
 
     uint32 randomTime =
         urand(sPlayerbotAIConfig.MinRandomBotRandomizeTime, sPlayerbotAIConfig.MaxRandomBotRandomizeTime);
@@ -2351,6 +2351,8 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
     RandomTeleportForLevel(bot);
 }
 
+void RandomPlayerbotMgr::Reroll(Player* bot) { RandomizeFirst(bot, RandomizeMode::FullReroll); }
+
 void RandomPlayerbotMgr::RandomizeMin(Player* bot)
 {
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
@@ -2361,7 +2363,7 @@ void RandomPlayerbotMgr::RandomizeMin(Player* bot)
     uint32 level = sPlayerbotAIConfig.RandomBotMinLevel;
     SetValue(bot, "level", level);
     PlayerbotFactory factory(bot, level);
-    factory.Randomize(false);
+    factory.Randomize(RandomizeMode::FollowConfig);
 
     uint32 randomTime =
         urand(sPlayerbotAIConfig.MinRandomBotRandomizeTime, sPlayerbotAIConfig.MaxRandomBotRandomizeTime);
@@ -2792,7 +2794,7 @@ bool RandomPlayerbotMgr::HandlePlayerbotConsoleCommand(ChatHandler* /*handler*/,
 
     std::map<std::string, ConsoleCommandHandler> handlers;
     // handlers["initmin"] = &RandomPlayerbotMgr::RandomizeMin;
-    handlers["init"] = &RandomPlayerbotMgr::RandomizeFirst;
+    handlers["init"] = &RandomPlayerbotMgr::Reroll;
     handlers["clear"] = &RandomPlayerbotMgr::Clear;
     handlers["levelup"] = handlers["level"] = &RandomPlayerbotMgr::IncreaseLevel;
     handlers["refresh"] = &RandomPlayerbotMgr::Refresh;

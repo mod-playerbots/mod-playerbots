@@ -840,8 +840,14 @@ void PlayerbotFactory::Prepare()
     }
 }
 
-void PlayerbotFactory::Randomize(bool incremental)
+void PlayerbotFactory::Randomize(RandomizeMode mode)
 {
+    bool const incremental = mode == RandomizeMode::Incremental;
+    bool const persists =
+        sPlayerbotAIConfig.EquipAndSpecPersistence && level >= uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel);
+    bool const keepsItems = persists && mode != RandomizeMode::FullReroll;
+    bool const keepsSpec = keepsItems || mode == RandomizeMode::KeepSpec;
+
     // if (sPlayerbotAIConfig.DisableRandomLevels)
     //     return;
 
@@ -849,15 +855,14 @@ void PlayerbotFactory::Randomize(bool incremental)
              bot->GetName().c_str(), level, bot->getClass());
     // LOG_DEBUG("playerbots", "Preparing to {} randomize...", (incremental ? "incremental" : "full"));
     uint32 oldLevel = bot->GetLevel();
+    // A lower level can reset the talents, so read the spec first.
+    uint32 const keptSpecNo = mode == RandomizeMode::KeepSpec ? GetCurrentSpecNo() : 0;
     Prepare();
     LOG_DEBUG("playerbots", "Resetting player...");
     PerfMonitorOperation* pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reset");
 
-    if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
-        level < uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel))
-    {
+    if (!keepsSpec)
         bot->resetTalents(true);
-    }
 
     if (!incremental)
     {
@@ -865,11 +870,8 @@ void PlayerbotFactory::Randomize(bool incremental)
         ClearSpells();
         ResetQuests();
 
-        if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
-            level < uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel) || level < oldLevel)
-        {
+        if (!keepsItems || level < oldLevel)
             ClearAllItems();
-        }
     }
     ClearInventory();
     bot->GetSpellHistory()->ResetAllCooldowns();
@@ -921,11 +923,10 @@ void PlayerbotFactory::Randomize(bool incremental)
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Talents");
     LOG_DEBUG("playerbots", "Initializing talents...");
     RestoreTalents();
-    if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
-        bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
-    {
+    if (mode == RandomizeMode::KeepSpec)
+        KeepSpec(keptSpecNo);
+    else if (!incremental || !persists)
         InitTalentsTree();
-    }
     if (botAI)
     {
         PlayerbotRepository::instance().Reset(botAI);
@@ -968,8 +969,7 @@ void PlayerbotFactory::Randomize(bool incremental)
 
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Equip");
     LOG_DEBUG("playerbots", "Initializing equipmemt...");
-    if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
-        bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
+    if (!incremental || !persists)
     {
         InitEquipment(incremental, incremental ? false : sPlayerbotAIConfig.TwoRoundsGearInit);
     }
@@ -1747,6 +1747,51 @@ void PlayerbotFactory::RestoreTalents()
     }
 }
 
+uint32 PlayerbotFactory::GetCurrentSpecTab()
+{
+    uint8 cls = bot->getClass();
+    uint32 specTab = AiFactory::GetPlayerSpecTab(bot);
+    /// @todo: fix cat druid hardcode
+    if (cls == CLASS_DRUID && specTab == DRUID_TAB_FERAL &&
+        (bot->GetLevel() >= 20 || AiFactory::IsCatWithoutCatForm(bot)))
+    {
+        bool isCat = !bot->HasAura(SPELL_DRUID_THICK_HIDE);
+        if (!isCat && bot->GetLevel() == 20)
+        {
+            uint32 bearP = sPlayerbotAIConfig.RandomClassSpecProb[cls][1];
+            uint32 catP = sPlayerbotAIConfig.RandomClassSpecProb[cls][3];
+            if (urand(1, bearP + catP) <= catP)
+                isCat = true;
+        }
+        if (isCat)
+            specTab = 3;
+    }
+    return specTab;
+}
+
+uint32 PlayerbotFactory::GetCurrentSpecNo()
+{
+    uint32 const saved = sRandomPlayerbotMgr.GetValue(bot->GetGUID().GetCounter(), "specNo");
+    if (saved && saved <= MAX_SPECNO)
+        return saved;
+
+    std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
+    if (tabs[0] + tabs[1] + tabs[2] == 0)
+        return 0;
+
+    return sPlayerbotAIConfig.RandomClassSpecIndex[bot->getClass()][GetCurrentSpecTab()] + 1;
+}
+
+void PlayerbotFactory::KeepSpec(uint32 specNo)
+{
+    std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
+    if (specNo && tabs[0] + tabs[1] + tabs[2] == 0)
+        InitTalentsBySpecNo(bot, specNo - 1, false);
+
+    if (!specNo || bot->GetFreeTalentPoints())
+        InitTalentsTree(true);
+}
+
 void PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_template /*true*/, bool reset /*false*/)
 {
     uint32 specTab;
@@ -1756,24 +1801,7 @@ void PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_templa
     if (increment && total_tabs != 0)
     {
         /// @todo: match current talent with template
-        specTab = AiFactory::GetPlayerSpecTab(bot);
-        /// @todo: fix cat druid hardcode
-        if (bot->getClass() == CLASS_DRUID && specTab == DRUID_TAB_FERAL &&
-            (bot->GetLevel() >= 20 || AiFactory::IsCatWithoutCatForm(bot)))
-        {
-            bool isCat = !bot->HasAura(SPELL_DRUID_THICK_HIDE);
-            if (!isCat && bot->GetLevel() == 20)
-            {
-                uint32 bearP = sPlayerbotAIConfig.RandomClassSpecProb[cls][1];
-                uint32 catP = sPlayerbotAIConfig.RandomClassSpecProb[cls][3];
-                if (urand(1, bearP + catP) <= catP)
-                    isCat = true;
-            }
-            if (isCat)
-            {
-                specTab = 3;
-            }
-        }
+        specTab = GetCurrentSpecTab();
     }
     else
     {

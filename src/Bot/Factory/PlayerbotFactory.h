@@ -54,6 +54,18 @@ enum spec : uint8
     ROLE_CDPS   = 3
 };*/
 
+enum class RandomizeMode : uint8
+{
+    // The bot gets a new spec and new items. This mode ignores EquipAndSpecPersistence.
+    FullReroll,
+    // The bot keeps its spec. EquipAndSpecPersistence controls the items.
+    KeepSpec,
+    // EquipAndSpecPersistence controls the spec and the items.
+    FollowConfig,
+    // This mode is the same as FollowConfig, but the bot also keeps its spells, skills, quests and pet.
+    Incremental
+};
+
 class PlayerbotFactory
 {
 public:
@@ -62,7 +74,7 @@ public:
     static ObjectGuid GetRandomBot();
     static void Init();
     void Refresh();
-    void Randomize(bool incremental);
+    void Randomize(RandomizeMode mode);
     static std::list<uint32> classQuestIds;
     void ClearEverything();
     void InitSkills();
@@ -194,6 +206,9 @@ private:
     void ClearSpells();
     void ClearSkills();
     void RestoreTalents();
+    uint32 GetCurrentSpecTab();
+    uint32 GetCurrentSpecNo();
+    void KeepSpec(uint32 specNo);
     void InitTalents(uint32 specNo);
     void InitTalentsByTemplate(uint32 specNo);
     void InitQuests(std::list<uint32>& questMap, bool withRewardItem = true);

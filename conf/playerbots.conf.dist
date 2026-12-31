@@ -1164,6 +1164,8 @@ Playerbots.AutoUpgradeEquip = 1
 
 # Enable/disable which (if any) randombots preserve their current equipment and spec during login
 # and periodic randomization (i.e., persistence).
+# The "init=", "initself" and "rndbot init" commands ignore this setting. They always give a new spec and new items.
+# An addclass bot that changes level to match its master at login always keeps its spec.
 # Default: 1 (enabled)
 Playerbots.EquipAndSpecPersistence = 1
 

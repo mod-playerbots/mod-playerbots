@@ -344,7 +344,7 @@ void RandomBotLevelMgr::AdjustBotToRange(Player* bot, int targetRangeIndex, Team
     }
 
     PlayerbotFactory newFactory(bot, newLevel);
-    newFactory.Randomize(false);
+    newFactory.Randomize(RandomizeMode::FollowConfig);
 
     // Force reset talents if equipment and spec persistence is enabled and the bot rolled to max
     // level. This works around an issue with how randomization interacts with equipment/spec
@@ -839,7 +839,7 @@ void RandomBotLevelMgr::ResetBot(Player* player, uint8 currentLevel)
         player->Dismount();
 
     PlayerbotFactory newFactory(player, levelToResetTo);
-    newFactory.Randomize(false);
+    newFactory.Randomize(RandomizeMode::FollowConfig);
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
     LOG_DEBUG("playerbots", "[RandomBotLevelMgr] ResetBot: Bot '{}' - {} at level {} was reset to level {}.",
@@ -862,7 +862,7 @@ void RandomBotLevelMgr::SkipBotLevel(Player* player, uint8 currentLevel)
         player->Dismount();
 
     PlayerbotFactory newFactory(player, levelToSkipTo);
-    newFactory.Randomize(false);
+    newFactory.Randomize(RandomizeMode::FollowConfig);
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
     LOG_DEBUG("playerbots", "[RandomBotLevelMgr] SkipBotLevel: Bot '{}' - {} at level {} was skipped to level {}.",
