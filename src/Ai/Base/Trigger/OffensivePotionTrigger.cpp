@@ -6,13 +6,12 @@
 
 #include "OffensivePotionTrigger.h"
 #include "Creature.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 
 bool OffensivePotionTrigger::IsActive()
 {
     // HasCooldown does not show a potion that the bot drank in this fight, but GetLastPotionId does.
-    if (!sPlayerbotAIConfig.OffensivePotions || !bot->IsInCombat() || bot->GetLastPotionId())
+    if (!bot->IsInCombat() || bot->GetLastPotionId())
         return false;
 
     // The core ignores item use, without an error, while the bot controls a vehicle.
@@ -21,6 +20,5 @@ bool OffensivePotionTrigger::IsActive()
 
     Unit* target = AI_VALUE(Unit*, "current target");
     Creature* creature = target ? target->ToCreature() : nullptr;
-    return creature && (creature->IsDungeonBoss() || creature->isWorldBoss()) && creature->IsInCombat() &&
-           PlayerbotAI::IsDps(bot);
+    return creature && (creature->IsDungeonBoss() || creature->isWorldBoss());
 }

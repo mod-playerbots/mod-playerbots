@@ -1006,6 +1006,38 @@ uint32 RandomItemMgr::GetRandomPotion(uint32 level, uint32 effect) const
     return Acore::Containers::SelectRandomContainerElement(effectItr->second);
 }
 
+std::vector<uint32> const& RandomItemMgr::GetOffensivePotions(Player* bot, bool hasBloodlust)
+{
+    static std::vector<uint32> const hasteOnly = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+    static std::vector<uint32> const hasteFirst = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION, ITEM_POTION_OF_WILD_MAGIC,
+                                                   ITEM_DESTRUCTION_POTION};
+    static std::vector<uint32> const spellPowerFirst = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
+                                                        ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+
+    // Bloodlust brings the main spell of these specs near its shortest cast time, so more haste adds little damage.
+    uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
+    bool wastesHasteInBloodlust = false;
+    switch (bot->getClass())
+    {
+        case CLASS_MAGE:
+            wastesHasteInBloodlust = tab != MAGE_TAB_FIRE;
+            break;
+        case CLASS_SHAMAN:
+            wastesHasteInBloodlust = tab == SHAMAN_TAB_ELEMENTAL;
+            break;
+        case CLASS_WARLOCK:
+            wastesHasteInBloodlust = tab == WARLOCK_TAB_DESTRUCTION;
+            break;
+        default:
+            break;
+    }
+
+    if (!wastesHasteInBloodlust)
+        return hasteOnly;
+
+    return hasBloodlust ? spellPowerFirst : hasteFirst;
+}
+
 uint32 RandomItemMgr::GetRandomFood(uint32 level, uint32 category) const
 {
     level = NormalizeLevel(level);

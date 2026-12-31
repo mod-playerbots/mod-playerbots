@@ -15,6 +15,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "RandomItemMgr.h"
 #include "ServerFacade.h"
 
 namespace
@@ -44,9 +45,38 @@ bool CanUseOnTheMove(ItemTemplate const* proto)
     return hasSpell;
 }
 
-Item* FindOffensivePotion(Player* bot)
+constexpr uint32 SPELL_BLOODLUST = 2825;
+constexpr uint32 SPELL_HEROISM = 32182;
+constexpr uint32 SPELL_EXHAUSTION = 57723;
+constexpr uint32 SPELL_SATED = 57724;
+
+bool HasBloodlust(Player* bot) { return bot->HasAura(SPELL_BLOODLUST) || bot->HasAura(SPELL_HEROISM); }
+
+bool CanGetBloodlust(Player* bot)
 {
-    for (uint32 itemId : GetOffensivePotionLadder(bot))
+    Group* group = bot->GetGroup();
+    if (!group || bot->HasAura(SPELL_EXHAUSTION) || bot->HasAura(SPELL_SATED))
+        return false;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || !member->IsAlive() || !member->IsInMap(bot))
+            continue;
+
+        for (uint32 spellId : {SPELL_BLOODLUST, SPELL_HEROISM})
+        {
+            if (member->HasSpell(spellId) && !member->GetSpellHistory()->HasCooldown(spellId))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+Item* FindOffensivePotion(Player* bot, bool hasBloodlust)
+{
+    for (uint32 itemId : RandomItemMgr::GetOffensivePotions(bot, hasBloodlust))
     {
         Item* potion = bot->GetItemByEntry(itemId);
         if (potion && bot->CanUseItem(potion) == EQUIP_ERR_OK)
@@ -66,12 +96,6 @@ bool IsFightingBoss(Player* bot)
     }
 
     return false;
-}
-
-bool SavesPotionForDamage(Player* bot)
-{
-    return sPlayerbotAIConfig.OffensivePotions && PlayerbotAI::IsDps(bot) && IsFightingBoss(bot) &&
-           FindOffensivePotion(bot);
 }
 }  // namespace
 
@@ -595,24 +619,40 @@ bool UseSpellItemAction::isUseful() { return AI_VALUE2(bool, "spell cast useful"
 
 bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId(); }
 
-bool UseManaPotion::isUseful()
-{
-    return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId() && !SavesPotionForDamage(bot);
-}
+bool UseManaPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId(); }
 
 bool UseOffensivePotion::Execute(Event /*event*/)
 {
-    Item* potion = FindOffensivePotion(bot);
-    return potion && UseItemAuto(potion);
+    Item* potion = FindOffensivePotion(bot, HasBloodlust(bot));
+    return potion && !IsWaitingForBloodlust(potion) && UseItemAuto(potion);
 }
 
-bool UseOffensivePotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseOffensivePotion::isUseful()
+{
+    return PlayerbotAI::IsDps(bot) && !bot->GetLastPotionId() && IsFightingBoss(bot);
+}
 
 bool UseOffensivePotion::isPossible()
 {
-    Item* potion = FindOffensivePotion(bot);
+    Item* potion = FindOffensivePotion(bot, HasBloodlust(bot));
     return potion &&
            !bot->GetSpellHistory()->HasCooldown(potion->GetTemplate()->Spells[0].SpellId, potion->GetEntry());
+}
+
+// A potion is instant, but the shaman first completes its current cast. Thus Bloodlust often comes a moment later.
+bool UseOffensivePotion::IsWaitingForBloodlust(Item* potion)
+{
+    static constexpr uint32 WAIT_MS = 3 * IN_MILLISECONDS;
+    static constexpr uint32 WAIT_RESET_MS = 10 * IN_MILLISECONDS;
+
+    if (potion == FindOffensivePotion(bot, true) || !CanGetBloodlust(bot))
+        return false;
+
+    uint32 const now = getMSTime();
+    if (!_bloodlustWaitStart || getMSTimeDiff(_bloodlustWaitStart, now) > WAIT_RESET_MS)
+        _bloodlustWaitStart = now;
+
+    return getMSTimeDiff(_bloodlustWaitStart, now) < WAIT_MS;
 }
 
 bool UseHearthStone::Execute(Event event)

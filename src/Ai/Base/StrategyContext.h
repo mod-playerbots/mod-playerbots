@@ -37,6 +37,7 @@
 #include "NamedObjectContext.h"
 #include "NewRpgStrategy.h"
 #include "NonCombatStrategy.h"
+#include "OffensivePotionsStrategy.h"
 #include "PassiveStrategy.h"
 #include "PullStrategy.h"
 #include "QuestStrategies.h"
@@ -78,6 +79,7 @@ public:
         creators["start duel"] = &StrategyContext::start_duel;
         creators["kite"] = &StrategyContext::kite;
         creators["potions"] = &StrategyContext::potions;
+        creators["offensive potions"] = &StrategyContext::offensive_potions;
         creators["react"] = &StrategyContext::react;
         creators["cast time"] = &StrategyContext::cast_time;
         creators["threat"] = &StrategyContext::threat;
@@ -143,6 +145,7 @@ private:
     static Strategy* focus(PlayerbotAI* botAI) { return new FocusStrategy(botAI); }
     static Strategy* cast_time(PlayerbotAI* botAI) { return new CastTimeStrategy(botAI); }
     static Strategy* potions(PlayerbotAI* botAI) { return new UsePotionsStrategy(botAI); }
+    static Strategy* offensive_potions(PlayerbotAI* botAI) { return new OffensivePotionsStrategy(botAI); }
     static Strategy* react(PlayerbotAI* botAI) { return new ReactionStrategy(botAI); }
     static Strategy* kite(PlayerbotAI* botAI) { return new KiteStrategy(botAI); }
     static Strategy* duel(PlayerbotAI* botAI) { return new DuelStrategy(botAI); }

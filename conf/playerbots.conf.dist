@@ -586,16 +586,6 @@ Playerbots.AltMaintenanceReputation = 1
 Playerbots.AltMaintenanceAttunementQuests = 1
 Playerbots.AltMaintenanceKeyring = 1
 
-# Enable/Disable offensive potions for DPS bots
-# When a bot gets potions, a DPS bot also gets the best offensive potion for its spec and level.
-# The bot drinks one in each dungeon boss or world boss fight.
-# The core does not flag some dungeon bosses as bosses. The bot does not drink in those fights.
-# The potion is a DPS cooldown: a raid strategy that holds DPS cooldowns also holds the potion.
-# The game permits one potion per fight. Thus the bot cannot drink a mana or healing potion in the same fight.
-# While a DPS bot has an offensive potion, it does not drink mana potions in boss fights.
-# Default: 1 (enabled)
-Playerbots.OffensivePotions = 1
-
 # Enable/Disable autogear command, which automatically upgrades bots' gear
 # The quality is limited by AutoGearQualityLimit and AutoGearScoreLimit
 # In-game syntax (the argument can only request at or below the configured limits):
@@ -1409,6 +1399,8 @@ Playerbots.OpenGoSpell = 6477
 # Strategies added here are applied to all randombots, in addition (or subtraction) to spec/role-based default strategies.
 # These rules are processed after the defaults.
 # Example: "+threat,-potions"
+# DPS bots use one offensive potion in each boss fight.
+# To stop this, add "-offensive potions" here and to Playerbots.CombatStrategies.
 Playerbots.RandomBotCombatStrategies = ""
 Playerbots.RandomBotNonCombatStrategies = ""
 

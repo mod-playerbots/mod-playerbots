@@ -422,6 +422,9 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
     if (PlayerbotAI::IsMelee(player, true) && PlayerbotAI::IsDps(player, true))
         engine->addStrategy("behind", false);
 
+    if (PlayerbotAI::IsDps(player, true) && !player->InBattleground())
+        engine->addStrategy("offensive potions", false);
+
     if (PlayerbotAI::IsHeal(player, true))
     {
         if (sPlayerbotAIConfig.AutoSaveMana)

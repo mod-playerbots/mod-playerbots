@@ -26,6 +26,7 @@
 #include "RogueFinishingActions.h"
 #include "ShamanActions.h"
 #include "ThreatHelpers.h"
+#include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include "WipeAction.h"
@@ -117,7 +118,8 @@ float KarazhanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
         case KaraBosses::DATA_CURATOR:
         {
             boss = GetKaraBoss(bot, KaraBosses::DATA_CURATOR);
-            if (boss && isBloodlust)
+            // Evocation triples the damage that he takes, and a bot can use only one potion per fight.
+            if (boss && (isBloodlust || dynamic_cast<UseOffensivePotion*>(action)))
                 return !boss->HasAura(Id(KaraSpells::SPELL_CURATOR_EVOCATION)) ? 0.0f : 1.0f;
             break;
         }

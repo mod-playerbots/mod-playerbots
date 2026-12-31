@@ -75,6 +75,11 @@ public:
     bool Execute(Event event) override;
     bool isUseful() override;
     bool isPossible() override;
+
+private:
+    bool IsWaitingForBloodlust(Item* potion);
+
+    uint32 _bloodlustWaitStart = 0;
 };
 
 class UseHearthStone : public UseItemAction

@@ -11,6 +11,7 @@
 #include "GuildTaskMgr.h"
 #include "Item.h"
 #include "LootObjectStack.h"
+#include "OffensivePotionsStrategy.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotFactory.h"
 #include "Playerbots.h"
@@ -103,10 +104,10 @@ ItemUsage ItemUsageValue::Calculate()
         }
     }
 
-    if (proto->IsPotion() && sPlayerbotAIConfig.OffensivePotions && PlayerbotAI::IsDps(bot))
+    if (proto->IsPotion() && OffensivePotionsStrategy::IsEnabledFor(bot))
     {
-        std::vector<uint32> const& ladder = GetOffensivePotionLadder(bot);
-        if (std::find(ladder.begin(), ladder.end(), itemId) != ladder.end())
+        std::vector<uint32> const& potions = RandomItemMgr::GetOffensivePotions(bot, false);
+        if (std::find(potions.begin(), potions.end(), itemId) != potions.end())
             return ITEM_USAGE_KEEP;
     }
 

@@ -24,6 +24,7 @@
 #include "Log.h"
 #include "LootMgr.h"
 #include "ObjectMgr.h"
+#include "OffensivePotionsStrategy.h"
 #include "PerfMonitor.h"
 #include "PetDefines.h"
 #include "Player.h"
@@ -4354,23 +4355,27 @@ void PlayerbotFactory::InitPotions()
 
 void PlayerbotFactory::InitOffensivePotions()
 {
-    if (!sPlayerbotAIConfig.OffensivePotions || !PlayerbotAI::IsDps(bot, true))
+    if (!OffensivePotionsStrategy::IsEnabledFor(bot))
         return;
 
-    for (uint32 itemId : GetOffensivePotionLadder(bot))
+    for (bool hasBloodlust : {false, true})
     {
-        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
-        if (!proto || proto->RequiredLevel > level || !RandomItemMgr::IsAllowedForLevelExpansion(itemId, level))
-            continue;
+        for (uint32 itemId : RandomItemMgr::GetOffensivePotions(bot, hasBloodlust))
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+            if (!RandomItemMgr::IsValidItem(proto) || proto->RequiredLevel > level ||
+                !RandomItemMgr::IsAllowedForLevelExpansion(itemId, level))
+                continue;
 
-        if (bot->HasItemCount(itemId))
-            return;
+            if (bot->HasItemCount(itemId))
+                break;
 
-        uint32 const maxCount = proto->GetMaxStackSize();
-        if (Item* newItem = StoreNewItemInInventorySlot(bot, itemId, urand(maxCount / 2, maxCount)))
-            newItem->AddToUpdateQueueOf(bot);
+            uint32 const maxCount = proto->GetMaxStackSize();
+            if (Item* newItem = StoreNewItemInInventorySlot(bot, itemId, urand(maxCount / 2, maxCount)))
+                newItem->AddToUpdateQueueOf(bot);
 
-        return;
+            break;
+        }
     }
 }
 
