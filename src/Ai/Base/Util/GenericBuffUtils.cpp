@@ -6,11 +6,13 @@
 
 #include "GenericBuffUtils.h"
 #include "AiObjectContext.h"
+#include "BossAuraTriggers.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "Playerbots.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -286,6 +288,105 @@ namespace ai::buff
             *outMissingReagentGroupName = groupName;
 
         return baseName;
+    }
+
+    Unit* FindBossByName(PlayerbotAI* botAI, std::string const& bossName)
+    {
+        for (ObjectGuid const& guid :
+             botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get())
+        {
+            Unit* unit = botAI->GetUnit(guid);
+            if (!unit)
+                continue;
+
+            std::wstring wnamepart;
+            if (!Utf8toWStr(unit->GetName(), wnamepart))
+                continue;
+
+            wstrToLower(wnamepart);
+            if (bossName.length() == wnamepart.length() && Utf8FitTo(bossName, wnamepart))
+                return unit;
+        }
+
+        return nullptr;
+    }
+
+    Player* GetNatureResistanceHunter(PlayerbotAI* botAI, Player* bot)
+    {
+        Group* group = bot ? bot->GetGroup() : nullptr;
+        if (!group || !group->isRaidGroup())
+            return nullptr;
+
+        static uint32 const ranks[] = {SPELL_ASPECT_OF_THE_WILD_RANK_4, SPELL_ASPECT_OF_THE_WILD_RANK_3,
+                                       SPELL_ASPECT_OF_THE_WILD_RANK_2, SPELL_ASPECT_OF_THE_WILD_RANK_1};
+
+        // Eligible only above the mana Aspect of the Viper takes over at, so the role moves on a real mana
+        // swing. The last fallback ignores that: the raid's resistance beats one hunter's mana.
+        uint32 const viperManaPct = sPlayerbotAIConfig.LowMana / 2;
+        Player* auraHolder = nullptr;
+        Player* staleHolder = nullptr;
+        Player* firstEligible = nullptr;
+        Player* firstCandidate = nullptr;
+
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (!member || !member->IsAlive() || member->getClass() != CLASS_HUNTER || !member->IsInMap(bot))
+                continue;
+
+            // Wild lands on every raid member in range, so only the member's own cast makes it the holder
+            bool knows = false;
+            bool hasWild = false;
+            for (uint32 rank : ranks)
+            {
+                knows = knows || member->HasActiveSpell(rank);
+                hasWild = hasWild || member->HasAura(rank, member->GetGUID());
+            }
+
+            if (!knows)
+                continue;
+
+            // A real player can't be told to cast it, so they only count while they have it up
+            if (!hasWild && !GET_PLAYERBOT_AI(member))
+                continue;
+
+            if (!firstCandidate)
+                firstCandidate = member;
+
+            if (botAI->HasAura("aspect of the viper", member) || member->GetPowerPct(POWER_MANA) < viperManaPct)
+            {
+                if (!staleHolder && hasWild)
+                    staleHolder = member;
+
+                continue;
+            }
+
+            if (!firstEligible)
+                firstEligible = member;
+
+            if (!auraHolder && hasWild)
+                auraHolder = member;
+        }
+
+        if (auraHolder)
+            return auraHolder;
+
+        // A holder too low for the role keeps the aura until Viper replaces it, a second copy adds nothing. With
+        // nobody else eligible it stays the holder, or the role flips between Wild and Viper every GCD.
+        if (staleHolder)
+            return firstEligible ? nullptr : staleHolder;
+
+        return firstEligible ? firstEligible : firstCandidate;
+    }
+
+    bool HasNatureResistanceDuty(PlayerbotAI* botAI, Player* bot, std::string const& bossName)
+    {
+        // the pick first, it's cheaper than the boss search
+        if (!bot->IsInCombat() || GetNatureResistanceHunter(botAI, bot) != bot)
+            return false;
+
+        Unit* boss = FindBossByName(botAI, bossName);
+        return boss && boss->IsAlive() && boss->IsInCombat() && !boss->IsFriendlyTo(bot);
     }
 }
 

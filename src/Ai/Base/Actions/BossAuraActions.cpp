@@ -6,7 +6,6 @@
 
 #include "BossAuraActions.h"
 #include "BossAuraTriggers.h"
-#include "HunterBuffStrategies.h"
 #include "PaladinBuffStrategies.h"
 #include "PlayerbotAI.h"
 
@@ -48,10 +47,8 @@ bool BossNatureResistanceAction::isUseful()
 
 bool BossNatureResistanceAction::Execute(Event /*event*/)
 {
-    HunterNatureResistanceStrategy hunterNatureResistanceStrategy(botAI);
-    botAI->ChangeStrategy(ADD_STRATEGY_CHAR + hunterNatureResistanceStrategy.getName(), BotState::BOT_STATE_COMBAT);
-    botAI->DoSpecificAction("aspect of the wild", Event(), true);
-    return true;
+    // don't add "rnature" here, nothing removes it again and it keeps the hunter out of Viper
+    return botAI->DoSpecificAction("aspect of the wild", Event(), true);
 }
 
 bool BossShadowResistanceAction::isUseful()

@@ -9,19 +9,15 @@
 
 #include "Action.h"
 #include "NamedObjectContext.h"
-#include "OSActions.h"
+#include "OSDefinitions.h"
 
 class RaidOsActionContext : public NamedObjectContext<Action>
 {
 public:
     RaidOsActionContext()
     {
-        Register<SartharionTankPositionAction>("sartharion tank position");
-        Register<AvoidTwilightFissureAction>("avoid twilight fissure");
-        Register<AvoidFlameTsunamiAction>("avoid flame tsunami");
-        Register<SartharionAttackPriorityAction>("sartharion attack priority");
-        Register<EnterTwilightPortalAction>("enter twilight portal");
-        Register<ExitTwilightPortalAction>("exit twilight portal");
+        for (EncounterDefinition const* encounter : OsEncounterDefinitions())
+            encounter->RegisterActions(creators);
     }
 };
 

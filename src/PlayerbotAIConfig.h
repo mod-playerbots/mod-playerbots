@@ -283,6 +283,7 @@ public:
     std::string RandomBotCombatStrategies, RandomBotNonCombatStrategies;
     std::string ReactStrategies, RandomBotReactStrategies;
     bool ApplyInstanceStrategies;
+    bool RaidPrePull;
     uint32 RandomBotMinLevel, RandomBotMaxLevel;
     float RandomChangeMultiplier;
 
@@ -458,6 +459,7 @@ public:
             AltMaintenanceGlyphs,
             AltMaintenanceKeyring,
             AltMaintenanceGemsEnchants;
+    bool OffensivePotions;
     int32 AutoGearCommand, AutoGearCommandAltBots, AutoGearQualityLimit, AutoGearScoreLimit;
     int32 AutoGearBisCommand;
 

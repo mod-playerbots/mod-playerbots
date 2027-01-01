@@ -8,20 +8,16 @@
 #define PLAYERBOTS_OSTRIGGERCONTEXT_H
 
 #include "NamedObjectContext.h"
-#include "OSTriggers.h"
+#include "OSDefinitions.h"
+#include "Trigger.h"
 
 class RaidOsTriggerContext : public NamedObjectContext<Trigger>
 {
 public:
     RaidOsTriggerContext()
     {
-        Register<SartharionTankTrigger>("sartharion tank");
-        Register<FlameTsunamiTrigger>("flame tsunami");
-        Register<TwilightFissureTrigger>("twilight fissure");
-        Register<SartharionDpsTrigger>("sartharion dps");
-        Register<SartharionMeleePositioningTrigger>("sartharion melee positioning");
-        Register<TwilightPortalEnterTrigger>("twilight portal enter");
-        Register<TwilightPortalExitTrigger>("twilight portal exit");
+        for (EncounterDefinition const* encounter : OsEncounterDefinitions())
+            encounter->RegisterTriggers(creators);
     }
 };
 
