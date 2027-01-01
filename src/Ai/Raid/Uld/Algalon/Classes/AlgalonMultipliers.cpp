@@ -370,8 +370,7 @@ float AlgalonWalkGuardMultiplier::GetValue(Action* action)
         if (!target)
             return 1.0f;
 
-        float const distance =
-            std::max(bot->GetExactDist(target), bot->GetMeleeRange(target) / 2.0f) - bot->GetCombatReach();
+        float const distance = EncounterHelpers::GetSetBehindRadius(bot, target);
         for (float const side : {1.0f, -1.0f})
         {
             float const angle =

@@ -247,8 +247,7 @@ float YoggSaronMovementGuardMultiplier::SetBehindGuard()
     if (!target)
         return 1.0f;
 
-    float const distance =
-        std::max(bot->GetExactDist(target), bot->GetMeleeRange(target) / 2.0f) - bot->GetCombatReach();
+    float const distance = GetSetBehindRadius(bot, target);
     Position const& middle = ULDUAR_YOGG_SARON_MIDDLE;
 
     bool intoRing = false;

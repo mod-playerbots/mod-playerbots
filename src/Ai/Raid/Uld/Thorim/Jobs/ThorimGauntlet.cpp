@@ -11,6 +11,7 @@
 #include <cmath>
 #include <limits>
 
+#include "EncounterHelpers.h"
 #include "GameObject.h"
 #include "Group.h"
 #include "LastMovementValue.h"
@@ -529,8 +530,7 @@ bool ThorimGiantBehindBlind(PlayerbotAI* botAI, Player* bot)
     if (!giant || botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() != giant)
         return false;
 
-    float const distance = std::max(bot->GetExactDist(giant), bot->GetMeleeRange(giant) / 2.0f) -
-                           bot->GetCombatReach() - giant->GetCombatReach();
+    float const distance = EncounterHelpers::GetSetBehindRadius(bot, giant) - giant->GetCombatReach();
     bool found = false;
     Position spot;
     for (float const side : {1.0f, -1.0f})
