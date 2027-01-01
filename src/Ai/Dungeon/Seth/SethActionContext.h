@@ -15,13 +15,23 @@ class TbcDungeonSethekkHallsActionContext : public NamedObjectContext<Action>
 public:
     TbcDungeonSethekkHallsActionContext()
     {
+        // Shared
+        Register<SethekkHallsResetEncounterStatesAction>("sethekk halls reset encounter states");
+
+        // Trash
         Register<TimeLostControllerMarkCharmingTotemAction>(
             "time-lost controller mark charming totem");
         Register<SethekkProphetSetTremorTotemAction>("sethekk prophet set tremor totem");
-        Register<DarkweaverSythMarkElementalsAction>("darkweaver syth mark elementals");
+
+        // Darkweaver Syth
+        Register<DarkweaverSythMarkTargetAction>("darkweaver syth mark target");
+
+        // Anzu
         Register<AnzuAlternateMarksOnBossAction>("anzu alternate marks on boss");
         Register<AnzuCastHealOverTimeSpellOnBirdSpiritAction>(
             "anzu cast heal over time spell on bird spirit");
+
+        // Talon King Ikiss
         Register<TalonKingIkissPositionTankNearPillarAction>(
             "talon king ikiss position tank near pillar");
         Register<TalonKingIkissRangedMoveNearTankAction>("talon king ikiss ranged move near tank");

@@ -7,7 +7,43 @@
 #ifndef PLAYERBOTS_SETHTRIGGERS_H
 #define PLAYERBOTS_SETHTRIGGERS_H
 
+#include "EncounterHelpers.h"
+#include "SethShared.h"
 #include "Trigger.h"
+#include <string>
+
+// Shared
+
+class SethekkHallsEncounterTrigger : public Trigger
+{
+public:
+    SethekkHallsEncounterTrigger(
+        PlayerbotAI* botAI, std::string const& name, SethShared::SethBosses boss)
+        : Trigger(botAI, name), _boss(boss) {}
+
+    bool IsActive() final
+    {
+        return EncounterHelpers::IsBossInProgress(
+            bot, MAP_AUCHINDOUN_SETHEKK_HALLS, SethShared::Id(_boss)) && IsActiveInEncounter();
+    }
+
+protected:
+    virtual bool IsActiveInEncounter() = 0;
+    Unit* GetEncounterBoss() { return SethShared::GetSethBoss(bot, _boss); }
+
+private:
+    SethShared::SethBosses const _boss;
+};
+
+class SethekkHallsNoEncounterInProgressTrigger : public Trigger
+{
+public:
+    SethekkHallsNoEncounterInProgressTrigger(PlayerbotAI* botAI)
+        : Trigger(botAI, "sethekk halls no encounter in progress", 1000) {}
+    bool IsActive() override;
+};
+
+// Trash
 
 class TimeLostControllerDropsCharmingTotemTrigger : public Trigger
 {
@@ -25,60 +61,90 @@ public:
     bool IsActive() override;
 };
 
-class DarkweaverSythBossSummonsElementalsTrigger : public Trigger
+// Darkweaver Syth
+
+class DarkweaverSythBossSummonsElementalsTrigger : public SethekkHallsEncounterTrigger
 {
 public:
     DarkweaverSythBossSummonsElementalsTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "darkweaver syth boss summons elementals") {}
-    bool IsActive() override;
+        : SethekkHallsEncounterTrigger(
+            botAI, "darkweaver syth boss summons elementals",
+            SethShared::SethBosses::DATA_DARKWEAVER_SYTH) {}
+
+protected:
+    bool IsActiveInEncounter() override;
 };
 
-class AnzuEncounterHasTwoPhasesTrigger : public Trigger
+// Anzu
+
+class AnzuEncounterHasTwoPhasesTrigger : public SethekkHallsEncounterTrigger
 {
 public:
     AnzuEncounterHasTwoPhasesTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "anzu encounter has two phases") {}
-    bool IsActive() override;
+        : SethekkHallsEncounterTrigger(
+            botAI, "anzu encounter has two phases", SethShared::SethBosses::DATA_ANZU) {}
+
+protected:
+    bool IsActiveInEncounter() override;
 };
 
-class AnzuBirdSpiritsProvideBuffsTrigger : public Trigger
+class AnzuBirdSpiritsProvideBuffsTrigger : public SethekkHallsEncounterTrigger
 {
 public:
     AnzuBirdSpiritsProvideBuffsTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "anzu bird spirits provide buffs") {}
-    bool IsActive() override;
+        : SethekkHallsEncounterTrigger(
+            botAI, "anzu bird spirits provide buffs", SethShared::SethBosses::DATA_ANZU) {}
+
+protected:
+    bool IsActiveInEncounter() override;
 };
 
-class TalonKingIkissShouldBeTankedTrigger : public Trigger
+// Talon King Ikiss
+
+class TalonKingIkissShouldBeTankedTrigger : public SethekkHallsEncounterTrigger
 {
 public:
     TalonKingIkissShouldBeTankedTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "talon king ikiss should be tanked") {}
-    bool IsActive() override;
+        : SethekkHallsEncounterTrigger(
+            botAI, "talon king ikiss should be tanked", SethShared::SethBosses::DATA_IKISS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
 };
 
-class TalonKingIkissRangedShouldStayNearTankTrigger : public Trigger
+class TalonKingIkissRangedShouldStayNearTankTrigger : public SethekkHallsEncounterTrigger
 {
 public:
     TalonKingIkissRangedShouldStayNearTankTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "talon king ikiss ranged should stay near tank") {}
-    bool IsActive() override;
+        : SethekkHallsEncounterTrigger(
+            botAI, "talon king ikiss ranged should stay near tank",
+            SethShared::SethBosses::DATA_IKISS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
 };
 
-class TalonKingIkissBossCastingArcaneExplosionTrigger : public Trigger
+class TalonKingIkissBossCastingArcaneExplosionTrigger : public SethekkHallsEncounterTrigger
 {
 public:
     TalonKingIkissBossCastingArcaneExplosionTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "talon king ikiss boss casting arcane explosion") {}
-    bool IsActive() override;
+        : SethekkHallsEncounterTrigger(
+            botAI, "talon king ikiss boss casting arcane explosion",
+            SethShared::SethBosses::DATA_IKISS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
 };
 
-class TalonKingIkissOutOfLosTrigger : public Trigger
+class TalonKingIkissOutOfLosTrigger : public SethekkHallsEncounterTrigger
 {
 public:
     TalonKingIkissOutOfLosTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "talon king ikiss out of los") {}
-    bool IsActive() override;
+        : SethekkHallsEncounterTrigger(
+            botAI, "talon king ikiss out of los", SethShared::SethBosses::DATA_IKISS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
 };
 
 #endif

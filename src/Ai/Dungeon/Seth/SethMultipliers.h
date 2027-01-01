@@ -7,7 +7,36 @@
 #ifndef PLAYERBOTS_SETHMULTIPLIERS_H
 #define PLAYERBOTS_SETHMULTIPLIERS_H
 
+#include "EncounterHelpers.h"
 #include "Multiplier.h"
+#include "SethShared.h"
+#include <string>
+
+// Shared
+
+class SethekkHallsEncounterMultiplier : public Multiplier
+{
+public:
+    SethekkHallsEncounterMultiplier(
+        PlayerbotAI* botAI, std::string const& name, SethShared::SethBosses boss)
+        : Multiplier(botAI, name), _boss(boss) {}
+
+    float GetValue(Action* action) final
+    {
+        bool const inProgress = EncounterHelpers::IsBossInProgress(
+            bot, MAP_AUCHINDOUN_SETHEKK_HALLS, SethShared::Id(_boss));
+        return inProgress ? GetValueInEncounter(action) : 1.0f;
+    }
+
+protected:
+    virtual float GetValueInEncounter(Action* action) = 0;
+    Unit* GetEncounterBoss() { return SethShared::GetSethBoss(bot, _boss); }
+
+private:
+    SethShared::SethBosses const _boss;
+};
+
+// Trash
 
 class SethekkProphetKeepTremorTotemMultiplier : public Multiplier
 {
@@ -17,6 +46,8 @@ public:
     float GetValue(Action* action) override;
 };
 
+// Anzu
+
 class AnzuControlSpellCastingWithSpellBombMultiplier : public Multiplier
 {
 public:
@@ -25,20 +56,40 @@ public:
     float GetValue(Action* action) override;
 };
 
-class TalonKingIkissDelayBloodlustAndHeroismMultiplier : public Multiplier
+// Talon King Ikiss
+
+class TalonKingIkissDelayBloodlustAndHeroismMultiplier : public SethekkHallsEncounterMultiplier
 {
 public:
     TalonKingIkissDelayBloodlustAndHeroismMultiplier(PlayerbotAI* botAI)
-        : Multiplier(botAI, "talon king ikiss delay bloodlust and heroism") {}
-    float GetValue(Action* action) override;
+        : SethekkHallsEncounterMultiplier(
+            botAI, "talon king ikiss delay bloodlust and heroism",
+            SethShared::SethBosses::DATA_IKISS) {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
 };
 
-class TalonKingIkissControlMovementMultiplier : public Multiplier
+class TalonKingIkissControlMovementMultiplier : public SethekkHallsEncounterMultiplier
 {
 public:
     TalonKingIkissControlMovementMultiplier(PlayerbotAI* botAI)
-        : Multiplier(botAI, "talon king ikiss control movement") {}
-    float GetValue(Action* action) override;
+        : SethekkHallsEncounterMultiplier(
+            botAI, "talon king ikiss control movement", SethShared::SethBosses::DATA_IKISS) {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
+};
+
+class TalonKingIkissDontDropTargetMultiplier : public SethekkHallsEncounterMultiplier
+{
+public:
+    TalonKingIkissDontDropTargetMultiplier(PlayerbotAI* botAI)
+        : SethekkHallsEncounterMultiplier(
+            botAI, "talon king ikiss don't drop target", SethShared::SethBosses::DATA_IKISS) {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
 };
 
 #endif

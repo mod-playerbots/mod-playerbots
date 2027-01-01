@@ -10,6 +10,18 @@
 #include "Action.h"
 #include "MovementActions.h"
 
+// Shared
+
+class SethekkHallsResetEncounterStatesAction : public Action
+{
+public:
+    SethekkHallsResetEncounterStatesAction(PlayerbotAI* botAI)
+        : Action(botAI, "sethekk halls reset encounter states") {}
+    bool Execute(Event event) override;
+};
+
+// Trash
+
 class TimeLostControllerMarkCharmingTotemAction : public Action
 {
 public:
@@ -26,13 +38,17 @@ public:
     bool Execute(Event event) override;
 };
 
-class DarkweaverSythMarkElementalsAction : public Action
+// Darkweaver Syth
+
+class DarkweaverSythMarkTargetAction : public Action
 {
 public:
-    DarkweaverSythMarkElementalsAction(PlayerbotAI* botAI)
-        : Action(botAI, "darkweaver syth mark elementals") {}
+    DarkweaverSythMarkTargetAction(PlayerbotAI* botAI)
+        : Action(botAI, "darkweaver syth mark target") {}
     bool Execute(Event event) override;
 };
+
+// Anzu
 
 class AnzuAlternateMarksOnBossAction : public Action
 {
@@ -50,12 +66,21 @@ public:
     bool Execute(Event event) override;
 };
 
+// Talon King Ikiss
+
 class TalonKingIkissPositionTankNearPillarAction : public MovementAction
 {
 public:
     TalonKingIkissPositionTankNearPillarAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "talon king ikiss position tank near pillar") {}
     bool Execute(Event event) override;
+
+    bool ResetPillarPositionReached()
+    {
+        bool const wasReached = _hasReachedPillarPosition;
+        _hasReachedPillarPosition = false;
+        return wasReached;
+    }
 
 private:
     bool _hasReachedPillarPosition = false;
@@ -77,8 +102,8 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool MoveToPillar(Position const& pillarCenter, float botAngle, float distToPillar);
-    bool MoveAroundPillar(Position const& pillarCenter, float distToPillar);
+    bool MoveToPillarRing(float distToPillar);
+    bool MoveAroundPillar();
 };
 
 class TalonKingIkissMoveWithinLosAction : public MovementAction
