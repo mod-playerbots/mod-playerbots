@@ -32,6 +32,7 @@ struct boss_kaelthas : public BossAI
     void PhaseKaelExecute();
     void UpdateAI(uint32 diff) override;
     bool CheckEvadeIfOutOfCombatArea() const override;
+    void EnterEvadeMode(EvadeReason why) override;
     void JustDied(Unit* killer) override;
 
     uint32 GetPhase() const { return _phase; } // This is the only addition to the class.

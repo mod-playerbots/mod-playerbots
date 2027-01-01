@@ -233,6 +233,16 @@ bool MagtheridonWarlockCcBurningAbyssalAction::Execute(Event /*event*/)
     return false;
 }
 
+bool MagtheridonCommandPetTargetAction::Execute(Event /*event*/)
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet)
+        return false;
+
+    Unit* target = GetMagtheridonPetTarget(botAI, pet);
+    return target && CommandPetAttack(pet, target);
+}
+
 bool MagtheridonMainTankPositionBossAction::Execute(Event /*event*/)
 {
     Unit* magtheridon = GetMagtheridon(bot);
@@ -284,9 +294,9 @@ bool MagtheridonSpreadRangedAction::Execute(Event /*event*/)
         return true;
     }
 
-    constexpr float safeDistFromPlayer = 6.0f;
-    Player* nearestPlayer = GetNearestPlayerInRadius(bot, safeDistFromPlayer);
-    return nearestPlayer && FleePosition(nearestPlayer->GetPosition(), safeDistFromPlayer);
+    Player* nearestPlayer = GetNearestPlayerInRadius(bot, MAGTHERIDON_RANGED_SPREAD_DISTANCE);
+    return nearestPlayer &&
+        FleePosition(nearestPlayer->GetPosition(), MAGTHERIDON_RANGED_SPREAD_DISTANCE);
 }
 
 bool MagtheridonUseManticronCubeAction::Execute(Event /*event*/)
@@ -399,9 +409,8 @@ bool MagtheridonUseManticronCubeAction::HandleWaitingPhase(CubeInfo const& cubeI
 
     // If a hazard appears at the waiting position, find a new waiting position at the same distance
     // from the cube.
-    constexpr float safeWaitDistance = 10.0f;
     bool const onRing =
-        std::fabs(bot->GetDistance2d(cubeInfo.x, cubeInfo.y) - safeWaitDistance) <= 1.0f;
+        std::fabs(bot->GetExactDist2d(cubeInfo.x, cubeInfo.y) - CUBE_WAIT_DISTANCE) <= 1.0f;
     bool const inHazard =
         IsPositionInActiveDebris(botAI, bot->GetPositionX(), bot->GetPositionY()) ||
         IsPositionInActiveConflagration(botAI, bot->GetPositionX(), bot->GetPositionY());
@@ -409,7 +418,7 @@ bool MagtheridonUseManticronCubeAction::HandleWaitingPhase(CubeInfo const& cubeI
         return false;
 
     Position safePos;
-    if (!FindSafePositionNearCube(cubeInfo, safeWaitDistance, safePos))
+    if (!FindSafePositionNearCube(cubeInfo, CUBE_WAIT_DISTANCE, safePos))
         return false;
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);

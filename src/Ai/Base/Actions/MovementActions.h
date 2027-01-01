@@ -19,6 +19,7 @@
 #include "LastMovementValue.h"
 #include "PathGenerator.h"
 #include "PlayerbotAIConfig.h"
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -173,6 +174,10 @@ protected:
                           MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
                           bool backwards = false, bool ignoreEnemyTargets = false);
 
+    // Submits already-validated path points through the funnel checks and preserves them in the spline.
+    bool MoveToValidatedPath(Movement::PointsArray const& path,
+                             MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
+
     bool MoveTo2(WorldPosition endPos,
                  bool idle = false, bool react = false,
                  bool ignoreEnemyTargets = false,
@@ -210,7 +215,14 @@ protected:
     bool Flee(Unit* target);
     void ClearIdleState();
     void UpdateMovementState();
-    bool MoveAway(Unit* target, float distance = sPlayerbotAIConfig.FleeDistance, bool backwards = false);
+    enum class RetreatPolicy
+    {
+        Default,
+        RejectDrops
+    };
+
+    bool MoveAway(Unit* target, float distance = sPlayerbotAIConfig.FleeDistance, bool backwards = false,
+                  RetreatPolicy policy = RetreatPolicy::Default);
     bool MoveFromGroup(float distance);
     bool Move(float angle, float distance);
     bool GetRandomPointInCone(Position const& origin, float orientation, float halfArc, float minDistance,
@@ -316,8 +328,8 @@ public:
 class AvoidAoeAction : public MovementAction
 {
 public:
-    AvoidAoeAction(PlayerbotAI* botAI, int moveInterval = 1000)
-        : MovementAction(botAI, "avoid aoe"), moveInterval(moveInterval)
+    AvoidAoeAction(PlayerbotAI* botAI, uint32 moveInterval = 1000)
+        : MovementAction(botAI, "avoid aoe"), MoveInterval(moveInterval)
     {
     }
 
@@ -329,15 +341,17 @@ protected:
     bool AvoidGameObjectWithDamage();
     bool AvoidUnitWithDamageAura();
     time_t lastTellTimer = 0;
-    int lastMoveTimer = 0;
-    int moveInterval;
+    bool HasLastMove = false;
+    std::chrono::steady_clock::time_point LastMoveTime;
+    uint32 MoveInterval;
 };
 
 class CombatFormationMoveAction : public MovementAction
 {
 public:
-    CombatFormationMoveAction(PlayerbotAI* botAI, std::string name = "combat formation move", int moveInterval = 1000)
-        : MovementAction(botAI, name), moveInterval(moveInterval)
+    CombatFormationMoveAction(PlayerbotAI* botAI, std::string name = "combat formation move",
+                              uint32 moveInterval = 1000)
+        : MovementAction(botAI, name), MoveInterval(moveInterval)
     {
     }
 
@@ -349,8 +363,11 @@ protected:
     Player* NearestGroupMember(float dis = sPlayerbotAIConfig.SightDistance);
     float AverageGroupAngle(Unit* from, bool ranged = false, bool self = false);
     Position GetNearestPosition(std::vector<Position> const& positions);
-    int lastMoveTimer = 0;
-    int moveInterval;
+    float GetTurnDistance(Unit* target);
+    bool MoveRoundTarget(Unit* target, float angle1, float angle2);
+    bool HasLastMove = false;
+    std::chrono::steady_clock::time_point LastMoveTime;
+    uint32 MoveInterval;
 };
 
 class TankFaceAction : public CombatFormationMoveAction
@@ -465,6 +482,26 @@ public:
 
     bool Execute(Event event) override;
     bool isUseful() override;
+};
+
+class MoveOutOfDarkWaterAction : public MovementAction
+{
+public:
+    MoveOutOfDarkWaterAction(PlayerbotAI* botAI) : MovementAction(botAI, "move out of dark water") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
+};
+
+class RelocateOutOfDarkWaterAction : public MovementAction
+{
+public:
+    RelocateOutOfDarkWaterAction(PlayerbotAI* botAI) : MovementAction(botAI, "relocate out of dark water") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
 };
 
 class MoveRandomAction : public MovementAction

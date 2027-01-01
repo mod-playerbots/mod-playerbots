@@ -15,11 +15,8 @@ class RaidAq20TriggerContext : public NamedObjectContext<Trigger>
 public:
     RaidAq20TriggerContext()
     {
-        creators["aq20 move to crystal"] = &RaidAq20TriggerContext::move_to_crystal;
+        Register<Aq20MoveToCrystalTrigger>("aq20 move to crystal");
     }
-
-private:
-    static Trigger* move_to_crystal(PlayerbotAI* botAI) { return new Aq20MoveToCrystalTrigger(botAI); }
 };
 
 #endif

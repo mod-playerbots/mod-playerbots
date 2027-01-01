@@ -56,15 +56,10 @@ class RaidUlduarValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidUlduarValueContext()
     {
-        creators["razorscale scan"] = &RaidUlduarValueContext::razorscale_scan;
-        creators["iron assembly scan"] = &RaidUlduarValueContext::iron_assembly_scan;
-        creators["freya scan"] = &RaidUlduarValueContext::freya_scan;
+        Register<RazorscaleScanValue>("razorscale scan");
+        Register<IronAssemblyScanValue>("iron assembly scan");
+        Register<FreyaScanValue>("freya scan");
     }
-
-private:
-    static UntypedValue* razorscale_scan(PlayerbotAI* botAI) { return new RazorscaleScanValue(botAI); }
-    static UntypedValue* iron_assembly_scan(PlayerbotAI* botAI) { return new IronAssemblyScanValue(botAI); }
-    static UntypedValue* freya_scan(PlayerbotAI* botAI) { return new FreyaScanValue(botAI); }
 };
 
 #endif

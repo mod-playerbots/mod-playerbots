@@ -878,9 +878,8 @@ float LadyVashjKeepGroundingTotemMultiplier::GetValueInEncounter(Action* action)
     if (bot->getClass() != CLASS_SHAMAN)
         return 1.0f;
 
-    // Call of the Elements drops whatever air totem the totem bar holds.
-    if (!dynamic_cast<CastCallOfTheElementsAction*>(action) &&
-        !dynamic_cast<CastWindfuryTotemAction*>(action) &&
+    bool const isCallOfTheElements = dynamic_cast<CastCallOfTheElementsAction*>(action);
+    if (!isCallOfTheElements && !dynamic_cast<CastWindfuryTotemAction*>(action) &&
         !dynamic_cast<SetWindfuryTotemAction*>(action) &&
         !dynamic_cast<CastWrathOfAirTotemAction*>(action) &&
         !dynamic_cast<SetWrathOfAirTotemAction*>(action) &&
@@ -898,7 +897,17 @@ float LadyVashjKeepGroundingTotemMultiplier::GetValueInEncounter(Action* action)
         return 1.0f;
 
     int8 const phase = GetLadyVashjPhase(vashj);
-    return phase == 1 || phase == 3 ? 0.0f : 1.0f;
+    if (phase != 1 && phase != 3)
+        return 1.0f;
+
+    if (!isCallOfTheElements)
+        return 0.0f;
+
+    // The totem bar holds Grounding Totem, so out of range of the main tank, Call of the Elements
+    // would waste its cooldown.
+    Player* mainTank = GetGroupMainTank(bot);
+    return mainTank && bot->GetDistance(mainTank) <= VASHJ_GROUNDING_MAX_DISTANCE_FROM_TANK ?
+        1.0f : 0.0f;
 }
 
 float LadyVashjMaintainPhase1RangedSpreadMultiplier::GetValueInEncounter(Action* action)
@@ -1093,7 +1102,8 @@ float LadyVashjNoDebuffsOnAddsMultiplier::GetValueInEncounter(Action* action)
     if (!dynamic_cast<CastDebuffSpellAction*>(action))
         return 1.0f;
 
-    if (GetLadyVashjPhase(GetEncounterBoss()) < 2)
+    Unit* vashj = GetEncounterBoss();
+    if (!vashj || GetLadyVashjPhase(vashj) < 2)
         return 1.0f;
 
     return ShouldNotDebuffVashjAdd(bot, action->GetTarget()) ? 0.0f : 1.0f;

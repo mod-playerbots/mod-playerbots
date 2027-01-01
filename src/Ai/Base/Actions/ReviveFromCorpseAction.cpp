@@ -18,6 +18,15 @@
 // Top of the default start-zone brackets (Playerbots.ZoneBracket.*).
 constexpr uint32 START_ZONE_GRAVEYARD_MAX_LEVEL = 12;
 
+namespace
+{
+bool CanReclaimDarkWaterCorpse(Player* bot, PlayerbotAI* botAI, Corpse* corpse)
+{
+    return corpse->IsInMap(bot) && corpse->IsWithinDist(bot, CORPSE_RECLAIM_RADIUS, true) &&
+           !botAI->IsPositionInDarkWater(bot);
+}
+}  // namespace
+
 bool ReviveFromCorpseAction::Execute(Event event)
 {
     // BG ghosts are revived by spirit healer waves; teleporting to a world graveyard removes them from the BG.
@@ -45,6 +54,15 @@ bool ReviveFromCorpseAction::Execute(Event event)
 
     if (!corpse)
         return false;
+
+    // A dark-water corpse is irrecoverable when the ghost would have to enter the water. A
+    // ghost already on safe ground within the core's reclaim range can reclaim normally.
+    if (botAI->IsCorpseInDarkWater() && !CanReclaimDarkWaterCorpse(bot, botAI, corpse))
+    {
+        if (!bot->HasPlayerFlag(PLAYER_FLAGS_GHOST))
+            return botAI->DoSpecificAction("auto release", Event(), true);
+        return botAI->DoSpecificAction("spirit healer", Event(), true);
+    }
 
     // if (corpse->GetGhostTime() + bot->GetCorpseReclaimDelay(corpse->GetType() == CORPSE_RESURRECTABLE_PVP) >
     // time(nullptr))
@@ -88,6 +106,21 @@ bool FindCorpseAction::Execute(Event /*event*/)
     Corpse* corpse = bot->GetCorpse();
     if (!corpse)
         return false;
+
+    // Do not walk toward a dark-water corpse: dark-water fatigue sends a ghost to a graveyard.
+    // A ghost already on safe ground within the core's reclaim range does not need to walk.
+    if (botAI->IsCorpseInDarkWater())
+    {
+        if (!CanReclaimDarkWaterCorpse(bot, botAI, corpse))
+        {
+            if (!bot->HasPlayerFlag(PLAYER_FLAGS_GHOST))
+                return botAI->DoSpecificAction("auto release", Event(), true);
+            return botAI->DoSpecificAction("spirit healer", Event(), true);
+        }
+
+        // Let "revive from corpse" use the core reclaim check at the full 39 yd range.
+        return false;
+    }
 
     // if (groupLeader)
     // {

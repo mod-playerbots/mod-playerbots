@@ -69,6 +69,9 @@ void RaidSwpStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("kalecgos stop attacking for hold", ACTION_EMERGENCY + 2),
           NextAction("kalecgos select target for hold", ACTION_RAID) }));
 
+    triggers.push_back(new TriggerNode("kalecgos assist tank pull hold is active",
+        { NextAction("kalecgos assist tank select boss", ACTION_RAID) }));
+
     triggers.push_back(new TriggerNode("kalecgos should manage pet aggression",
         { NextAction("kalecgos set pet stance", ACTION_RAID + 4) }));
 

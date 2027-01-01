@@ -15,12 +15,9 @@ class WotlkDungeonHoSActionContext : public NamedObjectContext<Action>
 public:
     WotlkDungeonHoSActionContext()
     {
-        creators["shatter spread"] = &WotlkDungeonHoSActionContext::shatter_spread;
-        creators["avoid lightning ring"] = &WotlkDungeonHoSActionContext::avoid_lightning_ring;
+        Register<ShatterSpreadAction>("shatter spread");
+        Register<AvoidLightningRingAction>("avoid lightning ring");
     }
-private:
-    static Action* shatter_spread(PlayerbotAI* botAI) { return new ShatterSpreadAction(botAI); }
-    static Action* avoid_lightning_ring(PlayerbotAI* botAI) { return new AvoidLightningRingAction(botAI); }
 };
 
 #endif

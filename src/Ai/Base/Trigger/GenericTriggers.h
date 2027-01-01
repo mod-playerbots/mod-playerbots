@@ -580,12 +580,11 @@ protected:
     int32 count;
 };
 
-class AmmoCountTrigger : public ItemCountTrigger
+class NoAmmoTrigger : public Trigger
 {
 public:
-    AmmoCountTrigger(PlayerbotAI* botAI, std::string const item, uint32 count = 1,
-                     int32 interval = 30 * IN_MILLISECONDS)
-        : ItemCountTrigger(botAI, item, count, interval) {}
+    NoAmmoTrigger(PlayerbotAI* botAI) : Trigger(botAI, "no ammo", 10 * IN_MILLISECONDS) {}
+
     bool IsActive() override;
 };
 
@@ -828,6 +827,14 @@ class CollisionTrigger : public Trigger
 {
 public:
     CollisionTrigger(PlayerbotAI* botAI) : Trigger(botAI, "collision", 5 * IN_MILLISECONDS) {}
+
+    bool IsActive() override;
+};
+
+class DarkWaterTrigger : public Trigger
+{
+public:
+    DarkWaterTrigger(PlayerbotAI* botAI) : Trigger(botAI, "dark water", 1 * IN_MILLISECONDS) {}
 
     bool IsActive() override;
 };
