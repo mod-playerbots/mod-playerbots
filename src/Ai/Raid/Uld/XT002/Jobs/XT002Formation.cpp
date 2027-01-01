@@ -13,6 +13,7 @@
 #include "XT002State.h"
 #include "XT002Tanks.h"
 #include "XT002Way.h"
+#include <array>
 
 namespace UldXT002
 {
@@ -21,6 +22,10 @@ namespace
 constexpr float WAY_BACK_STEP = 10.0f;
 constexpr int WAY_BACK_TURN_DEG = 20;
 constexpr int WAY_BACK_TURNS = 4;
+constexpr float WAITING_RADIUS = 28.5f;
+constexpr float WAITING_ROW_STEP = 3.0f;
+constexpr std::array<float, 12> WAITING_BEARINGS = {162.0f, 192.0f, 156.0f, 198.0f, 150.0f, 204.0f,
+                                                    144.0f, 210.0f, 138.0f, 216.0f, 132.0f, 126.0f};
 
 struct Formation
 {
@@ -215,6 +220,29 @@ std::vector<Point> OtherSlots(Player* bot)
             slots.push_back(HunterSlot(i));
 
     return slots;
+}
+
+std::optional<Position> XT002WaitingSpot(PlayerbotAI* botAI, Creature* /*xt002*/)
+{
+    Player* bot = botAI->GetBot();
+    Formation const& formation = FormationOf(bot);
+    if (auto const hunter = std::ranges::find(formation.hunters, bot); hunter != formation.hunters.end())
+    {
+        Point const slot = HunterSlot(hunter - formation.hunters.begin());
+        return Position(slot.x, slot.y, ULDUAR_XT002_WALK_STOP.GetPositionZ());
+    }
+
+    auto const found = std::ranges::find(formation.ring, bot);
+    if (found == formation.ring.end())
+        return std::nullopt;
+
+    size_t const index = found - formation.ring.begin();
+    size_t const row = index / WAITING_BEARINGS.size();
+    size_t const seat = index % WAITING_BEARINGS.size();
+    float const bearing = WAITING_BEARINGS[row ? WAITING_BEARINGS.size() - 1 - seat : seat];
+    Point const place = Ahead(PointOf(ULDUAR_XT002_WALK_STOP), Radians(bearing),
+                              WAITING_RADIUS + WAITING_ROW_STEP * static_cast<float>(row));
+    return Position(place.x, place.y, ULDUAR_XT002_WALK_STOP.GetPositionZ());
 }
 
 bool HomeWalkDue(Player* bot)

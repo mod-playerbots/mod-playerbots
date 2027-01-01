@@ -118,6 +118,7 @@ inline constexpr int ULDUAR_XT002_BOMB_HEAL_BEARING_STEPS = 3;
 inline constexpr float ULDUAR_XT002_BOMB_HEAL_TOP_PCT = 90.0f;
 
 extern const Position ULDUAR_XT002_SPAWN;
+extern const Position ULDUAR_XT002_WALK_STOP;
 extern const Position ULDUAR_XT002_MAINTANK_SPOT;
 extern const Position ULDUAR_XT002_RANGED_SPOT;
 extern const Position ULDUAR_XT002_SEARING_LIGHT_SPOT;

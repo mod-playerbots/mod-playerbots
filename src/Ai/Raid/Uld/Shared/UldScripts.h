@@ -48,7 +48,8 @@ enum UlduarBossData
 
 enum UlduarPersistentData
 {
-    PERSISTENT_DATA_WATCHERS_MASK = 0
+    PERSISTENT_DATA_WATCHERS_MASK      = 0,
+    PERSISTENT_DATA_ALGALON_FIRST_PULL = 6
 };
 
 enum UlduarKeepers

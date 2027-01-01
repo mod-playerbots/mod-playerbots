@@ -12,6 +12,7 @@
 namespace UldXT002
 {
 std::vector<Point> OtherSlots(Player* bot);
+std::optional<Position> XT002WaitingSpot(PlayerbotAI* botAI, Creature* xt002);
 bool HomeWalkDue(Player* bot);
 bool StandWalkDue(Player* bot);
 bool WalkToStand(RaidWalkAction& walker, Player* bot);

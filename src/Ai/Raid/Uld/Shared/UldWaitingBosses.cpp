@@ -5,15 +5,19 @@
  */
 
 #include "AlgalonCommon.h"
+#include "AlgalonPrePull.h"
+#include "AuriayaOpening.h"
 #include "HodirOpening.h"
 #include "IgnisCommon.h"
 #include "IronAssemblyTanks.h"
 #include "MimironCommon.h"
+#include "MimironPrePull.h"
 #include "RaidWaitingPlaces.h"
 #include "UldData.h"
 #include "UldScripts.h"
 #include "VezaxCommon.h"
 #include "VezaxState.h"
+#include "XT002Formation.h"
 
 void AddUldWaitingBosses()
 {
@@ -47,13 +51,37 @@ void AddUldWaitingBosses()
          .company = true,
          .companyStops = UldIronAssembly::BrundirStops(),
          .puller = &UldIronAssembly::SteelbreakerTank},
+        {.entry = NPC_XT002,
+         .leaderRange = 90.0f,
+         .stepsOff = StepBit(Step::Army) | StepBit(Step::Totems) | StepBit(Step::MirrorImage) |
+                     StepBit(Step::Potion) | StepBit(Step::LongCast),
+         .facing = RaidRows::RAID_PI,
+         .stop = UldXT002::ULDUAR_XT002_WALK_STOP,
+         .block = Position(827.0f, -12.6f, 409.8f),
+         .stepsUp = true,
+         .opening = &UldXT002::XT002WaitingSpot},
+        {.entry = NPC_AURIAYA,
+         .leaderRange = 90.0f,
+         .stepsOff = StepBit(Step::Army) | StepBit(Step::Totems),
+         .facing = RaidRows::Radians(114.5f),
+         .stop = Position(1938.74f, 42.06f, 411.4f),
+         .neverStops = true,
+         .zeroAtStop = true,
+         .packRadius = 12.0f,
+         .opening = &UldAuriaya::AuriayaWaitingSpot},
         {.entry = NPC_FLAME_LEVIATHAN, .noCountdown = true},
         {.entry = NPC_THORIM, .noCountdown = true},
         {.entry = NPC_MIMIRON, .noCountdown = true},
-        {.entry = UldMimiron::NPC_LEVIATHAN_MKII, .noCountdown = true},
-        {.entry = NPC_XT002, .noCountdown = true},
-        {.entry = NPC_AURIAYA, .noCountdown = true},
-        {.entry = UldAlgalon::PB_NPC_ALGALON, .noCountdown = true},
+        {.entry = UldMimiron::NPC_LEVIATHAN_MKII,
+         .noCountdown = true,
+         .stepsOff = StepBit(Step::Army) | StepBit(Step::Totems) | StepBit(Step::Potion),
+         .scriptZeroMs = &UldMimiron::MimironWakesAtMs,
+         .scriptJob = &UldMimiron::SetMimironPrePullJob},
+        {.entry = UldAlgalon::PB_NPC_ALGALON,
+         .noCountdown = true,
+         .stepsOff = StepBit(Step::Redirect) | StepBit(Step::Potion),
+         .scriptZeroMs = &UldAlgalon::AlgalonCanBeHitAtMs,
+         .scriptJob = &UldAlgalon::SetAlgalonPrePullJob},
     };
     RegisterRaidWaitingBosses(ULDUAR_MAP_ID, bosses);
 }

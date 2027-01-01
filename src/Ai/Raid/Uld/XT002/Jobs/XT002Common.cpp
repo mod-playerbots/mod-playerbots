@@ -15,6 +15,7 @@
 namespace UldXT002
 {
 const Position ULDUAR_XT002_SPAWN = Position(886.28f, -12.05f, 409.6f);
+const Position ULDUAR_XT002_WALK_STOP = Position(883.63f, -12.64f, 409.8f);
 const Position ULDUAR_XT002_MAINTANK_SPOT = Position(895.82f, -12.53954f, 409.68756f);
 const Position ULDUAR_XT002_RANGED_SPOT = Position(866.0f, -12.5f, 409.8f);
 const Position ULDUAR_XT002_SEARING_LIGHT_SPOT = Position(846.0f, -22.0f, 409.597f);
