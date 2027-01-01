@@ -246,7 +246,7 @@ bool UpdateClassRoleAssignments(
 bool UpdateClassRoleAnnouncement(
     PlayerbotAI* botAI, uint32 bossEntry, Position const& bossSpawn, float announceDistance,
     float rearmDistance, std::initializer_list<ClassRoleSlot> slots,
-    std::optional<uint32> blockerEntry)
+    std::optional<float> minAnnounceZ)
 {
     Player* bot = botAI->GetBot();
     float const distance = bot->GetExactDist2d(bossSpawn);
@@ -259,7 +259,7 @@ bool UpdateClassRoleAnnouncement(
         return reset;
     }
 
-    if (distance > announceDistance)
+    if (distance > announceDistance || (minAnnounceZ && bot->GetPositionZ() < *minAnnounceZ))
         return false;
 
     auto const isUnannounced = [](ClassRoleSlot const& slot)
@@ -271,10 +271,7 @@ bool UpdateClassRoleAnnouncement(
     if (std::ranges::none_of(slots, isUnannounced))
         return false;
 
-    // The checks above keep these grid searches to the rare tick with something to announce.
-    if (blockerEntry && bot->FindNearestCreature(*blockerEntry, rearmDistance))
-        return false;
-
+    // The checks above keep this grid search to the rare tick with something to announce.
     if (!bot->FindNearestCreature(bossEntry, rearmDistance))
         return false;
 
@@ -1375,7 +1372,8 @@ bool IsDpsHoldCandidate(Player* bot, Action* action)
 
 float GetDpsHoldValue(Player* bot, Action* action)
 {
-    if (bot->getClass() == CLASS_SHAMAN && dynamic_cast<CastTotemAction*>(action))
+    if (bot->getClass() == CLASS_SHAMAN && dynamic_cast<CastTotemAction*>(action) &&
+        !dynamic_cast<CastTremorTotemAction*>(action))
         return 0.0f;
 
     bool const castOnRaidSpell = dynamic_cast<CastBuffSpellAction*>(action) ||

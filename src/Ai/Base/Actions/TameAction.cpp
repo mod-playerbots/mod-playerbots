@@ -5,6 +5,7 @@
  */
 
 #include "TameAction.h"
+#include "DBCStores.h"
 #include "DBCStructure.h"
 #include "ObjectMgr.h"
 #include "Pet.h"
@@ -12,6 +13,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotFactory.h"
 #include "PlayerbotTextMgr.h"
+#include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "WorldSession.h"
 #include <algorithm>

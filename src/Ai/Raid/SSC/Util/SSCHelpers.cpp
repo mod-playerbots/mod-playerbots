@@ -927,7 +927,7 @@ Unit* GetLeotherasPetTarget(PlayerbotAI* botAI, Creature* pet)
 
 bool HasTooManyChaosBlastStacks(Player* bot)
 {
-    Aura* chaosBlast = bot->GetAura(Id(SscSpells::SPELL_CHAOS_BLAST));
+    Aura const* chaosBlast = bot->GetAura(Id(SscSpells::SPELL_CHAOS_BLAST));
     return chaosBlast && chaosBlast->GetStackAmount() >= 5;
 }
 

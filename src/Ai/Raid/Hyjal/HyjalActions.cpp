@@ -121,10 +121,6 @@ bool RageWinterchillSpreadRangedInCircleAction::Execute(Event /*event*/)
     if (_winterchillPositionReached)
         return false;
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     float moveX;
     float moveY;
     float moveZ;
@@ -137,17 +133,14 @@ bool RageWinterchillSpreadRangedInCircleAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false, priority, true, false);
+        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 // Melee look for an open position within Winterchill's melee range. If there isn't one, which is
 // likely when Death and Decay lands on melee, they take the shortest way out of it and wait.
 bool RageWinterchillMeleeManeuverThroughDeathAndDecayAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* winterchill = GetHyjalBoss(bot, HyjalBosses::DATA_RAGE_WINTERCHILL);
     if (!winterchill)
         return false;
@@ -166,7 +159,8 @@ bool RageWinterchillMeleeManeuverThroughDeathAndDecayAction::Execute(Event /*eve
     }
 
     return MoveTo(
-        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false, priority, true, false);
+        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 // Avoid aoe skips Death and Decay, because its 20 yd radius is over Playerbots.MaxAoeAvoidRadius
@@ -358,10 +352,6 @@ bool KazrogalAssistTanksMoveInFrontAction::Execute(Event /*event*/)
 
 bool KazrogalSpreadRangedInArcAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* kazrogal = GetHyjalBoss(bot, HyjalBosses::DATA_KAZROGAL);
     if (!kazrogal)
         return false;
@@ -382,7 +372,8 @@ bool KazrogalSpreadRangedInArcAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false, priority, true, false);
+        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 // A healer reaching for a heal target stays where the reach leaves it.
@@ -500,10 +491,6 @@ bool AzgalorSpreadRangedAction::Execute(Event /*event*/)
 // that stays out of Cleave.
 bool AzgalorMeleeManeuverThroughFireAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* azgalor = GetHyjalBoss(bot, HyjalBosses::DATA_AZGALOR);
     if (!azgalor)
         return false;
@@ -531,7 +518,8 @@ bool AzgalorMeleeManeuverThroughFireAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false, priority, true, false);
+        HYJAL_MAP_ID, moveX, moveY, moveZ, false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 // Avoid aoe is held for the whole Azgalor fight. Ranged instead move to a point 1.5 yd past Rain of
@@ -671,12 +659,6 @@ bool ArchimondeAvoidDoomfireAction::Execute(Event /*event*/)
     if (!archimonde)
         return false;
 
-    MovementPriority const escapePriority = PlayerbotAI::IsHeal(bot) ?
-        MovementPriority::MOVEMENT_COMBAT : MovementPriority::MOVEMENT_FORCED;
-    // Never below the approach's priority, so this can't refuse a move the approach could make.
-    if (IsWaitingForLastMove(escapePriority))
-        return false;
-
     std::vector<Position> const& trail = GetDoomfirePositions(botAI);
 
     float const botX = bot->GetPositionX();
@@ -730,8 +712,8 @@ bool ArchimondeAvoidDoomfireAction::Execute(Event /*event*/)
         {
             bool const backwards = archimonde->GetVictim() == bot;
             return MoveTo(
-                HYJAL_MAP_ID, stepX, stepY, stepZ, false, false, false, false, escapePriority,
-                true, backwards);
+                HYJAL_MAP_ID, stepX, stepY, stepZ, false, false, false, false,
+                MovementPriority::MOVEMENT_COMBAT, true, backwards);
         }
 
         // If terrain blocks every direction, a bot in the trail falls back to the standard flee.
@@ -764,6 +746,18 @@ bool ArchimondeAvoidDoomfireAction::Execute(Event /*event*/)
     return MoveTo(
         HYJAL_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
+}
+
+// The raid can end up spread far apart on Archimonde, and it is a realistic scenario that a player
+// needs healing but is out of range of every healer. Thus, healers are permitted to cross Doomfire
+// trails to reach a healing target.
+bool ArchimondeAvoidDoomfireAction::isUseful()
+{
+    if (!PlayerbotAI::IsHeal(bot))
+        return true;
+
+    Trigger* healTargetOutOfRange = context->GetTrigger("party member to heal out of spell range");
+    return !healTargetOutOfRange || !healTargetOutOfRange->IsActive();
 }
 
 // Of 12 reachable points DOOMFIRE_CLEARANCE around the bot, the one farthest from the trail.

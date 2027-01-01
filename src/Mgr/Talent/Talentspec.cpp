@@ -5,10 +5,13 @@
  */
 
 #include "Talentspec.h"
+#include "DBCStores.h"
 #include "Event.h"
 #include "Player.h"
+#include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "World.h"
+#include "WorldConfig.h"
 
 uint32 TalentSpec::TalentListEntry::tabPage() const
 {
