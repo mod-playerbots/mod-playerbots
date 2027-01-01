@@ -10,6 +10,8 @@
 #include "ObjectGuid.h"
 #include <array>
 #include <chrono>
+#include <set>
+#include <string>
 #include <vector>
 
 class AiObjectContext;
@@ -116,14 +118,22 @@ public:
     void DeferLoot(ObjectGuid guid);
     bool CanAttemptLoot(ObjectGuid guid) const;
 
+    // An object that a player told the bot to loot. The bot takes its quest loot even if quests are synced.
+    void OrderLoot(ObjectGuid guid);
+    void EndOrder();
+    bool IsOrdered(ObjectGuid guid) const;
+
 private:
     LootObject GetNearest(float maxDistance = 0);
+    void FailOrder();
 
     Player* bot;
     LootTargetList availableLoot;
     ObjectGuid _pendingLoot;
     std::chrono::steady_clock::time_point _pendingUntil;
     bool _awaitingRelease = false;
+    ObjectGuid _orderedLoot;
+    std::chrono::steady_clock::time_point _orderUntil;
 };
 
 #endif
