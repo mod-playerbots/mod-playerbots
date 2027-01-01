@@ -16,21 +16,15 @@ class RaidVoATriggerContext : public NamedObjectContext<Trigger>
 public:
     RaidVoATriggerContext()
     {
-        creators["emalon mark boss trigger"] = &RaidVoATriggerContext::emalon_mark_boss_trigger;
-        creators["emalon lighting nova trigger"] = &RaidVoATriggerContext::emalon_lighting_nova_trigger;
-        creators["emalon overcharge trigger"] = &RaidVoATriggerContext::emalon_overcharge_trigger;
-        creators["emalon fall from floor trigger"] = &RaidVoATriggerContext::emalon_fall_from_floor_trigger;
-        creators["emalon nature resistance trigger"] = &RaidVoATriggerContext::emalon_nature_resistance_trigger;
-        creators["koralon fire resistance trigger"] = &RaidVoATriggerContext::koralon_fire_resistance_trigger;
+        Register<EmalonMarkBossTrigger>("emalon mark boss trigger");
+        Register<EmalonLightingNovaTrigger>("emalon lighting nova trigger");
+        Register<EmalonOverchargeTrigger>("emalon overcharge trigger");
+        Register<EmalonFallFromFloorTrigger>("emalon fall from floor trigger");
+        Register<BossNatureResistanceTrigger>(
+            "emalon nature resistance trigger", "emalon the storm watcher");
+        Register<BossFireResistanceTrigger>(
+            "koralon fire resistance trigger", "koralon the flame watcher");
     }
-
-private:
-    static Trigger* emalon_mark_boss_trigger(PlayerbotAI* botAI) { return new EmalonMarkBossTrigger(botAI); }
-    static Trigger* emalon_lighting_nova_trigger(PlayerbotAI* botAI) { return new EmalonLightingNovaTrigger(botAI); }
-    static Trigger* emalon_overcharge_trigger(PlayerbotAI* botAI) { return new EmalonOverchargeTrigger(botAI); }
-    static Trigger* emalon_fall_from_floor_trigger(PlayerbotAI* botAI) { return new EmalonFallFromFloorTrigger(botAI); }
-    static Trigger* emalon_nature_resistance_trigger(PlayerbotAI* botAI) { return new BossNatureResistanceTrigger(botAI, "emalon the storm watcher"); }
-    static Trigger* koralon_fire_resistance_trigger(PlayerbotAI* botAI) { return new BossFireResistanceTrigger(botAI, "koralon the flame watcher"); }
 };
 
 #endif

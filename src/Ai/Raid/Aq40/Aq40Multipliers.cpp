@@ -158,7 +158,7 @@ float AnubisathDefenderAvoidReflectedSchoolsMultiplier::GetValue(Action* action)
 {
     // An Anubisath Defender reflects two schools for its whole fight (Shadow+Frost or Fire+Arcane, picked on aggro).
     // Casting into the reflect is how bots kill themselves.
-    if (!action || bot->GetMapId() != AQ40_MAP_ID || IsEncounterInProgress(bot, AQ40_MAP_ID))
+    if (!action || bot->GetMapId() != MAP_AHN_QIRAJ_TEMPLE || IsEncounterInProgress(bot, MAP_AHN_QIRAJ_TEMPLE))
         return 1.0f;
     Unit* target = action->GetTarget();
     if (!target || target->GetEntry() != Id(Aq40Npcs::NPC_ANUBISATH_DEFENDER) || !bot->IsValidAttackTarget(target))

@@ -50,6 +50,7 @@ enum class MagSpells : uint32
 enum class MagNpcs : uint32
 {
     NPC_HELLFIRE_CHANNELER = 17256,
+    NPC_MAGTHERIDON        = 17257,
     NPC_BURNING_ABYSSAL    = 17454,
 };
 
@@ -66,7 +67,6 @@ struct CubeInfo
     float y;
 };
 
-inline constexpr uint32 MAG_MAP_ID = 544;
 inline constexpr uint32 MAG_CACHE_INTERVAL_MS = 200;
 inline constexpr float MAG_ARRIVAL_DISTANCE = 2.0f;
 
@@ -76,24 +76,33 @@ inline constexpr uint32 NORTHWEST_CHANNELER_DB_GUID = 90980;
 inline constexpr uint32 EAST_CHANNELER_DB_GUID      = 90982;
 inline constexpr uint32 NORTHEAST_CHANNELER_DB_GUID = 90981;
 
-// Measured from Magtheridon's spawn. The Channelers and cubes are all within about 40 yd of it, so
-// 100 yd covers the whole room.
-inline constexpr float MAG_ROOM_SEARCH_RADIUS = 100.0f;
+// Measured from Magtheridon's spawn point. The walls are within about 50 yd of it, and the door is
+// 54 yd away, so 55 yd covers the whole room.
+inline constexpr float MAG_ROOM_SEARCH_RADIUS = 55.0f;
+// Hold DPS cooldowns until the south Channeler, the first in the kill order, drops to this health.
+inline constexpr float CHANNELER_ENGAGED_HEALTH_PCT = 80.0f;
 // Hold DPS for this long after Magtheridon first becomes attackable.
 inline constexpr uint32 MAG_DPS_HOLD_MS = 8 * IN_MILLISECONDS;
 // Magtheridon casts Blast Nova 55.65s after he breaks free (when the Shadow Cage aura is removed)
 // and then every 54.35-55.4s. Cube clickers go wait by their cubes once this much time has passed
 // since the last Blast Nova. For the first Blast Nova, the time counts from when he broke free.
 inline constexpr uint32 BLAST_NOVA_INTERIM_MS = 48 * IN_MILLISECONDS;
+// How far from the center of their cubes the clickers wait for Blast Nova.
+inline constexpr float CUBE_WAIT_DISTANCE = 10.0f;
 // When a bot queues an action and pauses its AI for the same amount of time, either one can go
-// first. Pausing for one extra world update (50ms) makes sure it's the queued action.
+// first. Pausing for one extra world update makes sure it's the queued action.
 inline constexpr uint32 ONE_WORLD_UPDATE_MS = 50;
 // Debris hits players within 8 yd of where it lands, center to center.
 inline constexpr float DEBRIS_HAZARD_RADIUS = 8.0f;
 inline constexpr float DEBRIS_CLEARANCE = DEBRIS_HAZARD_RADIUS + 2.0f;
 // Distance for the multiplier, which is wider than the avoidance so bots don't run back in.
 inline constexpr float DEBRIS_SUPPRESSION_RADIUS = DEBRIS_CLEARANCE + 5.0f;
+// Measured from the bot, so it has to cover the whole room, which is 98 yd at its widest.
+inline constexpr float DEBRIS_SEARCH_RADIUS = 100.0f;
+// Blaze drops a fire at a random player's position, and its Conflagration burns everybody within
+// 5 yd of it for 8s, even if they move out.
 inline constexpr float CONFLAGRATION_HAZARD_RADIUS = 5.0f;
+inline constexpr float MAGTHERIDON_RANGED_SPREAD_DISTANCE = CONFLAGRATION_HAZARD_RADIUS + 1.0f;
 // Magtheridon casts Quake 28.3s after he breaks free and then every 56.3-64.3s. Each cast delays
 // the next Blast Nova by ~7s (6999ms in the boss script).
 inline constexpr uint32 QUAKE_DELAY_MS = 6999;
@@ -119,6 +128,7 @@ bool IsMagtheridonActive(Unit* magtheridon);
 bool IsAnyChannelerAlive(Player* bot);
 bool IsMagtheridonReleasePending(Player* bot, Unit* magtheridon);
 bool IsMagtheridonDpsHoldActive(Player* bot, Unit* magtheridon);
+Unit* GetMagtheridonPetTarget(PlayerbotAI* botAI, Creature* pet);
 bool IsCubeClicker(Player* bot);
 bool IsBlastNovaCasting(Unit* magtheridon);
 bool IsBlastNovaInterimOver(uint32 instanceId);

@@ -15,7 +15,8 @@ using namespace EncounterHelpers;
 
 bool TimeLostControllerDropsCharmingTotemTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, SETH_MAP_ID) && FindThreatTarget(bot, "time-lost controller");
+    return IsMechanicTrackerBot(bot, MAP_AUCHINDOUN_SETHEKK_HALLS) &&
+        FindThreatTarget(bot, "time-lost controller");
 }
 
 bool SethekkProphetCastsFearTrigger::IsActive()
@@ -31,7 +32,7 @@ bool SethekkProphetCastsFearTrigger::IsActive()
 
 bool DarkweaverSythBossSummonsElementalsTrigger::IsActive()
 {
-    if (!IsMechanicTrackerBot(bot, SETH_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_AUCHINDOUN_SETHEKK_HALLS))
         return false;
 
     Unit* syth = FindThreatTarget(bot, "darkweaver syth");

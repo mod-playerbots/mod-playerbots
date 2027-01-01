@@ -392,7 +392,7 @@ public:
         {
             case Id(SwpNpcs::NPC_FELMYST):
             {
-                if (IsBossInProgress(creature, SWP_MAP_ID, Id(SwpBosses::DATA_FELMYST)))
+                if (IsBossInProgress(creature, MAP_THE_SUNWELL, Id(SwpBosses::DATA_FELMYST)))
                 {
                     RequestInterruptForBotsNeedingFelmystMovement(creature);
                     RequestInterruptForBotsWithFelmystEncapsulate(creature);
@@ -401,25 +401,25 @@ public:
             }
             case Id(SwpNpcs::NPC_GRAND_WARLOCK_ALYTHESS):
             {
-                if (IsBossInProgress(creature, SWP_MAP_ID, Id(SwpBosses::DATA_EREDAR_TWINS)))
+                if (IsBossInProgress(creature, MAP_THE_SUNWELL, Id(SwpBosses::DATA_EREDAR_TWINS)))
                     RequestInterruptForEredarTwinsAlythessTargets(creature);
                 break;
             }
             case Id(SwpNpcs::NPC_DARKNESS):
             {
-                if (IsBossInProgress(creature, SWP_MAP_ID, Id(SwpBosses::DATA_MURU)))
+                if (IsBossInProgress(creature, MAP_THE_SUNWELL, Id(SwpBosses::DATA_MURU)))
                     RequestInterruptForBotsNearNewMuruVoidZone(creature);
                 break;
             }
             case Id(SwpNpcs::NPC_DARK_FIEND):
             {
-                if (IsBossInProgress(creature, SWP_MAP_ID, Id(SwpBosses::DATA_MURU)))
+                if (IsBossInProgress(creature, MAP_THE_SUNWELL, Id(SwpBosses::DATA_MURU)))
                     RequestInterruptForMuruDarkFiendVictim(creature);
                 break;
             }
             case Id(SwpNpcs::NPC_ARMAGEDDON_TARGET):
             {
-                if (IsBossInProgress(creature, SWP_MAP_ID, Id(SwpBosses::DATA_KILJAEDEN)))
+                if (IsBossInProgress(creature, MAP_THE_SUNWELL, Id(SwpBosses::DATA_KILJAEDEN)))
                     RecordKiljaedenArmageddonTarget(creature);
                 break;
             }

@@ -21,12 +21,22 @@ public:
     float GetValue(Action* action) final
     {
         bool const inProgress = EncounterHelpers::IsBossInProgress(
-            bot, MagHelpers::MAG_MAP_ID, MagHelpers::Id(MagHelpers::MagBosses::DATA_MAGTHERIDON));
+            bot, MAP_MAGTHERIDONS_LAIR, MagHelpers::Id(MagHelpers::MagBosses::DATA_MAGTHERIDON));
         return inProgress ? GetValueInEncounter(action) : 1.0f;
     }
 
 protected:
     virtual float GetValueInEncounter(Action* action) = 0;
+};
+
+class MagtheridonDelayDpsCooldownsMultiplier : public MagtheridonEncounterMultiplier
+{
+public:
+    MagtheridonDelayDpsCooldownsMultiplier(PlayerbotAI* botAI)
+        : MagtheridonEncounterMultiplier(botAI, "magtheridon delay dps cooldowns") {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
 };
 
 class MagtheridonUseManticronCubeMultiplier : public MagtheridonEncounterMultiplier

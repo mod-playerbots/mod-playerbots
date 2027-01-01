@@ -25,7 +25,7 @@ float GruulsLairDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, GRUUL_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_GRUULS_LAIR);
     if (!bossId)
         return 1.0f;
 
@@ -158,17 +158,29 @@ float HighKingMaulgarControlMageTankActionsMultiplier::GetValueInEncounter(Actio
     if (bot->getClass() != CLASS_MAGE)
         return 1.0f;
 
-    if (action->getThreatType() != Action::ActionThreatType::Aoe &&
-        !dynamic_cast<CastIceBlockAction*>(action) &&
-        !dynamic_cast<CastInvisibilityAction*>(action))
-    {
+    auto* spellAction = dynamic_cast<CastSpellAction*>(action);
+    if (!spellAction)
         return 1.0f;
+
+    if (!IsKroshMageTank(botAI) || !GetMaulgarCouncilMember(bot, GruulNpcs::NPC_KROSH_FIREHAND))
+        return 1.0f;
+
+    if (action->getThreatType() == Action::ActionThreatType::Aoe ||
+        dynamic_cast<CastIceBlockAction*>(action) ||
+        dynamic_cast<CastInvisibilityAction*>(action) ||
+        dynamic_cast<CastManaShieldAction*>(action))
+    {
+        return 0.0f;
     }
 
-    if (!IsKroshMageTank(botAI))
-        return 1.0f;
+    if (!dynamic_cast<CastEvocationAction*>(action))
+    {
+        uint32 const spellId = AI_VALUE2(uint32, "spell id", spellAction->getSpell());
+        return WouldSpendSpellstealReserve(bot, spellId) ? 0.0f : 1.0f;
+    }
 
-    return GetMaulgarCouncilMember(bot, GruulNpcs::NPC_KROSH_FIREHAND) ? 0.0f : 1.0f;
+    Aura const* spellShield = bot->GetAura(Id(GruulSpells::SPELL_SPELL_SHIELD));
+    return spellShield && spellShield->GetDuration() >= EVOCATION_MIN_SPELL_SHIELD_MS ? 1.0f : 0.0f;
 }
 
 // Gruul the Dragonkiller
@@ -229,10 +241,9 @@ float GruulTheDragonkillerControlAvoidanceMultiplier::GetValueInEncounter(Action
     return IsNearCaveIn(botAI, CAVE_IN_CONTROL_RADIUS) ? 0.0f : 1.0f;
 }
 
-// MoveTo doesn't check speed, so it starts a spline even if the bot is snared by 100%. MoveDelay
-// then calculates distance / speed, which is infinite and gets clamped to MaxWaitForMove (5s by
-// default). IsWaitingForLastMove blocks any move that isn't a higher priority for that long, even
-// after the snare ends.
+// At run speed 0 (a snare of -100% or more), the core does not start a spline, because
+// MoveSplineInitArgs::Validate rejects any speed of 0.01 or less. MoveTo still records the move and
+// returns true.
 float GruulTheDragonkillerHoldWhileSnaredMultiplier::GetValueInEncounter(Action* action)
 {
     return bot->GetSpeed(MOVE_RUN) <= 0.0f && dynamic_cast<MovementAction*>(action) ? 0.0f : 1.0f;

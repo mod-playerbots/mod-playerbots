@@ -35,13 +35,24 @@ Unit* GetGruulsLairBoss(Player* bot, GruulBosses boss)
     if (boss == GruulBosses::DATA_HIGH_KING_MAULGAR)
         return GetMaulgarCouncilMember(bot, GruulNpcs::NPC_HIGH_KING_MAULGAR);
 
-    if (!IsBossInProgress(bot, GRUUL_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_GRUULS_LAIR, Id(boss)))
         return nullptr;
 
     return FindThreatTarget(bot, "gruul the dragonkiller");
 }
 
 // High King Maulgar
+
+namespace
+{
+
+int32 GetSpellCost(Player* bot, uint32 spellId)
+{
+    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+    return spellInfo ? spellInfo->CalcPowerCost(bot, spellInfo->GetSchoolMask()) : 0;
+}
+
+} // end anonymous namespace (High King Maulgar)
 
 bool IsMaulgarTank(Player* bot)
 {
@@ -65,7 +76,7 @@ bool IsBlindeyeTank(Player* bot)
 bool UpdateGruulClassRoles(PlayerbotAI* botAI)
 {
     GruulInstanceState& state = GruulState(botAI->GetBot()->GetInstanceId());
-    return UpdateClassRoleAssignments(botAI, GRUUL_MAP_ID, {
+    return UpdateClassRoleAssignments(botAI, MAP_GRUULS_LAIR, {
         { KROSH_MAGE_TANK_ROLE, state.kroshMageTank },
         { KIGGLER_MOONKIN_TANK_ROLE, state.kigglerMoonkinTank },
     });
@@ -75,7 +86,7 @@ bool UpdateMaulgarClassRoleAnnouncement(PlayerbotAI* botAI)
 {
     GruulInstanceState& state = GruulState(botAI->GetBot()->GetInstanceId());
     return UpdateClassRoleAnnouncement(
-        botAI, Id(GruulNpcs::NPC_HIGH_KING_MAULGAR), MAULGAR_SPAWN_POSITION,
+        botAI, Id(GruulNpcs::NPC_HIGH_KING_MAULGAR), MAULGAR_ROOM_CENTER,
         MAULGAR_CLASS_ROLE_ANNOUNCE_DISTANCE, MAULGAR_CLASS_ROLE_REARM_DISTANCE, {
             { KROSH_MAGE_TANK_ROLE, state.kroshMageTank },
             { KIGGLER_MOONKIN_TANK_ROLE, state.kigglerMoonkinTank },
@@ -99,6 +110,17 @@ bool IsKroshMageTank(PlayerbotAI* botAI)
     return state && IsClassRolePlayer(bot, state->kroshMageTank);
 }
 
+bool WouldSpendSpellstealReserve(Player* bot, uint32 spellId)
+{
+    int32 const cost = GetSpellCost(bot, spellId);
+    if (cost <= 0)
+        return false;
+
+    int32 const reserve =
+        SPELLSTEAL_RESERVE_CASTS * GetSpellCost(bot, Id(GruulSpells::SPELL_SPELLSTEAL));
+    return static_cast<int32>(bot->GetPower(POWER_MANA)) - cost < reserve;
+}
+
 Player* GetKigglerMoonkinTank(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
@@ -119,11 +141,11 @@ bool IsKigglerMoonkinTank(PlayerbotAI* botAI)
 // Sorted by GUID so every warlock indexes the same Fel Stalker.
 GuidVector FindWildFelStalkerGuids(Player* bot)
 {
-    if (bot->GetMapId() != GRUUL_MAP_ID)
+    if (bot->GetMapId() != MAP_GRUULS_LAIR)
         return {};
 
     GuidVector guids = FindCreatureGuidsAround(
-        bot, MAULGAR_SPAWN_POSITION, WILD_FEL_STALKER_SEARCH_RADIUS,
+        bot, MAULGAR_ROOM_CENTER, WILD_FEL_STALKER_SEARCH_RADIUS,
         { Id(GruulNpcs::NPC_WILD_FEL_STALKER) });
 
     std::sort(guids.begin(), guids.end());
@@ -159,12 +181,12 @@ GuidVector FindMaulgarCouncilGuids(Player* bot)
     };
 
     return FindCreatureGuidsAround(
-        bot, MAULGAR_SPAWN_POSITION, MAULGAR_COUNCIL_SEARCH_RADIUS, entries);
+        bot, MAULGAR_ROOM_CENTER, MAULGAR_COUNCIL_SEARCH_RADIUS, entries);
 }
 
 Unit* GetMaulgarCouncilMember(Player* bot, GruulNpcs npc)
 {
-    if (!IsBossInProgress(bot, GRUUL_MAP_ID, Id(GruulBosses::DATA_HIGH_KING_MAULGAR)))
+    if (!IsBossInProgress(bot, MAP_GRUULS_LAIR, Id(GruulBosses::DATA_HIGH_KING_MAULGAR)))
         return nullptr;
 
     GuidVector const& guids = GetInstanceObjectList(

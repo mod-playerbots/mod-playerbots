@@ -14,7 +14,8 @@ using namespace EncounterHelpers;
 
 bool MagtheridonNoEncounterInProgressTrigger::IsActive()
 {
-    return !IsEncounterInProgress(bot, MAG_MAP_ID) && IsMechanicTrackerBot(bot, MAG_MAP_ID);
+    return !IsEncounterInProgress(bot, MAP_MAGTHERIDONS_LAIR) &&
+        IsMechanicTrackerBot(bot, MAP_MAGTHERIDONS_LAIR);
 }
 
 bool MagtheridonMainTankShouldTankChannelersTrigger::IsActiveInEncounter()
@@ -53,7 +54,7 @@ bool MagtheridonShouldFocusAttacksOnChannelersTrigger::IsActiveInEncounter()
 
     // A tank runs this action only to mark the Channelers, and only if it is the mechanic tracker.
     // Tanks have their own actions for attacking the Channelers.
-    return !PlayerbotAI::IsTank(bot) || IsMechanicTrackerBot(bot, MAG_MAP_ID);
+    return !PlayerbotAI::IsTank(bot) || IsMechanicTrackerBot(bot, MAP_MAGTHERIDONS_LAIR);
 }
 
 bool MagtheridonDpsHoldIsActiveTrigger::IsActiveInEncounter()
@@ -66,6 +67,16 @@ bool MagtheridonDpsHoldIsActiveTrigger::IsActiveInEncounter()
 bool MagtheridonBurningAbyssalSpawnedTrigger::IsActiveInEncounter()
 {
     return bot->getClass() == CLASS_WARLOCK && !GetBurningAbyssals(bot).empty();
+}
+
+bool MagtheridonPetShouldSwitchTargetTrigger::IsActiveInEncounter()
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet || !pet->IsAlive() || pet->HasReactState(REACT_PASSIVE))
+        return false;
+
+    Unit* target = GetMagtheridonPetTarget(botAI, pet);
+    return target && pet->GetVictim() != target;
 }
 
 bool MagtheridonShouldBeTankedTrigger::IsActiveInEncounter()
@@ -113,7 +124,7 @@ bool MagtheridonIncomingBlastNovaTrigger::IsActiveInEncounter()
 
 bool MagtheridonShouldManageTimersAndAssignmentsTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, MAG_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_MAGTHERIDONS_LAIR))
         return false;
 
     Unit* magtheridon = GetMagtheridon(bot);

@@ -24,11 +24,12 @@ constexpr uint32 Id(T value)
 
 enum class OnyNpcs : uint32
 {
-    NPC_ONYXIA      = 10184,
-    NPC_ONYXIA_40   = 301000,
+    NPC_ONYXIA           = 10184,
+    NPC_ONYXIAN_WHELP    = 11262,
+    NPC_ONYXIA_40        = 301000,
+    NPC_ONYXIAN_WHELP_40 = 301001,
 };
 
-inline constexpr uint32 ONYXIAS_LAIR_MAP_ID = 249;
 inline constexpr float ONYXIA_PHASE_THREE_HEALTH_PCT = 40.0f;
 
 // The main tank must lead a bot by this much before it may start an attack on her; a running attack
@@ -39,6 +40,7 @@ inline constexpr float THREAT_LEAD_KEEP = THREAT_LEAD / 2;
 inline constexpr uint32 HOLD_LIMIT_MS = 10 * IN_MILLISECONDS;
 
 bool IsOnyxia(Unit* unit);
+bool IsOnyxianWhelp(Unit* unit);
 Unit* FindOnyxia(Player* bot);
 // A swing (not a healer's, so healers stay in their combat engine), Auto Shot, wand, channel or cast in
 // flight with her as the unit target; not a cast bar still filling or a ground channel

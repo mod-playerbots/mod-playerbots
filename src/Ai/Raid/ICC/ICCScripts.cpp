@@ -156,7 +156,7 @@ public:
 
     void OnAllCreatureUpdate(Creature* creature, uint32 /*diff*/) override
     {
-        if (!creature || creature->GetMapId() != ICC_MAP_ID || !creature->IsDungeonBoss())
+        if (!creature || creature->GetMapId() != MAP_ICECROWN_CITADEL || !creature->IsDungeonBoss())
             return;
 
         uint32 const instanceId = creature->GetInstanceId();
@@ -181,7 +181,7 @@ public:
 
     void OnDestroyMap(Map* map) override
     {
-        if (map->GetId() == ICC_MAP_ID)
+        if (map->GetId() == MAP_ICECROWN_CITADEL)
             IcecrownHelpers::IccResetInstance(map->GetInstanceId());
     }
 };

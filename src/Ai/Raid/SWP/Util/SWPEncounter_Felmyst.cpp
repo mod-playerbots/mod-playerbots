@@ -459,7 +459,7 @@ float GetFelmystFrontAngle(Player* bot, Unit& felmyst)
 
 bool TryGetFelmystRangedPosition(Player* bot, Unit* felmyst, Position& position)
 {
-    if (!felmyst || bot->GetMapId() != SWP_MAP_ID || !PlayerbotAI::IsRanged(bot))
+    if (!felmyst || bot->GetMapId() != MAP_THE_SUNWELL || !PlayerbotAI::IsRanged(bot))
         return false;
 
     Group* group = bot->GetGroup();
@@ -949,7 +949,7 @@ bool IsFelmystPetHoldActive(Player* bot)
     Pet* pet = bot->GetPet();
     bool const isRangedPet = pet &&
         (pet->GetEntry() == Id(SwpNpcs::NPC_IMP) ||
-         pet->GetEntry() == Id(SwpNpcs::NPC_WATER_ELEMENTAL) ||
+         pet->GetEntry() == Id(SwpNpcs::NPC_WATER_ELEMENTAL_TEMP) ||
          pet->GetEntry() == Id(SwpNpcs::NPC_WATER_ELEMENTAL_PERM));
 
     return !isRangedPet || !IsFelmystTakeoffFocusActive(felmyst);

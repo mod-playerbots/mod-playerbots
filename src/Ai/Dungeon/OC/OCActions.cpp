@@ -39,7 +39,7 @@ bool AvoidUnstableSphereAction::Execute(Event /*event*/)
     return false;
 }
 
-bool MountDrakeAction::isPossible() { return bot->GetMapId() == OCULUS_MAP_ID; }
+bool MountDrakeAction::isPossible() { return bot->GetMapId() == MAP_THE_OCULUS; }
 bool MountDrakeAction::Execute(Event /*event*/)
 {
     std::map<int32, int32> drakeAssignments;
@@ -271,7 +271,7 @@ bool OccDrakeAttackAction::EmeraldDrakeAction(Unit* target)
     Spell* currentSpell = vehicleBase->FindCurrentSpellBySpellId(SPELL_DREAM_FUNNEL);
     if (healingTarget)
     {
-        if (!currentSpell || currentSpell->m_targets.GetUnitTarget() != healingTarget)
+        if (!currentSpell || currentSpell->m_targets.GetUnitTargetGUID() != healingTarget->GetGUID())
         {
             float distance = vehicleBase->GetExactDist(healingTarget);
             float range = 55.0f;

@@ -83,7 +83,7 @@ float SunwellDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     if (!IsDpsCooldownAction(bot, action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, SWP_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_THE_SUNWELL);
     if (!bossId)
         return 1.0f;
 
@@ -154,7 +154,7 @@ float SunwellSaveCloakOfShadowsMultiplier::GetValueInEncounter(Action* action)
     if (bot->getClass() != CLASS_ROGUE || !dynamic_cast<CastCloakOfShadowsAction*>(action))
         return 1.0f;
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, SWP_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_THE_SUNWELL);
     if (!bossId)
         return 1.0f;
 
@@ -174,7 +174,7 @@ float SunwellSaveCloakOfShadowsMultiplier::GetValueInEncounter(Action* action)
 
 float VolatileFiendRestrictApproachMultiplier::GetValue(Action* action)
 {
-    if (bot->GetMapId() != SWP_MAP_ID || IsEncounterInProgress(bot, SWP_MAP_ID))
+    if (bot->GetMapId() != MAP_THE_SUNWELL || IsEncounterInProgress(bot, MAP_THE_SUNWELL))
         return 1.0f;
 
     if (!dynamic_cast<CastReachTargetSpellAction*>(action) &&
@@ -259,15 +259,7 @@ float KalecgosSuppressAssistTankPullThreatMultiplier::GetValueInEncounter(Action
     if (!dynamic_cast<CastSpellAction*>(action) && !dynamic_cast<AttackAction*>(action))
         return 1.0f;
 
-    if (!PlayerbotAI::IsAssistTank(bot))
-        return 1.0f;
-
-    KalecgosEncounterState const* state = FindKalecgosState(bot->GetInstanceId());
-    if (!state || !state->encounterStartMs)
-        return 0.0f;
-
-    return getMSTimeDiff(*state->encounterStartMs, getMSTime()) <
-        KALECGOS_PULL_THREAT_SUPPRESSION_MS ? 0.0f : 1.0f;
+    return IsKalecgosAssistTankPullHoldActive(bot) ? 0.0f : 1.0f;
 }
 
 float KalecgosEnterSpectralRiftMultiplier::GetValueInEncounter(Action* action)

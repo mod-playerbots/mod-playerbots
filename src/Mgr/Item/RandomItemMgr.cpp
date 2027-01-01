@@ -117,6 +117,7 @@ void RandomItemMgr::Init()
     BuildCacheFood();
     BuildCachePotion();
     BuildCacheTrade();
+    BuildCacheTokenQuests();
     LoadEnchantmentPool();
 }
 
@@ -2764,6 +2765,90 @@ void RandomItemMgr::BuildCacheTrade()
 
     LOG_INFO("server.loading", ">> Cached total {} trade entries in {} ms", count, GetMSTimeDiffToNow(oldMSTime));
     LOG_INFO("server.loading", " ");
+}
+
+bool RandomItemMgr::IsRewardToken(ItemTemplate const* proto) const
+{
+    if (!proto)
+        return false;
+
+    // A vendor tier token has no turn-in quest, so identify it by its item template
+    if (proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK && proto->Quality == ITEM_QUALITY_EPIC)
+        return true;
+
+    return _tokenQuestCache.contains(proto->ItemId);
+}
+
+void RandomItemMgr::BuildCacheTokenQuests()
+{
+    uint32 const oldMSTime = getMSTime();
+
+    auto const isGear = [](uint32 itemId)
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+        return proto && (proto->Class == ITEM_CLASS_ARMOR || proto->Class == ITEM_CLASS_WEAPON);
+    };
+
+    uint32 count = 0;
+    for (auto const& [questId, quest] : sObjectMgr->GetQuestTemplates())
+    {
+        if (!quest->GetRewItemsCount() && !quest->GetRewChoiceItemsCount())
+            continue;
+
+        bool rewardsGear = false;
+        for (uint32 i = 0; i < quest->GetRewItemsCount() && !rewardsGear; ++i)
+            rewardsGear = isGear(quest->RewardItemId[i]);
+        for (uint32 i = 0; i < quest->GetRewChoiceItemsCount() && !rewardsGear; ++i)
+            rewardsGear = isGear(quest->RewardChoiceItemId[i]);
+
+        for (uint32 requiredItemId : quest->RequiredItemId)
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(requiredItemId);
+            if (!proto)
+                continue;
+
+            bool const isMiscJunk = proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK;
+            uint32 const classes = proto->AllowableClass & CLASSMASK_ALL_PLAYABLE;
+            bool const isClassToken =
+                rewardsGear && proto->Bonding == BIND_WHEN_PICKED_UP && proto->Quality >= ITEM_QUALITY_RARE &&
+                (isMiscJunk || proto->Class == ITEM_CLASS_QUEST) && classes && classes != CLASSMASK_ALL_PLAYABLE;
+            if (!isClassToken && !(isMiscJunk && proto->Quality == ITEM_QUALITY_EPIC))
+                continue;
+
+            _tokenQuestCache[requiredItemId].push_back(questId);
+            ++count;
+        }
+    }
+
+    LOG_INFO("playerbots", ">> Cached {} token turn-in quests for {} tokens in {} ms", count, _tokenQuestCache.size(),
+             GetMSTimeDiffToNow(oldMSTime));
+}
+
+std::vector<uint32> const& RandomItemMgr::GetTokenQuests(uint32 tokenId) const
+{
+    static std::vector<uint32> const empty;
+    auto const itr = _tokenQuestCache.find(tokenId);
+    return itr != _tokenQuestCache.end() ? itr->second : empty;
+}
+
+std::vector<uint32> RandomItemMgr::GetTokenRewardsFor(uint32 tokenId, Player const* bot) const
+{
+    // Do not check reputation or other turn-in items because the bot can get them after it loots the token
+    std::vector<uint32> rewardIds;
+    for (uint32 questId : GetTokenQuests(tokenId))
+    {
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest || !bot->SatisfyQuestClass(quest, false) || !bot->SatisfyQuestRace(quest, false) ||
+            bot->GetQuestRewardStatus(questId))
+            continue;
+
+        for (uint32 i = 0; i < quest->GetRewItemsCount(); ++i)
+            rewardIds.push_back(quest->RewardItemId[i]);
+        for (uint32 i = 0; i < quest->GetRewChoiceItemsCount(); ++i)
+            rewardIds.push_back(quest->RewardChoiceItemId[i]);
+    }
+
+    return rewardIds;
 }
 
 void RandomItemMgr::BuildCacheRarity()

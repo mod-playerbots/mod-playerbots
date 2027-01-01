@@ -12,6 +12,8 @@
 #include "PlayerbotAI.h"
 #include "PvpValues.h"
 #include "QuestValues.h"
+#include <sstream>
+#include <string>
 
 class SharedValueContext : public NamedObjectContext<UntypedValue>
 {
@@ -54,13 +56,8 @@ public:
 private:
     SharedValueContext() : NamedObjectContext(true)
     {
-        creators["bg masters"] = &SharedValueContext::bg_masters;
-        creators["drop map"] = &SharedValueContext::drop_map;
-        creators["item drop list"] = &SharedValueContext::item_drop_list;
-        creators["entry loot list"] = &SharedValueContext::entry_loot_list;
-
-        creators["entry quest relation"] = &SharedValueContext::entry_quest_relation;
-        creators["quest guidp map"] = &SharedValueContext::quest_guidp_map;
+        Register<BgMastersValue>("bg masters");
+        Register<EntryLootListValue>("entry loot list");
     }
     ~SharedValueContext() = default;
 
@@ -69,15 +66,6 @@ private:
 
     SharedValueContext(SharedValueContext&&) = delete;
     SharedValueContext& operator=(SharedValueContext&&) = delete;
-
-    static UntypedValue* bg_masters(PlayerbotAI* botAI) { return new BgMastersValue(botAI); }
-    static UntypedValue* drop_map(PlayerbotAI* botAI) { return new DropMapValue(botAI); }
-    static UntypedValue* item_drop_list(PlayerbotAI* botAI) { return new ItemDropListValue(botAI); }
-    static UntypedValue* entry_loot_list(PlayerbotAI* botAI) { return new EntryLootListValue(botAI); }
-
-    static UntypedValue* entry_quest_relation(PlayerbotAI* botAI) { return new EntryQuestRelationMapValue(botAI); }
-    static UntypedValue* quest_guidp_map(PlayerbotAI* botAI) { return new QuestGuidpMapValue(botAI); }
-
 };
 
 #define sSharedValueContext SharedValueContext::instance()

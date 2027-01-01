@@ -17,55 +17,47 @@ class RaidBwlActionContext : public NamedObjectContext<Action>
 public:
     RaidBwlActionContext()
     {
-        creators["bwl check onyxia scale cloak"] = &RaidBwlActionContext::bwl_check_onyxia_scale_cloak;
-        creators["bwl turn off suppression device"] = &RaidBwlActionContext::bwl_turn_off_suppression_device;
+        Register<BwlOnyxiaScaleCloakAuraCheckAction>("bwl check onyxia scale cloak");
+        Register<BwlTurnOffSuppressionDeviceAction>("bwl turn off suppression device");
 
-        creators["bwl razorgore fire resistance"] = &RaidBwlActionContext::bwl_razorgore_fire_resistance_action;
-        creators["bwl razorgore avoid aoe"] = &RaidBwlActionContext::bwl_razorgore_avoid_aoe;
-        creators["bwl razorgore mark boss"] = &RaidBwlActionContext::bwl_razorgore_mark_boss;
+        Register<BossFireResistanceAction>(
+            "bwl razorgore fire resistance", "razorgore the untamed");
+        Register<BwlRazorgoreAvoidAoeAction>("bwl razorgore avoid aoe");
+        Register<BwlRazorgoreMarkBossAction>("bwl razorgore mark boss");
 
-        creators["bwl vaelastrasz fire resistance"] = &RaidBwlActionContext::bwl_vaelastrasz_fire_resistance_action;
-        creators["bwl vaelastrasz move away"] = &RaidBwlActionContext::bwl_vaelastrasz_move_away;
+        Register<BossFireResistanceAction>(
+            "bwl vaelastrasz fire resistance", "vaelastrasz the corrupt");
+        Register<BwlVaelastraszMoveAwayAction>("bwl vaelastrasz move away");
 
-        creators["bwl broodlord fire resistance"] = &RaidBwlActionContext::bwl_broodlord_fire_resistance_action;
-        creators["bwl broodlord ranged move away"] = &RaidBwlActionContext::bwl_broodlord_ranged_move_away;
+        Register<BossFireResistanceAction>("bwl broodlord fire resistance", "broodlord lashlayer");
+        Register<BwlBroodlordRangedMoveAwayAction>("bwl broodlord ranged move away");
 
-        creators["bwl firemaw fire resistance"] = &RaidBwlActionContext::bwl_firemaw_fire_resistance_action;
-        creators["bwl firemaw avoid breath"] = &RaidBwlActionContext::bwl_firemaw_avoid_breath;
-        creators["bwl ebonroc avoid breath"] = &RaidBwlActionContext::bwl_ebonroc_avoid_breath;
-        creators["bwl flamegor fire resistance"] = &RaidBwlActionContext::bwl_flamegor_fire_resistance_action;
-        creators["bwl flamegor avoid breath"] = &RaidBwlActionContext::bwl_flamegor_avoid_breath;
+        Register<BossFireResistanceAction>("bwl firemaw fire resistance", "firemaw");
+        Register<BwlBlackDrakeAvoidBreathAction>("bwl firemaw avoid breath", "firemaw");
+        Register<BwlBlackDrakeAvoidBreathAction>("bwl ebonroc avoid breath", "ebonroc");
+        Register<BossFireResistanceAction>("bwl flamegor fire resistance", "flamegor");
+        Register<BwlBlackDrakeAvoidBreathAction>("bwl flamegor avoid breath", "flamegor");
 
-        creators["bwl chromaggus fire resistance"] = &RaidBwlActionContext::bwl_chromaggus_fire_resistance_action;
-        creators["bwl use hourglass sand"] = &RaidBwlActionContext::bwl_use_hourglass_sand;
-        creators["bwl nefarian rear flank"] = &RaidBwlActionContext::bwl_nefarian_rear_flank;
-        creators["bwl nefarian kill corrupted totem"] = &RaidBwlActionContext::bwl_nefarian_kill_corrupted_totem;
+        Register<BossFireResistanceAction>("bwl chromaggus fire resistance", "chromaggus");
+        Register<BwlUseHourglassSandAction>("bwl use hourglass sand");
+        Register<BossRearFlankAction>("bwl nefarian rear flank", "nefarian");
+        Register<BwlNefarianKillCorruptedTotemAction>("bwl nefarian kill corrupted totem");
 
-        creators["bwl death talon wyrmguard tank move away"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_tank_move_away;
-        creators["bwl death talon wyrmguard ranged move away"] = &RaidBwlActionContext::bwl_death_talon_wyrmguard_ranged_move_away;
+        Register<BwlDeathTalonWyrmguardTrackAction>("bwl death talon wyrmguard track");
+        Register<BwlDeathTalonWyrmguardMarkAction>("bwl death talon wyrmguard mark");
+        Register<BwlDeathTalonWyrmguardResetAction>("bwl death talon wyrmguard reset");
+        Register<BwlDeathTalonWyrmguardHoldSelectAction>("bwl death talon wyrmguard hold select");
+        Register<BwlDeathTalonWyrmguardTakeAction>("bwl death talon wyrmguard take");
+        Register<BwlDeathTalonWyrmguardTankSpreadAction>("bwl death talon wyrmguard tank spread");
+        Register<BwlDeathTalonWyrmguardPullBackAction>("bwl death talon wyrmguard pull back");
+        Register<BwlDeathTalonWyrmguardTakePositionAction>(
+            "bwl death talon wyrmguard take position");
+        Register<BwlDeathTalonWyrmguardWaitFollowAction>("bwl death talon wyrmguard wait follow");
+        Register<BwlDeathTalonWyrmguardReleaseAction>("bwl death talon wyrmguard release");
+        Register<BwlDeathTalonWyrmguardEbonrocCallAction>("bwl death talon wyrmguard ebonroc call");
+        Register<BwlDeathTalonWyrmguardRangedMoveAwayAction>(
+            "bwl death talon wyrmguard ranged move away");
     }
-
-private:
-    static Action* bwl_check_onyxia_scale_cloak(PlayerbotAI* botAI) { return new BwlOnyxiaScaleCloakAuraCheckAction(botAI); }
-    static Action* bwl_turn_off_suppression_device(PlayerbotAI* botAI) { return new BwlTurnOffSuppressionDeviceAction(botAI); }
-    static Action* bwl_razorgore_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "razorgore the untamed"); }
-    static Action* bwl_razorgore_avoid_aoe(PlayerbotAI* botAI) { return new BwlRazorgoreAvoidAoeAction(botAI); }
-    static Action* bwl_razorgore_mark_boss(PlayerbotAI* botAI) { return new BwlRazorgoreMarkBossAction(botAI); }
-    static Action* bwl_vaelastrasz_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "vaelastrasz the corrupt"); }
-    static Action* bwl_vaelastrasz_move_away(PlayerbotAI* botAI) { return new BwlVaelastraszMoveAwayAction(botAI); }
-    static Action* bwl_broodlord_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "broodlord lashlayer"); }
-    static Action* bwl_broodlord_ranged_move_away(PlayerbotAI* botAI) { return new BwlBroodlordRangedMoveAwayAction(botAI); }
-    static Action* bwl_firemaw_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "firemaw"); }
-    static Action* bwl_firemaw_avoid_breath(PlayerbotAI* botAI) { return new BwlBlackDrakeAvoidBreathAction(botAI, "firemaw"); }
-    static Action* bwl_ebonroc_avoid_breath(PlayerbotAI* botAI) { return new BwlBlackDrakeAvoidBreathAction(botAI, "ebonroc"); }
-    static Action* bwl_flamegor_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "flamegor"); }
-    static Action* bwl_flamegor_avoid_breath(PlayerbotAI* botAI) { return new BwlBlackDrakeAvoidBreathAction(botAI, "flamegor"); }
-    static Action* bwl_chromaggus_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "chromaggus"); }
-    static Action* bwl_use_hourglass_sand(PlayerbotAI* botAI) { return new BwlUseHourglassSandAction(botAI); }
-    static Action* bwl_nefarian_rear_flank(PlayerbotAI* botAI) { return new BossRearFlankAction(botAI, "nefarian"); }
-    static Action* bwl_nefarian_kill_corrupted_totem(PlayerbotAI* botAI) { return new BwlNefarianKillCorruptedTotemAction(botAI); }
-    static Action* bwl_death_talon_wyrmguard_tank_move_away(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardTankMoveAwayAction(botAI); }
-    static Action* bwl_death_talon_wyrmguard_ranged_move_away(PlayerbotAI* botAI) { return new BwlDeathTalonWyrmguardRangedMoveAwayAction(botAI); }
 };
 
 #endif

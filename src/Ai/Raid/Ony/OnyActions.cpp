@@ -60,9 +60,7 @@ bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
     if (currentSpell->m_spellInfo->Id != 18392)
         return false;
 
-    Unit* unitTarget = currentSpell->m_targets.GetUnitTarget();
-    Player* target = unitTarget ? unitTarget->ToPlayer() : nullptr;
-    if (!target || target != bot)
+    if (currentSpell->m_targets.GetUnitTargetGUID() != bot->GetGUID())
         return false;
 
     // bot->Yell("Spreading out — I'm the Fireball target!", LANG_UNIVERSAL);
@@ -118,7 +116,7 @@ bool RaidOnyxiaKillWhelpsAction::Execute(Event /*event*/)
 {
     Unit* currentTarget = AI_VALUE(Unit*, "current target");
     // If already attacking a whelp, don't swap targets
-    if (currentTarget && currentTarget->GetEntry() == 11262)
+    if (OnyxiaHelpers::IsOnyxianWhelp(currentTarget))
     {
         return false;
     }
@@ -129,7 +127,7 @@ bool RaidOnyxiaKillWhelpsAction::Execute(Event /*event*/)
         if (!unit || !unit->IsAlive() || !unit->IsInWorld())
             continue;
 
-        if (unit->GetEntry() == 11262)  // Onyxia Whelp
+        if (OnyxiaHelpers::IsOnyxianWhelp(unit))
         {
             // bot->Yell("Attacking Whelps!", LANG_UNIVERSAL);
             return Attack(unit);

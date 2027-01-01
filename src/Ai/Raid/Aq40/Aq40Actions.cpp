@@ -33,7 +33,7 @@ bool Aq40ResetEncounterStatesAction::Execute(Event /*event*/)
         else
             cache.petReactBeforeTwins = petReact;
     }
-    if (IsMechanicTrackerBot(bot, AQ40_MAP_ID))
+    if (IsMechanicTrackerBot(bot, MAP_AHN_QIRAJ_TEMPLE))
     {
         Aq40ResetInstance(bot->GetInstanceId());
         ClearStrategyTargetIcon(bot, SKULL_ICON,
@@ -91,7 +91,7 @@ bool Aq40RangedMoveIntoBossRangeAction::Execute(Event /*event*/)
     bool backwards;
     if (!GetStepToPosition(bot, spot, 0.0f, nullptr, moveX, moveY, backwards))
         return false;
-    return MoveTo(AQ40_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -125,7 +125,7 @@ bool TheProphetSkeramMoveToAssignedPlatformAction::Execute(Event /*event*/)
     float stepY;
     if (!GetPathStepTowardPoint(bot, spot, 0.0f, PATH_STEP_DISTANCE, stepX, stepY))
         return false;
-    return MoveTo(AQ40_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -139,8 +139,8 @@ bool BugTrioMoveAwayFromPoisonCloudAction::Execute(Event /*event*/)
         return false;
     StopAttacking(bot);
     bot->CastStop();
-    return MoveTo(AQ40_MAP_ID, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false, false, true,
-                  MovementPriority::MOVEMENT_FORCED);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_FORCED);
 }
 
 bool BugTrioTanksSeparateBossesAction::Execute(Event /*event*/)
@@ -153,7 +153,7 @@ bool BugTrioTanksSeparateBossesAction::Execute(Event /*event*/)
     bool backwards;
     if (!GetStepToPosition(bot, spot, 0.0f, GetAssignedTarget(botAI), moveX, moveY, backwards))
         return false;
-    return MoveTo(AQ40_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -169,8 +169,8 @@ bool BattleguardSarturaMoveAwayFromWhirlwindAction::Execute(Event /*event*/)
     if (!PlayerbotAI::IsRanged(bot))
         StopAttacking(bot);
     bot->CastStop();
-    return MoveTo(AQ40_MAP_ID, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false, false, true,
-                  MovementPriority::MOVEMENT_FORCED);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_FORCED);
 }
 
 bool BattleguardSarturaMarkKillTargetAction::Execute(Event /*event*/)
@@ -294,8 +294,8 @@ bool ViscidusEscapeToxinCloudsAction::Execute(Event /*event*/)
         return false;
     StopAttacking(bot);
     bot->CastStop();
-    return MoveTo(AQ40_MAP_ID, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false, false, true,
-                  MovementPriority::MOVEMENT_FORCED);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_FORCED);
 }
 
 bool ViscidusTankDragClearOfToxinAction::Execute(Event /*event*/)
@@ -331,7 +331,7 @@ bool ViscidusTankDragClearOfToxinAction::Execute(Event /*event*/)
     bool const backwards = (stepX - bot->GetPositionX()) * (boss->GetPositionX() - bot->GetPositionX()) +
                                (stepY - bot->GetPositionY()) * (boss->GetPositionY() - bot->GetPositionY()) <
                            0.0f;
-    return MoveTo(AQ40_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
@@ -347,11 +347,11 @@ bool ViscidusMeleeMoveAroundToxinAction::Execute(Event /*event*/)
     float stepZ;
     Unit* target = GetAssignedTarget(botAI);
     if (target && target->IsAlive() && GetViscidusMeleeStepClearOfToxin(bot, target, stepX, stepY, stepZ))
-        return MoveTo(AQ40_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
+        return MoveTo(MAP_AHN_QIRAJ_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
     if (!IsNearToxin(bot, bot->GetPosition(), TOXIN_HAZARD_RADIUS) ||
         !GetStepOutOfNearestToxin(bot, stepX, stepY, stepZ))
         return false;
-    return MoveTo(AQ40_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
 }
 
 bool ViscidusPositionRangedOnRingAction::Execute(Event /*event*/)
@@ -365,7 +365,7 @@ bool ViscidusPositionRangedOnRingAction::Execute(Event /*event*/)
     float stepY;
     if (!GetPathStepTowardPoint(bot, spot, 0.0f, PATH_STEP_DISTANCE, stepX, stepY))
         return false;
-    return MoveTo(AQ40_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -411,7 +411,7 @@ bool PrincessHuhuranSoakersStandNearBossAction::Execute(Event /*event*/)
     bool backwards;
     if (!GetStepToPosition(bot, spot, 0.0f, nullptr, moveX, moveY, backwards))
         return false;
-    return MoveTo(AQ40_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -425,7 +425,7 @@ bool PrincessHuhuranSpreadRangedAndHealersAction::Execute(Event /*event*/)
     bool backwards;
     if (!GetStepToPosition(bot, spot, 0.0f, nullptr, moveX, moveY, backwards))
         return false;
-    return MoveTo(AQ40_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -602,8 +602,8 @@ bool TwinEmperorsMoveAwayFromExplodingBugAction::Execute(Event /*event*/)
     StopAttacking(bot);
     bot->CastStop();
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_FORCED, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_FORCED, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops lower actions from
     // re-facing the bot and breaking up the run.
     return moved || !bot->movespline->Finalized();
@@ -618,8 +618,8 @@ bool TwinEmperorsEscapeBlizzardAction::Execute(Event /*event*/)
     StopAttacking(bot);
     bot->CastStop();
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_FORCED, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_FORCED, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops lower actions from
     // re-facing the bot and breaking up the run.
     return moved || !bot->movespline->Finalized();
@@ -634,8 +634,8 @@ bool TwinEmperorsMoveAwayFromVeklorAction::Execute(Event /*event*/)
     StopAttacking(bot);
     bot->CastStop();
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_FORCED, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_FORCED, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops lower actions from
     // re-facing the bot and breaking up the run.
     return moved || !bot->movespline->Finalized();
@@ -650,8 +650,8 @@ bool TwinEmperorsClearVeknilashLandingSpotAction::Execute(Event /*event*/)
     StopAttacking(bot);
     bot->CastStop();
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_FORCED, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_FORCED, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops lower actions from
     // re-facing the bot and breaking up the run.
     return moved || !bot->movespline->Finalized();
@@ -664,8 +664,8 @@ bool TwinEmperorsTanksPositionEmperorsAction::Execute(Event /*event*/)
     if (!GetTwinTankGoal(botAI, spot) || !GetRouteStep(bot, spot, false, next))
         return false;
     ClearStaleLastMove(botAI);
-    return MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false, true, true,
-                  MovementPriority::MOVEMENT_COMBAT, true);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
+                  true, true, MovementPriority::MOVEMENT_COMBAT, true);
 }
 
 bool EmperorVeklorWarlockTankKeepRangeAction::Execute(Event /*event*/)
@@ -676,8 +676,8 @@ bool EmperorVeklorWarlockTankKeepRangeAction::Execute(Event /*event*/)
         return false;
     StopAttacking(bot);
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_COMBAT, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_COMBAT, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops attack set-up from
     // re-facing the bot and breaking up the run.
     return moved || !bot->movespline->Finalized();
@@ -693,8 +693,8 @@ bool TwinEmperorsMeleeLeaveLandingSpotsAction::Execute(Event /*event*/)
     if (!tank)
         StopAttacking(bot);
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_COMBAT, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_COMBAT, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops attack set-up from
     // re-facing the bot and breaking up the run.
     return moved || (!tank && !bot->movespline->Finalized());
@@ -710,8 +710,8 @@ bool TwinEmperorsDpsMoveToAssignedEmperorAction::Execute(Event /*event*/)
     if (!tank)
         StopAttacking(bot);
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_COMBAT, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_COMBAT, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops attack set-up from
     // re-facing the bot and breaking up the run.
     return moved || (!tank && !bot->movespline->Finalized());
@@ -725,8 +725,8 @@ bool TwinEmperorsHealersPositionBetweenTankAndWarlockAction::Execute(Event /*eve
         return false;
     StopAttacking(bot);
     ClearStaleLastMove(botAI);
-    return MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false, true, true,
-                  MovementPriority::MOVEMENT_COMBAT, true);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
+                  true, true, MovementPriority::MOVEMENT_COMBAT, true);
 }
 
 // Ouro
@@ -739,8 +739,8 @@ bool OuroMoveOutOfFrontalConeAction::Execute(Event /*event*/)
     if (!GetOuroConeEscapeGoal(botAI, spot) || !GetEscapeStep(bot, spot, {}, step))
         return false;
     bot->CastStop();
-    return MoveTo(AQ40_MAP_ID, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false, false, true,
-                  MovementPriority::MOVEMENT_FORCED);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_FORCED);
 }
 
 bool OuroAvoidDirtMoundAction::Execute(Event /*event*/)
@@ -750,8 +750,8 @@ bool OuroAvoidDirtMoundAction::Execute(Event /*event*/)
     if (!GetDirtMoundEscapeGoal(botAI, spot) || !GetEscapeStep(bot, spot, {}, step))
         return false;
     bot->CastStop();
-    return MoveTo(AQ40_MAP_ID, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false, false, true,
-                  MovementPriority::MOVEMENT_FORCED);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_FORCED);
 }
 
 bool OuroAcceptNewMainTankAction::Execute(Event /*event*/)
@@ -892,8 +892,8 @@ bool CthunExitStomachAction::Execute(Event /*event*/)
     }
     StopAttacking(bot);
     bot->CastStop();
-    return MoveTo(AQ40_MAP_ID, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false, false, true,
-                  MovementPriority::MOVEMENT_FORCED);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, step.GetPositionX(), step.GetPositionY(), step.GetPositionZ(), false, false,
+                  false, true, MovementPriority::MOVEMENT_FORCED);
 }
 
 bool EyeOfCthunDodgeDarkGlareAction::Execute(Event /*event*/)
@@ -904,8 +904,8 @@ bool EyeOfCthunDodgeDarkGlareAction::Execute(Event /*event*/)
         return false;
     bot->CastStop();
     ClearStaleLastMove(botAI);
-    bool const moved = MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
-                              true, true, MovementPriority::MOVEMENT_FORCED, true);
+    bool const moved = MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(),
+                              false, false, true, true, MovementPriority::MOVEMENT_FORCED, true);
     // A repeat of a route still running is refused as a duplicate. Keeping the turn stops lower actions from
     // re-facing the bot and breaking up the run.
     return moved || !bot->movespline->Finalized();
@@ -918,8 +918,8 @@ bool EyeOfCthunPullerHoldPullSpotAction::Execute(Event /*event*/)
     if (!GetCthunPullerHoldGoal(botAI, spot) || !GetRouteStep(bot, spot, true, next))
         return false;
     ClearStaleLastMove(botAI);
-    return MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false, true, true,
-                  MovementPriority::MOVEMENT_COMBAT, true);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
+                  true, true, MovementPriority::MOVEMENT_COMBAT, true);
 }
 
 bool EyeOfCthunMoveToAssignedSpotAction::Execute(Event /*event*/)
@@ -929,8 +929,8 @@ bool EyeOfCthunMoveToAssignedSpotAction::Execute(Event /*event*/)
     if (!GetCthunSpotGoal(botAI, spot) || !GetRouteStep(bot, spot, true, next))
         return false;
     ClearStaleLastMove(botAI);
-    return MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false, true, true,
-                  MovementPriority::MOVEMENT_COMBAT, true);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
+                  true, true, MovementPriority::MOVEMENT_COMBAT, true);
 }
 
 bool CthunMoveToStackAction::Execute(Event /*event*/)
@@ -940,8 +940,8 @@ bool CthunMoveToStackAction::Execute(Event /*event*/)
     if (!GetCthunStackGoal(botAI, spot) || !GetRouteStep(bot, spot, true, next))
         return false;
     ClearStaleLastMove(botAI);
-    return MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false, true, true,
-                  MovementPriority::MOVEMENT_COMBAT, true);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
+                  true, true, MovementPriority::MOVEMENT_COMBAT, true);
 }
 
 bool CthunMeleeMoveIntoBurnRangeAction::Execute(Event /*event*/)
@@ -951,6 +951,6 @@ bool CthunMeleeMoveIntoBurnRangeAction::Execute(Event /*event*/)
     if (!GetCthunMeleeBurnGoal(botAI, spot) || !GetRouteStep(bot, spot, true, next))
         return false;
     ClearStaleLastMove(botAI);
-    return MoveTo(AQ40_MAP_ID, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false, true, true,
-                  MovementPriority::MOVEMENT_COMBAT, true);
+    return MoveTo(MAP_AHN_QIRAJ_TEMPLE, next.GetPositionX(), next.GetPositionY(), next.GetPositionZ(), false, false,
+                  true, true, MovementPriority::MOVEMENT_COMBAT, true);
 }

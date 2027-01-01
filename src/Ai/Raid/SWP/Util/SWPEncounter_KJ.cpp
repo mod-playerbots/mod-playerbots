@@ -916,7 +916,7 @@ bool UpdateKiljaedenDragonOrbUser(PlayerbotAI* botAI)
         return false;
 
     ClassRoleAssignment& assignment = SwpState(bot->GetInstanceId()).kiljaedenDragonOrbUser;
-    bool const isInEncounter = IsEncounterInProgress(bot, SWP_MAP_ID);
+    bool const isInEncounter = IsEncounterInProgress(bot, MAP_THE_SUNWELL);
     if (isInEncounter && GetClassRolePlayer(bot, assignment))
         return false;
 

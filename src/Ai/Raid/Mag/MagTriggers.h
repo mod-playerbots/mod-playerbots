@@ -21,8 +21,8 @@ public:
     bool IsActive() final
     {
         return EncounterHelpers::IsBossInProgress(
-            bot, MagHelpers::MAG_MAP_ID,
-            MagHelpers::Id(MagHelpers::MagBosses::DATA_MAGTHERIDON)) && IsActiveInEncounter();
+            bot, MAP_MAGTHERIDONS_LAIR, MagHelpers::Id(MagHelpers::MagBosses::DATA_MAGTHERIDON)) &&
+            IsActiveInEncounter();
     }
 
 protected:
@@ -92,6 +92,16 @@ class MagtheridonBurningAbyssalSpawnedTrigger : public MagtheridonEncounterTrigg
 public:
     MagtheridonBurningAbyssalSpawnedTrigger(PlayerbotAI* botAI)
         : MagtheridonEncounterTrigger(botAI, "magtheridon burning abyssal spawned") {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
+class MagtheridonPetShouldSwitchTargetTrigger : public MagtheridonEncounterTrigger
+{
+public:
+    MagtheridonPetShouldSwitchTargetTrigger(PlayerbotAI* botAI)
+        : MagtheridonEncounterTrigger(botAI, "magtheridon pet should switch target") {}
 
 protected:
     bool IsActiveInEncounter() override;

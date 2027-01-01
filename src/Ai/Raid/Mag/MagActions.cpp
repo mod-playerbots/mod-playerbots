@@ -50,8 +50,8 @@ bool MagtheridonMainTankAttackFirstThreeChannelersAction::Execute(Event /*event*
     }
 
     return MoveTo(
-        MAG_MAP_ID, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-        false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+        MAP_MAGTHERIDONS_LAIR, position.GetPositionX(), position.GetPositionY(),
+        position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
 }
 
 bool MagtheridonAssistTanksAttackLastTwoChannelersAction::Execute(Event /*event*/)
@@ -87,7 +87,7 @@ bool MagtheridonAssistTanksAttackLastTwoChannelersAction::Execute(Event /*event*
         return false;
 
     return MoveTo(
-        MAG_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_MAGTHERIDONS_LAIR, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -151,7 +151,7 @@ bool MagtheridonAttackAndMarkChannelersAction::Execute(Event /*event*/)
     if (!channeler)
         return false;
 
-    if (IsMechanicTrackerBot(bot, MAG_MAP_ID) && MarkTargetWithSkull(bot, channeler))
+    if (IsMechanicTrackerBot(bot, MAP_MAGTHERIDONS_LAIR) && MarkTargetWithSkull(bot, channeler))
         return true;
 
     if (PlayerbotAI::IsTank(bot))
@@ -233,6 +233,16 @@ bool MagtheridonWarlockCcBurningAbyssalAction::Execute(Event /*event*/)
     return false;
 }
 
+bool MagtheridonCommandPetTargetAction::Execute(Event /*event*/)
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet)
+        return false;
+
+    Unit* target = GetMagtheridonPetTarget(botAI, pet);
+    return target && CommandPetAttack(pet, target);
+}
+
 bool MagtheridonMainTankPositionBossAction::Execute(Event /*event*/)
 {
     Unit* magtheridon = GetMagtheridon(bot);
@@ -264,7 +274,7 @@ bool MagtheridonMainTankPositionBossAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        MAG_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_MAGTHERIDONS_LAIR, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -284,9 +294,9 @@ bool MagtheridonSpreadRangedAction::Execute(Event /*event*/)
         return true;
     }
 
-    constexpr float safeDistFromPlayer = 6.0f;
-    Player* nearestPlayer = GetNearestPlayerInRadius(bot, safeDistFromPlayer);
-    return nearestPlayer && FleePosition(nearestPlayer->GetPosition(), safeDistFromPlayer);
+    Player* nearestPlayer = GetNearestPlayerInRadius(bot, MAGTHERIDON_RANGED_SPREAD_DISTANCE);
+    return nearestPlayer &&
+        FleePosition(nearestPlayer->GetPosition(), MAGTHERIDON_RANGED_SPREAD_DISTANCE);
 }
 
 bool MagtheridonUseManticronCubeAction::Execute(Event /*event*/)
@@ -383,8 +393,8 @@ bool MagtheridonUseManticronCubeAction::HandleCubeInteraction(GameObject* cube)
 
             bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
             MoveTo(
-                MAG_MAP_ID, destX, destY, cube->GetPositionZ(), false, false, false, false,
-                MovementPriority::MOVEMENT_FORCED, true, false);
+                MAP_MAGTHERIDONS_LAIR, destX, destY, cube->GetPositionZ(), false, false, false,
+                false, MovementPriority::MOVEMENT_FORCED, true, false);
         },
         runDelayMs);
 
@@ -399,9 +409,8 @@ bool MagtheridonUseManticronCubeAction::HandleWaitingPhase(CubeInfo const& cubeI
 
     // If a hazard appears at the waiting position, find a new waiting position at the same distance
     // from the cube.
-    constexpr float safeWaitDistance = 10.0f;
     bool const onRing =
-        std::fabs(bot->GetDistance2d(cubeInfo.x, cubeInfo.y) - safeWaitDistance) <= 1.0f;
+        std::fabs(bot->GetExactDist2d(cubeInfo.x, cubeInfo.y) - CUBE_WAIT_DISTANCE) <= 1.0f;
     bool const inHazard =
         IsPositionInActiveDebris(botAI, bot->GetPositionX(), bot->GetPositionY()) ||
         IsPositionInActiveConflagration(botAI, bot->GetPositionX(), bot->GetPositionY());
@@ -409,12 +418,12 @@ bool MagtheridonUseManticronCubeAction::HandleWaitingPhase(CubeInfo const& cubeI
         return false;
 
     Position safePos;
-    if (!FindSafePositionNearCube(cubeInfo, safeWaitDistance, safePos))
+    if (!FindSafePositionNearCube(cubeInfo, CUBE_WAIT_DISTANCE, safePos))
         return false;
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAG_MAP_ID, safePos.GetPositionX(), safePos.GetPositionY(), bot->GetPositionZ(),
+        MAP_MAGTHERIDONS_LAIR, safePos.GetPositionX(), safePos.GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED);
 }
 
@@ -463,8 +472,9 @@ bool MagtheridonMoveOutOfDebrisAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAG_MAP_ID, safePos.GetPositionX(), safePos.GetPositionY(), safePos.GetPositionZ(),
-        false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+        MAP_MAGTHERIDONS_LAIR, safePos.GetPositionX(), safePos.GetPositionY(),
+        safePos.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
+        false);
 }
 
 bool MagtheridonMoveOutOfDebrisAction::FindSafePosition(Position& outPos)

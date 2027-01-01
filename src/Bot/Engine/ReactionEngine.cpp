@@ -40,7 +40,6 @@ void ReactionEngine::Init()
 {
     Reset();
 
-    hasTargetExclusions = false;
     for (auto& pair : strategies)
     {
         Strategy* strategy = pair.second;

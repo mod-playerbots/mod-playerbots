@@ -267,8 +267,8 @@ void RaidAq40Strategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 void RaidAq40Strategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
 {
     Player* bot = botAI->GetBot();
-    if (type != TargetValueExclusionType::DpsTarget || !EncounterHelpers::IsEncounterInProgress(bot, AQ40_MAP_ID) ||
-        !UsesAssignedTarget(bot))
+    if (type != TargetValueExclusionType::DpsTarget ||
+        !EncounterHelpers::IsEncounterInProgress(bot, MAP_AHN_QIRAJ_TEMPLE) || !UsesAssignedTarget(bot))
         return;
     // Target selection can ask for exclusions several times per tick; reuse them within the tick.
     uint32 const now = getMSTime();

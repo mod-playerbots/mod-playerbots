@@ -44,7 +44,7 @@ bool FelmystTanksPositionBossOnGroundAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, backwards);
 }
 
@@ -71,7 +71,7 @@ bool FelmystRangedStackInThreeGroupsAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -97,7 +97,7 @@ bool FelmystMeleeStackBehindBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -120,10 +120,6 @@ bool FelmystRunAwayFromEncapsulatedPlayerAction::Execute(Event /*event*/)
         return false;
     }
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     auto const tryMoveToStack = [&](FelmystGroundStack stack)
     {
         Position const position = GetFelmystGroundStackPosition(bot, *felmyst, stack);
@@ -139,8 +135,8 @@ bool FelmystRunAwayFromEncapsulatedPlayerAction::Execute(Event /*event*/)
         }
 
         return MoveTo(
-            SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-            true, false);
+            MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false);
     };
 
     FelmystGroundStack first = FelmystGroundStack::Back;
@@ -188,7 +184,7 @@ bool FelmystMoveIntoMassDispelReachAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
@@ -224,14 +220,13 @@ bool FelmystMoveToAirGroupPositionAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
+        MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
 }
 
 bool FelmystAvoidDemonicVaporAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
+    if (IsLastStepInProgress(bot, _lastStepMs))
         return false;
 
     Position destination;
@@ -245,9 +240,15 @@ bool FelmystAvoidDemonicVaporAction::Execute(Event /*event*/)
         return false;
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
-    return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+    if (!MoveTo(
+            MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false))
+    {
+        return false;
+    }
+
+    _lastStepMs = getMSTime();
+    return true;
 }
 
 bool FelmystAvoidDemonicVaporAction::isUseful()
@@ -268,8 +269,7 @@ bool FelmystKiteDemonicVaporAction::Execute(Event /*event*/)
     if (demonicVapor->GetGUID() != _demonicVaporGuid)
         StartRoute(felmyst, demonicVapor->GetGUID());
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
+    if (IsLastStepInProgress(bot, _lastStepMs))
         return false;
 
     if (_throughPosition &&
@@ -297,9 +297,15 @@ bool FelmystKiteDemonicVaporAction::Execute(Event /*event*/)
     }
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
-    return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+    if (!MoveTo(
+            MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false))
+    {
+        return false;
+    }
+
+    _lastStepMs = getMSTime();
+    return true;
 }
 
 // The route depends on whether this is the first or second beam of the air phase.
@@ -315,6 +321,7 @@ void FelmystKiteDemonicVaporAction::StartRoute(Unit* felmyst, ObjectGuid const& 
     _demonicVaporGuid = demonicVaporGuid;
     _route = &GetFelmystDemonicVaporRoute(end, demonicVaporCount);
     _routePointIndex = 0;
+    _lastStepMs.reset();
     _throughPosition = demonicVaporCount == 2 &&
         state->firstDemonicVaporTargetGuid == bot->GetGUID() ?
         &GetFelmystGroupPosition(end, 1) : nullptr;
@@ -350,8 +357,7 @@ bool FelmystCcUnyieldingDeadAction::isUseful()
 
 bool FelmystMoveToSafeFogLaneAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
+    if (IsLastStepInProgress(bot, _lastStepMs))
         return false;
 
     Unit* felmyst = GetSwpBoss(bot, SwpBosses::DATA_FELMYST);
@@ -388,9 +394,15 @@ bool FelmystMoveToSafeFogLaneAction::Execute(Event /*event*/)
     }
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
-    return MoveTo(
-        SWP_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+    if (!MoveTo(
+            MAP_THE_SUNWELL, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false))
+    {
+        return false;
+    }
+
+    _lastStepMs = getMSTime();
+    return true;
 }
 
 bool FelmystMeleeClearTargetAction::Execute(Event /*event*/)

@@ -24,17 +24,17 @@ using namespace EncounterHelpers;
 
 bool SunwellNoEncounterInProgressTrigger::IsActive()
 {
-    return !IsEncounterInProgress(bot, SWP_MAP_ID);
+    return !IsEncounterInProgress(bot, MAP_THE_SUNWELL);
 }
 
 bool SunwellClassRolesShouldBeAssignedTrigger::IsActive()
 {
-    return IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 bool SunwellAuraToRemoveTrigger::IsActive()
 {
-    if (IsEncounterInProgress(bot, SWP_MAP_ID))
+    if (IsEncounterInProgress(bot, MAP_THE_SUNWELL))
         return GetCancelableSelfImmunity(bot) != 0;
 
     return HasBrutallusBurnInDeadScar(bot) || HasKiljaedenFireBloomNearSunwell(bot);
@@ -53,7 +53,7 @@ bool SunwellHunterShouldMisdirectTrigger::IsActiveInEncounter()
 
 bool VolatileFiendSelfDestructsWhenNearTrigger::IsActive()
 {
-    if (IsEncounterInProgress(bot, SWP_MAP_ID))
+    if (IsEncounterInProgress(bot, MAP_THE_SUNWELL))
         return false;
 
     return GetNearestVolatileFiend(botAI);
@@ -65,7 +65,7 @@ bool ApocalypseGuardProtectedByInfernalDefenseTrigger::IsActive()
     if (botClass != CLASS_PALADIN && botClass != CLASS_PRIEST)
         return false;
 
-    return !IsEncounterInProgress(bot, SWP_MAP_ID) && GetInfernalDefenseGuard(botAI);
+    return !IsEncounterInProgress(bot, MAP_THE_SUNWELL) && GetInfernalDefenseGuard(botAI);
 }
 
 // Kalecgos
@@ -132,12 +132,17 @@ bool KalecgosTankInSpectralRealmTrigger::IsActiveInEncounter()
 
 bool KalecgosShouldManageRaidAssignmentsTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 bool KalecgosDpsHoldIsActiveTrigger::IsActiveInEncounter()
 {
     return GetKalecgosDpsHold(bot) != KalecgosDpsHold::None;
+}
+
+bool KalecgosAssistTankPullHoldIsActiveTrigger::IsActiveInEncounter()
+{
+    return IsKalecgosAssistTankPullHoldActive(bot);
 }
 
 bool KalecgosShouldManagePetAggressionTrigger::IsActiveInEncounter()
@@ -394,7 +399,7 @@ bool FelmystPlayerIsCharmedByFogTrigger::IsActiveInEncounter()
 
 bool FelmystShouldHoldDpsWhileLandingTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 bool FelmystLandingDpsHoldIsActiveTrigger::IsActiveInEncounter()
@@ -508,7 +513,7 @@ bool EredarTwinsShouldHoldDpsAtStartTrigger::IsActiveInEncounter()
     if (state && state->dpsHoldStartMs)
         return false;
 
-    return GetEncounterBoss() && IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return GetEncounterBoss() && IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 bool EredarTwinsShouldFocusAttacksTrigger::IsActiveInEncounter()
@@ -608,7 +613,7 @@ bool MuruRangedShouldStackOrSpreadTrigger::IsActiveInEncounter()
 // The tracker is checked before state because this trigger needs to run through all of phase 1.
 bool MuruShouldHoldDpsOnEntropiusTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, SWP_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_THE_SUNWELL))
         return false;
 
     MuruEncounterState const* state = FindMuruState(bot->GetInstanceId());
@@ -705,14 +710,22 @@ bool MuruWarlockHasEnslavedVoidSpawnTrigger::IsActiveInEncounter()
 
 bool MuruVoidZoneIsNearTrigger::IsActiveInEncounter()
 {
-    return !IsMuruPhaseActive(GetEncounterBoss()) && IsMuruVoidZoneNear(botAI);
+    Unit* muru = GetEncounterBoss();
+    if (muru && IsMuruPhaseActive(muru))
+        return false;
+
+    return IsMuruVoidZoneNear(botAI);
 }
 
 // Phase 1 fiends spawn around M'uru, where Mass Dispel kills them before they reach anyone, so
 // no one needs to move away from them.
 bool MuruDarkFiendIsNearTrigger::IsActiveInEncounter()
 {
-    return !IsMuruPhaseActive(GetEncounterBoss()) && IsMuruDarkFiendNear(botAI);
+    Unit* muru = GetEncounterBoss();
+    if (muru && IsMuruPhaseActive(muru))
+        return false;
+
+    return IsMuruDarkFiendNear(botAI);
 }
 
 bool MuruTheSingularityIsNearTrigger::IsActiveInEncounter()
@@ -731,7 +744,9 @@ bool MuruShouldManagePetAggressionTrigger::IsActiveInEncounter()
     if (!HasControllableMinion(bot) || GetEnslavedVoidSpawn(bot))
         return false;
 
-    return IsMinionStanceWrongForHold(bot, ShouldMuruPetsBePassive(botAI, GetEncounterBoss()));
+    Unit* muru = GetEncounterBoss();
+    bool const shouldBePassive = muru && ShouldMuruPetsBePassive(botAI, muru);
+    return IsMinionStanceWrongForHold(bot, shouldBePassive);
 }
 
 bool MuruPetShouldSwitchTargetTrigger::IsActiveInEncounter()
@@ -785,7 +800,7 @@ bool KiljaedenShouldHoldDpsAtStartTrigger::IsActiveInEncounter()
 
     // Kil'jaeden becoming attackable puts the raid on his threat list. Not until then does the
     // tracker start the hold's clock, ensuring no bot attacks Kil'jaeden before it starts.
-    return GetEncounterBoss() && IsMechanicTrackerBot(bot, SWP_MAP_ID);
+    return GetEncounterBoss() && IsMechanicTrackerBot(bot, MAP_THE_SUNWELL);
 }
 
 bool KiljaedenDpsHoldIsActiveTrigger::IsActiveInEncounter()

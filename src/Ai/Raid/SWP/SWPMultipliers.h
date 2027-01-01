@@ -27,9 +27,8 @@ public:
     float GetValue(Action* action) final
     {
         bool const inProgress = _boss ?
-            EncounterHelpers::IsBossInProgress(
-                bot, SwpHelpers::SWP_MAP_ID, SwpHelpers::Id(*_boss)) :
-            EncounterHelpers::IsEncounterInProgress(bot, SwpHelpers::SWP_MAP_ID);
+            EncounterHelpers::IsBossInProgress(bot, MAP_THE_SUNWELL, SwpHelpers::Id(*_boss)) :
+            EncounterHelpers::IsEncounterInProgress(bot, MAP_THE_SUNWELL);
         return inProgress ? GetValueInEncounter(action) : 1.0f;
     }
 

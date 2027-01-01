@@ -23,8 +23,8 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsBossInProgress(
-            bot, GruulHelpers::GRUUL_MAP_ID, GruulHelpers::Id(_boss)) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_GRUULS_LAIR, GruulHelpers::Id(_boss)) &&
+            IsActiveInEncounter();
     }
 
 protected:

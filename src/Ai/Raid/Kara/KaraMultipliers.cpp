@@ -61,10 +61,14 @@ float KarazhanKeepTremorTotemMultiplier::GetValue(Action* action)
     if (bot->getClass() != CLASS_SHAMAN)
         return 1.0f;
 
+    // The totem bar has to keep Tremor Totem too, because Call of the Elements drops what it holds.
     if (!dynamic_cast<CastStrengthOfEarthTotemAction*>(action) &&
+        !dynamic_cast<SetStrengthOfEarthTotemAction*>(action) &&
         !dynamic_cast<CastStoneskinTotemAction*>(action) &&
+        !dynamic_cast<SetStoneskinTotemAction*>(action) &&
         !dynamic_cast<CastStoneclawTotemAction*>(action) &&
-        !dynamic_cast<CastEarthbindTotemAction*>(action))
+        !dynamic_cast<CastEarthbindTotemAction*>(action) &&
+        !dynamic_cast<SetEarthbindTotemAction*>(action))
     {
         return 1.0f;
     }
@@ -80,7 +84,7 @@ float KarazhanDelayDpsCooldownsMultiplier::GetValueInEncounter(Action* action)
     bool const isBloodlust = bot->getClass() == CLASS_SHAMAN &&
         (dynamic_cast<CastBloodlustAction*>(action) || dynamic_cast<CastHeroismAction*>(action));
 
-    std::optional<uint32> const bossId = GetBossInProgress(bot, KARA_MAP_ID);
+    std::optional<uint32> const bossId = GetBossInProgress(bot, MAP_KARAZHAN);
     if (!bossId)
         return 1.0f;
 
@@ -290,11 +294,14 @@ float MaidenOfVirtueKeepGroundingTotemMultiplier::GetValueInEncounter(Action* ac
     if (bot->getClass() != CLASS_SHAMAN)
         return 1.0f;
 
-    // Call of the Elements drops whatever air totem the totem bar holds.
+    // The totem bar has to keep Grounding Totem too, because Call of the Elements drops what it
+    // holds.
     return dynamic_cast<CastWrathOfAirTotemAction*>(action) ||
+        dynamic_cast<SetWrathOfAirTotemAction*>(action) ||
         dynamic_cast<CastNatureResistanceTotemAction*>(action) ||
+        dynamic_cast<SetNatureResistanceTotemAction*>(action) ||
         dynamic_cast<CastWindfuryTotemAction*>(action) ||
-        dynamic_cast<CastCallOfTheElementsAction*>(action) ? 0.0f : 1.0f;
+        dynamic_cast<SetWindfuryTotemAction*>(action) ? 0.0f : 1.0f;
 }
 
 // The Big Bad Wolf

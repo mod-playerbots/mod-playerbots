@@ -65,6 +65,8 @@ public:
     Engine(PlayerbotAI* botAI, AiObjectContext* factory);
 
     virtual void Init();
+    // Init() for a strategy change: the chat commands that wait in the queue stay there.
+    void InitKeepCommands();
     void addStrategy(std::string const name, bool init = true);
     void addStrategies(std::string first, ...);
     void addStrategiesNoInit(std::string first, ...);

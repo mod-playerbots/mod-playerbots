@@ -54,7 +54,7 @@ constexpr std::string_view BossName(SwpBosses boss)
 
 Unit* GetSwpBoss(Player* bot, SwpBosses boss)
 {
-    if (!IsBossInProgress(bot, SWP_MAP_ID, Id(boss)))
+    if (!IsBossInProgress(bot, MAP_THE_SUNWELL, Id(boss)))
         return nullptr;
 
     return FindThreatTarget(bot, BossName(boss));
@@ -130,6 +130,17 @@ Position ClosestPointOnSegment(Position const& position, Position const& start, 
         start.GetPositionZ());
 }
 
+// True while the bot is still moving on a step it took less than one step's travel time ago. A
+// caller that searches for its next step skips the search until then.
+bool IsLastStepInProgress(Player* bot, std::optional<uint32> const& lastStepMs)
+{
+    if (!lastStepMs || !bot->isMoving())
+        return false;
+
+    float const stepMs = PATH_STEP_DISTANCE / bot->GetSpeed(MOVE_RUN) * IN_MILLISECONDS;
+    return GetMSTimeDiffToNow(*lastStepMs) < stepMs;
+}
+
 SwpInstanceState& SwpState(uint32 instanceId)
 {
     std::lock_guard lock(swpStateMutex);
@@ -163,7 +174,7 @@ bool SwpResetInstance(uint32 instanceId)
 bool UpdateSwpClassRoles(PlayerbotAI* botAI)
 {
     SwpInstanceState& state = SwpState(botAI->GetBot()->GetInstanceId());
-    bool const classRolesChanged = UpdateClassRoleAssignments(botAI, SWP_MAP_ID, {
+    bool const classRolesChanged = UpdateClassRoleAssignments(botAI, MAP_THE_SUNWELL, {
         { ALYTHESS_PALADIN_TANK_ROLE, state.alythessPaladinTank },
     });
 

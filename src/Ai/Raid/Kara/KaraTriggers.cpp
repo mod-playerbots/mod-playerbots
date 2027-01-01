@@ -21,7 +21,7 @@ using namespace EncounterHelpers;
 
 bool KarazhanNoEncounterInProgressTrigger::IsActive()
 {
-    return !IsEncounterInProgress(bot, KARA_MAP_ID);
+    return !IsEncounterInProgress(bot, MAP_KARAZHAN);
 }
 
 bool KarazhanShamanShouldProtectAgainstFearTrigger::IsActive()
@@ -95,7 +95,7 @@ bool AttumenTheHuntsmanShouldHoldDpsTrigger::IsActiveInEncounter()
 
 bool AttumenTheHuntsmanShouldManageDpsTimerTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, KARA_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_KARAZHAN))
         return false;
 
     Unit* midnight = FindThreatTarget(bot, "midnight");
@@ -106,7 +106,7 @@ bool AttumenTheHuntsmanShouldManageDpsTimerTrigger::IsActiveInEncounter()
 
 bool MoroesShouldPrioritizeGuestsTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, KARA_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_KARAZHAN);
 }
 
 // Maiden of Virtue
@@ -171,7 +171,7 @@ bool BigBadWolfVictimHasRedHoodTrigger::IsActiveInEncounter()
 
 bool RomuloAndJulianneShouldDieTogetherTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, KARA_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_KARAZHAN))
         return false;
 
     return GetOperaActor(bot, "romulo") && GetOperaActor(bot, "julianne");
@@ -186,7 +186,7 @@ bool JulianneDrinkingPoisonTrigger::IsActiveInEncounter()
 
 bool WizardOfOzShouldPrioritizeTargetsTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, KARA_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_KARAZHAN))
         return false;
 
     for (char const* actor : OZ_TARGETS)
@@ -211,7 +211,7 @@ bool WizardOfOzMageShouldBurnStrawmanTrigger::IsActiveInEncounter()
 
 bool TheCuratorShouldPrioritizeAstralFlaresTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, KARA_MAP_ID) && FindThreatTarget(bot, "astral flare");
+    return IsMechanicTrackerBot(bot, MAP_KARAZHAN) && FindThreatTarget(bot, "astral flare");
 }
 
 bool TheCuratorShouldBeTankedTrigger::IsActiveInEncounter()
@@ -228,7 +228,7 @@ bool TheCuratorRangedShouldSpreadTrigger::IsActiveInEncounter()
 
 bool TerestianIllhoofShouldPrioritizeTargetsTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, KARA_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_KARAZHAN);
 }
 
 // Shade of Aran
@@ -275,7 +275,7 @@ bool ShadeOfAranFlameWreathActiveTrigger::IsActiveInEncounter()
 // when they're summoned. A tracker that is resurrected after that wouldn't be on their lists.
 bool ShadeOfAranShouldPrioritizeElementalsTrigger::IsActiveInEncounter()
 {
-    if (!IsMechanicTrackerBot(bot, KARA_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_KARAZHAN))
         return false;
 
     GuidVector const elementals = GetUnbanishedConjuredElementals(bot);
@@ -406,7 +406,7 @@ bool NetherspiteShouldManagePetAggressionTrigger::IsActiveInEncounter()
 
 bool NetherspiteShouldManageTimersAndTrackersTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, KARA_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_KARAZHAN);
 }
 
 // Prince Malchezaar
@@ -536,5 +536,5 @@ bool NightbaneInLandingPhaseTrigger::IsActiveInEncounter()
 
 bool NightbaneShouldManageTimersAndTrackersTrigger::IsActiveInEncounter()
 {
-    return IsMechanicTrackerBot(bot, KARA_MAP_ID);
+    return IsMechanicTrackerBot(bot, MAP_KARAZHAN);
 }

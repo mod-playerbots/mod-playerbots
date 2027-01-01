@@ -25,8 +25,8 @@ public:
 
     bool IsActive() final
     {
-        return EncounterHelpers::IsBossInProgress(
-            bot, SwpHelpers::SWP_MAP_ID, SwpHelpers::Id(_boss)) && IsActiveInEncounter();
+        return EncounterHelpers::IsBossInProgress(bot, MAP_THE_SUNWELL, SwpHelpers::Id(_boss)) &&
+            IsActiveInEncounter();
     }
 
 protected:
@@ -179,6 +179,18 @@ public:
     KalecgosDpsHoldIsActiveTrigger(PlayerbotAI* botAI)
         : SunwellEncounterTrigger(
             botAI, "kalecgos dps hold is active", SwpHelpers::SwpBosses::DATA_KALECGOS) {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
+class KalecgosAssistTankPullHoldIsActiveTrigger : public SunwellEncounterTrigger
+{
+public:
+    KalecgosAssistTankPullHoldIsActiveTrigger(PlayerbotAI* botAI)
+        : SunwellEncounterTrigger(
+            botAI, "kalecgos assist tank pull hold is active",
+            SwpHelpers::SwpBosses::DATA_KALECGOS) {}
 
 protected:
     bool IsActiveInEncounter() override;

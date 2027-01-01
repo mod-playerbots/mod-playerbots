@@ -61,6 +61,20 @@ bool SunwellResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
+    Action* felmystAvoidAction = context->GetAction("felmyst avoid demonic vapor");
+    if (felmystAvoidAction &&
+        static_cast<FelmystAvoidDemonicVaporAction*>(felmystAvoidAction)->ResetLastStep())
+    {
+        reset = true;
+    }
+
+    Action* felmystFogAction = context->GetAction("felmyst move to safe fog lane");
+    if (felmystFogAction &&
+        static_cast<FelmystMoveToSafeFogLaneAction*>(felmystFogAction)->ResetLastStep())
+    {
+        reset = true;
+    }
+
     Trigger* felmystTakeoffTrigger = context->GetTrigger("felmyst takeoff is near");
     if (felmystTakeoffTrigger &&
         static_cast<FelmystTakeoffIsNearTrigger*>(felmystTakeoffTrigger)->ResetEarlyMove())
@@ -100,6 +114,13 @@ bool SunwellResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
+    Action* muruClearAction = context->GetAction("m'uru move clear of void zones and fiends");
+    if (muruClearAction &&
+        static_cast<MuruMoveClearOfVoidZonesAndFiendsAction*>(muruClearAction)->ResetLastStep())
+    {
+        reset = true;
+    }
+
     Action* muruPetAction = context->GetAction("m'uru set pet stance");
     if (muruPetAction &&
         static_cast<MuruSetPetStanceAction*>(muruPetAction)->ResetPetStance())
@@ -112,7 +133,7 @@ bool SunwellResetEncounterStatesAction::Execute(Event /*event*/)
     // encounter, so an out-of-encounter release is needed.
     reset |= ReleaseStaleRootFlag(bot);
 
-    if (!IsMechanicTrackerBot(bot, SWP_MAP_ID))
+    if (!IsMechanicTrackerBot(bot, MAP_THE_SUNWELL))
         return reset;
 
     reset |= ClearStrategyTargetIcon(
@@ -130,7 +151,7 @@ bool SunwellAssignClassRolesAction::Execute(Event /*event*/)
 
 bool SunwellRemoveAuraAction::Execute(Event /*event*/)
 {
-    if (!IsEncounterInProgress(bot, SWP_MAP_ID))
+    if (!IsEncounterInProgress(bot, MAP_THE_SUNWELL))
         return ClearBurnAfterBrutallus() || ClearFireBloomAfterKiljaeden();
 
     uint32 const spellId = GetCancelableSelfImmunity(bot);

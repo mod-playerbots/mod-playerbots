@@ -148,7 +148,7 @@ bool MuruPositionRangedByPhaseAction::StepToPosition(Position const& position)
         return false;
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -255,7 +255,7 @@ bool MuruTanksMoveSentinelToSafePositionAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
@@ -271,7 +271,7 @@ bool MuruSecondAssistTankGuardRangedAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
@@ -364,7 +364,7 @@ bool MuruMeleeFleeTheDarknessAction::StepToPosition(Position const& position)
         return false;
 
     return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
@@ -626,8 +626,7 @@ bool MuruVoidSpawnCastShadowBoltVolleyAction::CallOffFromDarknessTarget(Unit* vo
 
 bool MuruMoveClearOfVoidZonesAndFiendsAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
+    if (IsLastStepInProgress(bot, _lastStepMs))
         return false;
 
     Position destination;
@@ -645,9 +644,15 @@ bool MuruMoveClearOfVoidZonesAndFiendsAction::Execute(Event /*event*/)
     }
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
-    return MoveTo(
-        SWP_MAP_ID, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+    if (!MoveTo(
+            MAP_THE_SUNWELL, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false))
+    {
+        return false;
+    }
+
+    _lastStepMs = getMSTime();
+    return true;
 }
 
 bool MuruEscapeTheSingularityAction::Execute(Event /*event*/)

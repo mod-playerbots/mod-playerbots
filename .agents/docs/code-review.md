@@ -17,7 +17,7 @@ Any new feature needs maintainer approval and a clear understanding of runtime c
   special-casing of shared code.
 - The minimal implementation for the feature implemented.
 - Run cost is known: what now runs per bot per tick, and what gates it.
-- No existing mechanism already covers it, orphaned ones included. Grep `creators["..."]` for
+- No existing mechanism already covers it, orphaned ones included. Grep the context files for
   names in the same area, then grep for their consumers; zero consumers is an orphan the PR must
   wire up, remove, or explain. Check the base classes the new code inherits, too.
 - Built at the right layer: a per-class rotation fix belongs in that class's directory, an
