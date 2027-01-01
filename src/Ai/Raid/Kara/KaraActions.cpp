@@ -817,10 +817,6 @@ bool ShadeOfAranRunAwayFromArcaneExplosionAction::Execute(Event /*event*/)
 
 bool ShadeOfAranMoveBehindBlizzardAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     std::optional<Position> const position = GetBlizzardEscapePosition(bot);
     if (!position)
         return false;
@@ -828,7 +824,7 @@ bool ShadeOfAranMoveBehindBlizzardAction::Execute(Event /*event*/)
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_KARAZHAN, position->GetPositionX(), position->GetPositionY(), position->GetPositionZ(),
-        false, false, false, false, priority, true, false);
+        false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 // I will not move when Flame Wreath is cast or the raid blows up.
@@ -967,10 +963,6 @@ bool NetherspiteBlockRedBeamAction::Execute(Event /*event*/)
 
 bool NetherspiteBlockBlueOrGreenBeamAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* netherspite = GetKaraBoss(bot, KaraBosses::DATA_NETHERSPITE);
     if (!netherspite)
         return false;
@@ -989,15 +981,11 @@ bool NetherspiteBlockBlueOrGreenBeamAction::Execute(Event /*event*/)
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_KARAZHAN, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
-        false, false, priority, true, false);
+        false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool NetherspiteWaitToBlockBeamAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* netherspite = GetKaraBoss(bot, KaraBosses::DATA_NETHERSPITE);
     if (!netherspite)
         return false;
@@ -1016,7 +1004,7 @@ bool NetherspiteWaitToBlockBeamAction::Execute(Event /*event*/)
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_KARAZHAN, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
-        false, false, priority, true, false);
+        false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool NetherspiteMoveBetweenBlueAndGreenBeamsAction::Execute(Event /*event*/)
@@ -1049,10 +1037,6 @@ bool NetherspiteMoveBetweenBlueAndGreenBeamsAction::Execute(Event /*event*/)
 
 bool NetherspiteMoveToBanishSlotAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* netherspite = GetKaraBoss(bot, KaraBosses::DATA_NETHERSPITE);
     if (!netherspite || !IsBanishPhase(netherspite))
         return false;
@@ -1071,7 +1055,7 @@ bool NetherspiteMoveToBanishSlotAction::Execute(Event /*event*/)
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_KARAZHAN, step->GetPositionX(), step->GetPositionY(), bot->GetPositionZ(), false, false,
-        false, false, priority, true, false);
+        false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool NetherspiteStopAttackingAction::Execute(Event /*event*/)
@@ -1614,10 +1598,6 @@ void NetherspiteManageTimersAndTrackersAction::UpdateVoidZones(KaraInstanceState
 // Move out of Shadow Nova range in a straight line that does not pass through Hellfire.
 bool PrinceMalchezaarEnfeebledBotRunToSafetyAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* malchezaar = GetKaraBoss(bot, KaraBosses::DATA_MALCHEZAAR);
     if (!malchezaar)
         return false;
@@ -1672,18 +1652,14 @@ bool PrinceMalchezaarEnfeebledBotRunToSafetyAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        backwards);
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
 // Moves a bot out of Hellfire, and a ranged bot out of Shadow Nova, to a position from which it can
 // reach its target. This prevents the bot from running back into the hazard with standard reach.
 bool PrinceMalchezaarMoveClearOfHazardsAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* malchezaar = GetKaraBoss(bot, KaraBosses::DATA_MALCHEZAAR);
     std::vector<Position> const infernals = GetLandedInfernals(bot);
     // A newly landed Infernal could be on the way to the destination, so search again.
@@ -1713,8 +1689,8 @@ bool PrinceMalchezaarMoveClearOfHazardsAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        backwards);
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
 bool PrinceMalchezaarTankPositionBossAction::Execute(Event /*event*/)
@@ -1735,10 +1711,6 @@ bool PrinceMalchezaarTankPositionBossAction::Execute(Event /*event*/)
         ResetWalk();
         return false;
     }
-
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
 
     if (_destination && !IsClearOfInfernals(*_destination, infernals, _destinationClearance))
         _destination.reset();
@@ -1765,8 +1737,8 @@ bool PrinceMalchezaarTankPositionBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        backwards);
+        MAP_KARAZHAN, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
 // Nightbane

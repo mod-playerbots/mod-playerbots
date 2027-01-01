@@ -130,10 +130,7 @@ public:
 class RaidPrePullStrategyContext : public NamedObjectContext<Strategy>
 {
 public:
-    RaidPrePullStrategyContext() { creators["raid prepull"] = &RaidPrePullStrategyContext::raid_prepull; }
-
-private:
-    static Strategy* raid_prepull(PlayerbotAI* botAI) { return new RaidPrePullStrategy(botAI); }
+    RaidPrePullStrategyContext() { Register<RaidPrePullStrategy>("raid prepull"); }
 };
 
 class RaidPrePullTriggerContext : public NamedObjectContext<Trigger>
@@ -141,17 +138,11 @@ class RaidPrePullTriggerContext : public NamedObjectContext<Trigger>
 public:
     RaidPrePullTriggerContext()
     {
-        creators["raid prepull step"] = &RaidPrePullTriggerContext::step;
-        creators["raid prepull run"] = &RaidPrePullTriggerContext::run;
-        creators["raid prepull rest"] = &RaidPrePullTriggerContext::rest;
-        creators["raid waiting walk"] = &RaidPrePullTriggerContext::walk;
+        Register<RaidPrePullStepTrigger>("raid prepull step");
+        Register<RaidPrePullRunTrigger>("raid prepull run");
+        Register<RaidPrePullRestTrigger>("raid prepull rest");
+        Register<RaidWaitingWalkTrigger>("raid waiting walk");
     }
-
-private:
-    static Trigger* step(PlayerbotAI* botAI) { return new RaidPrePullStepTrigger(botAI); }
-    static Trigger* run(PlayerbotAI* botAI) { return new RaidPrePullRunTrigger(botAI); }
-    static Trigger* rest(PlayerbotAI* botAI) { return new RaidPrePullRestTrigger(botAI); }
-    static Trigger* walk(PlayerbotAI* botAI) { return new RaidWaitingWalkTrigger(botAI); }
 };
 
 class RaidPrePullActionContext : public NamedObjectContext<Action>
@@ -159,15 +150,10 @@ class RaidPrePullActionContext : public NamedObjectContext<Action>
 public:
     RaidPrePullActionContext()
     {
-        creators["raid prepull step"] = &RaidPrePullActionContext::step;
-        creators["raid prepull run"] = &RaidPrePullActionContext::run;
-        creators["raid waiting walk"] = &RaidPrePullActionContext::walk;
+        Register<RaidPrePullStepAction>("raid prepull step");
+        Register<RaidPrePullRunAction>("raid prepull run");
+        Register<RaidWaitingWalkAction>("raid waiting walk");
     }
-
-private:
-    static Action* step(PlayerbotAI* botAI) { return new RaidPrePullStepAction(botAI); }
-    static Action* run(PlayerbotAI* botAI) { return new RaidPrePullRunAction(botAI); }
-    static Action* walk(PlayerbotAI* botAI) { return new RaidWaitingWalkAction(botAI); }
 };
 
 #endif

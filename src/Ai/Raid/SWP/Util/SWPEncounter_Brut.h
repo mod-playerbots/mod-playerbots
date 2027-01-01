@@ -69,9 +69,12 @@ inline constexpr uint32 BRUTALLUS_PLACEMENT_TIMEOUT_MS = 25 * IN_MILLISECONDS;
 // that line.
 inline constexpr float BRUTALLUS_TANK_LINE_UP_RADIUS = 17.0f;
 inline constexpr float BRUTALLUS_TANK_LINE_UP_ANGLE = 12.0f * DEGREE_TO_RADIAN;
-// Just past the 20 yd at which Brutallus stops chasing. Each time the main tank backs out to here,
-// he follows it up to 8 yd toward the anchor.
-inline constexpr float BRUTALLUS_DRAG_DISTANCE = 20.1f;
+// The main tank drags Brutallus by backing out this far past the distance at which he stops chasing
+// (20 yd, center to center, or 20.45 yd if the tank has Bloodlust). He follows the tank up to 8 yd
+// toward the anchor each time. He ignores a victim until it is more than 0.2 yd from where he last
+// reacted to it, but the tank's steps are never shorter than BRUTALLUS_TANK_MIN_STEP, so he still
+// follows.
+inline constexpr float BRUTALLUS_DRAG_MARGIN = 0.1f;
 
 // Brutallus backs away from a victim within 9.75 yd of his center (9.98 yd with Bloodlust).
 inline constexpr float BRUTALLUS_TANK_MIN_RADIUS = 12.0f;

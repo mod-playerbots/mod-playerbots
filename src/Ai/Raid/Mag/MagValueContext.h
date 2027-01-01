@@ -29,13 +29,7 @@ class RaidMagtheridonValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidMagtheridonValueContext()
     {
-        creators["mag debris positions"] = &RaidMagtheridonValueContext::mag_debris_positions;
-    }
-
-private:
-    static UntypedValue* mag_debris_positions(PlayerbotAI* botAI)
-    {
-        return new MagDebrisPositionsValue(botAI);
+        Register<MagDebrisPositionsValue>("mag debris positions");
     }
 };
 

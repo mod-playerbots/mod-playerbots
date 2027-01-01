@@ -16,14 +16,7 @@ public:
     RaidZulGurubTriggerContext()
     {
         // Bloodlord Mandokir
-        creators["bloodlord mandokir threatening gaze"] =
-            &RaidZulGurubTriggerContext::bloodlord_mandokir_threatening_gaze;
-    }
-
-private:
-    static Trigger* bloodlord_mandokir_threatening_gaze(PlayerbotAI* botAI)
-    {
-        return new BloodlordMandokirThreateningGazeTrigger(botAI);
+        Register<BloodlordMandokirThreateningGazeTrigger>("bloodlord mandokir threatening gaze");
     }
 };
 

@@ -15,50 +15,23 @@ class TbcDungeonMagistersTerraceActionContext : public NamedObjectContext<Action
 public:
     TbcDungeonMagistersTerraceActionContext()
     {
-        creators["mgt kill crystal"] = &TbcDungeonMagistersTerraceActionContext::mgt_kill_crystal;
-        creators["mgt return to room"] = &TbcDungeonMagistersTerraceActionContext::mgt_return_to_room;
-        creators["mgt leave dampening field"] = &TbcDungeonMagistersTerraceActionContext::mgt_leave_dampening_field;
-        creators["mgt close on mage guard"] = &TbcDungeonMagistersTerraceActionContext::mgt_close_on_mage_guard;
-        creators["mgt clear arcane nova"] = &TbcDungeonMagistersTerraceActionContext::mgt_clear_arcane_nova;
-        creators["mgt priority interrupt"] = &TbcDungeonMagistersTerraceActionContext::mgt_priority_interrupt;
-        creators["mgt focus target"] = &TbcDungeonMagistersTerraceActionContext::mgt_focus_target;
-        creators["mgt taunt enraged wretched"] = &TbcDungeonMagistersTerraceActionContext::mgt_taunt_enraged_wretched;
-        creators["mgt delrissa interrupt"] = &TbcDungeonMagistersTerraceActionContext::mgt_delrissa_interrupt;
-        creators["mgt delrissa focus target"] = &TbcDungeonMagistersTerraceActionContext::mgt_delrissa_focus_target;
-        creators["mgt delrissa tremor totem"] = &TbcDungeonMagistersTerraceActionContext::mgt_delrissa_tremor_totem;
-        creators["mgt leave flame strike"] = &TbcDungeonMagistersTerraceActionContext::mgt_leave_flame_strike;
-        creators["mgt leave phoenix burn"] = &TbcDungeonMagistersTerraceActionContext::mgt_leave_phoenix_burn;
-        creators["mgt kael focus target"] = &TbcDungeonMagistersTerraceActionContext::mgt_kael_focus_target;
-        creators["mgt kael interrupt"] = &TbcDungeonMagistersTerraceActionContext::mgt_kael_interrupt;
-        creators["mgt take lapse spot"] = &TbcDungeonMagistersTerraceActionContext::mgt_take_lapse_spot;
+        Register<MgTKillCrystalAction>("mgt kill crystal");
+        Register<MgTReturnToRoomAction>("mgt return to room");
+        Register<MgTLeaveDampeningFieldAction>("mgt leave dampening field");
+        Register<MgTCloseOnMageGuardAction>("mgt close on mage guard");
+        Register<MgTClearArcaneNovaAction>("mgt clear arcane nova");
+        Register<MgTPriorityInterruptAction>("mgt priority interrupt");
+        Register<MgTFocusTargetAction>("mgt focus target");
+        Register<MgTTauntEnragedWretchedAction>("mgt taunt enraged wretched");
+        Register<MgTDelrissaInterruptAction>("mgt delrissa interrupt");
+        Register<MgTDelrissaFocusTargetAction>("mgt delrissa focus target");
+        Register<MgTDelrissaTremorTotemAction>("mgt delrissa tremor totem");
+        Register<MgTLeaveFlameStrikeAction>("mgt leave flame strike");
+        Register<MgTLeavePhoenixBurnAction>("mgt leave phoenix burn");
+        Register<MgTKaelFocusTargetAction>("mgt kael focus target");
+        Register<MgTKaelInterruptAction>("mgt kael interrupt");
+        Register<MgTTakeLapseSpotAction>("mgt take lapse spot");
     }
-
-private:
-    static Action* mgt_kill_crystal(PlayerbotAI* botAI) { return new MgTKillCrystalAction(botAI); }
-    static Action* mgt_return_to_room(PlayerbotAI* botAI) { return new MgTReturnToRoomAction(botAI); }
-    static Action* mgt_leave_dampening_field(PlayerbotAI* botAI) { return new MgTLeaveDampeningFieldAction(botAI); }
-    static Action* mgt_close_on_mage_guard(PlayerbotAI* botAI) { return new MgTCloseOnMageGuardAction(botAI); }
-    static Action* mgt_clear_arcane_nova(PlayerbotAI* botAI) { return new MgTClearArcaneNovaAction(botAI); }
-    static Action* mgt_priority_interrupt(PlayerbotAI* botAI) { return new MgTPriorityInterruptAction(botAI); }
-    static Action* mgt_focus_target(PlayerbotAI* botAI) { return new MgTFocusTargetAction(botAI); }
-    static Action* mgt_taunt_enraged_wretched(PlayerbotAI* botAI)
-    {
-        return new MgTTauntEnragedWretchedAction(botAI);
-    }
-    static Action* mgt_delrissa_interrupt(PlayerbotAI* botAI) { return new MgTDelrissaInterruptAction(botAI); }
-    static Action* mgt_delrissa_focus_target(PlayerbotAI* botAI)
-    {
-        return new MgTDelrissaFocusTargetAction(botAI);
-    }
-    static Action* mgt_delrissa_tremor_totem(PlayerbotAI* botAI)
-    {
-        return new MgTDelrissaTremorTotemAction(botAI);
-    }
-    static Action* mgt_leave_flame_strike(PlayerbotAI* botAI) { return new MgTLeaveFlameStrikeAction(botAI); }
-    static Action* mgt_leave_phoenix_burn(PlayerbotAI* botAI) { return new MgTLeavePhoenixBurnAction(botAI); }
-    static Action* mgt_kael_focus_target(PlayerbotAI* botAI) { return new MgTKaelFocusTargetAction(botAI); }
-    static Action* mgt_kael_interrupt(PlayerbotAI* botAI) { return new MgTKaelInterruptAction(botAI); }
-    static Action* mgt_take_lapse_spot(PlayerbotAI* botAI) { return new MgTTakeLapseSpotAction(botAI); }
 };
 
 #endif

@@ -23,6 +23,7 @@
 #include "GridNotifiersImpl.h"
 #include "HunterActions.h"
 #include "InstanceScript.h"
+#include "LastMovementValue.h"
 #include "MageActions.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -247,7 +248,7 @@ bool UpdateClassRoleAssignments(
 bool UpdateClassRoleAnnouncement(
     PlayerbotAI* botAI, uint32 bossEntry, Position const& bossSpawn, float announceDistance,
     float rearmDistance, std::initializer_list<ClassRoleSlot> slots,
-    std::optional<uint32> blockerEntry)
+    std::optional<float> minAnnounceZ)
 {
     Player* bot = botAI->GetBot();
     float const distance = bot->GetExactDist2d(bossSpawn);
@@ -260,7 +261,7 @@ bool UpdateClassRoleAnnouncement(
         return reset;
     }
 
-    if (distance > announceDistance)
+    if (distance > announceDistance || (minAnnounceZ && bot->GetPositionZ() < *minAnnounceZ))
         return false;
 
     auto const isUnannounced = [](ClassRoleSlot const& slot)
@@ -272,10 +273,7 @@ bool UpdateClassRoleAnnouncement(
     if (std::ranges::none_of(slots, isUnannounced))
         return false;
 
-    // The checks above keep these grid searches to the rare tick with something to announce.
-    if (blockerEntry && bot->FindNearestCreature(*blockerEntry, rearmDistance))
-        return false;
-
+    // The checks above keep this grid search to the rare tick with something to announce.
     if (!bot->FindNearestCreature(bossEntry, rearmDistance))
         return false;
 
@@ -899,6 +897,23 @@ bool IsBotInFrontalCone(Player* bot, Unit* source, float coneAngle, float range)
     return bot && source && source->GetExactDist2d(bot) <= range && source->HasInArc(coneAngle, bot);
 }
 
+// Keep in step with CombatFormationMoveAction::GetTurnDistance, or the raid guards watch spots no bot walks to.
+float GetSetBehindRadius(Player* bot, Unit* target)
+{
+    float const meleeRange = bot->GetMeleeRange(target);
+    float radius = bot->GetExactDist2d(target);
+    if (bot->isMoving())
+    {
+        LastMovement const& last =
+            GET_PLAYERBOT_AI(bot)->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
+        float const endRadius = target->GetExactDist2d(last.lastMoveShort);
+        if (endRadius <= meleeRange)
+            radius = std::max(radius, endRadius);
+    }
+
+    return std::max(radius, meleeRange / 2.0f);
+}
+
 // Spell Range
 
 float GetStandardSpellRange(PlayerbotAI* botAI)
@@ -1376,7 +1391,8 @@ bool IsDpsHoldCandidate(Player* bot, Action* action)
 
 float GetDpsHoldValue(Player* bot, Action* action)
 {
-    if (bot->getClass() == CLASS_SHAMAN && dynamic_cast<CastTotemAction*>(action))
+    if (bot->getClass() == CLASS_SHAMAN && dynamic_cast<CastTotemAction*>(action) &&
+        !dynamic_cast<CastTremorTotemAction*>(action))
         return 0.0f;
 
     bool const castOnRaidSpell = dynamic_cast<CastBuffSpellAction*>(action) ||

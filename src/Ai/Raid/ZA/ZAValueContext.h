@@ -29,14 +29,7 @@ class RaidZulAmanValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidZulAmanValueContext()
     {
-        creators["hex lord malacrass freezing trap"] =
-            &RaidZulAmanValueContext::hex_lord_malacrass_freezing_trap;
-    }
-
-private:
-    static UntypedValue* hex_lord_malacrass_freezing_trap(PlayerbotAI* botAI)
-    {
-        return new HexLordMalacrassFreezingTrapValue(botAI);
+        Register<HexLordMalacrassFreezingTrapValue>("hex lord malacrass freezing trap");
     }
 };
 

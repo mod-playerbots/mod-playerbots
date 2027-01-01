@@ -15,18 +15,12 @@ class WotlkDungeonToCTriggerContext : public NamedObjectContext<Trigger>
 public:
     WotlkDungeonToCTriggerContext()
     {
-        creators["toc lance"] = &WotlkDungeonToCTriggerContext::toc_lance;
-        creators["toc ue lance"] = &WotlkDungeonToCTriggerContext::toc_ue_lance;
-        creators["toc mount near"] = &WotlkDungeonToCTriggerContext::toc_mount_near;
-        creators["toc mounted"] = &WotlkDungeonToCTriggerContext::toc_mounted;
-        creators["toc eadric"] = &WotlkDungeonToCTriggerContext::toc_eadric;
+        Register<ToCLanceTrigger>("toc lance");
+        Register<ToCUELanceTrigger>("toc ue lance");
+        Register<ToCMountNearTrigger>("toc mount near");
+        Register<ToCMountedTrigger>("toc mounted");
+        Register<ToCEadricTrigger>("toc eadric");
     }
-private:
-    static Trigger* toc_lance(PlayerbotAI* botAI) { return new ToCLanceTrigger(botAI); }
-    static Trigger* toc_ue_lance(PlayerbotAI* botAI) { return new ToCUELanceTrigger(botAI); }
-    static Trigger* toc_mount_near(PlayerbotAI* botAI) { return new ToCMountNearTrigger(botAI); }
-    static Trigger* toc_mounted(PlayerbotAI* botAI) { return new ToCMountedTrigger(botAI); }
-    static Trigger* toc_eadric(PlayerbotAI* botAI) { return new ToCEadricTrigger(botAI); }
 };
 
 #endif
