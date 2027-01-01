@@ -65,6 +65,8 @@ public:
     Engine(PlayerbotAI* botAI, AiObjectContext* factory);
 
     virtual void Init();
+    // Init() for a strategy change: the chat commands that wait in the queue stay there.
+    void InitKeepCommands();
     void addStrategy(std::string const name, bool init = true);
     void addStrategies(std::string first, ...);
     void addStrategiesNoInit(std::string first, ...);
@@ -106,8 +108,6 @@ protected:
     bool MultiplyAndPush(std::vector<NextAction> actions, float forceRelevance, bool skipPrerequisites, Event event,
                          char const* pushType);
     void Reset();
-    // Clears what Init() collects from the strategies, and keeps the queued actions.
-    void ClearStrategyData();
     void ProcessTriggers(bool minimal);
     void PushAgain(ActionNode* actionNode, float relevance, Event event);
     virtual Action* InitializeAction(ActionNode* actionNode);

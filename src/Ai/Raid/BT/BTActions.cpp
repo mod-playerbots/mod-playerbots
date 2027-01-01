@@ -7,16 +7,17 @@
 #include "BTActions.h"
 #include "BTHelpers.h"
 #include "EncounterHelpers.h"
-#include "PetDefines.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <list>
 #include <optional>
+#include <utility>
 
 using namespace BtHelpers;
 using namespace EncounterHelpers;
@@ -26,6 +27,10 @@ using namespace EncounterHelpers;
 bool BlackTempleResetEncounterStatesAction::Execute(Event /*event*/)
 {
     bool reset = false;
+
+    Action* petAction = context->GetAction("black temple set pet stance");
+    if (petAction && static_cast<BlackTempleSetPetStanceAction*>(petAction)->ResetPetStance())
+        reset = true;
 
     Action* spineRemoverAction =
         context->GetAction("high warlord naj'entus remove impaling spine");
@@ -62,6 +67,14 @@ bool BlackTempleResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
+    Action* fatalAttractionAction = context->GetAction("mother shahraz break fatal attraction");
+    if (fatalAttractionAction &&
+        static_cast<MotherShahrazBreakFatalAttractionAction*>(
+            fatalAttractionAction)->ResetEncounterState())
+    {
+        reset = true;
+    }
+
     Action* gathiosTankAction = context->GetAction("illidari council main tank position gathios");
     if (gathiosTankAction &&
         static_cast<IllidariCouncilMainTankPositionGathiosAction*>(
@@ -78,11 +91,9 @@ bool BlackTempleResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
-    Action* flameTankAction =
-        context->GetAction("illidan stormrage assist tanks handle flames");
-    if (flameTankAction &&
-        static_cast<IllidanStormrageAssistTanksHandleFlamesAction*>(
-            flameTankAction)->ResetTankStep())
+    Action* councilPetAction = context->GetAction("illidari council set pet stance");
+    if (councilPetAction &&
+        static_cast<IllidariCouncilSetPetStanceAction*>(councilPetAction)->ResetPetStance())
     {
         reset = true;
     }
@@ -95,9 +106,20 @@ bool BlackTempleResetEncounterStatesAction::Execute(Event /*event*/)
         reset = true;
     }
 
-    Action* petAction = context->GetAction("illidan stormrage set pet stance");
-    if (petAction && static_cast<IllidanStormrageSetPetStanceAction*>(petAction)->ResetPetStance())
+    Action* flameTankAction = context->GetAction("illidan stormrage assist tanks handle flames");
+    if (flameTankAction &&
+        static_cast<IllidanStormrageAssistTanksHandleFlamesAction*>(
+            flameTankAction)->ResetEncounterState())
+    {
         reset = true;
+    }
+
+    Action* illidanPetAction = context->GetAction("illidan stormrage set pet stance");
+    if (illidanPetAction &&
+        static_cast<IllidanStormrageSetPetStanceAction*>(illidanPetAction)->ResetPetStance())
+    {
+        reset = true;
+    }
 
     if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
         return reset;
@@ -118,6 +140,34 @@ bool BlackTempleAssignClassRolesAction::Execute(Event /*event*/)
     return UpdateBtClassRoles(botAI);
 }
 
+bool BlackTempleRecordBossPullAction::Execute(Event /*event*/)
+{
+    return EmplaceIfUnset(BtState(bot->GetInstanceId()).bossPullMs, getMSTime());
+}
+
+bool BlackTempleSelectTargetForHoldAction::Execute(Event /*event*/)
+{
+    std::optional<BtPullHold> const hold = GetBtPullHold(bot);
+    return hold && SelectTarget(botAI, GetBtBoss(bot, hold->boss));
+}
+
+bool BlackTempleSelectTargetForHoldAction::isUseful()
+{
+    return botAI->GetState() == BOT_STATE_NON_COMBAT;
+}
+
+bool BlackTempleSetPetStanceAction::Execute(Event /*event*/)
+{
+    return SetMinionStancesForHold(bot, IsPetPullHoldActive(bot), _previousReactStates);
+}
+
+bool BlackTempleSetPetStanceAction::ResetPetStance()
+{
+    bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
+    _previousReactStates.clear();
+    return restored;
+}
+
 bool BlackTempleMisdirectToMainTankAction::Execute(Event /*event*/)
 {
     Unit* boss = GetBtBoss(bot, _boss);
@@ -128,9 +178,12 @@ bool BlackTempleMisdirectToMainTankAction::Execute(Event /*event*/)
     if (!mainTank || !mainTank->IsAlive())
         return false;
 
-    return MisdirectTargetToTank(botAI, boss, mainTank);
+    return MisdirectToTank(botAI, boss, mainTank);
 }
 
+// The boss's victim moves to the position so the boss follows. With _allTanks, every tank moves
+// there while the boss is on any tank. A tank moves only while it is in melee range of the boss.
+// Gurtogg's Fel Rage target can be a healer or DPS, who moves there at any distance from him.
 bool BlackTemplePositionBossAction::Execute(Event /*event*/)
 {
     Unit* boss = GetBtBoss(bot, _boss);
@@ -160,6 +213,8 @@ bool BlackTemplePositionBossAction::Execute(Event /*event*/)
     if (!GetStepToPosition(bot, _position, BT_ARRIVAL_DISTANCE, boss, moveX, moveY, backwards))
         return false;
 
+    // For Gurtogg's Fel Rage target, who can be a caster.
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
@@ -184,14 +239,13 @@ bool BlackTempleCastSpellReflectionAction::Execute(Event /*event*/)
 
 // Damage on the Sister of Pleasure is split evenly with her Sister of Pain, and they have equal
 // health, so killing Pleasure kills both without anyone hitting Pain through Shell of Pain.
+bool SisterOfPleasureMarkWithSkullAction::Execute(Event /*event*/)
+{
+    return MarkTargetWithSkull(bot, FindLinkedSisterOfPleasure(botAI));
+}
+
 bool SisterOfPleasureFocusDpsAction::Execute(Event /*event*/)
 {
-    if (IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
-    {
-        Unit* pleasure = FindLinkedSisterOfPleasure(botAI);
-        return pleasure && MarkTargetWithSkull(bot, pleasure);
-    }
-
     Unit* pain = FindEngagedSisterOfPain(botAI);
     if (!pain)
         return false;
@@ -201,11 +255,43 @@ bool SisterOfPleasureFocusDpsAction::Execute(Event /*event*/)
 
     // With no other add to attack, the bot keeps Pain selected to stay in its combat engine but
     // does not attack (due to the hold multiplier).
-    Unit* next = FindSisterOfPleasureLinkedTo(botAI, pain);
+    Unit* next = FindLinkedSisterOfPleasure(botAI, pain);
     if (!next)
         next = AI_VALUE(Unit*, "dps target");
 
     return next && next != pain && Attack(next);
+}
+
+// Shell of Pain returns 2,500 shadow damage for every melee hit and reflects single-target spells,
+// so a pet on a held Pain is sent to another target, or waits passive by its owner if there is
+// none. The stance is restored here rather than by the Black Temple reset, which runs every second
+// outside encounters and would undo the hold. It comes back once the Pain dies or is not held.
+bool SisterOfPainControlPetAction::Execute(Event /*event*/)
+{
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet || !pet->IsAlive())
+        return false;
+
+    Unit* pain = pet->GetVictim();
+    if (!IsSisterOfPainHeld(botAI, pain))
+        pain = _heldPain.IsEmpty() ? nullptr : botAI->GetUnit(_heldPain);
+
+    if (!IsSisterOfPainHeld(botAI, pain))
+    {
+        _heldPain.Clear();
+        return SetMinionStancesForHold(bot, false, _previousReactStates);
+    }
+
+    if (Unit* target = GetSisterOfPainPetTarget(botAI, pain, pet))
+    {
+        _heldPain.Clear();
+        bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
+        pet->CastStop();
+        return CommandPetAttack(pet, target) || restored;
+    }
+
+    _heldPain = pain->GetGUID();
+    return SetMinionStancesForHold(bot, true, _previousReactStates);
 }
 
 bool ShadowmoonReaverStopWandAction::Execute(Event /*event*/)
@@ -214,9 +300,10 @@ bool ShadowmoonReaverStopWandAction::Execute(Event /*event*/)
     return true;
 }
 
-// Imps, water elementals, succubi and felhunters are kept off Reavers while anything else can be
-// attacked. With only Reavers left, the pet waits passive by its owner while one is unsafe, and
-// is sent onto them otherwise.
+// Imps, water elementals, succubi, and felhunters are kept off Reavers while anything else can be
+// attacked. With only Reavers left, the pet waits passive by its owner while one is unsafe, and is
+// sent onto them otherwise. The stance is restored here for the same reason as in
+// SisterOfPainControlPetAction, once the pet can attack something again or no Reaver is left.
 bool ShadowmoonReaverControlCasterPetAction::Execute(Event /*event*/)
 {
     Guardian* pet = bot->GetGuardianPet();
@@ -225,20 +312,11 @@ bool ShadowmoonReaverControlCasterPetAction::Execute(Event /*event*/)
 
     auto const& reaverGuids = context->GetValue<GuidVector>("shadowmoon reavers")->RefGet();
     if (reaverGuids.empty())
-        return RestoreReactState(pet);
+        return SetMinionStancesForHold(bot, false, _previousReactStates);
 
     Unit* target = FindPetTargetOtherThanReaver(botAI);
     if (!target && IsAnyShadowmoonReaverUnsafeForMagic(botAI))
-    {
-        if (pet->HasReactState(REACT_PASSIVE))
-            return false;
-
-        _previousReactState = pet->GetReactState();
-        _passivePet = pet->GetGUID();
-        CallBackPets(bot);
-        pet->SetReactState(REACT_PASSIVE);
-        return true;
-    }
+        return SetMinionStancesForHold(bot, true, _previousReactStates);
 
     auto const sendPet = [pet](Unit* unit)
     {
@@ -246,7 +324,7 @@ bool ShadowmoonReaverControlCasterPetAction::Execute(Event /*event*/)
         return CommandPetAttack(pet, unit);
     };
 
-    bool const restored = RestoreReactState(pet);
+    bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
     Unit* victim = pet->GetVictim();
     if ((!victim || !victim->IsAlive()) && !pet->HasReactState(REACT_PASSIVE))
     {
@@ -278,20 +356,6 @@ bool ShadowmoonReaverControlCasterPetAction::Execute(Event /*event*/)
         return restored;
 
     return sendPet(target);
-}
-
-bool ShadowmoonReaverControlCasterPetAction::RestoreReactState(Guardian* pet)
-{
-    if (_passivePet.IsEmpty())
-        return false;
-
-    bool const isSamePet = pet->GetGUID() == _passivePet;
-    _passivePet.Clear();
-    if (!isSamePet)
-        return false;
-
-    pet->SetReactState(_previousReactState);
-    return true;
 }
 
 // High Warlord Naj'entus
@@ -334,34 +398,38 @@ bool HighWarlordNajentusRemoveImpalingSpineAction::Execute(Event /*event*/)
     if (!spineGo)
         return false;
 
-    constexpr float useDistance = 3.0f;
-    bool const atSpine = bot->GetExactDist2d(spineGo) <= useDistance;
-
     // For realism, a reaction delay of 1 to 2s per spine before clicking or moving to it.
     constexpr uint32 minReactionMs = 1000;
     constexpr uint32 maxReactionMs = 2000;
     if (spineGo->GetGUID() != _spineGuid)
     {
         _spineGuid = spineGo->GetGUID();
-        _usedSpine = false;
-        _reactionStartTime = getMSTime();
-        _reactionDelay = urand(minReactionMs, maxReactionMs);
+        _reactionStartMs = getMSTime();
+        _reactionDelayMs = urand(minReactionMs, maxReactionMs);
     }
 
-    if (_usedSpine || GetMSTimeDiffToNow(_reactionStartTime) < _reactionDelay)
+    if (!_reactionStartMs || GetMSTimeDiffToNow(*_reactionStartMs) < _reactionDelayMs)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
 
-    if (!atSpine)
+    // Players open the spine with a spell that has a 5 yd range, which is 0.5 yd less than its
+    // interaction distance. The bot stops short of the spine instead of running all the way to the
+    // impaled player.
+    float const useDistance = spineGo->GetInteractionDistance() - 0.5f;
+    if (!spineGo->IsAtInteractDistance(*bot, useDistance))
     {
+        float const stopDistance = useDistance - 0.5f;
+        float const angle = spineGo->GetAngle(bot);
+        float const targetX = spineGo->GetPositionX() + stopDistance * std::cos(angle);
+        float const targetY = spineGo->GetPositionY() + stopDistance * std::sin(angle);
+
         return MoveTo(
-            MAP_BLACK_TEMPLE, spineGo->GetPositionX(), spineGo->GetPositionY(), bot->GetPositionZ(),
-            false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+            MAP_BLACK_TEMPLE, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false);
     }
 
     spineGo->Use(bot);
-    _usedSpine = true;
     return true;
 }
 
@@ -385,7 +453,7 @@ bool HighWarlordNajentusThrowImpalingSpineAction::Execute(Event /*event*/)
     if (!najentus)
         return false;
 
-    if (!bot->IsWithinCombatRange(najentus, NAJENTUS_HURL_SPINE_RANGE))
+    if (!IsInSpellReach(bot, najentus, Id(BtSpells::SPELL_HURL_SPINE)))
     {
         float const approachDist = NAJENTUS_HURL_SPINE_RANGE - NAJENTUS_HURL_SPINE_APPROACH_MARGIN +
             bot->GetCombatReach() + najentus->GetCombatReach();
@@ -393,7 +461,7 @@ bool HighWarlordNajentusThrowImpalingSpineAction::Execute(Event /*event*/)
         float const targetX = najentus->GetPositionX() + approachDist * std::cos(angle);
         float const targetY = najentus->GetPositionY() + approachDist * std::sin(angle);
 
-        bot->CastStop();
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
         return MoveTo(
             MAP_BLACK_TEMPLE, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, false);
@@ -407,109 +475,62 @@ bool HighWarlordNajentusThrowImpalingSpineAction::Execute(Event /*event*/)
     // For realism, a reaction delay of 0.5 to 1.5s, counted from the shield going up.
     constexpr uint32 minReactionMs = 500;
     constexpr uint32 maxReactionMs = 1500;
-    if (!_throwDelay)
-        _throwDelay = urand(minReactionMs, maxReactionMs);
+    if (!_throwDelayMs)
+        _throwDelayMs = urand(minReactionMs, maxReactionMs);
 
-    if (GetAuraElapsedMs(shield) < _throwDelay)
+    if (GetAuraElapsedMs(shield) < *_throwDelayMs)
         return false;
 
-    bot->CastStop();
     botAI->ImbueItem(spine, najentus);
-    BtState(bot->GetInstanceId()).najentusSpineThrowTime = getMSTime();
-    _throwDelay = 0;
+    BtState(bot->GetInstanceId()).najentusSpineThrowMs = getMSTime();
+    _throwDelayMs.reset();
     return true;
 }
 
 // Supremus
 
-namespace
-{
-
-constexpr float NEVER_CAUGHT = std::numeric_limits<float>::max();
-
-float GetKiteHeadingAngle(uint8 index)
-{
-    return index * 2.0f * static_cast<float>(M_PI) / SUPREMUS_KITE_HEADINGS;
-}
-
-float GetKiteBoundaryDistance(float x, float y, float angle)
-{
-    float const dx = std::cos(angle);
-    float const dy = std::sin(angle);
-    float distance = std::numeric_limits<float>::max();
-    if (dx > 0.0f)
-        distance = std::min(distance, (SUPREMUS_BOUNDARY_MAX_X - x) / dx);
-    else if (dx < 0.0f)
-        distance = std::min(distance, (SUPREMUS_BOUNDARY_MIN_X - x) / dx);
-
-    if (dy > 0.0f)
-        distance = std::min(distance, (SUPREMUS_BOUNDARY_MAX_Y - y) / dy);
-    else if (dy < 0.0f)
-        distance = std::min(distance, (SUPREMUS_BOUNDARY_MIN_Y - y) / dy);
-
-    return std::max(0.0f, distance);
-}
-
-void GetFireCrossing(
-    std::vector<SupremusHazard> const& hazards, float x, float y, float angle,
-    float& entryDistance, float& exitDistance)
-{
-    float const dx = std::cos(angle);
-    float const dy = std::sin(angle);
-
-    entryDistance = std::numeric_limits<float>::max();
-    exitDistance = 0.0f;
-    for (SupremusHazard const& hazard : hazards)
-    {
-        float const offsetX = x - hazard.position.GetPositionX();
-        float const offsetY = y - hazard.position.GetPositionY();
-        float const along = offsetX * dx + offsetY * dy;
-        float const outside =
-            offsetX * offsetX + offsetY * offsetY - hazard.safeRadius * hazard.safeRadius;
-        float const discriminant = along * along - outside;
-        if (outside < 0.0f)
-            exitDistance = std::max(exitDistance, -along + std::sqrt(discriminant));
-        else if (along < 0.0f && discriminant > 0.0f)
-            entryDistance = std::min(entryDistance, -along - std::sqrt(discriminant));
-    }
-}
-
-} // end anonymous namespace (Supremus)
-
+// Run from Supremus one step at a time, in the direction in which he would take longest to catch
+// the bot. Walls, fire, and the edge of the kite area limit how far the bot can run in a direction.
+// The bot runs into fire only if that is the one way to stay out of his reach or if it is already
+// standing in fire and every way out leads into more.
 bool SupremusKiteBossAction::Execute(Event /*event*/)
 {
     Unit* supremus = GetBtBoss(bot, BtBosses::DATA_SUPREMUS);
     if (!supremus)
         return false;
 
-    // Wait only for the kite's own last step. Any other move is cleared immediately.
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    LastMovement& lastMove = AI_VALUE(LastMovement&, "last movement");
-    if (lastMove.msTime != _lastStepTime)
-        lastMove.Set(nullptr);
-    else if (IsWaitingForLastMove(priority))
-        return false;
+    // The kite plans a new heading only once its last step is done.
+    if (_lastStepMs && bot->isMoving())
+    {
+        float const stepMs = PATH_STEP_DISTANCE / bot->GetSpeed(MOVE_RUN) * IN_MILLISECONDS;
+        if (GetMSTimeDiffToNow(*_lastStepMs) < stepMs)
+            return false;
+    }
 
     float const timeRemaining = GetSupremusFixateTimeRemaining(supremus);
     float const catchDistance = GetSupremusCatchDistance(bot, *supremus);
+    // At least the full width of a volcano's clearance, so a bot standing in one can find a way out
+    // even with little time left.
     float const probeDistance = std::max(
-        bot->GetSpeed(MOVE_RUN) * timeRemaining, 2.0f * SUPREMUS_VOLCANO_SAFE_DISTANCE);
+        bot->GetSpeed(MOVE_RUN) * timeRemaining, 2.0f * SUPREMUS_VOLCANO_CLEARANCE);
     std::vector<SupremusHazard> const& hazards = GetSupremusHazards(botAI);
 
     constexpr uint32 headingMemoryMs = 2 * IN_MILLISECONDS;
-    float const preferredAngle = GetMSTimeDiffToNow(_lastStepTime) < headingMemoryMs ?
+    float const preferredAngle =
+        _lastStepMs && GetMSTimeDiffToNow(*_lastStepMs) < headingMemoryMs ?
         _lastAngle : supremus->GetAngle(bot);
 
-    std::array<float, SUPREMUS_KITE_HEADINGS> openDistances;
-    for (uint8 i = 0; i < SUPREMUS_KITE_HEADINGS; ++i)
+    constexpr uint8 numHeadings = 16;
+    constexpr float angleStep = 2.0f * static_cast<float>(M_PI) / numHeadings;
+    std::array<float, numHeadings> openDistances;
+    for (uint8 i = 0; i < numHeadings; ++i)
     {
-        float const angle = GetKiteHeadingAngle(i);
+        float const angle = i * angleStep;
         openDistances[i] = std::min(
-            GetCollisionFreeDistance(angle, probeDistance),
-            GetKiteBoundaryDistance(bot->GetPositionX(), bot->GetPositionY(), angle));
+            GetCollisionFreeDistance(angle, probeDistance), GetBoundaryDistance(angle));
     }
 
-    auto const isBetter = [](KitePlan const& a, KitePlan const& b)
+    auto const isBetter = [](KiteHeading const& a, KiteHeading const& b)
     {
         if (a.timeUntilCaught != b.timeUntilCaught)
             return a.timeUntilCaught > b.timeUntilCaught;
@@ -520,17 +541,15 @@ bool SupremusKiteBossAction::Execute(Event /*event*/)
         return a.turn < b.turn;
     };
 
-    auto const planHeadings = [&](std::vector<SupremusHazard> const& fire)
+    auto const rankHeadings = [&](std::vector<SupremusHazard> const& fire)
     {
-        std::vector<KitePlan> plans;
-        for (uint8 i = 0; i < SUPREMUS_KITE_HEADINGS; ++i)
+        std::vector<KiteHeading> headings;
+        for (uint8 i = 0; i < numHeadings; ++i)
         {
-            float const angle = GetKiteHeadingAngle(i);
+            float const angle = i * angleStep;
             float entryDistance;
             float exitDistance;
-            GetFireCrossing(
-                fire, bot->GetPositionX(), bot->GetPositionY(), angle, entryDistance,
-                exitDistance);
+            GetFireDistances(fire, angle, entryDistance, exitDistance);
             float const runDistance = std::min(openDistances[i], entryDistance);
             if (runDistance < exitDistance)
                 continue;
@@ -539,25 +558,25 @@ bool SupremusKiteBossAction::Execute(Event /*event*/)
                 std::abs(std::remainder(angle - preferredAngle, 2.0f * static_cast<float>(M_PI)));
             float const timeUntilCaught =
                 SimulateChase(*supremus, timeRemaining, catchDistance, angle, runDistance);
-            plans.push_back({ angle, runDistance, exitDistance, turn, timeUntilCaught });
+            headings.push_back({ angle, runDistance, exitDistance, turn, timeUntilCaught });
         }
 
-        std::sort(plans.begin(), plans.end(), isBetter);
-        return plans;
+        std::ranges::sort(headings, isBetter);
+        return headings;
     };
 
-    std::vector<KitePlan> plans = planHeadings(hazards);
-    if (!hazards.empty() && (plans.empty() || plans.front().timeUntilCaught != NEVER_CAUGHT))
+    std::vector<KiteHeading> headings = rankHeadings(hazards);
+    if (!hazards.empty() && (headings.empty() || headings.front().timeUntilCaught != NEVER_CAUGHT))
     {
-        std::vector<KitePlan> ignoringFire = planHeadings({});
-        if (plans.empty() || ignoringFire.front().timeUntilCaught == NEVER_CAUGHT)
-            plans = std::move(ignoringFire);
+        std::vector<KiteHeading> ignoringFire = rankHeadings({});
+        if (headings.empty() || ignoringFire.front().timeUntilCaught == NEVER_CAUGHT)
+            headings = std::move(ignoringFire);
     }
 
-    for (KitePlan const& plan : plans)
+    for (KiteHeading const& heading : headings)
     {
-        float const targetX = bot->GetPositionX() + plan.runDistance * std::cos(plan.angle);
-        float const targetY = bot->GetPositionY() + plan.runDistance * std::sin(plan.angle);
+        float const targetX = bot->GetPositionX() + heading.runDistance * std::cos(heading.angle);
+        float const targetY = bot->GetPositionY() + heading.runDistance * std::sin(heading.angle);
         float stepX;
         float stepY;
         float stepZ;
@@ -567,19 +586,40 @@ bool SupremusKiteBossAction::Execute(Event /*event*/)
             continue;
         }
 
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
         if (!MoveTo(
-                MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true,
-                false))
+                MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false,
+                MovementPriority::MOVEMENT_FORCED, true, false))
         {
             return false;
         }
 
-        _lastAngle = plan.angle;
-        _lastStepTime = lastMove.msTime;
+        _lastAngle = heading.angle;
+        _lastStepMs = getMSTime();
         return true;
     }
 
     return false;
+}
+
+float SupremusKiteBossAction::GetBoundaryDistance(float angle)
+{
+    float const x = bot->GetPositionX();
+    float const y = bot->GetPositionY();
+    float const dx = std::cos(angle);
+    float const dy = std::sin(angle);
+    float distance = std::numeric_limits<float>::max();
+    if (dx > 0.0f)
+        distance = std::min(distance, (SUPREMUS_KITE_BOUNDARY_MAX_X - x) / dx);
+    else if (dx < 0.0f)
+        distance = std::min(distance, (SUPREMUS_KITE_BOUNDARY_MIN_X - x) / dx);
+
+    if (dy > 0.0f)
+        distance = std::min(distance, (SUPREMUS_KITE_BOUNDARY_MAX_Y - y) / dy);
+    else if (dy < 0.0f)
+        distance = std::min(distance, (SUPREMUS_KITE_BOUNDARY_MIN_Y - y) / dy);
+
+    return std::max(0.0f, distance);
 }
 
 float SupremusKiteBossAction::GetCollisionFreeDistance(float angle, float maxDistance)
@@ -598,9 +638,37 @@ float SupremusKiteBossAction::GetCollisionFreeDistance(float angle, float maxDis
     return bot->GetExactDist2d(x, y);
 }
 
+// How far the bot can run before it enters fire, and how far it has to run to get out of any fire
+// it is already standing in (0 if it isn't in any).
+void SupremusKiteBossAction::GetFireDistances(
+    std::vector<SupremusHazard> const& hazards, float angle, float& entryDistance,
+    float& exitDistance)
+{
+    float const dx = std::cos(angle);
+    float const dy = std::sin(angle);
+
+    entryDistance = std::numeric_limits<float>::max();
+    exitDistance = 0.0f;
+    for (SupremusHazard const& hazard : hazards)
+    {
+        float hazardEntry;
+        float hazardExit;
+        if (!GetSupremusHazardCrossing(
+                hazard, SupremusHazardZone::Safe, bot->GetPosition(), dx, dy, hazardEntry,
+                hazardExit))
+        {
+            continue;
+        }
+
+        if (hazardEntry >= 0.0f)
+            entryDistance = std::min(entryDistance, hazardEntry);
+        else if (hazardExit > 0.0f)
+            exitDistance = std::max(exitDistance, hazardExit);
+    }
+}
+
 float SupremusKiteBossAction::SimulateChase(
-    Unit const& supremus, float timeRemaining, float catchDistance, float angle,
-    float runDistance)
+    Unit& supremus, float timeRemaining, float catchDistance, float angle, float runDistance)
 {
     constexpr float timeStep = 0.25f;
     float const botStep = bot->GetSpeed(MOVE_RUN) * timeStep;
@@ -633,42 +701,47 @@ float SupremusKiteBossAction::SimulateChase(
     return NEVER_CAUGHT;
 }
 
+// Move straight to the nearest point at least 1 yd outside the clearance around Supremus's fire. A
+// bot that isn't burning yet takes a route only if it stays out of fire. A burning bot takes the
+// route with the least fire on it. In the tank phase, the bot also stays near a healer (see
+// SUPREMUS_MAX_HEALER_DISTANCE), and Supremus's tank steps out of Molten Flame only as far as it
+// can without moving him (see SUPREMUS_TANK_MAX_DISTANCE).
 bool SupremusMoveAwayFromFireAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     std::vector<SupremusHazard> const& hazards = GetSupremusHazards(botAI);
-    if (!IsInSupremusHazard(
-            hazards, bot->GetPositionX(), bot->GetPositionY(), SupremusHazardZone::Safe))
-    {
-        return false;
-    }
+    bool const isBurning = IsInSupremusHazard(
+        hazards, bot->GetPositionX(), bot->GetPositionY(), SupremusHazardZone::Damage);
 
     constexpr uint32 retryDelayMs = 500;
-    if (GetMSTimeDiffToNow(_lastFailedSearchTime) < retryDelayMs &&
-        !IsInSupremusHazard(
-            hazards, bot->GetPositionX(), bot->GetPositionY(), SupremusHazardZone::Damage))
+    if (!isBurning && _lastFailedSearchMs &&
+        GetMSTimeDiffToNow(*_lastFailedSearchMs) < retryDelayMs)
     {
         return false;
     }
 
     Position destination;
-    if (!FindSafestNearbyPosition(hazards, destination))
+    if (!FindSafestNearbyPosition(hazards, isBurning, destination))
     {
-        _lastFailedSearchTime = getMSTime();
+        _lastFailedSearchMs = getMSTime();
         return false;
     }
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_BLACK_TEMPLE, destination.GetPositionX(), destination.GetPositionY(),
-        bot->GetPositionZ(), false, false, false, false, priority, true, false);
+        bot->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
+        false);
+}
+
+bool SupremusMoveAwayFromFireAction::isUseful()
+{
+    return IsInSupremusHazard(
+        GetSupremusHazards(botAI), bot->GetPositionX(), bot->GetPositionY(),
+        SupremusHazardZone::Safe);
 }
 
 bool SupremusMoveAwayFromFireAction::FindSafestNearbyPosition(
-    std::vector<SupremusHazard> const& hazards, Position& destination)
+    std::vector<SupremusHazard> const& hazards, bool isBurning, Position& destination)
 {
     constexpr float maxRadius = 40.0f;
     constexpr float distanceStep = 2.0f;
@@ -676,12 +749,54 @@ bool SupremusMoveAwayFromFireAction::FindSafestNearbyPosition(
     constexpr float angleStep = 2.0f * static_cast<float>(M_PI) / numAngles;
     constexpr float clearance = 1.0f;
     constexpr uint32 numDistances = static_cast<uint32>(maxRadius / distanceStep);
+    // Points in the same direction cross the same fire, but their lengths under fire can differ by
+    // rounding. Comparing lengths in 0.5 yd steps treats them as equal, so the nearest one wins.
     constexpr float underFireBucket = 0.5f;
     constexpr uint8 maxStraightChecks = 16;
 
     Position const start = bot->GetPosition();
-    bool const isBurning = IsInSupremusHazard(
-        hazards, start.GetPositionX(), start.GetPositionY(), SupremusHazardZone::Damage);
+    Unit* supremus = GetBtBoss(bot, BtBosses::DATA_SUPREMUS);
+    // Volcanoes are near-lethal, so the tank leaves one even if Supremus follows.
+    bool const isInVolcano = std::ranges::any_of(hazards, [&](SupremusHazard const& hazard)
+    {
+        return hazard.isVolcano && hazard.position.GetExactDist2d(start) < hazard.safeRadius;
+    });
+    bool const mustHoldSupremus = supremus && !isInVolcano && !IsSupremusKitePhase(supremus) &&
+        supremus->GetVictim() == bot && PlayerbotAI::IsTank(bot);
+    if (mustHoldSupremus)
+    {
+        // Any move from farther away than this would bring Supremus after the bot.
+        constexpr float tolerance = 0.1f;
+        float const followDistance =
+            supremus->GetCombatReach() + bot->GetCombatReach() + CONTACT_DISTANCE;
+        if (bot->GetExactDist(supremus) > followDistance + tolerance)
+            return false;
+    }
+
+    auto const holdsSupremus = [&](float x, float y)
+    {
+        if (!mustHoldSupremus)
+            return true;
+
+        float const distance = supremus->GetExactDist2d(x, y);
+        return distance >= SUPREMUS_TANK_MIN_DISTANCE && distance <= SUPREMUS_TANK_MAX_DISTANCE;
+    };
+
+    std::vector<Position> const healers = GetHealersToStayNear(supremus);
+    // A bot already too far from every healer may not move any farther from the nearest one.
+    float nearestHealerDistance = std::numeric_limits<float>::max();
+    for (Position const& healer : healers)
+        nearestHealerDistance = std::min(nearestHealerDistance, healer.GetExactDist2d(start));
+
+    float const maxHealerDistance = std::max(SUPREMUS_MAX_HEALER_DISTANCE, nearestHealerDistance);
+    auto const isNearHealer = [&](float x, float y)
+    {
+        return healers.empty() || std::ranges::any_of(healers, [&](Position const& healer)
+        {
+            return healer.GetExactDist2d(x, y) <= maxHealerDistance;
+        });
+    };
+
     std::vector<std::pair<uint32, Position>> burningRoutes;
     uint8 straightChecks = 0;
     for (uint32 i = 1; i <= numDistances; ++i)
@@ -692,8 +807,11 @@ bool SupremusMoveAwayFromFireAction::FindSafestNearbyPosition(
             float const angle = j * angleStep;
             float const x = start.GetPositionX() + distance * std::cos(angle);
             float const y = start.GetPositionY() + distance * std::sin(angle);
-            if (IsInSupremusHazard(hazards, x, y, SupremusHazardZone::Safe, clearance))
+            if (!holdsSupremus(x, y) || !isNearHealer(x, y) ||
+                IsInSupremusHazard(hazards, x, y, SupremusHazardZone::Safe, clearance))
+            {
                 continue;
+            }
 
             Position const candidate(x, y, start.GetPositionZ());
             float const underFire = GetLineLengthInSupremusHazards(
@@ -723,8 +841,8 @@ bool SupremusMoveAwayFromFireAction::FindSafestNearbyPosition(
     if (burningRoutes.empty())
         return false;
 
-    std::stable_sort(burningRoutes.begin(), burningRoutes.end(),
-        [](auto const& a, auto const& b) { return a.first < b.first; });
+    std::ranges::stable_sort(
+        burningRoutes, [](auto const& a, auto const& b) { return a.first < b.first; });
 
     for (auto const& route : burningRoutes)
     {
@@ -740,6 +858,28 @@ bool SupremusMoveAwayFromFireAction::FindSafestNearbyPosition(
 
     destination = burningRoutes.front().second;
     return true;
+}
+
+// Get the positions of the other healers in the tank phase. Return none in the kite phase, when a
+// bot doesn't have to stay near a healer.
+std::vector<Position> SupremusMoveAwayFromFireAction::GetHealersToStayNear(Unit* supremus)
+{
+    std::vector<Position> healers;
+    Group* group = bot->GetGroup();
+    if (!supremus || IsSupremusKitePhase(supremus) || !group)
+        return healers;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member != bot && member->IsAlive() && bot->IsInMap(member) &&
+            PlayerbotAI::IsHeal(member))
+        {
+            healers.push_back(member->GetPosition());
+        }
+    }
+
+    return healers;
 }
 
 bool SupremusMoveAwayFromFireAction::CanRunStraightTo(Position const& destination)
@@ -759,6 +899,9 @@ bool SupremusMoveAwayFromFireAction::CanRunStraightTo(Position const& destinatio
         truncationTolerance;
 }
 
+// Step toward the target around the fire in the way. Each step turns only as far as it has to in
+// order to stay clear of fire, and the bot waits if no step is clear. After a turn, it keeps to the
+// same side for 2s so that it doesn't turn back and forth where two fires meet.
 bool SupremusReachAroundFireAction::Execute(Event /*event*/)
 {
     constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
@@ -787,22 +930,27 @@ bool SupremusReachAroundFireAction::Execute(Event /*event*/)
         if (!CanTakeStepTowards(bot, x, y, PATH_STEP_DISTANCE, stepX, stepY, stepZ))
             return false;
 
+        if (!MoveTo(
+                MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true,
+                false))
+        {
+            return false;
+        }
+
         if (turns > 0)
         {
             _lastSide = side;
-            _lastStepTime = getMSTime();
+            _lastStepMs = getMSTime();
         }
 
-        return MoveTo(
-            MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true,
-            false);
+        return true;
     };
 
-    constexpr uint8 turnsToSquare = 8;
-    constexpr uint8 turnsToBehind = 16;
+    constexpr uint8 turnsToSquare = 8; // 90°
+    constexpr uint8 turnsToBehind = 16; // 180°
 
     constexpr uint32 sideMemoryMs = 2 * IN_MILLISECONDS;
-    if (GetMSTimeDiffToNow(_lastStepTime) < sideMemoryMs)
+    if (_lastStepMs && GetMSTimeDiffToNow(*_lastStepMs) < sideMemoryMs)
     {
         int8 const side = _lastSide;
         for (uint8 i = 0; i <= turnsToBehind; ++i)
@@ -834,7 +982,9 @@ bool SupremusReachAroundFireAction::Execute(Event /*event*/)
 
 // Shade of Akama
 
-bool ShadeOfAkamaAttackChannelersAndSorcerersAction::Execute(Event /*event*/)
+// Channelers stand on a platform out of sight from below, and Attack refuses a target out of sight,
+// so a bot follows the path toward its target until it can see it.
+bool ShadeOfAkamaAttackAndMarkChannelersAndSorcerersAction::Execute(Event /*event*/)
 {
     Unit* target = GetShadeOfAkamaKillTarget(botAI);
     if (!target)
@@ -843,24 +993,23 @@ bool ShadeOfAkamaAttackChannelersAndSorcerersAction::Execute(Event /*event*/)
     if (IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE) && MarkTargetWithSkull(bot, target))
         return true;
 
-    if (!PlayerbotAI::IsDps(bot) || (bot->getClass() != CLASS_PRIEST && !PlayerbotAI::IsMelee(bot)))
+    if (!ShouldFocusShadeOfAkamaAdds(bot))
         return false;
 
     if (!bot->IsWithinLOSInMap(target))
     {
-        constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-        if (IsWaitingForLastMove(priority))
-            return false;
-
-        constexpr float stopDistance = 5.0f;
         float stepX;
         float stepY;
-        if (!GetPathStepTowardUnit(bot, target, stopDistance, PATH_STEP_DISTANCE, stepX, stepY))
+        if (!GetPathStepTowardUnit(
+                bot, target, SHADE_OF_AKAMA_ADD_APPROACH_STOP_DISTANCE, PATH_STEP_DISTANCE, stepX,
+                stepY))
+        {
             return false;
+        }
 
         return MoveTo(
             MAP_BLACK_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-            priority, true, false);
+            MovementPriority::MOVEMENT_COMBAT, true, false);
     }
 
     return AI_VALUE(Unit*, "current target") != target && Attack(target);
@@ -868,66 +1017,54 @@ bool ShadeOfAkamaAttackChannelersAndSorcerersAction::Execute(Event /*event*/)
 
 // Teron Gorefiend
 
-// Assume positions in arc at the edge of the balcony (farthest from Constructs).
+// Spread ranged along an arc at the edge of the balcony, farthest from the Constructs.
 bool TeronGorefiendPositionRangedOnBalconyAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Group* group = bot->GetGroup();
     if (!group)
         return false;
 
-    std::vector<Player*> rangedMembers;
+    size_t count = 0;
+    size_t botIndex = 0;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != MAP_BLACK_TEMPLE || !GET_PLAYERBOT_AI(member) ||
+        if (!member || !bot->IsInMap(member) || !GET_PLAYERBOT_AI(member) ||
             !PlayerbotAI::IsRanged(member))
         {
             continue;
         }
 
-        rangedMembers.push_back(member);
+        if (member == bot)
+            botIndex = count;
+
+        ++count;
     }
 
-    if (rangedMembers.empty())
-        return false;
+    constexpr float arcStart = GOREFIEND_RANGED_ARC_CENTER - GOREFIEND_RANGED_ARC_SPAN / 2.0f;
+    float const angle = count <= 1 ? GOREFIEND_RANGED_ARC_CENTER :
+        arcStart + GOREFIEND_RANGED_ARC_SPAN * static_cast<float>(botIndex) /
+            static_cast<float>(count - 1);
 
-    size_t const count = rangedMembers.size();
-    auto const findIt = std::find(rangedMembers.begin(), rangedMembers.end(), bot);
-    size_t const botIndex = (findIt != rangedMembers.end()) ?
-        std::distance(rangedMembers.begin(), findIt) : 0;
-
-    constexpr float arcSpan = 2.0f * static_cast<float>(M_PI) / 5.0f;
-    constexpr float arcCenter = 0.0f; // due North
-    constexpr float arcStart = arcCenter - arcSpan / 2.0f;
-
-    constexpr float radius = 12.0f;
-    float const angle = (count == 1) ? arcCenter :
-        (arcStart + arcSpan * static_cast<float>(botIndex) / static_cast<float>(count - 1));
-
-    float const targetX = GOREFIEND_TANK_POSITION.GetPositionX() + radius * std::cos(angle);
-    float const targetY = GOREFIEND_TANK_POSITION.GetPositionY() + radius * std::sin(angle);
+    float const targetX =
+        GOREFIEND_TANK_POSITION.GetPositionX() + GOREFIEND_RANGED_ARC_RADIUS * std::cos(angle);
+    float const targetY =
+        GOREFIEND_TANK_POSITION.GetPositionY() + GOREFIEND_RANGED_ARC_RADIUS * std::sin(angle);
 
     if (bot->GetExactDist2d(targetX, targetY) <= BT_ARRIVAL_DISTANCE)
         return false;
 
     return MoveTo(
         MAP_BLACK_TEMPLE, targetX, targetY, bot->GetPositionZ(), false, false, false, false,
-        priority, true, false);
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 bool TeronGorefiendAvoidShadowOfDeathAction::Execute(Event /*event*/)
 {
-    if (bot->getClass() == CLASS_HUNTER)
-    {
-        uint32 const feignDeath = Id(BtSpells::SPELL_FEIGN_DEATH);
-        return botAI->CanCastSpell(feignDeath, bot) && botAI->CastSpell(feignDeath, bot);
-    }
+    uint32 const spellId = bot->getClass() == CLASS_HUNTER ?
+        Id(BtSpells::SPELL_FEIGN_DEATH) : AI_VALUE2(uint32, "spell id", "vanish");
 
-    return botAI->CanCastSpell("vanish", bot) && botAI->CastSpell("vanish", bot);
+    return botAI->CanCastSpell(spellId, bot) && botAI->CastSpell(spellId, bot);
 }
 
 bool TeronGorefiendMoveToCornerToDieAction::Execute(Event /*event*/)
@@ -936,7 +1073,7 @@ bool TeronGorefiendMoveToCornerToDieAction::Execute(Event /*event*/)
     if (bot->GetExactDist2d(position) <= BT_ARRIVAL_DISTANCE)
         return false;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
@@ -952,7 +1089,7 @@ bool TeronGorefiendDestroyShadowyConstructsAction::Execute(Event /*event*/)
     if (!spirit)
         return false;
 
-    std::vector<Unit*> const constructs = GetConstructs(gorefiend);
+    std::vector<Unit*> const constructs = GetConstructs();
     Unit* leadConstruct = GetLeadConstruct(gorefiend, constructs);
     if (!leadConstruct)
     {
@@ -963,15 +1100,7 @@ bool TeronGorefiendDestroyShadowyConstructsAction::Execute(Event /*event*/)
         bool moving = false;
         if (!spirit->IsWithinMeleeRange(gorefiend))
         {
-            float const distance = spirit->GetExactDist2d(gorefiend);
-            float const moveDistance = distance - gorefiend->GetCombatReach();
-            float const dX = gorefiend->GetPositionX() - spirit->GetPositionX();
-            float const dY = gorefiend->GetPositionY() - spirit->GetPositionY();
-
-            spirit->GetMotionMaster()->MovePoint(
-                0, spirit->GetPositionX() + dX / distance * moveDistance,
-                spirit->GetPositionY() + dY / distance * moveDistance, spirit->GetPositionZ());
-
+            MoveSpiritTowards(spirit, gorefiend, gorefiend->GetCombatReach());
             moving = true;
         }
 
@@ -980,18 +1109,10 @@ bool TeronGorefiendDestroyShadowyConstructsAction::Execute(Event /*event*/)
     }
 
     bool moving = false;
-    float const distanceToLead = spirit->GetExactDist2d(leadConstruct);
-    if (distanceToLead > GOREFIEND_SPIRIT_AOE_DISTANCE)
+    if (spirit->GetExactDist2d(leadConstruct) > GOREFIEND_SPIRIT_AOE_DISTANCE)
     {
         constexpr float aoeMargin = 2.0f;
-        float const moveDistance = distanceToLead - GOREFIEND_SPIRIT_AOE_DISTANCE + aoeMargin;
-        float const dX = leadConstruct->GetPositionX() - spirit->GetPositionX();
-        float const dY = leadConstruct->GetPositionY() - spirit->GetPositionY();
-
-        spirit->GetMotionMaster()->MovePoint(
-            0, spirit->GetPositionX() + dX / distanceToLead * moveDistance,
-            spirit->GetPositionY() + dY / distanceToLead * moveDistance, spirit->GetPositionZ());
-
+        MoveSpiritTowards(spirit, leadConstruct, GOREFIEND_SPIRIT_AOE_DISTANCE - aoeMargin);
         moving = true;
     }
     else if (CastVengefulSpiritSpell(spirit, leadConstruct, Id(BtSpells::SPELL_SPIRIT_VOLLEY)) ||
@@ -1004,21 +1125,28 @@ bool TeronGorefiendDestroyShadowyConstructsAction::Execute(Event /*event*/)
         spirit, GetLanceTarget(gorefiend, constructs), Id(BtSpells::SPELL_SPIRIT_LANCE)) || moving;
 }
 
-// A grid search is used because when a player controls the spirit, its body stays alive where the
-// spirit spawned. The player does not have LoS to Teron from the corner, so a standard 'attackers'
-// search, which is centered on the player and not the spirit, loses constructs near Teron.
-std::vector<Unit*> TeronGorefiendDestroyShadowyConstructsAction::GetConstructs(
-    Unit* gorefiend) const
+// Move the spirit in a straight line to stopDistance from the target's center.
+void TeronGorefiendDestroyShadowyConstructsAction::MoveSpiritTowards(
+    Unit* spirit, Unit* target, float stopDistance) const
 {
-    std::list<Creature*> creatures;
-    gorefiend->GetCreatureListWithEntryInGrid(
-        creatures, Id(BtNpcs::NPC_SHADOWY_CONSTRUCT), GOREFIEND_CONSTRUCT_SEARCH_RADIUS);
+    float const distance = spirit->GetExactDist2d(target);
+    float const moveDistance = distance - stopDistance;
+    float const dX = target->GetPositionX() - spirit->GetPositionX();
+    float const dY = target->GetPositionY() - spirit->GetPositionY();
 
+    spirit->GetMotionMaster()->MovePoint(
+        0, spirit->GetPositionX() + dX / distance * moveDistance,
+        spirit->GetPositionY() + dY / distance * moveDistance, spirit->GetPositionZ());
+}
+
+std::vector<Unit*> TeronGorefiendDestroyShadowyConstructsAction::GetConstructs() const
+{
     std::vector<Unit*> constructs;
-    for (Creature* creature : creatures)
+    for (ObjectGuid const& guid : GetShadowyConstructGuids(bot))
     {
-        if (creature->IsAlive())
-            constructs.push_back(creature);
+        Unit* construct = botAI->GetUnit(guid);
+        if (construct && construct->IsAlive())
+            constructs.push_back(construct);
     }
 
     return constructs;
@@ -1042,10 +1170,10 @@ Unit* TeronGorefiendDestroyShadowyConstructsAction::GetLeadConstruct(
     return leadConstruct;
 }
 
-// The goal is to keep the constructs bunched up and take them down together. Lance breaks Chains,
+// The goal is to keep the Constructs bunched up and take them down together. Lance breaks Chains,
 // so while any are chained, Lance frees the one farthest from Teron. Otherwise, Lance targets the
-// construct nearest Teron among those within one Lance of damage (6175) of the highest HP. This
-// spreads Lance's 9s slow across the constructs.
+// Construct nearest Teron among those within one Lance of damage (6175) of the highest HP. This
+// spreads Lance's 9s slow across the Constructs.
 Unit* TeronGorefiendDestroyShadowyConstructsAction::GetLanceTarget(
     Unit* gorefiend, std::vector<Unit*> const& constructs) const
 {
@@ -1089,25 +1217,16 @@ Unit* TeronGorefiendDestroyShadowyConstructsAction::GetLanceTarget(
 
 bool GurtoggBloodboilRotateRangedGroupsAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Position const& center = GetGurtoggBloodboilPosition(bot);
-    if (IsInGurtoggRectangle(
-            bot->GetPosition(), center, GURTOGG_TANK_POSITION, GURTOGG_RANGED_HALF_WIDTH,
-            GURTOGG_RANGED_HALF_DEPTH))
-    {
+    if (IsInGurtoggRectangle(bot->GetPosition(), center))
         return false;
-    }
 
-    Position const point = GetBotPointInGurtoggRectangle(
-        bot, center, GURTOGG_TANK_POSITION, GURTOGG_RANGED_HALF_WIDTH, GURTOGG_RANGED_HALF_DEPTH);
+    Position const point = GetBotPointInGurtoggRectangle(bot, center);
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_BLACK_TEMPLE, point.GetPositionX(), point.GetPositionY(), point.GetPositionZ(), false,
-        false, false, false, priority, true, false);
+        false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool GurtoggBloodboilMeleeMoveBehindAction::Execute(Event /*event*/)
@@ -1126,6 +1245,8 @@ bool GurtoggBloodboilMeleeMoveBehindAction::Execute(Event /*event*/)
         false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
+// Step sideways off Gurtogg's line to the Fel Rage target, the axis of Arcing Smash, so a bot ahead
+// of a moving Fel Rage target isn't pushed along in front of it.
 bool GurtoggBloodboilRangedMoveOutOfFrontalConeAction::Execute(Event /*event*/)
 {
     Unit* gurtogg = GetBtBoss(bot, BtBosses::DATA_GURTOGG_BLOODBOIL);
@@ -1148,7 +1269,7 @@ bool GurtoggBloodboilRangedMoveOutOfFrontalConeAction::Execute(Event /*event*/)
         side * std::sqrt(std::max(distance * distance - along * along, 0.0f));
     float const step = targetAcross - across;
 
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_BLACK_TEMPLE, bot->GetPositionX() - step * std::sin(axisAngle),
         bot->GetPositionY() + step * std::cos(axisAngle), bot->GetPositionZ(), false, false,
@@ -1165,69 +1286,42 @@ bool GurtoggBloodboilStopAttackingAction::Execute(Event /*event*/)
 
 bool ReliquaryOfSoulsMisdirectToMainTankAction::Execute(Event /*event*/)
 {
-    Unit* desire = GetReliquaryEssence(bot, "essence of desire");
-    Unit* anger = GetReliquaryEssence(bot, "essence of anger");
-    if (!desire && !anger)
+    Unit* essence = GetReliquaryMisdirectTarget(bot);
+    if (!essence)
         return false;
 
     Player* mainTank = GetGroupMainTank(bot);
     if (!mainTank || !mainTank->IsAlive())
         return false;
 
-    Unit* target = desire ? desire : anger;
-    return target->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT &&
-        MisdirectTargetToTank(botAI, target, mainTank);
+    return MisdirectToTank(botAI, essence, mainTank);
 }
 
 bool ReliquaryOfSoulsAdjustDistanceFromSufferingAction::Execute(Event /*event*/)
 {
-    Unit* suffering = GetReliquaryEssence(bot, "essence of suffering");
-    if (!suffering)
+    Unit* suffering = GetReliquaryEssence(bot, BtNpcs::NPC_ESSENCE_OF_SUFFERING);
+    std::optional<float> const distance = GetSufferingMoveDistance(bot, suffering);
+    if (!distance)
         return false;
 
-    float const distance = bot->GetExactDist2d(suffering);
-    if (IsSufferingFixateTank(bot))
+    if (PlayerbotAI::IsRanged(bot))
     {
-        return distance > SUFFERING_TANK_MAX_DISTANCE &&
-            MoveToDistanceFromSuffering(suffering, SUFFERING_TANK_DISTANCE);
+        constexpr uint32 minInterval = 0;
+        return FleePosition(suffering->GetPosition(), *distance, minInterval);
     }
 
-    if (PlayerbotAI::IsMelee(bot))
-    {
-        return distance < SUFFERING_MELEE_MIN_DISTANCE &&
-            MoveToDistanceFromSuffering(suffering, SUFFERING_MELEE_DISTANCE);
-    }
-
-    return RangedMoveAwayFromBoss(suffering);
-}
-
-bool ReliquaryOfSoulsAdjustDistanceFromSufferingAction::MoveToDistanceFromSuffering(
-    Unit* suffering, float distance)
-{
     float const angle = suffering->GetAngle(bot);
-    float const x = suffering->GetPositionX() + distance * std::cos(angle);
-    float const y = suffering->GetPositionY() + distance * std::sin(angle);
+    float const x = suffering->GetPositionX() + *distance * std::cos(angle);
+    float const y = suffering->GetPositionY() + *distance * std::sin(angle);
 
     return MoveTo(
         MAP_BLACK_TEMPLE, x, y, bot->GetPositionZ(), false, false, false, false,
         MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
-bool ReliquaryOfSoulsAdjustDistanceFromSufferingAction::RangedMoveAwayFromBoss(Unit* suffering)
-{
-    if (bot->GetExactDist2d(suffering) >= SUFFERING_RANGED_DISTANCE)
-        return false;
-
-    if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT)) // FleePosition()'s priority
-        return false;
-
-    constexpr uint32 minInterval = 0;
-    return FleePosition(suffering->GetPosition(), SUFFERING_RANGED_DISTANCE, minInterval);
-}
-
 bool ReliquaryOfSoulsHealersDpsSufferingAction::Execute(Event /*event*/)
 {
-    Unit* suffering = GetReliquaryEssence(bot, "essence of suffering");
+    Unit* suffering = GetReliquaryEssence(bot, BtNpcs::NPC_ESSENCE_OF_SUFFERING);
     if (!suffering)
         return false;
 
@@ -1241,58 +1335,61 @@ bool ReliquaryOfSoulsHealersDpsSufferingAction::Execute(Event /*event*/)
                     Id(BtSpells::SPELL_TREE_OF_LIFE), ObjectGuid::Empty, 0, AURA_REMOVE_BY_CANCEL);
             }
 
-            if (botAI->CanCastSpell("barkskin", bot) && botAI->CastSpell("barkskin", bot))
+            constexpr uint32 barkskin = Id(BtSpells::SPELL_BARKSKIN);
+            if (botAI->CanCastSpell(barkskin, bot) && botAI->CastSpell(barkskin, bot))
                 return true;
 
-            return botAI->CanCastSpell("wrath", suffering) && botAI->CastSpell("wrath", suffering);
+            return CastOnSuffering(suffering, "wrath");
         }
         case CLASS_PALADIN:
         {
-            if (botAI->CanCastSpell("avenging wrath", bot) &&
-                botAI->CastSpell("avenging wrath", bot))
-            {
+            constexpr uint32 avengingWrath = Id(BtSpells::SPELL_AVENGING_WRATH);
+            if (botAI->CanCastSpell(avengingWrath, bot) && botAI->CastSpell(avengingWrath, bot))
                 return true;
-            }
 
-            for (char const* spell :
-                 { "exorcism", "hammer of wrath", "holy shock", "judgement of light" })
-            {
-                if (botAI->CanCastSpell(spell, suffering) && botAI->CastSpell(spell, suffering))
-                    return true;
-            }
-
-            return false;
+            return CastOnSuffering(suffering, "exorcism") ||
+                CastOnSuffering(suffering, "hammer of wrath") ||
+                CastOnSuffering(suffering, "holy shock") ||
+                CastOnSuffering(suffering, Id(BtSpells::SPELL_JUDGEMENT_OF_LIGHT));
         }
         case CLASS_PRIEST:
-            return botAI->CanCastSpell("smite", suffering) && botAI->CastSpell("smite", suffering);
+            return CastOnSuffering(suffering, "smite");
         case CLASS_SHAMAN:
         {
-            for (char const* spell : { "earth shock", "chain lightning", "lightning bolt" })
-            {
-                if (botAI->CanCastSpell(spell, suffering) && botAI->CastSpell(spell, suffering))
-                    return true;
-            }
-
-            return false;
+            return CastOnSuffering(suffering, "earth shock") ||
+                CastOnSuffering(suffering, "chain lightning") ||
+                CastOnSuffering(suffering, "lightning bolt");
         }
         default:
             return false;
     }
 }
 
+bool ReliquaryOfSoulsHealersDpsSufferingAction::CastOnSuffering(Unit* suffering, uint32 spellId)
+{
+    return IsInSpellReach(bot, suffering, spellId) && botAI->CanCastSpell(spellId, suffering) &&
+        botAI->CastSpell(spellId, suffering);
+}
+
+bool ReliquaryOfSoulsHealersDpsSufferingAction::CastOnSuffering(Unit* suffering, char const* spell)
+{
+    return CastOnSuffering(suffering, AI_VALUE2(uint32, "spell id", spell));
+}
+
 bool ReliquaryOfSoulsSpellstealRuneShieldAction::Execute(Event /*event*/)
 {
-    Unit* desire = GetReliquaryEssence(bot, "essence of desire");
+    Unit* desire = GetReliquaryEssence(bot, BtNpcs::NPC_ESSENCE_OF_DESIRE);
     if (!desire)
         return false;
 
-    uint32 const spellSteal = Id(BtSpells::SPELL_SPELLSTEAL);
-    return botAI->CanCastSpell(spellSteal, desire) && botAI->CastSpell(spellSteal, desire);
+    constexpr uint32 spellsteal = Id(BtSpells::SPELL_SPELLSTEAL);
+    return IsInSpellReach(bot, desire, spellsteal) && botAI->CanCastSpell(spellsteal, desire) &&
+        botAI->CastSpell(spellsteal, desire);
 }
 
 // Mother Shahraz
 
-bool MotherShahrazTanksPositionBossUnderPillarAction::Execute(Event /*event*/)
+bool MotherShahrazTanksPositionBossAction::Execute(Event /*event*/)
 {
     Unit* shahraz = GetBtBoss(bot, BtBosses::DATA_MOTHER_SHAHRAZ);
     if (!shahraz)
@@ -1305,10 +1402,9 @@ bool MotherShahrazTanksPositionBossUnderPillarAction::Execute(Event /*event*/)
     if (!victim)
         return false;
 
-    // Saber Lash is split between Shahraz's victim and the two closest to it.
     if (victim != bot)
     {
-        if (bot->GetExactDist2d(victim) <= SHAHRAZ_OFF_TANK_DISTANCE)
+        if (bot->GetExactDist2d(victim) <= SHAHRAZ_ASSIST_TANK_DISTANCE)
             return false;
 
         return MoveTo(
@@ -1329,88 +1425,146 @@ bool MotherShahrazTanksPositionBossUnderPillarAction::Execute(Event /*event*/)
     if (!bot->IsWithinMeleeRange(shahraz))
         return false;
 
-    // Within this distance of the tank position, the bot is considered past the statue.
+    // Shahraz keeps running at a victim that moves before she has stopped.
+    if (shahraz->isMoving())
+        return false;
+
+    // Within this distance of the tank position, the tank is past the transition position.
     float const finalLegDistance =
         transitionPosition.GetExactDist2d(tankPosition) + SHAHRAZ_TANK_POSITION_TOLERANCE;
     Position const& position = distToTankPosition <= finalLegDistance ?
         tankPosition : transitionPosition;
 
-    return MoveTo(
-        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), bot->GetPositionZ(),
-        false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, true);
-}
-
-bool MotherShahrazMeleeDpsWaitAtSafePositionAction::Execute(Event /*event*/)
-{
-    Position const& position = SHAHRAZ_RANGED_POSITION;
-    if (bot->GetExactDist2d(position) <= SHAHRAZ_RANGED_POSITION_TOLERANCE)
+    float moveX;
+    float moveY;
+    bool backwards;
+    if (!GetStepToPosition(
+            bot, position, SHAHRAZ_TANK_POSITION_TOLERANCE, shahraz, moveX, moveY, backwards))
+    {
         return false;
+    }
+
+    float const dragDistance = CONTACT_DISTANCE + shahraz->GetCombatReach() +
+        bot->GetCombatReach() + SHAHRAZ_DRAG_MARGIN;
+    float const stepDistToShahraz = shahraz->GetExactDist2d(moveX, moveY);
+    if (stepDistToShahraz > dragDistance)
+    {
+        float const ratio = dragDistance / stepDistToShahraz;
+        float const shahrazX = shahraz->GetPositionX();
+        float const shahrazY = shahraz->GetPositionY();
+        moveX = shahrazX + (moveX - shahrazX) * ratio;
+        moveY = shahrazY + (moveY - shahrazY) * ratio;
+    }
 
     return MoveTo(
-        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-        false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 // The standard strategy is to stand under something that keeps you from flying too high from
-// Sinister Beam to limit fall damage. In the case of bots, collision does not work properly, and
-// they do not take fall damage, so the positioning is just for simulation.
-bool MotherShahrazPositionRangedUnderStatueAction::Execute(Event /*event*/)
+// Sinister Beam to limit fall damage. Bots do not take fall damage, so the positioning is mostly
+// for simulation.
+bool MotherShahrazMoveUnderSouthStatueAction::Execute(Event /*event*/)
 {
-    Position const& position = SHAHRAZ_RANGED_POSITION;
-    if (bot->GetExactDist2d(position) <= SHAHRAZ_RANGED_POSITION_TOLERANCE)
+    Position const& position = SHAHRAZ_SOUTH_STATUE_POSITION;
+    if (bot->GetExactDist2d(position) <= SHAHRAZ_SOUTH_STATUE_POSITION_TOLERANCE)
         return false;
 
     return MoveTo(
         MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-        false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+        false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
+bool MotherShahrazMoveUnderNorthStatueAction::Execute(Event /*event*/)
+{
+    Position const& position = SHAHRAZ_NORTH_STATUE_POSITION;
+    if (bot->GetExactDist2d(position) <= SHAHRAZ_NORTH_STATUE_POSITION_TOLERANCE)
+        return false;
+
+    return MoveTo(
+        MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+        false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
+}
+
+// Fatal Attraction ends on a player once nobody else who has it is within 25 yd. A bot picks its
+// direction once and keeps it, stepping around anything in the way.
 bool MotherShahrazBreakFatalAttractionAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
+    Aura const* fatalAttraction = bot->GetAura(Id(BtSpells::SPELL_FATAL_ATTRACTION));
+    if (!fatalAttraction)
         return false;
 
-    std::vector<Player*> const attractedPlayers = GetAttractedPlayers();
-    if (attractedPlayers.size() < 2)
-        return false;
+    if (_debuffStart != fatalAttraction->GetApplyTime())
+    {
+        std::optional<float> const runAngle = PickRunAngle();
+        if (!runAngle)
+            return false;
 
-    auto const botIt = std::find(attractedPlayers.begin(), attractedPlayers.end(), bot);
-    if (botIt == attractedPlayers.end())
-        return false;
+        _debuffStart = fatalAttraction->GetApplyTime();
+        _runAngle = *runAngle;
 
-    auto const index = std::distance(attractedPlayers.begin(), botIt);
-    constexpr float quarterTurn = static_cast<float>(M_PI) / 2.0f;
-    float spreadAngle = SHAHRAZ_RANGED_POSITION.GetAngle(bot);
-    if (attractedPlayers.size() == 2)
-        spreadAngle += index ? -quarterTurn : quarterTurn;
-    else if (index)
-        spreadAngle += index == 1 ? quarterTurn : -quarterTurn;
+        // For realism, a reaction delay of 0.3 to 1s, counted from the teleport.
+        constexpr uint32 minReactionMs = 300;
+        constexpr uint32 maxReactionMs = 1000;
+        uint32 const reactionMs = urand(minReactionMs, maxReactionMs);
+        uint32 const elapsedMs = GetAuraElapsedMs(fatalAttraction);
+        if (elapsedMs < reactionMs)
+        {
+            botAI->SetNextCheckDelay(reactionMs - elapsedMs);
+            return true;
+        }
+    }
 
+    constexpr float stepDistance = 5.0f;
     constexpr uint8 numCandidates = 9;
     constexpr float angleStep = static_cast<float>(M_PI) / 8.0f;
     for (uint8 i = 0; i < numCandidates; ++i)
     {
         int8 const side = (i % 2) ? 1 : -1;
-        float const angle = spreadAngle + side * ((i + 1) / 2) * angleStep;
-        float const x = bot->GetPositionX() +
-            std::cos(angle) * SHAHRAZ_FATAL_ATTRACTION_STEP_DISTANCE;
-        float const y = bot->GetPositionY() +
-            std::sin(angle) * SHAHRAZ_FATAL_ATTRACTION_STEP_DISTANCE;
+        float const angle = _runAngle + side * ((i + 1) / 2) * angleStep;
+        float const x = bot->GetPositionX() + std::cos(angle) * stepDistance;
+        float const y = bot->GetPositionY() + std::sin(angle) * stepDistance;
 
         float stepX;
         float stepY;
         float stepZ;
-        if (CanTakeStepTowards(
-                bot, x, y, SHAHRAZ_FATAL_ATTRACTION_STEP_DISTANCE, stepX, stepY, stepZ))
+        if (CanTakeStepTowards(bot, x, y, stepDistance, stepX, stepY, stepZ))
         {
             return MoveTo(
-                MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false, priority, true,
-                false);
+                MAP_BLACK_TEMPLE, stepX, stepY, stepZ, false, false, false, false,
+                MovementPriority::MOVEMENT_FORCED, true, false);
         }
     }
 
     return false;
+}
+
+// A bot's direction depends on its place among the players with Fatal Attraction, sorted by GUID,
+// so no two bots pick the same one. With two players, they go 90° to either side of straight away
+// from the south statue, where ranged stand. With three, the first goes straight away, and the
+// other two go 105° to either side. A wider angle would get them apart sooner, but would take them
+// closer to ranged, and Fatal Attraction damages everybody within 15 yd of a player who has it.
+std::optional<float> MotherShahrazBreakFatalAttractionAction::PickRunAngle()
+{
+    std::vector<Player*> const attractedPlayers = GetAttractedPlayers();
+    if (attractedPlayers.size() < 2)
+        return std::nullopt;
+
+    auto const botIt = std::ranges::find(attractedPlayers, bot);
+    if (botIt == attractedPlayers.end())
+        return std::nullopt;
+
+    constexpr float pi = static_cast<float>(M_PI);
+    auto const index = std::distance(attractedPlayers.begin(), botIt);
+    float const awayAngle = SHAHRAZ_SOUTH_STATUE_POSITION.GetAngle(bot);
+    if (attractedPlayers.size() == 2)
+        return awayAngle + (index == 0 ? pi / 2.0f : -pi / 2.0f);
+
+    if (index == 0)
+        return awayAngle;
+
+    constexpr float sideTurn = pi * 7.0f / 12.0f; // 105°
+    return awayAngle + (index == 1 ? sideTurn : -sideTurn);
 }
 
 std::vector<Player*> MotherShahrazBreakFatalAttractionAction::GetAttractedPlayers()
@@ -1423,80 +1577,55 @@ std::vector<Player*> MotherShahrazBreakFatalAttractionAction::GetAttractedPlayer
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->HasAura(Id(BtSpells::SPELL_FATAL_ATTRACTION)))
+        if (member && bot->IsInMap(member) &&
+            member->HasAura(Id(BtSpells::SPELL_FATAL_ATTRACTION)))
+        {
             attractedPlayers.push_back(member);
+        }
     }
 
-    std::sort(attractedPlayers.begin(), attractedPlayers.end(),
-        [](Player* a, Player* b) { return a->GetGUID() < b->GetGUID(); });
+    std::ranges::sort(attractedPlayers, [](Player* first, Player* second)
+    {
+        return first->GetGUID() < second->GetGUID();
+    });
 
     return attractedPlayers;
 }
 
 // Illidari Council
 
+// Hunter bots in group order: the first, and any after the fourth, misdirect Zerevor to the mage
+// tank; the second, Malande to the first assist tank; the third, Gathios to the main tank; and the
+// fourth, Veras to the second assist tank.
 bool IllidariCouncilMisdirectToTanksAction::Execute(Event /*event*/)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    std::vector<Player*> hunters;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    BtNpcs councilMember = BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR;
+    Player* tank = nullptr;
+    switch (GetHunterBotIndex(bot))
     {
-        Player* member = ref->GetSource();
-        if (member && member->GetMapId() == MAP_BLACK_TEMPLE && member->IsAlive() &&
-            member->getClass() == CLASS_HUNTER && GET_PLAYERBOT_AI(member))
-        {
-            hunters.push_back(member);
-        }
-    }
-
-    int8 hunterIndex = -1;
-    for (size_t i = 0; i < hunters.size(); ++i)
-    {
-        if (hunters[i] == bot)
-        {
-            hunterIndex = static_cast<int8>(i);
+        case 1:
+            councilMember = BtNpcs::NPC_LADY_MALANDE;
+            tank = GetGroupAssistTank(bot, 0);
             break;
-        }
-    }
-    if (hunterIndex == -1)
-        return false;
-
-    IllidariCouncilMembers const members = GetIllidariCouncilMembers(bot);
-    Unit* councilTarget = nullptr;
-    Player* tankTarget = nullptr;
-    if (hunterIndex == 0 || hunterIndex >= 4)
-    {
-        councilTarget = members.zerevor;
-        tankTarget = GetZerevorMageTank(bot);
-    }
-    else if (hunterIndex == 1)
-    {
-        councilTarget = members.malande;
-        tankTarget = GetGroupAssistTank(bot, 0);
-    }
-    else if (hunterIndex == 2)
-    {
-        councilTarget = members.gathios;
-        tankTarget = GetGroupMainTank(bot);
-    }
-    else if (hunterIndex == 3)
-    {
-        councilTarget = members.veras;
-        tankTarget = GetGroupAssistTank(bot, 1);
+        case 2:
+            councilMember = BtNpcs::NPC_GATHIOS_THE_SHATTERER;
+            tank = GetGroupMainTank(bot);
+            break;
+        case 3:
+            councilMember = BtNpcs::NPC_VERAS_DARKSHADOW;
+            tank = GetGroupAssistTank(bot, 1);
+            break;
+        default:
+            tank = GetZerevorMageTank(bot);
+            break;
     }
 
-    if (!tankTarget || !tankTarget->IsAlive())
-        return false;
-
-    return MisdirectTargetToTank(botAI, councilTarget, tankTarget);
+    return tank && MisdirectToTank(botAI, GetIllidariCouncilMember(bot, councilMember), tank);
 }
 
 bool IllidariCouncilMainTankPositionGathiosAction::Execute(Event /*event*/)
 {
-    Unit* gathios = GetIllidariCouncilMembers(bot).gathios;
+    Unit* gathios = GetIllidariCouncilMember(bot, BtNpcs::NPC_GATHIOS_THE_SHATTERER);
     if (!gathios)
         return false;
 
@@ -1529,44 +1658,31 @@ bool IllidariCouncilMainTankPositionGathiosAction::Execute(Event /*event*/)
 
 bool IllidariCouncilInterruptCircleOfHealingAction::Execute(Event /*event*/)
 {
-    Unit* malande = GetIllidariCouncilMembers(bot).malande;
+    Unit* malande = GetIllidariCouncilMember(bot, BtNpcs::NPC_LADY_MALANDE);
     if (!malande)
         return false;
 
-    // CanCastSpell does not reject targets that are out of range. The cast fails at CastSpell, and
-    // a failed cast still turns the bot toward its target. Hence, we do an upfront range check.
-    auto const castInterrupt = [&](uint32 spellId, bool inRange)
-    {
-        return inRange && botAI->CanCastSpell(spellId, malande) &&
-            botAI->CastSpell(spellId, malande);
-    };
-
-    bool const inMeleeRange = bot->IsWithinMeleeRange(malande);
     switch (bot->getClass())
     {
         case CLASS_DEATH_KNIGHT:
-            return castInterrupt(Id(BtSpells::SPELL_MIND_FREEZE), inMeleeRange);
+            return CastInterrupt(malande, Id(BtSpells::SPELL_MIND_FREEZE));
         case CLASS_MAGE:
         {
-            uint32 const counterspell = Id(BtSpells::SPELL_COUNTERSPELL);
-            bool const inRange = bot->IsWithinCombatRange(malande, COUNTERSPELL_RANGE);
-            if (inRange && bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
-                !bot->GetSpellHistory()->HasCooldown(counterspell))
+            constexpr uint32 counterspell = Id(BtSpells::SPELL_COUNTERSPELL);
+            if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
+                !bot->GetSpellHistory()->HasCooldown(counterspell) &&
+                IsInSpellReach(bot, malande, counterspell))
             {
                 bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
                 return true;
             }
 
-            return castInterrupt(counterspell, inRange);
+            return CastInterrupt(malande, counterspell);
         }
         case CLASS_ROGUE:
-            return castInterrupt(Id(BtSpells::SPELL_KICK), inMeleeRange);
+            return CastInterrupt(malande, Id(BtSpells::SPELL_KICK));
         case CLASS_SHAMAN:
-        {
-            return castInterrupt(
-                Id(BtSpells::SPELL_WIND_SHEAR),
-                bot->IsWithinCombatRange(malande, WIND_SHEAR_RANGE));
-        }
+            return CastInterrupt(malande, Id(BtSpells::SPELL_WIND_SHEAR));
         case CLASS_WARLOCK:
         {
             Pet* pet = bot->GetPet();
@@ -1574,22 +1690,27 @@ bool IllidariCouncilInterruptCircleOfHealingAction::Execute(Event /*event*/)
             return spellLock && pet->CastSpell(malande, spellLock, false) == SPELL_CAST_OK;
         }
         case CLASS_WARRIOR:
-            return inMeleeRange && CastWarriorInterrupt(malande);
+            return CastWarriorInterrupt(malande);
         default:
             return false;
     }
 }
 
-// Pummel requires Berserker Stance. This makes Arms Warriors stance change, which keeps 10 rage
+bool IllidariCouncilInterruptCircleOfHealingAction::CastInterrupt(Unit* malande, uint32 spellId)
+{
+    return IsInSpellReach(bot, malande, spellId) && botAI->CanCastSpell(spellId, malande) &&
+        botAI->CastSpell(spellId, malande);
+}
+
+// Pummel requires Berserker Stance. This makes arms warriors stance change, which keeps 10 rage
 // from Stance Mastery (Pummel's cost), allowing Pummel to be cast on the next tick.
 bool IllidariCouncilInterruptCircleOfHealingAction::CastWarriorInterrupt(Unit* malande)
 {
-    uint32 const pummel = Id(BtSpells::SPELL_PUMMEL);
+    constexpr uint32 pummel = Id(BtSpells::SPELL_PUMMEL);
     if (bot->GetShapeshiftForm() == FORM_BERSERKERSTANCE)
-        return botAI->CanCastSpell(pummel, malande) && botAI->CastSpell(pummel, malande);
+        return CastInterrupt(malande, pummel);
 
-    uint32 const shieldBash = Id(BtSpells::SPELL_SHIELD_BASH);
-    if (botAI->CanCastSpell(shieldBash, malande) && botAI->CastSpell(shieldBash, malande))
+    if (CastInterrupt(malande, Id(BtSpells::SPELL_SHIELD_BASH)))
         return true;
 
     if (PlayerbotAI::IsTank(bot))
@@ -1597,7 +1718,7 @@ bool IllidariCouncilInterruptCircleOfHealingAction::CastWarriorInterrupt(Unit* m
 
     constexpr uint32 pummelRageCost = 100; // 10 rage
     if (!bot->HasSpell(pummel) || bot->GetSpellHistory()->HasCooldown(pummel) ||
-        bot->GetPower(POWER_RAGE) < pummelRageCost)
+        bot->GetPower(POWER_RAGE) < pummelRageCost || !IsInSpellReach(bot, malande, pummel))
     {
         return false;
     }
@@ -1616,18 +1737,8 @@ bool IllidariCouncilFirstAssistTankFocusMalandeAction::Execute(Event /*event*/)
     if (AI_VALUE(Unit*, "current target") != malande)
         return Attack(malande);
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
     if (!HasDangerousCouncilAura(bot) || !bot->IsWithinMeleeRange(malande) ||
-        IsWaitingForLastMove(priority))
-    {
-        return false;
-    }
-
-    if (!members.gathios || !members.zerevor)
-        return false;
-
-    if (!IsInCouncilPatch(
-            bot->GetPosition(), members.gathios, members.zerevor, COUNCIL_PATCH_MARGIN))
+        !IsInCouncilPatch(*bot, members.gathios, members.zerevor, COUNCIL_PATCH_MARGIN))
     {
         return false;
     }
@@ -1638,12 +1749,13 @@ bool IllidariCouncilFirstAssistTankFocusMalandeAction::Execute(Event /*event*/)
 
     return MoveTo(
         MAP_BLACK_TEMPLE, destination.GetPositionX(), destination.GetPositionY(),
-        destination.GetPositionZ(), false, false, false, false, priority, true, false);
+        destination.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT,
+        true, false);
 }
 
 bool IllidariCouncilSecondAssistTankPositionVerasAction::Execute(Event /*event*/)
 {
-    Unit* veras = GetIllidariCouncilMembers(bot).veras;
+    Unit* veras = GetIllidariCouncilMember(bot, BtNpcs::NPC_VERAS_DARKSHADOW);
     if (!veras)
         return false;
 
@@ -1673,42 +1785,48 @@ bool IllidariCouncilSecondAssistTankPositionVerasAction::Execute(Event /*event*/
 
 bool IllidariCouncilMageTankPositionZerevorAction::Execute(Event /*event*/)
 {
-    Unit* zerevor = GetIllidariCouncilMembers(bot).zerevor;
+    Unit* zerevor = GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR);
     if (!zerevor)
         return false;
 
-    if (bot->HasAura(Id(BtSpells::SPELL_VIGILANCE)))
-    {
-        bot->RemoveOwnedAura(
-            Id(BtSpells::SPELL_VIGILANCE), ObjectGuid::Empty, 0, AURA_REMOVE_BY_CANCEL);
-    }
+    // Warrior bots don't cast Vigilance on the mage tank during the fight, but the mage tank could
+    // still have it from before the pull.
+    bot->RemoveOwnedAura(
+        Id(BtSpells::SPELL_VIGILANCE), ObjectGuid::Empty, 0, AURA_REMOVE_BY_CANCEL);
 
     if (AI_VALUE(Unit*, "current target") != zerevor && Attack(zerevor))
         return true;
 
-    // The mage tank needs Dampen Magic to survive Zerevor, so stealing it is top priority. A
-    // custom move is needed since CanCastSpell does not reject a target out of range.
-    if (zerevor->HasAura(Id(BtSpells::SPELL_DAMPEN_MAGIC)))
-    {
-        if (!bot->IsWithinCombatRange(zerevor, SPELLSTEAL_RANGE))
-        {
-            constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-            if (IsWaitingForLastMove(priority))
-                return false;
+    // Finish Evocation before moving, even in a Blizzard, Flamestrike, or Consecration (see
+    // EVOCATION_MIN_DAMPEN_MAGIC_MS).
+    Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (channel && channel->m_spellInfo->Id == Id(BtSpells::SPELL_EVOCATION))
+        return false;
 
+    // The mage tank needs Dampen Magic to survive Zerevor, so stealing it is top priority if the
+    // mage has the mana. A custom move is needed since CanCastSpell does not reject a target out of
+    // range.
+    constexpr uint32 spellsteal = Id(BtSpells::SPELL_SPELLSTEAL);
+    if (zerevor->HasAura(Id(BtSpells::SPELL_ZEREVOR_DAMPEN_MAGIC)) &&
+        static_cast<int32>(bot->GetPower(POWER_MANA)) >= GetSpellCost(bot, spellsteal))
+    {
+        if (!IsInSpellReach(bot, zerevor, spellsteal))
+        {
             float stepX;
             float stepY;
             if (GetPathStepTowardUnit(
                     bot, zerevor, SPELLSTEAL_RANGE, PATH_STEP_DISTANCE, stepX, stepY))
             {
+                bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
                 return MoveTo(
                     MAP_BLACK_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-                    priority, true, false);
+                    MovementPriority::MOVEMENT_COMBAT, true, false);
             }
         }
-        else if (botAI->CanCastSpell(Id(BtSpells::SPELL_SPELLSTEAL), zerevor))
+        else if (botAI->CanCastSpell(spellsteal, zerevor) &&
+            botAI->CastSpell(spellsteal, zerevor))
         {
-            return botAI->CastSpell(Id(BtSpells::SPELL_SPELLSTEAL), zerevor);
+            return true;
         }
     }
 
@@ -1723,17 +1841,18 @@ bool IllidariCouncilMageTankPositionZerevorAction::Execute(Event /*event*/)
 
     float moveX;
     float moveY;
-    bool backwards; // not used: the mage tank never moves backwards
+    bool backwards;
     if (!GetStepToPosition(
-            bot, ZEREVOR_TANK_POSITIONS[_tankStep], BT_ARRIVAL_DISTANCE, zerevor, moveX, moveY,
+            bot, ZEREVOR_TANK_POSITIONS[_tankStep], BT_ARRIVAL_DISTANCE, nullptr, moveX, moveY,
             backwards))
     {
         return false;
     }
 
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
         MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
-        MovementPriority::MOVEMENT_COMBAT, true, false);
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 bool IllidariCouncilPositionMageTankHealerAction::Execute(Event /*event*/)
@@ -1743,7 +1862,7 @@ bool IllidariCouncilPositionMageTankHealerAction::Execute(Event /*event*/)
         return false;
 
     Player* mageTank = GetZerevorMageTank(bot);
-    Unit* zerevor = GetIllidariCouncilMembers(bot).zerevor;
+    Unit* zerevor = GetIllidariCouncilMember(bot, BtNpcs::NPC_HIGH_NETHERMANCER_ZEREVOR);
     if (!mageTank || !zerevor)
         return false;
 
@@ -1758,7 +1877,7 @@ bool IllidariCouncilPositionMageTankHealerAction::Execute(Event /*event*/)
     float stepX;
     float stepY;
     if (!GetPathStepTowardUnit(
-            bot, mageTank, MAGE_TANK_HEALER_MIN_DISTANCE, PATH_STEP_DISTANCE, stepX, stepY))
+            bot, mageTank, MAGE_TANK_HEALER_STEP_STOP_DISTANCE, PATH_STEP_DISTANCE, stepX, stepY))
     {
         return false;
     }
@@ -1766,6 +1885,38 @@ bool IllidariCouncilPositionMageTankHealerAction::Execute(Event /*event*/)
     return MoveTo(
         MAP_BLACK_TEMPLE, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
         true, false);
+}
+
+bool IllidariCouncilHealMageTankAction::Execute(Event /*event*/)
+{
+    Player* mageTank = GetZerevorMageTank(bot);
+    if (!mageTank)
+        return false;
+
+    auto const castHeal = [&](char const* name)
+    {
+        uint32 const spellId = AI_VALUE2(uint32, "spell id", name);
+        return IsInSpellReach(bot, mageTank, spellId) &&
+            botAI->CanCastSpell(spellId, mageTank) && botAI->CastSpell(spellId, mageTank);
+    };
+
+    // Each class uses its main single-target heal with a cast time. Druids use Regrowth because
+    // they don't get Nourish until level 80. They don't use Healing Touch because it sucks.
+    switch (bot->getClass())
+    {
+        case CLASS_DRUID:
+            // Casting Regrowth again would waste what's left of the first one, so try Swiftmend.
+            return (botAI->HasAura("regrowth", mageTank) && castHeal("swiftmend")) ||
+                castHeal("regrowth");
+        case CLASS_PALADIN:
+            return castHeal("holy light");
+        case CLASS_PRIEST:
+            return castHeal("greater heal");
+        case CLASS_SHAMAN:
+            return castHeal("healing wave");
+        default:
+            return false;
+    }
 }
 
 bool IllidariCouncilPositionToInterruptMalandeAction::Execute(Event /*event*/)
@@ -1792,10 +1943,6 @@ bool IllidariCouncilPositionToInterruptMalandeAction::Execute(Event /*event*/)
 
 bool IllidariCouncilNonTanksAvoidZerevorAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     IllidariCouncilMembers const members = GetIllidariCouncilMembers(bot);
     Position destination;
     if (!FindZerevorAvoidPosition(bot, members.gathios, members.zerevor, destination))
@@ -1810,43 +1957,66 @@ bool IllidariCouncilNonTanksAvoidZerevorAction::Execute(Event /*event*/)
         return false;
     }
 
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, backwards);
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, backwards);
+}
+
+bool IllidariCouncilMoveAroundZerevorAction::Execute(Event /*event*/)
+{
+    Position destination;
+    if (!FindWayAroundZerevor(botAI, GetIllidariCouncilMembers(bot), destination))
+        return false;
+
+    float moveX;
+    float moveY;
+    bool backwards;
+    if (!GetStepToPosition(bot, destination, 0.0f, nullptr, moveX, moveY, backwards))
+        return false;
+
+    return MoveTo(
+        MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
+}
+
+bool IllidariCouncilSetPetStanceAction::Execute(Event /*event*/)
+{
+    return SetMinionStancesForHold(
+        bot, IsIllidariCouncilPetHoldActive(bot), _previousReactStates);
+}
+
+bool IllidariCouncilSetPetStanceAction::ResetPetStance()
+{
+    bool const restored = SetMinionStancesForHold(bot, false, _previousReactStates);
+    _previousReactStates.clear();
+    return restored;
 }
 
 bool IllidariCouncilCommandPetTargetAction::Execute(Event /*event*/)
 {
     Guardian* pet = bot->GetGuardianPet();
     Unit* target = GetCouncilPetTarget(botAI, pet);
-    if (!target || !pet->IsValidAttackTarget(target))
-        return false;
-
-    return CommandPetAttack(pet, target);
+    return target && CommandPetAttack(pet, target);
 }
 
 bool IllidariCouncilAssignDpsTargetsAction::Execute(Event /*event*/)
 {
-    // Select a target without attacking while the DPS hold is active.
-    bool const isDpsHeld = IsIllidariCouncilDpsHoldActive(bot);
-
     IllidariCouncilMembers const members = GetIllidariCouncilMembers(bot);
-    Unit* veras = members.veras;
-    if (IsVerasVanished(veras))
-        veras = nullptr;
-
-    bool const isCaster = PlayerbotAI::IsCaster(bot);
-    uint32 const immunity = isCaster ? Id(BtSpells::SPELL_BLESSING_OF_SPELL_WARDING) :
-        Id(BtSpells::SPELL_BLESSING_OF_PROTECTION);
-
     Unit* gathios = members.gathios;
     Unit* malande = members.malande;
     Unit* zerevor = members.zerevor;
     if (!gathios || !malande || !zerevor)
         return false;
 
+    Unit* veras = IsVerasVanished(members.veras) ? nullptr : members.veras;
+
+    bool const isCaster = PlayerbotAI::IsCaster(bot);
+    uint32 const immunity = isCaster ? Id(BtSpells::SPELL_GATHIOS_SPELL_WARDING) :
+        Id(BtSpells::SPELL_GATHIOS_BLESSING_OF_PROTECTION);
+
     Unit* target = nullptr;
-    if (zerevor && PlayerbotAI::IsAssistHealOfIndex(bot, 0, true))
+    if (IsMageTankHealer(bot))
     {
         target = zerevor;
     }
@@ -1854,27 +2024,29 @@ bool IllidariCouncilAssignDpsTargetsAction::Execute(Event /*event*/)
     {
         // Casters prefer Gathios because Veras has spell resistance. But switch off any target that
         // becomes temporarily immune.
-        if (gathios && !gathios->HasAura(immunity))
+        if (!gathios->HasAura(immunity))
             target = gathios;
         else if (veras && !veras->HasAura(immunity))
             target = veras;
-        else if (malande && !malande->HasAura(immunity))
+        else if (!malande->HasAura(immunity))
             target = malande;
     }
     else if (ShouldAttackMalande(malande, gathios, zerevor))
     {
         // Rogues, warriors, DKs, and enhancement shamans attack Malande for interrupt duty. Rogues
-        // and Warriors switch off when she has Blessing of Protection; DKs and shamans stay since
-        // their interrupts still work. Everybody switches off when she is in a hazard patch.
+        // and warriors switch off when she has Blessing of Protection; DKs and shamans stay since
+        // their interrupts still work. Everybody switches off when she is in a hazard patch or too
+        // close to Zerevor.
         target = malande;
     }
-    // Remainder: Hunters, cats, retribution paladins, and unassigned bears and paladin tanks.
-    // Attack Veras if present and not immune. Otherwise, attack Gathios.
+    // Everybody else (hunters, cats, retribution paladins, unassigned bears and paladin tanks, and
+    // melee that switched off Malande) attacks Veras if he is present and not immune. Otherwise,
+    // they attack Gathios.
     else if (veras && !veras->HasAura(immunity))
     {
         target = veras;
     }
-    else if (gathios && !gathios->HasAura(immunity))
+    else if (!gathios->HasAura(immunity))
     {
         target = gathios;
     }
@@ -1882,23 +2054,25 @@ bool IllidariCouncilAssignDpsTargetsAction::Execute(Event /*event*/)
     if (!target || AI_VALUE(Unit*, "current target") == target)
         return false;
 
-    return isDpsHeld ? SelectTarget(botAI, target) : Attack(target);
+    // Select a target without attacking while the DPS hold is active.
+    return IsIllidariCouncilDpsHoldActive(bot) ? SelectTarget(botAI, target) : Attack(target);
 }
 
 bool IllidariCouncilAssignDpsTargetsAction::ShouldAttackMalande(
     Unit* malande, Unit* gathios, Unit* zerevor)
 {
-    if (zerevor->GetExactDist2d(malande) < ZEREVOR_ARCANE_EXPLOSION_SAFE_DISTANCE ||
-        IsMalandeInCouncilPatch(malande, gathios, zerevor))
-    {
+    if (IsMalandeUnsafeForMelee(malande, gathios, zerevor))
         return false;
-    }
+
+    // Melee can't move to Malande this close to Zerevor, so only those already on her stay.
+    if (IsTooCloseToZerevorForMelee(bot, malande, zerevor) && !bot->IsWithinMeleeRange(malande))
+        return false;
 
     switch (bot->getClass())
     {
         case CLASS_ROGUE:
         case CLASS_WARRIOR:
-            return !malande->HasAura(Id(BtSpells::SPELL_BLESSING_OF_PROTECTION));
+            return !malande->HasAura(Id(BtSpells::SPELL_GATHIOS_BLESSING_OF_PROTECTION));
         case CLASS_DEATH_KNIGHT:
         case CLASS_SHAMAN:
             return true;
@@ -1909,18 +2083,17 @@ bool IllidariCouncilAssignDpsTargetsAction::ShouldAttackMalande(
 
 bool IllidariCouncilManageDpsTimerAction::Execute(Event /*event*/)
 {
-    Unit* gathios = GetIllidariCouncilMembers(bot).gathios;
-    if (!gathios)
-        return false;
-
-    return EmplaceIfUnset(
-        BtState(gathios->GetMap()->GetInstanceId()).councilDpsWaitTimer, getMSTime());
+    return EmplaceIfUnset(BtState(bot->GetInstanceId()).councilDpsWaitStartMs, getMSTime());
 }
 
 bool IllidariCouncilAnnounceClassRolesAction::Execute(Event /*event*/)
 {
-    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE) &&
-        UpdateIllidariCouncilClassRoleAnnouncement(botAI);
+    return UpdateIllidariCouncilClassRoleAnnouncement(botAI);
+}
+
+bool IllidariCouncilAnnounceClassRolesAction::isUseful()
+{
+    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE);
 }
 
 // Illidan Stormrage <The Betrayer>
@@ -1928,7 +2101,7 @@ bool IllidariCouncilAnnounceClassRolesAction::Execute(Event /*event*/)
 // The main tank waits at its pull position, facing Illidan. Everyone else waits on the grate.
 bool IllidanStormragePositionOnGrateDuringSpeechAction::Execute(Event /*event*/)
 {
-    if (!PlayerbotAI::IsTank(bot) || !PlayerbotAI::IsMainTank(bot))
+    if (!IsIllidanTank(bot))
     {
         return MoveInside(
             MAP_BLACK_TEMPLE, ILLIDAN_GRATE_CENTER.GetPositionX(),
@@ -1939,9 +2112,7 @@ bool IllidanStormragePositionOnGrateDuringSpeechAction::Execute(Event /*event*/)
     Position const& position = ILLIDAN_PULL_TANK_POSITION;
     if (bot->GetExactDist2d(position) <= ILLIDAN_POSITION_TOLERANCE)
     {
-        Creature* illidan = bot->FindNearestCreature(
-            Id(BtNpcs::NPC_ILLIDAN_STORMRAGE), ILLIDAN_SPEECH_SEARCH_RADIUS);
-        FaceUnit(bot, illidan);
+        FaceUnit(bot, GetLivingIllidanUnit(bot, BtNpcs::NPC_ILLIDAN_STORMRAGE));
         return false;
     }
 
@@ -1950,56 +2121,29 @@ bool IllidanStormragePositionOnGrateDuringSpeechAction::Execute(Event /*event*/)
         false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
-// Hunters misdirect onto the main tank at each Phase 1, 3 and 5 start, and onto the warlock tank in
-// Demon Form. During phase 2, the second hunter bot by GUID misdirects the West Flame to its tank,
-// and the first and any others misdirect the East Flame (which is killed first).
+// Hunters misdirect onto the main tank at phase 1 start and each phase 3 and 5 start, and onto the
+// warlock tank in Demon Form. During phase 2, the second hunter bot in group order misdirects the
+// West Flame, and the first and any others misdirect the East Flame (which is killed first).
 bool IllidanStormrageMisdirectToTanksAction::Execute(Event /*event*/)
 {
     Unit* illidan = GetBtBoss(bot, BtBosses::DATA_ILLIDAN_STORMRAGE);
     if (!illidan)
         return false;
 
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
     IllidanPhase const phase = GetIllidanPhase(illidan);
+    if (IsIllidanHumanoid(phase))
+        return MisdirectToTank(botAI, illidan, GetGroupMainTank(bot));
 
-    if (phase == IllidanPhase::Initial || phase == IllidanPhase::Grounded ||
-        phase == IllidanPhase::Maiev)
-    {
-        Player* mainTank = GetGroupMainTank(bot);
-        return mainTank && mainTank->IsAlive() &&
-            MisdirectTargetToTank(botAI, illidan, mainTank);
-    }
-
-    if (phase == IllidanPhase::Flying && TryMisdirectToFlameTanks(group))
-        return true;
+    if (phase == IllidanPhase::Flying)
+        return TryMisdirectToFlameTanks();
 
     return phase == IllidanPhase::Demon && TryMisdirectToWarlockTank(illidan);
 }
 
-bool IllidanStormrageMisdirectToTanksAction::TryMisdirectToFlameTanks(Group* group)
+bool IllidanStormrageMisdirectToTanksAction::TryMisdirectToFlameTanks()
 {
-    GuidVector hunters;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member && member->GetMapId() == MAP_BLACK_TEMPLE && member->IsAlive() &&
-            member->getClass() == CLASS_HUNTER && GET_PLAYERBOT_AI(member))
-        {
-            hunters.push_back(member->GetGUID());
-        }
-    }
-
-    std::sort(hunters.begin(), hunters.end());
-    auto const it = std::find(hunters.begin(), hunters.end(), bot->GetGUID());
-    if (it == hunters.end())
-        return false;
-
     // Each hunter acts as soon as its own Flame is up.
-    auto const hunterIndex = std::distance(hunters.begin(), it);
-    bool const isEast = hunterIndex != 1;
+    bool const isEast = GetHunterBotIndex(bot) != 1;
     auto const [eastFlame, westFlame] = GetFlamesOfAzzinoth(bot);
     Unit* flame = isEast ? eastFlame : westFlame;
     if (!flame || flame->GetHealthPct() <= BOSS_ENGAGED_HEALTH_PCT)
@@ -2007,16 +2151,15 @@ bool IllidanStormrageMisdirectToTanksAction::TryMisdirectToFlameTanks(Group* gro
 
     uint8 const flameTankIndex = isEast ?
         ILLIDAN_EAST_FLAME_TANK_INDEX : ILLIDAN_WEST_FLAME_TANK_INDEX;
-    return MisdirectTargetToTank(botAI, flame, GetGroupAssistTank(bot, flameTankIndex));
+    return MisdirectToTank(botAI, flame, GetGroupAssistTank(bot, flameTankIndex));
 }
 
 bool IllidanStormrageMisdirectToTanksAction::TryMisdirectToWarlockTank(Unit* illidan)
 {
-    IllidanDpsHold const window = GetIllidanHoldWindow(illidan);
-    if (window == IllidanDpsHold::DemonFormEnd || window == IllidanDpsHold::DemonFormNoPush)
+    if (GetIllidanHoldWindow(illidan) == IllidanDpsHold::DemonFormNoPush)
         return false;
 
-    return MisdirectTargetToTank(botAI, illidan, GetIllidanWarlockTank(bot));
+    return MisdirectToTank(botAI, illidan, GetIllidanWarlockTank(bot));
 }
 
 // The main tank's movements are constructed around the core's chase rules in order to position
@@ -2029,39 +2172,39 @@ bool IllidanStormrageMainTankRepositionBossAction::Execute(Event /*event*/)
         return false;
 
     IllidanPhase const phase = GetIllidanPhase(illidan);
-    if (phase != IllidanPhase::Landing && phase != IllidanPhase::Demon &&
-        phase != IllidanPhase::None && AI_VALUE(Unit*, "current target") != illidan)
-    {
+    bool const isHumanoid = IsIllidanHumanoid(phase);
+    if (isHumanoid && AI_VALUE(Unit*, "current target") != illidan)
         return Attack(illidan);
-    }
 
     BtInstanceState const* state = FindBtState(illidan->GetInstanceId());
-    uint32 const phaseStartTime = state ? state->illidanPhaseStartTime.value_or(0) : 0;
-    if (phaseStartTime != _phaseStartTime)
+    std::optional<uint32> const phaseStartMs = state ? state->illidanPhaseStartMs : std::nullopt;
+    if (phaseStartMs != _phaseStartMs)
     {
-        _phaseStartTime = phaseStartTime;
-        // At a phase change, a step cut short by the Demon Form is kept, so the tank finishes it in
-        // the next humanoid phase rather than settling on the Flame Crash that started it.
+        _phaseStartMs = phaseStartMs;
+        // At a phase change, a step cut short by Demon Form or Maiev's arrival is kept, so the tank
+        // finishes it in the next humanoid phase rather than settling on the Flame Crash that
+        // started it.
         IllidanPhase const before = GetIllidanPhaseBefore(illidan, phase);
-        float const shortfall = Position::NormalizeOrientation(
-            GetGrateAngle(_leadPosition) - GetGrateAngle(*illidan));
-        bool const isStep =
-            (_lead == IllidanTankLead::Step || _lead == IllidanTankLead::StepAgain) &&
-            shortfall > ILLIDAN_RING_LEAD_ANGLE - ILLIDAN_RING_SHORT_STEP_ANGLE &&
-            shortfall < static_cast<float>(M_PI);
-        bool const keepsStep = isStep && (phase == IllidanPhase::Demon ||
-            before == IllidanPhase::Demon || before == IllidanPhase::None);
+        bool const isStep = _lead == IllidanTankLead::Step || _lead == IllidanTankLead::StepAgain;
+        bool const keepsStep = isStep && IsIllidanShortOfLead(*illidan) &&
+            (phase == IllidanPhase::Demon || before == IllidanPhase::Demon ||
+             before == IllidanPhase::MaievArrival);
         if (!keepsStep)
             _lead = IllidanTankLead::None;
     }
 
+    bool const isMoveIn = phase == IllidanPhase::Demon &&
+        IsIllidanDemonFormEnding(illidan, ILLIDAN_MAIN_TANK_MOVE_IN_MS);
     Position position;
     if (phase == IllidanPhase::Landing)
     {
         position = ILLIDAN_LANDING_TANK_POSITION;
     }
-    else if (phase == IllidanPhase::None)
+    else if (phase == IllidanPhase::MaievArrival)
     {
+        // Shadow Prison does not wipe threat, but Illidan ignores each player's threat until that
+        // player causes threat again after it ends. One hit brings back all of the main tank's
+        // threat, so the main tank hits him before moving.
         if (bot->GetVictim() == illidan && bot->IsWithinMeleeRange(illidan) &&
             !IsOnlineOnIllidanThreatList(illidan, bot))
         {
@@ -2075,7 +2218,10 @@ bool IllidanStormrageMainTankRepositionBossAction::Execute(Event /*event*/)
     }
     else if (phase == IllidanPhase::Demon)
     {
-        if (!FindDemonFormPosition(illidan, position))
+        if (isMoveIn && (AI_VALUE(Unit*, "current target") || bot->GetVictim()))
+            StandDown(botAI);
+
+        if (!FindDemonFormPosition(illidan, isMoveIn, position))
             return false;
     }
     else if (illidan->GetVictim() == bot && !DoIllidanTanksHaveAggro(bot, illidan, phase))
@@ -2083,14 +2229,12 @@ bool IllidanStormrageMainTankRepositionBossAction::Execute(Event /*event*/)
         FaceUnit(bot, illidan);
         return false;
     }
-    else if (illidan->GetVictim() != bot || !FindRingPosition(illidan, phase, position))
+    else if (illidan->GetVictim() != bot || !UpdateRingLead(illidan, phase, position))
     {
         return false;
     }
 
-    bool const canBackOff = phase == IllidanPhase::Initial || phase == IllidanPhase::Grounded ||
-        phase == IllidanPhase::Maiev;
-    if (canBackOff)
+    if (isHumanoid)
         RouteRoundIllidan(*illidan, position);
 
     if (bot->GetExactDist2d(position) <= ILLIDAN_POSITION_TOLERANCE)
@@ -2101,9 +2245,7 @@ bool IllidanStormrageMainTankRepositionBossAction::Execute(Event /*event*/)
 
     // In Demon Form, the move to its melee slot also steps to allow the main tank to move from a
     // dead Shadow Demon to the next to attack without returning to the slot.
-    bool const isStepped = canBackOff ||
-        (phase == IllidanPhase::Demon &&
-         !IsIllidanDemonFormEnding(illidan, ILLIDAN_MAIN_TANK_MOVE_IN_MS));
+    bool const isStepped = isHumanoid || (phase == IllidanPhase::Demon && !isMoveIn);
     if (!isStepped)
     {
         return MoveTo(
@@ -2126,19 +2268,13 @@ bool IllidanStormrageMainTankRepositionBossAction::Execute(Event /*event*/)
         MovementPriority::MOVEMENT_FORCED, true, backwards);
 }
 
-// The main tank behaves the same as other melee during Demon Form until the move-in to prepare for
-// the next humanoid phase, at which time the main tank drops its target.
+// The main tank behaves the same as other melee during Demon Form until it moves in to prepare for
+// the next humanoid phase. Return false if it is attacking an add before then.
 bool IllidanStormrageMainTankRepositionBossAction::FindDemonFormPosition(
-    Unit* illidan, Position& position)
+    Unit* illidan, bool isMoveIn, Position& position)
 {
-    bool const isMoveIn = IsIllidanDemonFormEnding(illidan, ILLIDAN_MAIN_TANK_MOVE_IN_MS);
     Unit* target = AI_VALUE(Unit*, "current target");
-    uint32 const targetEntry = target && target->IsAlive() ? target->GetEntry() : 0;
-    bool const isOnAdd = targetEntry == Id(BtNpcs::NPC_SHADOW_DEMON) ||
-        targetEntry == Id(BtNpcs::NPC_PARASITIC_SHADOWFIEND);
-    if (isMoveIn && (target || bot->GetVictim()))
-        StandDown(botAI);
-    else if (!isMoveIn && isOnAdd)
+    if (!isMoveIn && target && target->IsAlive() && IsIllidanAdd(target))
         return false;
 
     DemonFormLayout const layout = GetDemonFormLayout(*illidan);
@@ -2162,58 +2298,47 @@ bool IllidanStormrageMainTankRepositionBossAction::FindDemonFormPosition(
     return true;
 }
 
-bool IllidanStormrageMainTankRepositionBossAction::FindRingPosition(
+// Start, continue, or end a lead, which is a move by the main tank to make Illidan follow it (see
+// IllidanTankLead for each kind). Set the position the main tank should move to, or return false if
+// it should stay where it is.
+bool IllidanStormrageMainTankRepositionBossAction::UpdateRingLead(
     Unit* illidan, IllidanPhase phase, Position& position)
 {
     StartRingLead(illidan, phase);
 
-    // Where Illidan ends up depends on when the main tank stops, so no destination is chosen while
-    // he is still moving.
-    if (illidan->isMoving())
+    bool const isLeading = _lead != IllidanTankLead::None;
+    if (isLeading && bot->GetExactDist2d(_leadPosition) > ILLIDAN_POSITION_TOLERANCE)
     {
-        if (_lead == IllidanTankLead::None ||
-            bot->GetExactDist2d(_leadPosition) <= ILLIDAN_POSITION_TOLERANCE)
-        {
-            return false;
-        }
-
         position = _leadPosition;
         return true;
     }
 
-    bool const isLeading = _lead != IllidanTankLead::None;
-    float const shortfall = _lead == IllidanTankLead::Step ?
-        Position::NormalizeOrientation(GetGrateAngle(_leadPosition) - GetGrateAngle(*illidan)) :
-        0.0f;
-    if (isLeading && bot->GetExactDist2d(_leadPosition) > ILLIDAN_POSITION_TOLERANCE)
-    {
-        position = _leadPosition;
-    }
-    else if (isLeading && illidan->IsNonMeleeSpellCast(false))
-    {
-        // A cast (Draw Soul often follows a Flame Crash) holds Illidan in place. He follows the
-        // tank to the lead point once it ends, so the tank waits there for him.
+    // Where Illidan ends up depends on when the main tank stops, so no destination is chosen while
+    // he is still moving.
+    if (illidan->isMoving())
         return false;
-    }
-    // The cast branch above stopped him following the tank, so he came only part of the way and
-    // stopped short of the lead point. Lead the same step again from where he stands now.
-    else if (shortfall > ILLIDAN_RING_LEAD_ANGLE - ILLIDAN_RING_SHORT_STEP_ANGLE &&
-        shortfall < static_cast<float>(M_PI))
+
+    // A cast (Draw Soul often follows a Flame Crash) holds Illidan in place. He follows the tank to
+    // the lead point once it ends, so the tank waits there for him.
+    if (isLeading && illidan->IsNonMeleeSpellCast(false))
+        return false;
+
+    // If a cast stopped Illidan from following the tank, he came only part of the way and stopped
+    // short of the lead point. Lead the same step again from where he stands now.
+    if (_lead == IllidanTankLead::Step && IsIllidanShortOfLead(*illidan))
     {
         _leadPosition = GetRingPoint(
             GetGrateAngle(*illidan) + ILLIDAN_RING_LEAD_ANGLE, ILLIDAN_RING_RADIUS);
         _lead = IllidanTankLead::StepAgain;
         position = _leadPosition;
+        return true;
     }
+
     // The final position after a single sequence of steps is outward of wherever Illidan stopped.
     // With the main tank within Illidan's combat reach at this time, the purpose is just to turn
     // him away from the raid.
-    else
-    {
-        _lead = IllidanTankLead::None;
-        position = GetIllidanSettlePosition(*illidan);
-    }
-
+    _lead = IllidanTankLead::None;
+    position = GetIllidanSettlePosition(*illidan);
     return true;
 }
 
@@ -2250,7 +2375,7 @@ void IllidanStormrageMainTankRepositionBossAction::StartRingLead(
         _lead = IllidanTankLead::Pickup;
     }
     else if (_lead == IllidanTankLead::None && phase == IllidanPhase::Initial &&
-        _phaseStartTime && !_isOpeningLeadDone && _lastFlameCrash.IsEmpty() &&
+        _phaseStartMs && !_isOpeningLeadDone && _lastFlameCrash.IsEmpty() &&
         IsIllidanPhaseStartWithin(*illidan, phase, ILLIDAN_OPENING_LEAD_MS))
     {
         _isOpeningLeadDone = true;
@@ -2259,9 +2384,19 @@ void IllidanStormrageMainTankRepositionBossAction::StartRingLead(
     }
 }
 
+// Return true if Illidan moved less than ILLIDAN_RING_SHORT_STEP_ANGLE of the step. If the angle
+// left is 180° or more, he is past the lead point.
+bool IllidanStormrageMainTankRepositionBossAction::IsIllidanShortOfLead(Unit& illidan)
+{
+    float const angleLeft =
+        Position::NormalizeOrientation(GetGrateAngle(_leadPosition) - GetGrateAngle(illidan));
+    return angleLeft > ILLIDAN_RING_LEAD_ANGLE - ILLIDAN_RING_SHORT_STEP_ANGLE &&
+        angleLeft < static_cast<float>(M_PI);
+}
+
 // See comments to ILLIDAN_BACK_OFF_DISTANCE and ILLIDAN_ROUND_STEP_ANGLE in BTHelpers.h.
 void IllidanStormrageMainTankRepositionBossAction::RouteRoundIllidan(
-    Unit const& illidan, Position& position)
+    Unit& illidan, Position& position)
 {
     if (illidan.GetExactDist2d(bot) < ILLIDAN_BACK_OFF_DISTANCE ||
         illidan.GetExactDist2d(position) < ILLIDAN_BACK_OFF_DISTANCE)
@@ -2301,6 +2436,7 @@ bool IllidanStormrageIsolateBotWithInfectionAction::Execute(Event /*event*/)
     if (GetStepToPosition(
             bot, position, ILLIDAN_POSITION_TOLERANCE, nullptr, moveX, moveY, backwards))
     {
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
         return MoveTo(
             MAP_BLACK_TEMPLE, moveX, moveY, bot->GetPositionZ(), false, false, false, false,
             MovementPriority::MOVEMENT_FORCED, true, backwards);
@@ -2312,6 +2448,8 @@ bool IllidanStormrageIsolateBotWithInfectionAction::Execute(Event /*event*/)
     return HunterSetFrostTrap();
 }
 
+// Return true even if the cast fails, so the hunter stays at the infection position while it waits
+// for the global cooldown.
 bool IllidanStormrageIsolateBotWithInfectionAction::HunterSetFrostTrap()
 {
     uint32 const frostTrap = Id(BtSpells::SPELL_FROST_TRAP);
@@ -2332,8 +2470,10 @@ bool IllidanStormrageIsolateBotWithInfectionAction::HunterSetFrostTrap()
     return true;
 }
 
-// The infection position is fixed when an infection is recorded, so it doesn't move with Illidan in
-// the middle of an infection, but it does move counterclockwise between infections as Illidan does.
+// Record each new infection while there is an infection position, look for a trap hunter until one
+// is ready, and drop an entry once its infection is gone. The infection position is fixed when an
+// infection is recorded, so it doesn't move with Illidan in the middle of an infection, but it does
+// move counterclockwise between infections as Illidan does.
 bool IllidanStormrageTrackInfectionsAction::Execute(Event /*event*/)
 {
     Unit* illidan = GetBtBoss(bot, BtBosses::DATA_ILLIDAN_STORMRAGE);
@@ -2343,7 +2483,14 @@ bool IllidanStormrageTrackInfectionsAction::Execute(Event /*event*/)
     auto const& infectedGuids =
         context->GetValue<GuidVector>("illidan stormrage infected players")->RefGet();
     IllidanPhase const phase = GetIllidanPhase(illidan);
-    bool const hasInfectionPosition = phase != IllidanPhase::None && phase != IllidanPhase::Flying;
+    bool const hasInfectionPosition =
+        phase != IllidanPhase::MaievArrival && phase != IllidanPhase::Flying;
+    if (!FindIllidanInfections(bot->GetInstanceId()) &&
+        (infectedGuids.empty() || !hasInfectionPosition))
+    {
+        return false;
+    }
+
     std::optional<std::unordered_map<ObjectGuid, IllidanInfection>>& infectionsField =
         BtState(bot->GetInstanceId()).illidanInfections;
 
@@ -2353,8 +2500,7 @@ bool IllidanStormrageTrackInfectionsAction::Execute(Event /*event*/)
         infections,
         [&infectedGuids](auto const& entry)
         {
-            return std::find(
-                infectedGuids.begin(), infectedGuids.end(), entry.first) == infectedGuids.end();
+            return std::ranges::find(infectedGuids, entry.first) == infectedGuids.end();
         });
 
     if (hasInfectionPosition)
@@ -2389,7 +2535,7 @@ bool IllidanStormrageTrackInfectionsAction::Execute(Event /*event*/)
 
             // The traps are used only for primary infections. Due to the trap cooldown, it is not
             // practical to trap for secondary infections. If all goes well, there should be none.
-            if (!player || !player->HasAura(Id(BtSpells::SPELL_PARASITIC_SHADOWFIEND_PRI)))
+            if (!player || !player->HasAura(Id(BtSpells::SPELL_PARASITIC_SHADOWFIEND_PRIMARY)))
                 continue;
 
             if (IsExemptFromIllidanInfectionRun(illidan, player))
@@ -2448,10 +2594,13 @@ bool IllidanStormrageTrackInfectionsAction::FindTrapHunter(
 // Flame is killed but the West tank dies, in which case the East tank attempts to take over.
 bool IllidanStormrageAssistTanksHandleFlamesAction::Execute(Event /*event*/)
 {
+    // Only RepositionToAvoidEyeBlast sets this again, so it lasts only while the tank is crossing.
+    // A tank that was stopped partway has to check again whether it has time to cross.
+    bool const wasCrossingBeam = std::exchange(_isCrossingBeam, false) && bot->isMoving();
+
     Unit* flame = GetAssignedFlameOfAzzinoth(bot);
     if (!flame)
     {
-        constexpr float eyeBlastTriggerRadius = 30.0f;
         // An unrecorded Flame hasn't spawned yet, so the tank waits by its glaive.
         bool const isEast = IsEastFlameOfAzzinothTank(bot);
         BtInstanceState const* state = FindBtState(bot->GetInstanceId());
@@ -2476,11 +2625,11 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::Execute(Event /*event*/)
         if (isRecorded)
         {
             EyeBlastDangerArea const dangerArea = GetEyeBlastDangerArea(bot);
-            if (dangerArea.width > 0.0f &&
-                bot->GetExactDist2d(dangerArea.start) <= eyeBlastTriggerRadius)
+            if (dangerArea.clearance > 0.0f && bot->GetExactDist2d(dangerArea.start) <=
+                    ILLIDAN_EYE_BLAST_GRATE_RETURN_REACT_DISTANCE)
             {
                 if (IsPositionInEyeBlastDangerArea(bot->GetPosition(), dangerArea))
-                    return RepositionToAvoidEyeBlast(dangerArea);
+                    return RepositionToAvoidEyeBlast(dangerArea, wasCrossingBeam);
 
                 if (IsPathInEyeBlastDangerArea(bot->GetPosition(), position, dangerArea))
                     return false;
@@ -2499,24 +2648,24 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::Execute(Event /*event*/)
     if (flame->GetVictim() != bot)
         return false;
 
-    // An Eye Blast beam that is within 18 yd of the tank triggers the tank moving out of the beam's
-    // path and ignoring Blaze steps.
-    constexpr float eyeBlastReactRadius = 18.0f;
     EyeBlastDangerArea const dangerArea = GetEyeBlastDangerArea(bot);
-    bool const isHeadNear =
-        dangerArea.width > 0.0f && bot->GetExactDist2d(dangerArea.start) <= eyeBlastReactRadius;
+    bool const isHeadNear = dangerArea.clearance > 0.0f &&
+        bot->GetExactDist2d(dangerArea.start) <= ILLIDAN_EYE_BLAST_REACT_DISTANCE;
     if (isHeadNear && IsPositionInEyeBlastDangerArea(bot->GetPosition(), dangerArea))
-        return RepositionToAvoidEyeBlast(dangerArea);
+        return RepositionToAvoidEyeBlast(dangerArea, wasCrossingBeam);
 
     return RepositionToAvoidBlaze(flame, isHeadNear ? &dangerArea : nullptr);
 }
 
+// Step out perpendicularly from the beam's path on the near side. If that would take the tank too
+// close to a grate stack, cross to the far side instead, provided that the far side is clear of
+// stacks and there is enough time to get across. A tank that is already crossing does not check the
+// time again, because the beam getting closer would turn it back toward the stack. If both sides
+// fail their conditions, move to the near side regardless. Risking fire on a grate stack is the
+// lesser of two evils since the beam will one-shot the tank.
 bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidEyeBlast(
-    EyeBlastDangerArea const& dangerArea)
+    EyeBlastDangerArea const& dangerArea, bool wasCrossingBeam)
 {
-    if (!IsPositionInEyeBlastDangerArea(bot->GetPosition(), dangerArea))
-        return false;
-
     float const dx = dangerArea.end.GetPositionX() - dangerArea.start.GetPositionX();
     float const dy = dangerArea.end.GetPositionY() - dangerArea.start.GetPositionY();
     float const length = dangerArea.start.GetExactDist2d(dangerArea.end);
@@ -2528,7 +2677,7 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidEyeBlast(
 
     float const distToLine = bot->GetExactDist2d(closest);
     constexpr float sidestepMargin = 0.5f;
-    float const moveDist = (dangerArea.width - distToLine) + sidestepMargin;
+    float const moveDist = (dangerArea.clearance - distToLine) + sidestepMargin;
 
     float const rawDirX = px - closest.GetPositionX();
     float const rawDirY = py - closest.GetPositionY();
@@ -2536,35 +2685,26 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidEyeBlast(
     float const dirX = rawDirLength == 0.0f ? -(dy / length) : rawDirX / rawDirLength;
     float const dirY = rawDirLength == 0.0f ? dx / length : rawDirY / rawDirLength;
 
-    constexpr float minGrateDistance = 10.0f;
     auto const isTooCloseToStack = [](Position const& position)
     {
-        return std::any_of(
-            ILLIDAN_GRATE_POSITIONS.begin(), ILLIDAN_GRATE_POSITIONS.end(),
-            [&position](Position const& stack)
-            {
-                return position.GetExactDist2d(stack) < minGrateDistance;
-            });
+        return std::ranges::any_of(ILLIDAN_GRATE_POSITIONS, [&position](Position const& stack)
+        {
+            return position.GetExactDist2d(stack) < ILLIDAN_EYE_BLAST_GRATE_STACK_DISTANCE;
+        });
     };
 
-    // When a beam is incoming, step out perpendicularly from the beam's path on the near side.
-    // If the near side movement would take the tank to within 10 yd of a grate stack, then move
-    // perpendicularly to the far side, provided that the far side movement would be clear of stacks
-    // and the head is still 13 yd short of the point where the tank would cross (enough time to get
-    // across). If both sides fail their conditions, move to the near side regardless. Risking fire
-    // on a grate stack is the lesser of two evils since the beam will one-shot the tank.
     float const safeZ = bot->GetPositionZ();
     Position safePosition(px + dirX * moveDist, py + dirY * moveDist, safeZ);
     if (isTooCloseToStack(safePosition))
     {
-        constexpr float crossingClearance = 7.0f;
-        float const crossDist = distToLine + dangerArea.width + sidestepMargin;
+        float const crossDist = distToLine + dangerArea.clearance + sidestepMargin;
         Position const otherSide(px - dirX * crossDist, py - dirY * crossDist, safeZ);
-        if (!isTooCloseToStack(otherSide) &&
-            closest.GetExactDist2d(dangerArea.start) >=
-                ILLIDAN_EYE_BLAST_HAZARD_RADIUS + crossingClearance)
+        bool const hasTimeToCross = closest.GetExactDist2d(dangerArea.start) >=
+            ILLIDAN_EYE_BLAST_HAZARD_RADIUS + ILLIDAN_EYE_BLAST_CROSSING_DISTANCE;
+        if (!isTooCloseToStack(otherSide) && (wasCrossingBeam || hasTimeToCross))
         {
             safePosition = otherSide;
+            _isCrossingBeam = true;
         }
     }
 
@@ -2576,29 +2716,15 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidEyeBlast(
 bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidBlaze(
     Unit* flame, EyeBlastDangerArea const* dangerArea)
 {
-    if (flame->GetVictim() != bot || !bot->IsWithinMeleeRange(flame))
+    if (!bot->IsWithinMeleeRange(flame))
         return false;
 
     auto const [eastFlame, westFlame] = GetFlamesOfAzzinoth(bot);
     auto const& waypoints =
         flame == eastFlame ? ILLIDAN_E_GLAIVE_TANK_POSITIONS : ILLIDAN_W_GLAIVE_TANK_POSITIONS;
 
-    constexpr float blazeRadius = 8.0f; // Exact hazard radius (no reaches are added)
-    constexpr float blazeMargin = 1.0f;
-    bool blazeNearby = false;
-    for (auto const& triggerGuid : context->GetValue<GuidVector>("possible triggers")->RefGet())
-    {
-        Unit* unit = botAI->GetUnit(triggerGuid);
-        if (unit && unit->GetEntry() == Id(BtNpcs::NPC_BLAZE) &&
-            bot->GetExactDist(unit) <= blazeRadius + blazeMargin)
-        {
-            blazeNearby = true;
-            break;
-        }
-    }
-
     constexpr float arrivalDist = 0.2f;
-    if (blazeNearby && bot->GetExactDist2d(waypoints[_tankStep]) <= arrivalDist)
+    if (bot->GetExactDist2d(waypoints[_tankStep]) <= arrivalDist && IsNearBlaze())
         _tankStep = (_tankStep + 1) % waypoints.size();
 
     float moveX;
@@ -2619,6 +2745,18 @@ bool IllidanStormrageAssistTanksHandleFlamesAction::RepositionToAvoidBlaze(
         MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
+bool IllidanStormrageAssistTanksHandleFlamesAction::IsNearBlaze()
+{
+    return std::ranges::any_of(GetIllidanUnits(bot), [this](ObjectGuid const& guid)
+    {
+        if (guid.GetEntry() != Id(BtNpcs::NPC_BLAZE))
+            return false;
+
+        Unit* blaze = botAI->GetUnit(guid);
+        return blaze && blaze->IsAlive() && bot->GetExactDist(blaze) <= ILLIDAN_BLAZE_CLEARANCE;
+    });
+}
+
 // Illidan's numerous phases and threat drops make it a very sensitive fight with respect to initial
 // tank aggro. Pets easily ruin pickups so their stances need to be managed.
 bool IllidanStormrageSetPetStanceAction::Execute(Event /*event*/)
@@ -2637,7 +2775,7 @@ bool IllidanStormrageSetPetStanceAction::ResetPetStance()
 
 bool IllidanStormrageCommandPetAttackAddAction::Execute(Event /*event*/)
 {
-    Pet* pet = bot->GetPet();
+    Guardian* pet = bot->GetGuardianPet();
     if (!pet)
         return false;
 
@@ -2646,7 +2784,7 @@ bool IllidanStormrageCommandPetAttackAddAction::Execute(Event /*event*/)
     if (isNearNewShadowfiend && victim &&
         victim->GetEntry() == Id(BtNpcs::NPC_PARASITIC_SHADOWFIEND))
     {
-        botAI->PetFollow();
+        CallBackPets(bot);
         return true;
     }
 
@@ -2665,10 +2803,6 @@ bool IllidanStormrageCommandPetAttackAddAction::Execute(Event /*event*/)
 
 bool IllidanStormragePositionAboveGrateAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     int32 const index = GetIllidanGrateStackIndex(bot);
     if (index < 0)
         return false;
@@ -2678,9 +2812,12 @@ bool IllidanStormragePositionAboveGrateAction::Execute(Event /*event*/)
     if (bot->GetExactDist2d(position) <= stackTolerance)
         return false;
 
+    // A bot that is channeling at takeoff finishes the channel. The Flames of Azzinoth do not spawn
+    // until about 15s after takeoff, and ranged are within 8 yd of their grate stacks, leaving
+    // plenty of time to finish any channel (and it is a prime time to use Evocation).
     return MoveTo(
         MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-        false, false, false, false, priority, true, false);
+        false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool IllidanStormrageClearDebuffWithImmunityAction::Execute(Event /*event*/)
@@ -2699,7 +2836,7 @@ bool IllidanStormrageCancelImmunityAction::Execute(Event /*event*/)
     return true;
 }
 
-// No actions can be taken when Shadow Prison is up, so during the Maiev arrival scene, Shamans must
+// No actions can be taken when Shadow Prison is up, so during the Maiev arrival scene, shamans must
 // recall in the 2.83s gap between Shadow Prison lifting and Illidan starting his attack.
 bool IllidanStormrageRecallTotemsAction::Execute(Event /*event*/)
 {
@@ -2715,7 +2852,7 @@ bool IllidanStormragePositionForLandingAction::Execute(Event /*event*/)
 
     return MoveTo(
         MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
-        false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+        false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 bool IllidanStormrageStopAttackingAction::Execute(Event /*event*/)
@@ -2738,9 +2875,6 @@ bool IllidanStormrageSpreadRangedAction::Execute(Event /*event*/)
 {
     constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
     if (IsWaitingForLastMove(priority))
-        return false;
-
-    if (HasParasiticShadowfiend(bot))
         return false;
 
     Unit* illidan = GetBtBoss(bot, BtBosses::DATA_ILLIDAN_STORMRAGE);
@@ -2768,8 +2902,10 @@ bool IllidanStormrageSpreadRangedAction::Execute(Event /*event*/)
 
         if (!PlayerbotAI::IsHeal(bot))
         {
-            float const reach =
-                botAI->GetRange("spell") + bot->GetCombatReach() + illidan->GetCombatReach();
+            // The tolerance comes off the range so that a bot that stops that far short of the
+            // position is still in range.
+            float const reach = GetStandardSpellRange(botAI) - ILLIDAN_POSITION_TOLERANCE +
+                bot->GetCombatReach() + illidan->GetCombatReach();
             float const distance = illidan->GetExactDist2d(position);
             if (distance > reach)
             {
@@ -2826,8 +2962,8 @@ bool IllidanStormrageReachShadowDemonAction::Execute(Event /*event*/)
 
     constexpr float reachMargin = 0.5f;
 
-    float const range = botAI->GetRange("spell");
-    if (bot->IsWithinCombatRange(demon, range))
+    float const range = GetStandardSpellRange(botAI);
+    if (IsWithinStandardSpellRange(bot, demon, range))
         return false;
 
     float const reach = range + bot->GetCombatReach() + demon->GetCombatReach();
@@ -2885,13 +3021,13 @@ bool IllidanStormrageWarlockTankHandleDemonFormAction::Execute(Event /*event*/)
     if (!illidan)
         return false;
 
-    if (bot->HasAura(Id(BtSpells::SPELL_VIGILANCE)))
-    {
-        bot->RemoveOwnedAura(
-            Id(BtSpells::SPELL_VIGILANCE), ObjectGuid::Empty, 0, AURA_REMOVE_BY_CANCEL);
-    }
+    // Warrior bots don't cast Vigilance on the warlock tank during the fight, but the warlock tank
+    // could still have it from before the pull.
+    bot->RemoveOwnedAura(
+        Id(BtSpells::SPELL_VIGILANCE), ObjectGuid::Empty, 0, AURA_REMOVE_BY_CANCEL);
 
-    if (botAI->CanCastSpell("shadow ward", bot) && botAI->CastSpell("shadow ward", bot))
+    uint32 const shadowWard = AI_VALUE2(uint32, "spell id", "shadow ward");
+    if (botAI->CanCastSpell(shadowWard, bot) && botAI->CastSpell(shadowWard, bot))
         return true;
 
     if (CastIllidanLifeTapIfLow(botAI))
@@ -2900,6 +3036,7 @@ bool IllidanStormrageWarlockTankHandleDemonFormAction::Execute(Event /*event*/)
     Position const position = GetDemonFormLayout(*illidan).warlockTankPosition;
     if (bot->GetExactDist2d(position) > ILLIDAN_POSITION_TOLERANCE)
     {
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
         return MoveTo(
             MAP_BLACK_TEMPLE, position.GetPositionX(), position.GetPositionY(),
             position.GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_FORCED,
@@ -2909,37 +3046,33 @@ bool IllidanStormrageWarlockTankHandleDemonFormAction::Execute(Event /*event*/)
     if (GetIllidanDpsHold(bot, illidan) != IllidanDpsHold::None)
         return false;
 
-    return botAI->CanCastSpell("searing pain", illidan) &&
-        botAI->CastSpell("searing pain", illidan);
+    uint32 const searingPain = AI_VALUE2(uint32, "spell id", "searing pain");
+    return IsInSpellReach(bot, illidan, searingPain) &&
+        botAI->CanCastSpell(searingPain, illidan) && botAI->CastSpell(searingPain, illidan);
 }
 
 bool IllidanStormrageSeedShadowDemonsAction::Execute(Event /*event*/)
 {
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
     {
-        bot->CastStop();
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
         return true;
     }
 
     if (CastIllidanLifeTapIfLow(botAI))
         return true;
 
-    Unit* target = FindSeedTarget();
-    return target && botAI->CanCastSpell("seed of corruption", target) &&
-        botAI->CastSpell("seed of corruption", target);
+    uint32 const seed = AI_VALUE2(uint32, "spell id", "seed of corruption");
+    Unit* target = FindSeedTarget(seed);
+    return target && botAI->CanCastSpell(seed, target) && botAI->CastSpell(seed, target);
 }
 
-// Seed of Corruption priority: (1) the Demon the ranged target rule picks for the bot, then (2) any
-// Demon. Each must be in spell range and not already seeded by the bot.
-Unit* IllidanStormrageSeedShadowDemonsAction::FindSeedTarget()
+Unit* IllidanStormrageSeedShadowDemonsAction::FindSeedTarget(uint32 seed)
 {
-    auto const& shadowDemons =
-        context->GetValue<std::vector<ShadowDemon>>("illidan stormrage shadow demons")->RefGet();
-    uint32 const seed = AI_VALUE2(uint32, "spell id", "seed of corruption");
-    float const range = botAI->GetRange("spell");
-    auto const canSeed = [this, seed, range](Unit* demon)
+    SpellReach const reach = GetSpellReach(bot, seed);
+    auto const canSeed = [this, seed, &reach](Unit* demon)
     {
-        return demon && demon->IsAlive() && bot->IsWithinCombatRange(demon, range) &&
+        return demon && demon->IsAlive() && IsInSpellReach(bot, demon, reach) &&
             !demon->HasAura(seed, bot->GetGUID());
     };
 
@@ -2947,7 +3080,7 @@ Unit* IllidanStormrageSeedShadowDemonsAction::FindSeedTarget()
     if (canSeed(assignedDemon))
         return assignedDemon;
 
-    for (ShadowDemon const& shadowDemon : shadowDemons)
+    for (ShadowDemon const& shadowDemon : GetShadowDemons(bot))
     {
         Unit* demon = botAI->GetUnit(shadowDemon.demonGuid);
         if (canSeed(demon))
@@ -2987,9 +3120,11 @@ bool IllidanStormrageAssignTargetPriorityAction::Execute(Event /*event*/)
         }
 
         StandDown(botAI);
-        CallBackPets(bot);
         return true;
     }
+
+    if (phase == IllidanPhase::Demon && PlayerbotAI::IsRangedDps(bot))
+        StopChannelForShadowDemon(target);
 
     if (target == currentTarget)
         return false;
@@ -3006,9 +3141,6 @@ bool IllidanStormrageAssignTargetPriorityAction::Execute(Event /*event*/)
 std::vector<Unit*> IllidanStormrageAssignTargetPriorityAction::GetTargetsInPriorityOrder(
     Unit* illidan, IllidanPhase phase)
 {
-    bool const isGrounded = phase == IllidanPhase::Initial || phase == IllidanPhase::Grounded ||
-        phase == IllidanPhase::Maiev;
-
     if (phase == IllidanPhase::Demon)
     {
         if (IsIllidanWarlockTank(bot))
@@ -3027,33 +3159,27 @@ std::vector<Unit*> IllidanStormrageAssignTargetPriorityAction::GetTargetsInPrior
             };
         }
     }
-    else if (PlayerbotAI::IsRanged(bot))
+
+    bool const isRanged = PlayerbotAI::IsRanged(bot);
+    if (IsIllidanHumanoid(phase))
     {
-        if (isGrounded)
-        {
-            return { FindShadowfiendForRanged(phase), illidan };
-        }
-        else if (phase == IllidanPhase::Flying)
-        {
-            auto const [eastFlame, westFlame] = GetFlamesOfAzzinoth(bot);
-            return { FindShadowfiendForRanged(phase), eastFlame, westFlame };
-        }
-    }
-    else if (isGrounded)
-    {
-        return { FindShadowfiendForMelee(), illidan };
-    }
-    // Melee stay at a grate stack in phase 2, so they attack any Flame in melee range only.
-    else if (phase == IllidanPhase::Flying)
-    {
-        auto const [eastFlame, westFlame] = GetFlamesOfAzzinoth(bot);
         return {
-            eastFlame && bot->IsWithinMeleeRange(eastFlame) ? eastFlame : nullptr,
-            westFlame && bot->IsWithinMeleeRange(westFlame) ? westFlame : nullptr,
+            isRanged ? FindShadowfiendForRanged(phase) : FindShadowfiendForMelee(), illidan,
         };
     }
 
-    return {};
+    if (phase != IllidanPhase::Flying)
+        return {};
+
+    auto const [eastFlame, westFlame] = GetFlamesOfAzzinoth(bot);
+    if (isRanged)
+        return { FindShadowfiendForRanged(phase), eastFlame, westFlame };
+
+    // Melee stay at a grate stack in phase 2, so they attack a Flame only if it is in melee range.
+    return {
+        eastFlame && bot->IsWithinMeleeRange(eastFlame) ? eastFlame : nullptr,
+        westFlame && bot->IsWithinMeleeRange(westFlame) ? westFlame : nullptr,
+    };
 }
 
 // Melee attack a Shadowfiend only to finish one off (<50% HP) that is in melee range. Care is
@@ -3073,13 +3199,27 @@ Unit* IllidanStormrageAssignTargetPriorityAction::FindShadowfiendForRanged(Illid
     if (!shadowfiend)
         return nullptr;
 
-    float const minDistance = phase == IllidanPhase::Flying ? 5.0f : 10.0f;
-    float const maxDistance = botAI->GetRange("spell");
-    float const distance = bot->GetDistance(shadowfiend);
-    return distance > minDistance && distance <= maxDistance ? shadowfiend : nullptr;
+    float const minDistance = phase == IllidanPhase::Flying ?
+        ILLIDAN_SHADOWFIEND_RANGED_MIN_DISTANCE_PHASE_2 : ILLIDAN_SHADOWFIEND_RANGED_MIN_DISTANCE;
+    return bot->GetDistance(shadowfiend) > minDistance &&
+        IsWithinStandardSpellRange(botAI, shadowfiend) ? shadowfiend : nullptr;
 }
 
-bool IllidanStormrageManageDpsTimersAction::Execute(Event /*event*/)
+// While a Shadow Demon is moving to the warlock tank, ranged DPS stop a channel on anything else,
+// Evocation included, because a bot can neither move nor cast on the Demon until its channel ends.
+void IllidanStormrageAssignTargetPriorityAction::StopChannelForShadowDemon(Unit* target)
+{
+    Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!channel || channel->m_targets.GetUnitTargetGUID() == target->GetGUID())
+        return;
+
+    if (GetShadowDemonMovingToWarlockTank(botAI))
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+}
+
+// Record the phase, the two Flames of Azzinoth, and when the tanks have aggro. The DPS, heal,
+// totem, and pet holds all depend on these.
+bool IllidanStormrageTrackPhasesAction::Execute(Event /*event*/)
 {
     Unit* illidan = GetBtBoss(bot, BtBosses::DATA_ILLIDAN_STORMRAGE);
     if (!illidan)
@@ -3096,12 +3236,12 @@ bool IllidanStormrageManageDpsTimersAction::Execute(Event /*event*/)
     {
         if (!state.eastFlameGuid || !state.westFlameGuid)
         {
-            std::list<Creature*> flames;
-            bot->GetCreatureListWithEntryInGrid(
-                flames, Id(BtNpcs::NPC_FLAME_OF_AZZINOTH), ILLIDAN_ADD_SEARCH_RADIUS);
-
-            for (Creature* flame : flames)
+            for (ObjectGuid const& guid : GetIllidanUnits(bot))
             {
+                if (guid.GetEntry() != Id(BtNpcs::NPC_FLAME_OF_AZZINOTH))
+                    continue;
+
+                Creature* flame = botAI->GetCreature(guid);
                 if (!flame || !flame->IsAlive())
                     continue;
 
@@ -3110,7 +3250,7 @@ bool IllidanStormrageManageDpsTimersAction::Execute(Event /*event*/)
                 auto& flameGuid = isEast ? state.eastFlameGuid : state.westFlameGuid;
                 if (EmplaceIfUnset(flameGuid, flame->GetGUID()))
                 {
-                    EmplaceIfUnset(state.illidanFlamePhaseStartTime, now);
+                    EmplaceIfUnset(state.illidanFlamePhaseStartMs, now);
                     updated = true;
                 }
             }
@@ -3138,12 +3278,11 @@ bool IllidanStormrageClearHazardsAction::Execute(Event /*event*/)
         Id(BtNpcs::NPC_DEMON_FIRE),
         Id(BtNpcs::NPC_BLAZE),
     };
-    std::list<Creature*> hazards;
-    bot->GetCreatureListWithEntryInGrid(hazards, entries, ILLIDAN_ADD_SEARCH_RADIUS);
-
     bool isCleared = false;
-    for (Creature* creature : hazards)
+    for (ObjectGuid const& guid :
+         FindCreatureGuidsAround(bot, ILLIDAN_GRATE_CENTER, ILLIDAN_ADD_SEARCH_RADIUS, entries))
     {
+        Creature* creature = botAI->GetCreature(guid);
         if (creature && creature->IsAlive())
         {
             creature->Kill(bot, creature);
@@ -3156,11 +3295,10 @@ bool IllidanStormrageClearHazardsAction::Execute(Event /*event*/)
 
 bool IllidanStormrageAnnounceClassRolesAction::Execute(Event /*event*/)
 {
-    if (!IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE))
-        return false;
-
-    if (bot->GetPositionZ() < ILLIDAN_STAIRWELL_Z)
-        return false;
-
     return UpdateIllidanClassRoleAnnouncement(botAI);
+}
+
+bool IllidanStormrageAnnounceClassRolesAction::isUseful()
+{
+    return IsMechanicTrackerBot(bot, MAP_BLACK_TEMPLE);
 }

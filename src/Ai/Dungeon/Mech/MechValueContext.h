@@ -50,28 +50,9 @@ class TbcDungeonMechValueContext : public NamedObjectContext<UntypedValue>
 public:
     TbcDungeonMechValueContext()
     {
-        creators["sepethrea fixating flame"] =
-            &TbcDungeonMechValueContext::sepethrea_fixating_flame;
-        creators["sepethrea flame near"] =
-            &TbcDungeonMechValueContext::sepethrea_flame_near;
-        creators["sepethrea trail danger"] =
-            &TbcDungeonMechValueContext::sepethrea_trail_danger;
-    }
-
-private:
-    static UntypedValue* sepethrea_fixating_flame(PlayerbotAI* botAI)
-    {
-        return new SepethreaFixatingFlameValue(botAI);
-    }
-
-    static UntypedValue* sepethrea_flame_near(PlayerbotAI* botAI)
-    {
-        return new SepethreaFlameNearValue(botAI);
-    }
-
-    static UntypedValue* sepethrea_trail_danger(PlayerbotAI* botAI)
-    {
-        return new SepethreaTrailDangerValue(botAI);
+        Register<SepethreaFixatingFlameValue>("sepethrea fixating flame");
+        Register<SepethreaFlameNearValue>("sepethrea flame near");
+        Register<SepethreaTrailDangerValue>("sepethrea trail danger");
     }
 };
 

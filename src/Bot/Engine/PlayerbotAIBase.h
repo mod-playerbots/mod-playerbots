@@ -23,7 +23,7 @@ public:
     virtual void UpdateAI(uint32 elapsed, bool minimal = false);
     virtual void UpdateAIInternal(uint32 elapsed, bool minimal = false) = 0;
     bool IsActive();
-    bool IsBotAI() const;
+    bool IsBotAI() const { return _isBotAI; }
 
     void SetActionDuration(uint32 duration);
     void ResetActionDuration();

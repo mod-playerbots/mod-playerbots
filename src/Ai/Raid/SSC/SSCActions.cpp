@@ -136,10 +136,6 @@ bool SscSpreadRangedAction::Execute(Event /*event*/)
 
 bool UnderbogColossusEscapeToxicPoolAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Position pool;
     if (!GetToxicPoolPosition(botAI, pool))
         return false;
@@ -152,7 +148,8 @@ bool UnderbogColossusEscapeToxicPoolAction::Execute(Event /*event*/)
         return false;
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
+        SSC_MAP_ID, stepX, stepY, stepZ, false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool GreyheartTidecallerMarkWaterElementalTotemAction::Execute(Event /*event*/)
@@ -361,13 +358,9 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
         float const moveRadius = distance + radialStep;
         float const moveAngle = botAngle + spin * stepAngle;
 
-        constexpr MovementPriority spinPriority = MovementPriority::MOVEMENT_FORCED;
-        if (IsWaitingForLastMove(spinPriority))
-            return false;
-
         return MoveStraightTo(
             botAI, lurkerX + moveRadius * std::cos(moveAngle),
-            lurkerY + moveRadius * std::sin(moveAngle), lurkerZ, spinPriority);
+            lurkerY + moveRadius * std::sin(moveAngle), lurkerZ, MovementPriority::MOVEMENT_FORCED);
     }
 
     // Lurker is winding up, and the bot is behind the boss: Get to the right radius and wait for
@@ -384,16 +377,15 @@ bool TheLurkerBelowRunAroundBehindBossAction::Execute(Event /*event*/)
     }
 
     // Lurker is winding up, and the bot is in front of him: Make one far move to the nearer arc
-    // edge, at a lower movement priority than the run during the spin so this can be overridden.
+    // edge, so the bot is ready to run either way. The run during the spin replaces this move as
+    // soon as the spin starts.
     int8 const direction = relative < pi ? 1 : -1;
     float const edgeAngle =
         lurker->GetOrientation() + pi - direction * LURKER_SPOUT_RUN_ARC_HALF_WIDTH;
     float const edgeX = lurkerX + runRadius * std::cos(edgeAngle);
     float const edgeY = lurkerY + runRadius * std::sin(edgeAngle);
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
+    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     if (DoesPathRoundLurker(bot, lurker, edgeX, edgeY, lurkerZ, direction))
@@ -586,10 +578,6 @@ bool TheLurkerBelowMeleeGetOutOfWaterAction::Execute(Event /*event*/)
     if (!lurker)
         return false;
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return true;
-
     Unit* target = AI_VALUE(Unit*, "current target");
     float destX;
     float destY;
@@ -609,7 +597,7 @@ bool TheLurkerBelowMeleeGetOutOfWaterAction::Execute(Event /*event*/)
         destZ = lurker->GetPositionZ();
     }
 
-    return MoveStraightTo(botAI, destX, destY, destZ, priority);
+    return MoveStraightTo(botAI, destX, destY, destZ, MovementPriority::MOVEMENT_FORCED);
 }
 
 // Leotheras the Blind
@@ -1345,10 +1333,6 @@ bool MorogrimTidewalkerPositionMainTankAction::Execute(Event /*event*/)
     if (tidewalker->GetVictim() != bot || !bot->IsWithinMeleeRange(tidewalker))
         return false;
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Position const& position = tidewalker->GetHealthPct() > TIDEWALKER_PHASE_2_MOVE_HEALTH_PCT ?
         TIDEWALKER_PHASE_1_TANK_POSITION : TIDEWALKER_PHASE_2_TANK_POSITION;
 
@@ -1362,17 +1346,13 @@ bool MorogrimTidewalkerPositionMainTankAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        backwards);
+        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 // Ranged stack behind the boss in the northeast corner in phase 2. Melee do this automatically.
 bool MorogrimTidewalkerStackRangedBehindBossAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* tidewalker = GetSscBoss(bot, SscBosses::DATA_MOROGRIM_TIDEWALKER);
     if (!tidewalker)
         return false;
@@ -1388,16 +1368,12 @@ bool MorogrimTidewalkerStackRangedBehindBossAction::Execute(Event /*event*/)
     }
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
-        true, false);
+        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 bool MorogrimTidewalkerReturnToBossAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* tidewalker = GetSscBoss(bot, SscBosses::DATA_MOROGRIM_TIDEWALKER);
     if (!tidewalker)
         return false;
@@ -1412,7 +1388,7 @@ bool MorogrimTidewalkerReturnToBossAction::Execute(Event /*event*/)
 
     return MoveTo(
         SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-        priority, true, false);
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 // Lady Vashj <Coilfang Matron>
@@ -1555,10 +1531,6 @@ bool LadyVashjPhase1SpreadRangedInArcAction::Execute(Event /*event*/)
         return false;
     }
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     float stepX;
     float stepY;
     if (!GetPathStepTowardPoint(
@@ -1569,7 +1541,7 @@ bool LadyVashjPhase1SpreadRangedInArcAction::Execute(Event /*event*/)
 
     return MoveTo(
         SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-        priority, true, false);
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 // Fills the slots in group order at the start of phase 2. After that, spare bots take any slot that
@@ -1728,9 +1700,7 @@ bool LadyVashjSetGroundingTotemInMainTankGroupAction::Execute(Event /*event*/)
     if (mainTank->HasAura(Id(SscSpells::SPELL_GROUNDING_TOTEM_EFFECT)))
         return false;
 
-    // Grounding Totem Effect has a 30 yd range, but totems are dropped 3 yd away from the shaman.
-    constexpr float maxDistFromTank = 27.0f;
-    if (bot->GetDistance(mainTank) > maxDistFromTank)
+    if (bot->GetDistance(mainTank) > VASHJ_GROUNDING_MAX_DISTANCE_FROM_TANK)
     {
         Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
         if (!vashj || ShouldAvoidVashjStaticCharge(bot, vashj))
@@ -1738,7 +1708,9 @@ bool LadyVashjSetGroundingTotemInMainTankGroupAction::Execute(Event /*event*/)
 
         // Moving 2 yd closer than the effect range compensates for the movement distance being
         // measured in 2D while the condition to move is measured in 3D.
-        return MoveTo(mainTank, maxDistFromTank - 2.0f, MovementPriority::MOVEMENT_COMBAT);
+        return MoveTo(
+            mainTank, VASHJ_GROUNDING_MAX_DISTANCE_FROM_TANK - 2.0f,
+            MovementPriority::MOVEMENT_COMBAT);
     }
 
     constexpr uint32 groundingTotem = Id(SscSpells::SPELL_GROUNDING_TOTEM);
@@ -2090,10 +2062,6 @@ bool LadyVashjPositionCoilfangEliteAction::Execute(Event /*event*/)
 
 bool LadyVashjTankWaitInTheMiddleAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_COMBAT;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Unit* vashj = GetSscBoss(bot, SscBosses::DATA_LADY_VASHJ);
     if (!vashj)
         return false;
@@ -2108,7 +2076,7 @@ bool LadyVashjTankWaitInTheMiddleAction::Execute(Event /*event*/)
 
     return MoveTo(
         SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
-        priority, true, false);
+        MovementPriority::MOVEMENT_COMBAT, true, false);
 }
 
 // Assigned when an elemental spawns, and again if the looter dies before it does.
@@ -2152,18 +2120,14 @@ bool LadyVashjAttackTaintedElementalAction::Execute(Event /*event*/)
     constexpr float stopDistance = 3.0f;
     if (!IsWithinStandardSpellRange(botAI, tainted) || !bot->IsWithinLOSInMap(tainted))
     {
-        constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-        if (IsWaitingForLastMove(priority))
-            return bot->isMoving();
-
         float stepX;
         float stepY;
         if (!GetPathStepTowardUnit(bot, tainted, stopDistance, PATH_STEP_DISTANCE, stepX, stepY))
             return false;
 
         bool const moved = MoveTo(
-            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
-            true, false);
+            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false);
 
         return moved || bot->isMoving();
     }
@@ -2188,18 +2152,14 @@ bool LadyVashjLootTaintedCoreAction::Execute(Event /*event*/)
         float const stopDistance =
             VASHJ_CORE_LOOT_RANGE + bot->GetCombatReach() + tainted->GetCombatReach() - rangeMargin;
 
-        constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-        if (IsWaitingForLastMove(priority))
-            return false;
-
         float stepX;
         float stepY;
         if (!GetPathStepTowardUnit(bot, tainted, stopDistance, PATH_STEP_DISTANCE, stepX, stepY))
             return false;
 
         return MoveTo(
-            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority,
-            true, false);
+            SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+            MovementPriority::MOVEMENT_FORCED, true, false);
     }
 
     if (tainted->IsAlive())
@@ -2300,10 +2260,6 @@ bool LadyVashjPassTheTaintedCoreAction::MoveToCorePosition(VashjCorePassingChain
         return false;
     }
 
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     Position const& position = catcher.position;
 
     float stepX;
@@ -2312,8 +2268,8 @@ bool LadyVashjPassTheTaintedCoreAction::MoveToCorePosition(VashjCorePassingChain
         return false;
 
     return MoveTo(
-        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false, priority, true,
-        false);
+        SSC_MAP_ID, stepX, stepY, bot->GetPositionZ(), false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 bool LadyVashjPassTheTaintedCoreAction::ThrowCore(

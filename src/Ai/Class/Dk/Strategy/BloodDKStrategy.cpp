@@ -115,14 +115,6 @@ void BloodDKStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     );
     triggers.push_back(
         new TriggerNode(
-            "rune strike",
-            {
-                NextAction("rune strike", ACTION_NORMAL + 3)
-            }
-        )
-    );
-    triggers.push_back(
-        new TriggerNode(
             "blood tap",
             {
                 NextAction("blood tap", ACTION_HIGH + 5)

@@ -56,4 +56,35 @@ public:
     float GetValue(Action* action) override;
 };
 
+class DeathTalonWyrmguardDpsHoldMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardDpsHoldMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard dps hold") {}
+    float GetValue(Action* action) override;
+};
+
+class DeathTalonWyrmguardEbonrocHoldMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardEbonrocHoldMultiplier(PlayerbotAI* botAI)
+        : Multiplier(botAI, "death talon wyrmguard ebonroc hold")
+    {
+    }
+    float GetValue(Action* action) override;
+};
+
+class DeathTalonWyrmguardTankMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardTankMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard tank") {}
+    float GetValue(Action* action) override;
+};
+
+class DeathTalonWyrmguardRaidWaitMultiplier : public Multiplier
+{
+public:
+    DeathTalonWyrmguardRaidWaitMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "death talon wyrmguard raid wait") {}
+    float GetValue(Action* action) override;
+};
+
 #endif

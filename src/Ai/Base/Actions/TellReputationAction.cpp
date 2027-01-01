@@ -5,6 +5,7 @@
  */
 
 #include "TellReputationAction.h"
+#include "DBCStores.h"
 #include "Event.h"
 #include "PlayerbotAI.h"
 #include "ReputationMgr.h"

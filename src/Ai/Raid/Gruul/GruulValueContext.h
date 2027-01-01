@@ -34,14 +34,7 @@ class RaidGruulsLairValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidGruulsLairValueContext()
     {
-        creators["gruul the dragonkiller cave in"] =
-            &RaidGruulsLairValueContext::gruul_the_dragonkiller_cave_in;
-    }
-
-private:
-    static UntypedValue* gruul_the_dragonkiller_cave_in(PlayerbotAI* botAI)
-    {
-        return new GruulTheDragonkillerCaveInValue(botAI);
+        Register<GruulTheDragonkillerCaveInValue>("gruul the dragonkiller cave in");
     }
 };
 

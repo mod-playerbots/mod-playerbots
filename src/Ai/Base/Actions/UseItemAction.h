@@ -8,7 +8,9 @@
 #define PLAYERBOTS_USEITEMACTION_H
 
 #include "Action.h"
+#include <string>
 
+class GameObject;
 class Item;
 class ObjectGuid;
 class PlayerbotAI;
@@ -32,11 +34,13 @@ protected:
     bool UseItemAuto(Item* item);
     bool UseItemOnItem(Item* item, Item* itemTarget);
     bool UseItem(Item* item, ObjectGuid go, Item* itemTarget, Unit* unitTarget = nullptr);
-    bool UseGameObject(ObjectGuid guid);
+    bool UseGameObject(ObjectGuid guid, bool isOrder);
     void TellConsumableUse(Item* item, std::string const action, float percent);
     bool SocketItem(Item* item, Item* gem, bool replace = false);
 
 private:
+    Item* FindLockKey(GameObject* go);
+
     bool selfOnly;
 };
 
