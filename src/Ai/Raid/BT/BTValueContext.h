@@ -98,41 +98,12 @@ class RaidBlackTempleValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidBlackTempleValueContext()
     {
-        creators["sisters of pleasure"] = &RaidBlackTempleValueContext::sisters_of_pleasure;
-        creators["shadowmoon reavers"] = &RaidBlackTempleValueContext::shadowmoon_reavers;
-        creators["supremus hazards"] = &RaidBlackTempleValueContext::supremus_hazards;
-        creators["gurtogg bloodboil second tank threat"] =
-            &RaidBlackTempleValueContext::gurtogg_bloodboil_second_tank_threat;
-        creators["illidan stormrage infected players"] =
-            &RaidBlackTempleValueContext::illidan_stormrage_infected_players;
-        creators["illidan stormrage trap hunters"] =
-            &RaidBlackTempleValueContext::illidan_stormrage_trap_hunters;
-    }
-
-private:
-    static UntypedValue* sisters_of_pleasure(PlayerbotAI* botAI)
-    {
-        return new SistersOfPleasureValue(botAI);
-    }
-    static UntypedValue* shadowmoon_reavers(PlayerbotAI* botAI)
-    {
-        return new ShadowmoonReaversValue(botAI);
-    }
-    static UntypedValue* supremus_hazards(PlayerbotAI* botAI)
-    {
-        return new SupremusHazardsValue(botAI);
-    }
-    static UntypedValue* gurtogg_bloodboil_second_tank_threat(PlayerbotAI* botAI)
-    {
-        return new GurtoggBloodboilSecondTankThreatValue(botAI);
-    }
-    static UntypedValue* illidan_stormrage_infected_players(PlayerbotAI* botAI)
-    {
-        return new IllidanStormrageInfectedPlayersValue(botAI);
-    }
-    static UntypedValue* illidan_stormrage_trap_hunters(PlayerbotAI* botAI)
-    {
-        return new IllidanStormrageTrapHuntersValue(botAI);
+        Register<SistersOfPleasureValue>("sisters of pleasure");
+        Register<ShadowmoonReaversValue>("shadowmoon reavers");
+        Register<SupremusHazardsValue>("supremus hazards");
+        Register<GurtoggBloodboilSecondTankThreatValue>("gurtogg bloodboil second tank threat");
+        Register<IllidanStormrageInfectedPlayersValue>("illidan stormrage infected players");
+        Register<IllidanStormrageTrapHuntersValue>("illidan stormrage trap hunters");
     }
 };
 

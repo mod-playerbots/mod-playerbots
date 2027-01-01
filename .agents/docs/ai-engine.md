@@ -65,8 +65,10 @@ by racing existing actions, and nothing at or above the pull sequence.
 Unregistered names compile but never run. Before finishing any strategy, action, or trigger
 change, confirm:
 
-- New action names are registered in `src/Ai/Base/ActionContext.h` (`creators["name"]`) or the
-  class's `src/Ai/Class/<Class>/<Class>AiObjectContext.cpp`.
+- New action names are registered in `src/Ai/Base/ActionContext.h` (`Register<Class>("name")`) or
+  the class's `src/Ai/Class/<Class>/<Class>AiObjectContext.cpp`. Use `RegisterNamed<Class>("name")`
+  when the constructor takes the registered name. `ActionNode` factories still assign to
+  `creators["name"]`.
 - New trigger names are registered in `src/Ai/Base/TriggerContext.h` or the class context; new
   strategy names in `src/Ai/Base/StrategyContext.h` or the class context. `getName()` is unique.
 - Chat-driven features are registered in `src/Ai/Base/ChatActionContext.h` and
@@ -81,8 +83,8 @@ change, confirm:
   and `nc`. If those two have different raid (or dungeon) strategies, it has only one of them.
 - A strategy that overrides `InitTriggers()` chains the parent's, or intentionally replaces it and
   says so.
-- Removed features leave no orphaned `creators[]` entries behind, and a new primitive is not added
-  next to an existing one (registered but unused) that already covers the same ground.
+- Removed features leave no orphaned registrations behind, and a new primitive is not added next to
+  an existing one (registered but unused) that already covers the same ground.
 - A change that needs core edits belongs in a companion PR to
   `mod-playerbots/azerothcore-wotlk` and the module PR says so.
 

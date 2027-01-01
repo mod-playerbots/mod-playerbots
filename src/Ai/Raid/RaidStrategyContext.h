@@ -36,53 +36,29 @@ class RaidStrategyContext : public NamedObjectContext<Strategy>
 public:
     RaidStrategyContext() : NamedObjectContext<Strategy>(false, true)
     {
-        creators["aq20"] = &RaidStrategyContext::aq20;
-        creators["aq40"] = &RaidStrategyContext::aq40;
-        creators["moltencore"] = &RaidStrategyContext::moltencore;
-        creators["bwl"] = &RaidStrategyContext::bwl;
-        creators["zulgurub"] = &RaidStrategyContext::zulgurub;
-        creators["karazhan"] = &RaidStrategyContext::karazhan;
-        creators["gruulslair"] = &RaidStrategyContext::gruulslair;
-        creators["magtheridon"] = &RaidStrategyContext::magtheridon;
-        creators["naxx"] = &RaidStrategyContext::naxx;
-        creators["ssc"] = &RaidStrategyContext::ssc;
-        creators["tempestkeep"] = &RaidStrategyContext::tempestkeep;
-        creators["hyjal"] = &RaidStrategyContext::hyjal;
-        creators["blacktemple"] = &RaidStrategyContext::blacktemple;
-        creators["zulaman"] = &RaidStrategyContext::zulaman;
-        creators["sunwell"] = &RaidStrategyContext::sunwell;
-        creators["wotlk-os"] = &RaidStrategyContext::wotlk_os;
-        creators["wotlk-eoe"] = &RaidStrategyContext::wotlk_eoe;
-        creators["voa"] = &RaidStrategyContext::voa;
-        creators["ulduar"] = &RaidStrategyContext::ulduar;
-        creators["onyxia"] = &RaidStrategyContext::onyxia;
-        creators["icc"] = &RaidStrategyContext::icc;
-        creators["rs"] = &RaidStrategyContext::rs;
+        Register<RaidAq20Strategy>("aq20");
+        Register<RaidAq40Strategy>("aq40");
+        Register<RaidMcStrategy>("moltencore");
+        Register<RaidBwlStrategy>("bwl");
+        Register<RaidZulGurubStrategy>("zulgurub");
+        Register<RaidKarazhanStrategy>("karazhan");
+        Register<RaidGruulsLairStrategy>("gruulslair");
+        Register<RaidMagtheridonStrategy>("magtheridon");
+        Register<RaidNaxxStrategy>("naxx");
+        Register<RaidSscStrategy>("ssc");
+        Register<RaidTempestKeepStrategy>("tempestkeep");
+        Register<RaidHyjalStrategy>("hyjal");
+        Register<RaidBlackTempleStrategy>("blacktemple");
+        Register<RaidZulAmanStrategy>("zulaman");
+        Register<RaidSwpStrategy>("sunwell");
+        Register<RaidOsStrategy>("wotlk-os");
+        Register<RaidEoEStrategy>("wotlk-eoe");
+        Register<RaidVoAStrategy>("voa");
+        Register<RaidUlduarStrategy>("ulduar");
+        Register<RaidOnyxiaStrategy>("onyxia");
+        Register<RaidIccStrategy>("icc");
+        Register<RaidRsStrategy>("rs");
     }
-
-private:
-    static Strategy* aq20(PlayerbotAI* botAI) { return new RaidAq20Strategy(botAI); }
-    static Strategy* aq40(PlayerbotAI* botAI) { return new RaidAq40Strategy(botAI); }
-    static Strategy* moltencore(PlayerbotAI* botAI) { return new RaidMcStrategy(botAI); }
-    static Strategy* bwl(PlayerbotAI* botAI) { return new RaidBwlStrategy(botAI); }
-    static Strategy* zulgurub(PlayerbotAI* botAI) { return new RaidZulGurubStrategy(botAI); }
-    static Strategy* karazhan(PlayerbotAI* botAI) { return new RaidKarazhanStrategy(botAI); }
-    static Strategy* gruulslair(PlayerbotAI* botAI) { return new RaidGruulsLairStrategy(botAI); }
-    static Strategy* magtheridon(PlayerbotAI* botAI) { return new RaidMagtheridonStrategy(botAI); }
-    static Strategy* naxx(PlayerbotAI* botAI) { return new RaidNaxxStrategy(botAI); }
-    static Strategy* ssc(PlayerbotAI* botAI) { return new RaidSscStrategy(botAI); }
-    static Strategy* tempestkeep(PlayerbotAI* botAI) { return new RaidTempestKeepStrategy(botAI); }
-    static Strategy* hyjal(PlayerbotAI* botAI) { return new RaidHyjalStrategy(botAI); }
-    static Strategy* blacktemple(PlayerbotAI* botAI) { return new RaidBlackTempleStrategy(botAI); }
-    static Strategy* zulaman(PlayerbotAI* botAI) { return new RaidZulAmanStrategy(botAI); }
-    static Strategy* sunwell(PlayerbotAI* botAI) { return new RaidSwpStrategy(botAI); }
-    static Strategy* wotlk_os(PlayerbotAI* botAI) { return new RaidOsStrategy(botAI); }
-    static Strategy* wotlk_eoe(PlayerbotAI* botAI) { return new RaidEoEStrategy(botAI); }
-    static Strategy* voa(PlayerbotAI* botAI) { return new RaidVoAStrategy(botAI); }
-    static Strategy* onyxia(PlayerbotAI* botAI) { return new RaidOnyxiaStrategy(botAI); }
-    static Strategy* ulduar(PlayerbotAI* botAI) { return new RaidUlduarStrategy(botAI); }
-    static Strategy* icc(PlayerbotAI* botAI) { return new RaidIccStrategy(botAI); }
-    static Strategy* rs(PlayerbotAI* botAI) { return new RaidRsStrategy(botAI); }
 };
 
 #endif

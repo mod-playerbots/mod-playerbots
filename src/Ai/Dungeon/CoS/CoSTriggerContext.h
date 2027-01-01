@@ -15,12 +15,9 @@ class WotlkDungeonCoSTriggerContext : public NamedObjectContext<Trigger>
 public:
     WotlkDungeonCoSTriggerContext()
     {
-        creators["explode ghoul"] = &WotlkDungeonCoSTriggerContext::explode_ghoul;
-        creators["epoch ranged"] = &WotlkDungeonCoSTriggerContext::epoch_ranged;
+        Register<ExplodeGhoulTrigger>("explode ghoul");
+        Register<EpochRangedTrigger>("epoch ranged");
     }
-private:
-    static Trigger* explode_ghoul(PlayerbotAI* botAI) { return new ExplodeGhoulTrigger(botAI); }
-    static Trigger* epoch_ranged(PlayerbotAI* botAI) { return new EpochRangedTrigger(botAI); }
 };
 
 #endif

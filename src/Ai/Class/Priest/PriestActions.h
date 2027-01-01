@@ -27,16 +27,60 @@ public:
     CastPowerWordFortitudeOnPartyAction(PlayerbotAI* botAI)
         : GroupBuffOnPartyAction(botAI, "power word: fortitude") {}
 };
-BUFF_ACTION(CastPowerWordShieldAction, "power word: shield");
 
-BUFF_ACTION(CastInnerFireAction, "inner fire");
-CURE_ACTION(CastDispelMagicAction, "dispel magic");
-CURE_PARTY_ACTION(CastDispelMagicOnPartyAction, "dispel magic", DISPEL_MAGIC);
-SPELL_ACTION(CastDispelMagicOnTargetAction, "dispel magic");
-CC_ACTION(CastShackleUndeadAction, "shackle undead");
-SPELL_ACTION_U(CastManaBurnAction, "mana burn",
-               AI_VALUE2(uint8, "mana", "self target") < 50 && AI_VALUE2(uint8, "mana", "current target") >= 20);
-BUFF_ACTION(CastLevitateAction, "levitate");
+class CastPowerWordShieldAction : public CastBuffSpellAction
+{
+public:
+    CastPowerWordShieldAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "power word: shield") {}
+};
+
+class CastInnerFireAction : public CastBuffSpellAction
+{
+public:
+    CastInnerFireAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "inner fire") {}
+};
+
+class CastDispelMagicAction : public CastCureSpellAction
+{
+public:
+    CastDispelMagicAction(PlayerbotAI* botAI) : CastCureSpellAction(botAI, "dispel magic") {}
+};
+
+class CastDispelMagicOnPartyAction : public CurePartyMemberAction
+{
+public:
+    CastDispelMagicOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "dispel magic", DISPEL_MAGIC) {}
+};
+
+class CastDispelMagicOnTargetAction : public CastSpellAction
+{
+public:
+    CastDispelMagicOnTargetAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "dispel magic") {}
+};
+
+class CastShackleUndeadAction : public CastCrowdControlSpellAction
+{
+public:
+    CastShackleUndeadAction(PlayerbotAI* botAI) : CastCrowdControlSpellAction(botAI, "shackle undead") {}
+};
+
+class CastManaBurnAction : public CastSpellAction
+{
+public:
+    CastManaBurnAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "mana burn") {}
+
+    bool isUseful() override
+    {
+        return AI_VALUE2(uint8, "mana", "self target") < 50 && AI_VALUE2(uint8, "mana", "current target") >= 20;
+    }
+};
+
+class CastLevitateAction : public CastBuffSpellAction
+{
+public:
+    CastLevitateAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "levitate") {}
+};
+
 class CastDivineSpiritAction : public GroupBuffSpellAction
 {
 public:
@@ -50,15 +94,40 @@ public:
     CastDivineSpiritOnPartyAction(PlayerbotAI* botAI)
         : GroupBuffOnPartyAction(botAI, "divine spirit") {}
 };
+
 // disc 2.4.3
-SPELL_ACTION(CastMassDispelAction, "mass dispel");
+class CastMassDispelAction : public CastSpellAction
+{
+public:
+    CastMassDispelAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "mass dispel") {}
+};
 
 // disc talents
-BUFF_ACTION(CastPowerInfusionAction, "power infusion");
-BUFF_PARTY_ACTION(CastPowerInfusionOnPartyAction, "power infusion");
-BUFF_ACTION(CastInnerFocusAction, "inner focus");
+class CastPowerInfusionAction : public CastBuffSpellAction
+{
+public:
+    CastPowerInfusionAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "power infusion") {}
+};
+
+class CastPowerInfusionOnPartyAction : public BuffOnPartyAction
+{
+public:
+    CastPowerInfusionOnPartyAction(PlayerbotAI* botAI) : BuffOnPartyAction(botAI, "power infusion") {}
+};
+
+class CastInnerFocusAction : public CastBuffSpellAction
+{
+public:
+    CastInnerFocusAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "inner focus") {}
+};
+
 // disc 2.4.3 talents
-BUFF_ACTION(CastPainSuppressionAction, "pain suppression");
+class CastPainSuppressionAction : public CastBuffSpellAction
+{
+public:
+    CastPainSuppressionAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "pain suppression") {}
+};
+
 class CastPainSuppressionOnPartyAction : public CastProtectSpellAction, public PartyMemberActionNameSupport
 {
 public:
@@ -69,17 +138,71 @@ public:
 };
 
 // holy
-HEAL_ACTION(CastLesserHealAction, "lesser heal");
-HEAL_ACTION(CastHealAction, "heal");
-HEAL_ACTION(CastGreaterHealAction, "greater heal");
-HEAL_ACTION(CastFlashHealAction, "flash heal");
-HEAL_ACTION(CastRenewAction, "renew");
-HEAL_PARTY_ACTION(CastLesserHealOnPartyAction, "lesser heal", 50.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastHealOnPartyAction, "heal", 50.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastGreaterHealOnPartyAction, "greater heal", 50.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastFlashHealOnPartyAction, "flash heal", 15.0f, HealingManaEfficiency::LOW);
-HEAL_PARTY_ACTION(CastRenewOnPartyAction, "renew", 15.0f, HealingManaEfficiency::VERY_HIGH);
-// HEAL_PARTY_ACTION(CastPrayerOfMendingAction, "prayer of mending", 10.0f, HealingManaEfficiency::HIGH);
+class CastLesserHealAction : public CastHealingSpellAction
+{
+public:
+    CastLesserHealAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "lesser heal") {}
+};
+
+class CastHealAction : public CastHealingSpellAction
+{
+public:
+    CastHealAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "heal") {}
+};
+
+class CastGreaterHealAction : public CastHealingSpellAction
+{
+public:
+    CastGreaterHealAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "greater heal") {}
+};
+
+class CastFlashHealAction : public CastHealingSpellAction
+{
+public:
+    CastFlashHealAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "flash heal") {}
+};
+
+class CastRenewAction : public CastHealingSpellAction
+{
+public:
+    CastRenewAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "renew") {}
+};
+
+class CastLesserHealOnPartyAction : public HealPartyMemberAction
+{
+public:
+    CastLesserHealOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "lesser heal", 50.0f, HealingManaEfficiency::MEDIUM) {}
+};
+
+class CastHealOnPartyAction : public HealPartyMemberAction
+{
+public:
+    CastHealOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "heal", 50.0f, HealingManaEfficiency::MEDIUM) {}
+};
+
+class CastGreaterHealOnPartyAction : public HealPartyMemberAction
+{
+public:
+    CastGreaterHealOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "greater heal", 50.0f, HealingManaEfficiency::MEDIUM) {}
+};
+
+class CastFlashHealOnPartyAction : public HealPartyMemberAction
+{
+public:
+    CastFlashHealOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "flash heal", 15.0f, HealingManaEfficiency::LOW) {}
+};
+
+class CastRenewOnPartyAction : public HealPartyMemberAction
+{
+public:
+    CastRenewOnPartyAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "renew", 15.0f, HealingManaEfficiency::VERY_HIGH) {}
+};
+
 class CastPrayerOfMendingAction : public HealPartyMemberAction
 {
 public:
@@ -89,9 +212,20 @@ public:
     }
 };
 
-HEAL_PARTY_ACTION(CastBindingHealAction, "binding heal", 15.0f, HealingManaEfficiency::MEDIUM);
-HEAL_PARTY_ACTION(CastPrayerOfHealingAction, "prayer of healing", 15.0f, HealingManaEfficiency::MEDIUM);
-// AOE_HEAL_ACTION(CastCircleOfHealingAction, "circle of healing", 15.0f, HealingManaEfficiency::HIGH);
+class CastBindingHealAction : public HealPartyMemberAction
+{
+public:
+    CastBindingHealAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "binding heal", 15.0f, HealingManaEfficiency::MEDIUM) {}
+};
+
+class CastPrayerOfHealingAction : public HealPartyMemberAction
+{
+public:
+    CastPrayerOfHealingAction(PlayerbotAI* botAI)
+        : HealPartyMemberAction(botAI, "prayer of healing", 15.0f, HealingManaEfficiency::MEDIUM) {}
+};
+
 class CastCircleOfHealingAction : public HealPartyMemberAction
 {
 public:
@@ -100,19 +234,56 @@ public:
     {
     }
 };
-AOE_HEAL_ACTION(CastLightwellAction, "lightwell", 15.0f, HealingManaEfficiency::MEDIUM);
 
-SPELL_ACTION(CastSmiteAction, "smite");
-SPELL_ACTION(CastHolyNovaAction, "holy nova");
+class CastLightwellAction : public CastAoeHealSpellAction
+{
+public:
+    CastLightwellAction(PlayerbotAI* botAI) : CastAoeHealSpellAction(botAI, "lightwell") {}
+};
 
-RESS_ACTION(CastResurrectionAction, "resurrection");
+class CastSmiteAction : public CastSpellAction
+{
+public:
+    CastSmiteAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "smite") {}
+};
 
-CURE_ACTION(CastCureDiseaseAction, "cure disease");
-CURE_PARTY_ACTION(CastCureDiseaseOnPartyAction, "cure disease", DISPEL_DISEASE);
-CURE_ACTION(CastAbolishDiseaseAction, "abolish disease");
-CURE_PARTY_ACTION(CastAbolishDiseaseOnPartyAction, "abolish disease", DISPEL_DISEASE);
+class CastHolyNovaAction : public CastSpellAction
+{
+public:
+    CastHolyNovaAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "holy nova") {}
+};
 
-// DEBUFF_CHECKISOWNER_ACTION(CastHolyFireAction, "holy fire");
+class CastResurrectionAction : public ResurrectPartyMemberAction
+{
+public:
+    CastResurrectionAction(PlayerbotAI* botAI) : ResurrectPartyMemberAction(botAI, "resurrection") {}
+};
+
+class CastCureDiseaseAction : public CastCureSpellAction
+{
+public:
+    CastCureDiseaseAction(PlayerbotAI* botAI) : CastCureSpellAction(botAI, "cure disease") {}
+};
+
+class CastCureDiseaseOnPartyAction : public CurePartyMemberAction
+{
+public:
+    CastCureDiseaseOnPartyAction(PlayerbotAI* botAI) : CurePartyMemberAction(botAI, "cure disease", DISPEL_DISEASE) {}
+};
+
+class CastAbolishDiseaseAction : public CastCureSpellAction
+{
+public:
+    CastAbolishDiseaseAction(PlayerbotAI* botAI) : CastCureSpellAction(botAI, "abolish disease") {}
+};
+
+class CastAbolishDiseaseOnPartyAction : public CurePartyMemberAction
+{
+public:
+    CastAbolishDiseaseOnPartyAction(PlayerbotAI* botAI)
+        : CurePartyMemberAction(botAI, "abolish disease", DISPEL_DISEASE) {}
+};
+
 class CastHolyFireAction : public CastDebuffSpellAction
 {
 public:
@@ -120,15 +291,44 @@ public:
 };
 
 // shadow 2.4.3
-// BUFF_ACTION(CastShadowfiendAction, "shadowfiend");
-SPELL_ACTION(CastShadowWordDeathAction, "shadow word: death");
+class CastShadowWordDeathAction : public CastSpellAction
+{
+public:
+    CastShadowWordDeathAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "shadow word: death") {}
+};
 
 // shadow
-DEBUFF_CHECKISOWNER_ACTION(CastShadowWordPainAction, "shadow word: pain");
-DEBUFF_ENEMY_ACTION(CastShadowWordPainOnAttackerAction, "shadow word: pain");
-SPELL_ACTION(CastMindBlastAction, "mind blast");
-SPELL_ACTION(CastPsychicScreamAction, "psychic scream");
-DEBUFF_ACTION(CastMindSootheAction, "mind soothe");
+class CastShadowWordPainAction : public CastDebuffSpellAction
+{
+public:
+    CastShadowWordPainAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "shadow word: pain", true) {}
+};
+
+class CastShadowWordPainOnAttackerAction : public CastDebuffSpellOnAttackerAction
+{
+public:
+    CastShadowWordPainOnAttackerAction(PlayerbotAI* botAI)
+        : CastDebuffSpellOnAttackerAction(botAI, "shadow word: pain") {}
+};
+
+class CastMindBlastAction : public CastSpellAction
+{
+public:
+    CastMindBlastAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "mind blast") {}
+};
+
+class CastPsychicScreamAction : public CastSpellAction
+{
+public:
+    CastPsychicScreamAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "psychic scream") {}
+};
+
+class CastMindSootheAction : public CastDebuffSpellAction
+{
+public:
+    CastMindSootheAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "mind soothe") {}
+};
+
 class CastFadeAction : public CastBuffSpellAction
 {
 public:
@@ -150,28 +350,121 @@ public:
 };
 
 // shadow talents
-SPELL_ACTION(CastMindFlayAction, "mind flay");
-BUFF_ACTION(CastVampiricEmbraceAction, "vampiric embrace");
-BUFF_ACTION(CastShadowformAction, "shadowform");
-SPELL_ACTION(CastSilenceAction, "silence");
-ENEMY_HEALER_ACTION(CastSilenceOnEnemyHealerAction, "silence");
+class CastMindFlayAction : public CastSpellAction
+{
+public:
+    CastMindFlayAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "mind flay") {}
+};
+
+class CastVampiricEmbraceAction : public CastBuffSpellAction
+{
+public:
+    CastVampiricEmbraceAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "vampiric embrace") {}
+};
+
+class CastShadowformAction : public CastBuffSpellAction
+{
+public:
+    CastShadowformAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "shadowform") {}
+};
+
+class CastSilenceAction : public CastSpellAction
+{
+public:
+    CastSilenceAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "silence") {}
+};
+
+class CastSilenceOnEnemyHealerAction : public CastSpellOnEnemyHealerAction
+{
+public:
+    CastSilenceOnEnemyHealerAction(PlayerbotAI* botAI) : CastSpellOnEnemyHealerAction(botAI, "silence") {}
+};
+
 // shadow talents 2.4.3
-DEBUFF_CHECKISOWNER_ACTION(CastVampiricTouchAction, "vampiric touch");
-DEBUFF_ENEMY_ACTION(CastVampiricTouchOnAttackerAction, "vampiric touch");
+class CastVampiricTouchAction : public CastDebuffSpellAction
+{
+public:
+    CastVampiricTouchAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "vampiric touch", true) {}
+};
+
+class CastVampiricTouchOnAttackerAction : public CastDebuffSpellOnAttackerAction
+{
+public:
+    CastVampiricTouchOnAttackerAction(PlayerbotAI* botAI) : CastDebuffSpellOnAttackerAction(botAI, "vampiric touch") {}
+};
+
 // racials
-DEBUFF_CHECKISOWNER_ACTION(CastDevouringPlagueAction, "devouring plague");
-BUFF_ACTION(CastTouchOfWeaknessAction, "touch of weakness");
-DEBUFF_ACTION(CastHexOfWeaknessAction, "hex of weakness");
-BUFF_ACTION(CastShadowguardAction, "shadowguard");
-HEAL_ACTION(CastDesperatePrayerAction, "desperate prayer");
-SPELL_ACTION_U(CastStarshardsAction, "starshards",
-               (AI_VALUE2(uint8, "mana", "self target") > 50 && AI_VALUE(Unit*, "current target") &&
-                AI_VALUE2(float, "distance", "current target") > 15.0f));
-BUFF_ACTION(CastElunesGraceAction, "elune's grace");
-BUFF_ACTION(CastFeedbackAction, "feedback");
-BUFF_ACTION(CastSymbolOfHopeAction, "symbol of hope");
-SPELL_ACTION(CastConsumeMagicAction, "consume magic");
-SNARE_ACTION(CastChastiseAction, "chastise");
+class CastDevouringPlagueAction : public CastDebuffSpellAction
+{
+public:
+    CastDevouringPlagueAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "devouring plague", true) {}
+};
+
+class CastTouchOfWeaknessAction : public CastBuffSpellAction
+{
+public:
+    CastTouchOfWeaknessAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "touch of weakness") {}
+};
+
+class CastHexOfWeaknessAction : public CastDebuffSpellAction
+{
+public:
+    CastHexOfWeaknessAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "hex of weakness") {}
+};
+
+class CastShadowguardAction : public CastBuffSpellAction
+{
+public:
+    CastShadowguardAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "shadowguard") {}
+};
+
+class CastDesperatePrayerAction : public CastHealingSpellAction
+{
+public:
+    CastDesperatePrayerAction(PlayerbotAI* botAI) : CastHealingSpellAction(botAI, "desperate prayer") {}
+};
+
+class CastStarshardsAction : public CastSpellAction
+{
+public:
+    CastStarshardsAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "starshards") {}
+
+    bool isUseful() override
+    {
+        return (AI_VALUE2(uint8, "mana", "self target") > 50 && AI_VALUE(Unit*, "current target") &&
+                AI_VALUE2(float, "distance", "current target") > 15.0f);
+    }
+};
+
+class CastElunesGraceAction : public CastBuffSpellAction
+{
+public:
+    CastElunesGraceAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "elune's grace") {}
+};
+
+class CastFeedbackAction : public CastBuffSpellAction
+{
+public:
+    CastFeedbackAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "feedback") {}
+};
+
+class CastSymbolOfHopeAction : public CastBuffSpellAction
+{
+public:
+    CastSymbolOfHopeAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "symbol of hope") {}
+};
+
+class CastConsumeMagicAction : public CastSpellAction
+{
+public:
+    CastConsumeMagicAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "consume magic") {}
+};
+
+class CastChastiseAction : public CastSnareSpellAction
+{
+public:
+    CastChastiseAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "chastise") {}
+};
 
 class CastRemoveShadowformAction : public Action
 {

@@ -68,27 +68,9 @@ class RaidKarazhanValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidKarazhanValueContext()
     {
-        creators["shade of aran blizzard patches"] =
-            &RaidKarazhanValueContext::shade_of_aran_blizzard_patches;
-
-        creators["shade of aran flame wreath rings"] =
-            &RaidKarazhanValueContext::shade_of_aran_flame_wreath_rings;
-
-        creators["nightbane charred earths"] = &RaidKarazhanValueContext::nightbane_charred_earths;
-    }
-
-private:
-    static UntypedValue* shade_of_aran_blizzard_patches(PlayerbotAI* botAI)
-    {
-        return new ShadeOfAranBlizzardPatchesValue(botAI);
-    }
-    static UntypedValue* shade_of_aran_flame_wreath_rings(PlayerbotAI* botAI)
-    {
-        return new ShadeOfAranFlameWreathRingsValue(botAI);
-    }
-    static UntypedValue* nightbane_charred_earths(PlayerbotAI* botAI)
-    {
-        return new NightbaneCharredEarthsValue(botAI);
+        Register<ShadeOfAranBlizzardPatchesValue>("shade of aran blizzard patches");
+        Register<ShadeOfAranFlameWreathRingsValue>("shade of aran flame wreath rings");
+        Register<NightbaneCharredEarthsValue>("nightbane charred earths");
     }
 };
 
