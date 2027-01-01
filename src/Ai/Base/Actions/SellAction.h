@@ -23,19 +23,17 @@ public:
     void Sell(Item* item, bool force = false);
 
 protected:
-    uint32 SellToVendor(bool quiet);
+    bool _summaryOnly = false;  // no message for each poor or normal item
+    uint32 _soldCount = 0;
 
 private:
     uint32 GetQuestItemRequirement(uint32 itemId);
-
-    bool _quiet = false;
-    uint32 _soldCount = 0;
 };
 
-class SellVendorAction : public SellAction
+class SellJunkAction : public SellAction
 {
 public:
-    explicit SellVendorAction(PlayerbotAI* botAI) : SellAction(botAI, "sell vendor") {}
+    SellJunkAction(PlayerbotAI* botAI) : SellAction(botAI, "sell junk") { _summaryOnly = true; }
 
     bool Execute(Event event) override;
 };

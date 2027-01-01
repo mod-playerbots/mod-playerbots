@@ -1196,6 +1196,23 @@ std::string const ItemUsageValue::GetConsumableType(ItemTemplate const* proto, b
     return "";
 }
 
+bool IsJunkToSell(PlayerbotAI* botAI, Item const* item)
+{
+    ItemTemplate const* proto = item->GetTemplate();
+
+    // "item usage" is not cached, so the cheap checks come first.
+    if (static_cast<int32>(proto->Quality) > sPlayerbotAIConfig.SellJunkQualityLimit || !proto->SellPrice ||
+        item->IsRefundable())
+        return false;
+
+    std::string qualifier = std::to_string(proto->ItemId);
+    if (int32 const randomPropertyId = item->GetItemRandomPropertyId())
+        qualifier += "," + std::to_string(randomPropertyId);
+
+    ItemUsage const usage = botAI->GetAiObjectContext()->GetValue<ItemUsage>("item usage", qualifier)->Get();
+    return usage == ITEM_USAGE_VENDOR || usage == ITEM_USAGE_AH;
+}
+
 ItemUsage ItemUpgradeValue::Calculate()
 {
     ParsedItemUsage parsed = GetItemIdFromQualifier();

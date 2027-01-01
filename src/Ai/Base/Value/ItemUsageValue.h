@@ -84,6 +84,9 @@ public:
     static std::string const GetConsumableType(ItemTemplate const* proto, bool hasMana);
 };
 
+/** True if SellJunkQualityLimit permits this item and the bot has no use for it. */
+bool IsJunkToSell(PlayerbotAI* botAI, Item const* item);
+
 class ItemUpgradeValue : public ItemUsageValue
 {
 public:

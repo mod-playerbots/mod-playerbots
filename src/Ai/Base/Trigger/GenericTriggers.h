@@ -985,4 +985,12 @@ public:
     bool IsActive() override;
 };
 
+class CanSellAtVendorTrigger : public Trigger
+{
+public:
+    CanSellAtVendorTrigger(PlayerbotAI* botAI) : Trigger(botAI, "can sell at vendor", 5) {}
+
+    bool IsActive() override;
+};
+
 #endif

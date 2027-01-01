@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_MAINTENANCEVALUES_H
 #define PLAYERBOTS_MAINTENANCEVALUES_H
 
+#include "ItemCountValue.h"
 #include "Value.h"
 
 class PlayerbotAI;
@@ -55,6 +56,17 @@ class CanSellValue : public BoolCalculatedValue
 {
 public:
     CanSellValue(PlayerbotAI* botAI) : BoolCalculatedValue(botAI, "can sell", 4 * IN_MILLISECONDS) {}
+
+    bool Calculate() override;
+};
+
+class CanSellJunkValue : public BoolCalculatedValue, InventoryItemValueBase
+{
+public:
+    CanSellJunkValue(PlayerbotAI* botAI)
+        : BoolCalculatedValue(botAI, "can sell junk", 4 * IN_MILLISECONDS), InventoryItemValueBase(botAI)
+    {
+    }
 
     bool Calculate() override;
 };

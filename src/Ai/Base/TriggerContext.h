@@ -26,7 +26,6 @@
 #include "RtiTriggers.h"
 #include "StuckTriggers.h"
 #include "TravelTriggers.h"
-#include "VendorTriggers.h"
 #include "WaitForAttackTriggers.h"
 
 class PlayerbotAI;

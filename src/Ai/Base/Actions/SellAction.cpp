@@ -92,6 +92,17 @@ public:
     }
 };
 
+class SellJunkItemsVisitor : public SellItemsVisitor
+{
+public:
+    SellJunkItemsVisitor(SellAction* action, PlayerbotAI* botAI) : SellItemsVisitor(action), botAI(botAI) {}
+
+    bool Visit(Item* item) override { return !IsJunkToSell(botAI, item) || SellItemsVisitor::Visit(item); }
+
+private:
+    PlayerbotAI* botAI;
+};
+
 bool SellAction::Execute(Event event)
 {
     std::string const text = event.getParam();
@@ -105,7 +116,9 @@ bool SellAction::Execute(Event event)
 
     if (text == "vendor")
     {
-        SellToVendor(false);
+        SellVendorItemsVisitor visitor(this, context);
+        IterateItems(&visitor);
+        botAI->ConsolidateItems();  // re-stack what the partial sells fragmented
         return true;
     }
 
@@ -141,28 +154,18 @@ bool SellAction::Execute(Event event)
     return false;
 }
 
-uint32 SellAction::SellToVendor(bool quiet)
+bool SellJunkAction::Execute(Event /*event*/)
 {
-    _quiet = quiet;
     _soldCount = 0;
 
-    SellVendorItemsVisitor visitor(this, context);
+    SellJunkItemsVisitor visitor(this, botAI);
     IterateItems(&visitor);
-    if (_soldCount)
-        botAI->ConsolidateItems();  // re-stack what the partial sells fragmented
-
-    _quiet = false;
-    return _soldCount;
-}
-
-bool SellVendorAction::Execute(Event /*event*/)
-{
-    uint32 const sold = SellToVendor(true);
-    if (!sold)
+    if (!_soldCount)
         return false;
 
+    botAI->ConsolidateItems();  // re-stack what the partial sells fragmented
     botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-        "sell_vendor_summary", "Sold items: %count", {{"%count", std::to_string(sold)}}));
+        "sell_vendor_summary", "Sold items: %count", {{"%count", std::to_string(_soldCount)}}));
     return true;
 }
 
@@ -267,7 +270,7 @@ void SellAction::Sell(Item* item, bool force)
 
         _soldCount += sold;
 
-        if (!_quiet)
+        if (!_summaryOnly || proto->Quality >= ITEM_QUALITY_UNCOMMON)
         {
             out << "Selling " << chat->FormatItem(proto);
             if (keepRequirement > 0)

@@ -267,7 +267,7 @@ public:
         Register<RpgEndQuestAction>("rpg end quest");
         Register<RpgBuyAction>("rpg buy");
         Register<RpgSellAction>("rpg sell");
-        Register<SellVendorAction>("sell vendor");
+        Register<SellJunkAction>("sell junk");
         Register<RpgRepairAction>("rpg repair");
         Register<RpgTrainAction>("rpg train");
         Register<RpgHealAction>("rpg heal");

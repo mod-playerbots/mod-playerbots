@@ -341,6 +341,13 @@ Playerbots.LootRollRecipe = 0
 # Default: 0 (disabled)
 Playerbots.LootRollDisenchant = 0
 
+# Highest item quality that bots sell on their own when they stand at a vendor ("sell junk" strategy).
+# Bots only sell items that they have no use for. Above 0, this can include flasks, materials and spare gear.
+# Selfbots and bots with the "new rpg" strategy do not use this option.
+# -1 = disabled, 0 = poor (gray), 1 = normal, 2 = uncommon, 3 = rare, 4 = epic
+# Default: 0 (gray items only)
+Playerbots.SellJunkQualityLimit = 0
+
 # A list of gameobject entries that bots will not interact with.
 # Default: Half-Buried Bottle 2560, Waterlogged Envelope 2656, Solid Chest 2857, Water Barrel 3658,
 #          Barrel of Milk 3705, Barrel of Sweet Nectar 3706, Food Crate 3719, Defias Gunpowder 17155,

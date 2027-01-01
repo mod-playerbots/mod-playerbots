@@ -67,4 +67,14 @@ public:
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;
     std::string const getName() override {return "master fishing";}
 };
+
+class SellJunkStrategy : public Strategy
+{
+public:
+    SellJunkStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
+
+    uint32 GetType() const override { return STRATEGY_TYPE_NONCOMBAT; }
+    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
+    std::string const getName() override { return "sell junk"; }
+};
 #endif

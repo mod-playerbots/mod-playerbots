@@ -47,7 +47,6 @@
 #include "RitualOfSoulsStrategy.h"
 #include "RpgStrategy.h"
 #include "RunawayStrategy.h"
-#include "SellJunkStrategy.h"
 #include "StayStrategy.h"
 #include "TankAssistStrategy.h"
 #include "TellTargetStrategy.h"

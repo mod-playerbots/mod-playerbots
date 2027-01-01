@@ -706,3 +706,24 @@ bool ForceRebuffPendingTrigger::IsActive()
 {
     return botAI->forceRebuff.IsPending();
 }
+
+bool CanSellAtVendorTrigger::IsActive()
+{
+    if (sPlayerbotAIConfig.SellJunkQualityLimit < 0 || IsSelfBot(bot))
+        return false;
+
+    if (bot->IsInCombat() || bot->IsMounted() || bot->GetTradeData())
+        return false;
+
+    if (botAI->HasStrategy("new rpg", BOT_STATE_NON_COMBAT))  // new rpg sells at the vendors it visits
+        return false;
+
+    if (!AI_VALUE(bool, "can sell junk"))
+        return false;
+
+    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "nearest npcs"))
+        if (bot->GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_VENDOR))
+            return true;
+
+    return false;
+}
