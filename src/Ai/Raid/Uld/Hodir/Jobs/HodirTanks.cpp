@@ -5,204 +5,166 @@
  */
 
 #include "HodirTanks.h"
-
-#include <cmath>
-#include <list>
-#include <string>
-
 #include "Creature.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
+#include "HodirShed.h"
 #include "RaidTankDefensive.h"
 #include "SpellAuras.h"
 #include "Timer.h"
-#include "HodirCommon.h"
-#include "HodirShed.h"
-
-using namespace EncounterHelpers;
 
 namespace UldHodir
 {
+namespace
+{
 constexpr float ULDUAR_HODIR_HOLD_FALLBACK_BEARING = 1.0845f;
 
-bool HodirTauntWouldBeSuicide(PlayerbotAI* botAI, Player* bot)
+float HoldBearing(Unit* hodir, Position const& point)
 {
-    if (!bot || bot->GetHealthPct() >= ULDUAR_HODIR_TAUNT_HEALTH_FLOOR)
+    Player* holder = HeldBy(hodir);
+    bool const offTankHolds = holder && PlayerbotAI::IsAssistTankOfIndex(holder, 0, true);
+    return BearingTo(*hodir, point) + (offTankHolds ? RAID_PI / 2.0f : 0.0f);
+}
+}
+
+void UpdateHold(HodirState& state, Player* bot)
+{
+    Unit* hodir = ViewOf(bot).hodir;
+    HodirHoldLatch& hold = state.hold;
+
+    auto const fromCentre = [](Creature* fire) { return fire->GetExactDist2d(&ULDUAR_HODIR_CENTRE); };
+    std::vector<Creature*> const& creatures = CreaturesNear(bot);
+    Creature* fire = Lowest(creatures, [&](Creature* held) { return held->GetGUID() == hold.fire; }, fromCentre);
+    if (!fire)
+        fire = Lowest(
+            creatures,
+            [&](Creature* lit)
+            { return lit->GetEntry() == NPC_TOASTY_FIRE && fromCentre(lit) <= ULDUAR_HODIR_HOLD_FIRE_LEASH; },
+            fromCentre);
+
+    uint32 const now = getMSTime();
+    ObjectGuid const guid = fire ? fire->GetGUID() : ObjectGuid::Empty;
+    if (!hold.set || hold.fire != guid)
+    {
+        hold = {true, guid, fire ? fire->GetPosition() : ULDUAR_HODIR_CENTRE};
+        hold.bearing = hodir->GetExactDist2d(&hold.point) > ULDUAR_HODIR_HOLD_BEARING_MIN_GAP
+                           ? HoldBearing(hodir, hold.point)
+                           : ULDUAR_HODIR_HOLD_FALLBACK_BEARING;
+    }
+    else if (hodir->isMoving() || hodir->GetExactDist2d(&hold.point) <= ULDUAR_HODIR_HOLD_REAIM_GAP)
+        hold.offSince = 0;
+    else if (!hold.offSince)
+        hold.offSince = now;
+    else if (getMSTimeDiff(hold.offSince, now) >= ULDUAR_HODIR_HOLD_REAIM_MS)
+    {
+        hold.bearing = HoldBearing(hodir, hold.point);
+        hold.offSince = 0;
+    }
+}
+
+HodirHoldLatch const* HoldOf(Player* bot)
+{
+    HodirHoldLatch const& hold = StateOf(bot).hold;
+    return ViewOf(bot).engaged && hold.set ? &hold : nullptr;
+}
+
+Position TankSpot(Player* bot, HodirHoldLatch const& hold)
+{
+    float const offset = ViewOf(bot).hodir->GetCombatReach() + bot->GetCombatReach() + CONTACT_DISTANCE;
+    return FloorAhead(bot, hold.point, hold.bearing - (TankSeatOf(bot) == TankSeat::Off ? RAID_PI / 2.0f : 0.0f),
+                      offset);
+}
+
+bool KeepsTankSpot(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    HodirHoldLatch const& hold = StateOf(bot).hold;
+    Player* holder = view.engaged && hold.set ? HeldBy(view.hodir) : nullptr;
+    if (!holder || !PlayerbotAI::IsTank(holder) || TankSeatOf(bot) == TankSeat::None)
         return false;
 
-    if (!HodirFrozenBlowsActive(botAI, bot))
-        return false;
+    Unit* target = CurrentTargetOf(bot);
+    if (!target)
+        return true;
 
-    Unit* boss = GetHodir(botAI);
-    Unit* victim = boss ? boss->GetVictim() : nullptr;
+    float const reach = AiOf(bot)->GetRange("melee") + bot->GetCombatReach() + target->GetCombatReach();
+    Point const stop = Ahead(At(target), Bearing(At(target), At(bot)), reach);
+    return TankSpot(bot, hold).GetExactDist2d(stop.x, stop.y) > ULDUAR_HODIR_TANK_HOLD_TOLERANCE;
+}
+
+bool TauntWouldBeSuicide(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    Unit* victim = view.engaged && view.frozenBlows && bot->GetHealthPct() < ULDUAR_HODIR_TAUNT_HEALTH_FLOOR
+                       ? view.hodir->GetVictim()
+                       : nullptr;
     return victim && victim != bot && victim->IsPlayer() && victim->IsAlive();
 }
 
-uint32 GetHodirTankDefensive(PlayerbotAI* botAI, Player* bot)
+bool FrozenBlowsSwapDue(Player* bot)
 {
-    if (!bot || !bot->IsAlive() || !PlayerbotAI::IsTank(bot) || !IsHodirEngaged(botAI))
+    HodirView const& view = ViewOf(bot);
+    if (!view.hodir || view.hodir->GetVictim() == bot)
+        return false;
+
+    TankSeat const seat = TankSeatOf(bot);
+    return view.frozenBlows ? seat == TankSeat::Off && bot->GetHealthPct() >= ULDUAR_HODIR_TAUNT_HEALTH_FLOOR
+                            : seat == TankSeat::Main;
+}
+
+bool TauntOffPartner(RaidTankAction& /*act*/, Player* bot)
+{
+    return EncounterHelpers::CastClassTaunt(AiOf(bot), ViewOf(bot).hodir);
+}
+
+bool TankDefensiveHeld(Player* bot)
+{
+    return ViewOf(bot).engaged && bot->GetHealthPct() >= ULDUAR_HODIR_TANK_DEFENSIVE_LAST_RESORT_PCT;
+}
+
+uint32 TankDefensive(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    if (!bot->IsAlive() || !view.tank || !view.engaged)
         return 0;
 
-    Aura const* blows = HodirFrozenBlowsAura(botAI, bot);
-    HodirTankDefensiveLatch& latch = Mine(bot).tankDefensive;
+    HodirMine& mine = Mine(bot);
+    uint32 const now = getMSTime();
+    bool const holds = view.frozenBlows && view.hodir->GetVictim() == bot;
+    bool const spent = holds && mine.spentWindow == view.frozenBlows->GetApplyTime();
+    if (!holds)
+        mine.victimSince = 0;
+    else if (!spent && !mine.victimSince)
+        mine.victimSince = now;
 
-    char const* waiting = nullptr;
-    if (!blows || GetHodir(botAI)->GetVictim() != bot)
-    {
-        latch.victimSince = 0;
-        waiting = "idle";
-    }
-    else if (latch.spentWindow == blows->GetApplyTime())
-        waiting = "spent";
-    else
-    {
-        uint32 const now = getMSTime();
-        if (!latch.victimSince)
-            latch.victimSince = now;
+    if (holds && !spent && getMSTimeDiff(mine.victimSince, now) >= ULDUAR_HODIR_TANK_DEFENSIVE_HOLD_MS)
+        return NextTankDefensive(AiOf(bot), bot);
 
-        if (getMSTimeDiff(latch.victimSince, now) < ULDUAR_HODIR_TANK_DEFENSIVE_HOLD_MS)
-            waiting = "wait";
-    }
-
-    if (waiting)
-        return 0;
-
-    return NextTankDefensive(botAI, bot, false);
+    return 0;
 }
 
-bool IsHodirTankDefensiveHeld(PlayerbotAI* botAI)
+bool PressTankDefensive(Player* bot)
 {
-    return IsHodirEngaged(botAI) && botAI->GetBot()->GetHealthPct() >= ULDUAR_HODIR_TANK_DEFENSIVE_LAST_RESORT_PCT;
-}
-
-static float HodirHoldBearing(Unit* hodir, Position const& point)
-{
-    float const aim =
-        std::atan2(point.GetPositionY() - hodir->GetPositionY(), point.GetPositionX() - hodir->GetPositionX());
-
-    Unit* victim = hodir->GetVictim();
-    Player* holder = victim ? victim->ToPlayer() : nullptr;
-    if (holder && PlayerbotAI::IsAssistTankOfIndex(holder, 0, true))
-        return aim + static_cast<float>(M_PI) / 2.0f;
-
-    return aim;
-}
-
-void UpdateHodirHold(HodirState& state, PlayerbotAI* botAI, Player* bot)
-{
-    Unit* hodir = bot ? GetHodir(botAI) : nullptr;
-    if (!hodir)
-        return;
-
-    HodirHoldLatch& hold = state.hold;
-
-    std::list<Creature*> found;
-    bot->GetCreatureListWithEntryInGrid(found, NPC_TOASTY_FIRE, ULDUAR_HODIR_ROOM_SEARCH_RADIUS);
-
-    Creature* pick = nullptr;
-    if (!hold.fire.IsEmpty())
-        for (Creature* fire : found)
-            if (fire && fire->IsAlive() && fire->GetGUID() == hold.fire)
-            {
-                pick = fire;
-                break;
-            }
-
-    if (!pick)
-    {
-        float bestDist = 0.0f;
-        for (Creature* fire : found)
-        {
-            if (!fire || !fire->IsAlive())
-                continue;
-
-            float const dist = fire->GetExactDist2d(&ULDUAR_HODIR_CENTRE);
-            if (dist > ULDUAR_HODIR_HOLD_FIRE_LEASH)
-                continue;
-
-            if (!pick || dist < bestDist)
-            {
-                pick = fire;
-                bestDist = dist;
-            }
-        }
-    }
-
-    ObjectGuid const fire = pick ? pick->GetGUID() : ObjectGuid::Empty;
-
-    if (!hold.set || hold.fire != fire)
-    {
-        hold.set = true;
-        hold.fire = fire;
-        hold.point = pick ? pick->GetPosition() : ULDUAR_HODIR_CENTRE;
-        hold.offSince = 0;
-
-        hold.bearing = hodir->GetExactDist2d(&hold.point) > ULDUAR_HODIR_HOLD_BEARING_MIN_GAP
-                           ? HodirHoldBearing(hodir, hold.point)
-                           : ULDUAR_HODIR_HOLD_FALLBACK_BEARING;
-    }
-    else if (!hodir->isMoving() && hodir->GetExactDist2d(&hold.point) > ULDUAR_HODIR_HOLD_REAIM_GAP)
-    {
-        uint32 const now = getMSTime();
-        if (!hold.offSince)
-            hold.offSince = now;
-        else if (getMSTimeDiff(hold.offSince, now) >= ULDUAR_HODIR_HOLD_REAIM_MS)
-        {
-            hold.bearing = HodirHoldBearing(hodir, hold.point);
-            hold.offSince = 0;
-        }
-    }
-    else
-        hold.offSince = 0;
-}
-
-HodirHoldLatch const* HodirHoldOf(PlayerbotAI* botAI, Player* bot)
-{
-    HodirState const* state = bot && IsHodirEngaged(botAI) ? HodirStateOf(bot) : nullptr;
-    if (!state)
-        return nullptr;
-
-    HodirHoldLatch const& hold = state->hold;
-
-    return &hold;
-}
-
-Position HodirTankSpot(Player* bot, Unit* hodir, HodirHoldLatch const& hold, bool offTank)
-{
-    float const offset = hodir->GetCombatReach() + bot->GetCombatReach() + CONTACT_DISTANCE;
-    float const angle = offTank ? hold.bearing - static_cast<float>(M_PI) / 2.0f : hold.bearing;
-    return ValidateStaticFloorPoint(
-        bot, Position(hold.point.GetPositionX() + std::cos(angle) * offset,
-                      hold.point.GetPositionY() + std::sin(angle) * offset, hold.point.GetPositionZ()));
-}
-
-bool IsHodirFrozenBlowsSwapDue(PlayerbotAI* botAI, Player* bot)
-{
-    Unit* boss = GetHodir(botAI);
-    if (!boss)
+    uint32 const spellId = TankDefensive(bot);
+    if (!spellId || !AiOf(bot)->CastSpell(spellId, bot))
         return false;
 
-    bool const frozenBlows = HodirFrozenBlowsActive(botAI, bot);
-    bool const holding = boss->GetVictim() == bot;
-
-    if (PlayerbotAI::IsAssistTankOfIndex(bot, 0, true))
-        return frozenBlows && !holding && bot->GetHealthPct() >= ULDUAR_HODIR_TAUNT_HEALTH_FLOOR;
-
-    if (PlayerbotAI::IsMainTank(bot))
-        return !frozenBlows && !holding;
-
-    return false;
+    Mine(bot).spentWindow = ViewOf(bot).frozenBlows->GetApplyTime();
+    return true;
 }
 
-bool IsHodirRedirectDue(PlayerbotAI* botAI, Player* bot)
+bool RedirectDue(Player* bot)
 {
-    if (!IsHodirEngaged(botAI))
-        return false;
-
-    if (bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_ROGUE)
-        return false;
-
-    return !IsHodirBitingColdShedArmed(botAI, bot);
+    return ViewOf(bot).engaged && (bot->getClass() == CLASS_HUNTER || bot->getClass() == CLASS_ROGUE) &&
+           !BitingColdShedArmed(bot);
 }
+
+Player* RedirectTank(Player* bot)
+{
+    Unit* hodir = ViewOf(bot).hodir;
+    Player* holder = hodir ? HeldBy(hodir) : nullptr;
+    bool const tankHolds = holder && holder != bot && holder->IsAlive() && PlayerbotAI::IsTank(holder) &&
+                           holder->IsInSameRaidWith(bot);
+    return tankHolds ? holder : EncounterHelpers::GetGroupMainTank(bot);
+}
+
+Unit* RedirectDump(Player* bot) { return ViewOf(bot).hodir; }
 }

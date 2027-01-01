@@ -5,135 +5,86 @@
  */
 
 #include "ThorimOpening.h"
-
-#include <algorithm>
-#include <array>
-#include <unordered_set>
-
-#include "Group.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
 #include "ThorimBalcony.h"
 #include "ThorimCamp.h"
+#include "ThorimSlots.h"
 #include "ThorimSquads.h"
 #include "ThorimState.h"
 #include "Timer.h"
+#include <algorithm>
+#include <array>
 
 namespace UldThorim
 {
 namespace
 {
-std::array<Position const*, ULDUAR_THORIM_OPENING_SLOTS> const openingSpots = {{
-    &ULDUAR_THORIM_PHASE2_OPENING1_SPOT,
-    &ULDUAR_THORIM_PHASE2_OPENING2_SPOT,
-    &ULDUAR_THORIM_PHASE2_OPENING3_SPOT,
-    &ULDUAR_THORIM_PHASE2_OPENING4_SPOT,
+std::array<Position, ULDUAR_THORIM_OPENING_SLOTS> const OPENING_SPOTS = {{
+    {2114.0f, -232.0f, 420.146f},
+    {2128.0f, -226.0f, 420.146f},
+    {2140.0f, -232.0f, 419.337f},
+    {2146.0f, -244.0f, 419.531f},
 }};
 
-std::array<Position const*, ULDUAR_THORIM_BALCONY_HOLD_SLOTS> const balconyHoldSpots = {{
-    &ULDUAR_THORIM_BALCONY_HOLD1_SPOT,
-    &ULDUAR_THORIM_BALCONY_HOLD2_SPOT,
-    &ULDUAR_THORIM_BALCONY_HOLD3_SPOT,
-    &ULDUAR_THORIM_BALCONY_HOLD4_SPOT,
-    &ULDUAR_THORIM_BALCONY_HOLD5_SPOT,
-    &ULDUAR_THORIM_BALCONY_HOLD6_SPOT,
+std::array<Position, ULDUAR_THORIM_BALCONY_HOLD_SLOTS> const BALCONY_HOLD_SPOTS = {{
+    {2126.0f, -294.0f, 438.247f},
+    {2138.0f, -296.0f, 438.247f},
+    {2150.0f, -297.0f, 438.247f},
+    {2132.0f, -307.0f, 438.243f},
+    {2144.0f, -307.0f, 438.243f},
+    {2138.0f, -318.0f, 438.222f},
 }};
 
-template <size_t N, typename TakesSlot>
-void EnsureNearestSlot(Player* bot, std::unordered_map<ObjectGuid, uint8>& slots,
-                       std::array<Position const*, N> const& spots, TakesSlot const& takesSlot)
+template <size_t N>
+void TakeNearestSlot(ThorimEncounterState const& state, std::unordered_map<ObjectGuid, uint8>& slots,
+                     uint32& prunedTick, Player* bot, std::array<Position, N> const& spots, bool gauntlet)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-    {
-        slots[bot->GetGUID()] = 0;
-        return;
-    }
-
-    uint32 const instanceId = bot->GetInstanceId();
-
-    std::unordered_set<ObjectGuid> present;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (HoldsFormationSlot(member, instanceId) && takesSlot(member))
-            present.insert(member->GetGUID());
-    }
-
-    for (auto itr = slots.begin(); itr != slots.end();)
-        itr = present.count(itr->first) ? std::next(itr) : slots.erase(itr);
-
-    if (slots.count(bot->GetGUID()))
-        return;
-
-    std::array<uint8, N> load = {};
-    for (auto const& assignment : slots)
-        if (assignment.second < N)
-            ++load[assignment.second];
-
-    uint8 chosen = 0;
-    for (uint8 slot = 1; slot < N; ++slot)
-    {
-        bool const nearer = bot->GetExactDist2d(spots[slot]) < bot->GetExactDist2d(spots[chosen]);
-        if (load[slot] < load[chosen] || (load[slot] == load[chosen] && nearer))
-            chosen = slot;
-    }
-
-    slots[bot->GetGUID()] = chosen;
+    TakeSlot<N>(
+        slots, prunedTick, bot,
+        [&](Player* member)
+        { return TakesRangedSpot(member) && (SquadOf(state, member) == ThorimSquad::Gauntlet) == gauntlet; },
+        [&](uint8 slot, uint8 chosen)
+        { return bot->GetExactDist2d(spots[slot]) < bot->GetExactDist2d(spots[chosen]); });
 }
 
-void EnsureOpeningSlot(ThorimEncounterState& state, Player* bot)
+template <size_t N>
+Spot HoldSpot(Player* bot, std::unordered_map<ObjectGuid, uint8> ThorimEncounterState::*slots,
+              std::array<Position, N> const& spots)
 {
-    EnsureNearestSlot(bot, state.openingSlots, openingSpots,
-                      [&state](Player* member)
-                      { return TakesRangedSpot(member) && SquadOf(state, member) != ThorimSquad::Gauntlet; });
-}
+    ThorimEncounterState const* state = ThorimStateOf(bot);
+    uint8 const* slot = state ? Known(state->*slots, bot->GetGUID()) : nullptr;
+    std::optional<uint32> const elapsed = slot ? ThorimPhase2ElapsedMs(bot) : std::nullopt;
+    if (!elapsed || *elapsed >= ULDUAR_THORIM_OPENING_HOLD_MAX_MS || state->openingReleased.count(bot->GetGUID()))
+        return std::nullopt;
 
-void EnsureBalconyHoldSlot(ThorimEncounterState& state, Player* bot)
-{
-    EnsureNearestSlot(bot, state.balconyHoldSlots, balconyHoldSpots,
-                      [&state](Player* member)
-                      { return TakesRangedSpot(member) && SquadOf(state, member) == ThorimSquad::Gauntlet; });
-}
+    Position const& spot = spots[std::min<size_t>(*slot, N - 1)];
+    if (*elapsed < ULDUAR_THORIM_OPENING_HOLD_MIN_MS ||
+        (GetThorim(bot)->GetExactDist2d(ULDUAR_THORIM_PHASE2_TANK_SPOT) > ULDUAR_THORIM_OPENING_SETTLED_RADIUS &&
+         !ThorimCampSpotInLitCone(bot, spot)))
+        return spot;
 
-bool SlotOf(std::unordered_map<ObjectGuid, uint8> const& slots, Player* bot, uint8& slot)
-{
-    auto const itr = slots.find(bot->GetGUID());
-    if (itr == slots.end())
-        return false;
-
-    slot = itr->second;
-    return true;
+    WriteThorimState(bot).openingReleased.insert(bot->GetGUID());
+    return std::nullopt;
 }
 }
 
-bool ThorimPhase2ElapsedMs(PlayerbotAI* botAI, uint32& elapsedMs)
+std::optional<uint32> ThorimPhase2ElapsedMs(Player* bot)
 {
-    if (!ThorimPhase2Active(botAI))
-        return false;
+    if (!ThorimPhase2Active(bot) || !GetThorim(bot)->IsInCombat())
+        return std::nullopt;
 
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsInCombat())
-        return false;
-
-    ThorimEncounterState const* state = ThorimStateOf(botAI->GetBot());
-    elapsedMs = state && state->phase2StartMs ? GetMSTimeDiffToNow(state->phase2StartMs) : 0;
-    return true;
+    ThorimEncounterState const* state = ThorimStateOf(bot);
+    return state && state->phase2StartMs ? GetMSTimeDiffToNow(state->phase2StartMs) : 0;
 }
 
-void UpdateThorimOpening(ThorimEncounterState& state, PlayerbotAI* botAI, Player* bot)
+void UpdateThorimOpening(ThorimEncounterState& state, Player* bot)
 {
-    if (!TakesRangedSpot(bot) || !ThorimPhase2Active(botAI))
+    if (!PartOf(bot).OnRangedSpot() || !ThorimPhase2Active(bot) || !GetThorim(bot)->IsInCombat())
         return;
 
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsInCombat())
-        return;
-
-    bool const gauntlet = GetThorimSquad(botAI, bot) == ThorimSquad::Gauntlet;
-    bool const camp = !gauntlet && bot->GetPositionZ() <= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD &&
-                      !state.openingReleased.count(bot->GetGUID());
-    if (!gauntlet && !camp)
+    bool const gauntlet = GetThorimSquad(bot) == ThorimSquad::Gauntlet;
+    if (!gauntlet && (bot->GetPositionZ() > ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD ||
+                      state.openingReleased.count(bot->GetGUID())))
         return;
 
     if (!state.phase2StartMs)
@@ -143,107 +94,43 @@ void UpdateThorimOpening(ThorimEncounterState& state, PlayerbotAI* botAI, Player
         return;
 
     if (gauntlet)
-        EnsureBalconyHoldSlot(state, bot);
+        TakeNearestSlot(state, state.balconyHoldSlots, state.balconyHoldSlotsTick, bot, BALCONY_HOLD_SPOTS, true);
     else
-        EnsureOpeningSlot(state, bot);
+        TakeNearestSlot(state, state.openingSlots, state.openingSlotsTick, bot, OPENING_SPOTS, false);
 }
 
-bool ThorimPhase2OpeningHold(PlayerbotAI* botAI, Player* bot, Position const& holdSpot)
+Spot ThorimBalconyHoldSpot(Player* bot)
 {
-    uint32 elapsed = 0;
-    if (!bot || !ThorimPhase2ElapsedMs(botAI, elapsed))
-        return false;
+    if (!PartOf(bot).OnRangedSpot() || GetThorimSquad(bot) != ThorimSquad::Gauntlet)
+        return std::nullopt;
 
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (state && state->openingReleased.count(bot->GetGUID()))
-        return false;
+    Spot const spot = HoldSpot(bot, &ThorimEncounterState::balconyHoldSlots, BALCONY_HOLD_SPOTS);
+    if (!spot || GetThorim(bot)->GetVictim() != bot)
+        return spot;
 
-    if (elapsed < ULDUAR_THORIM_OPENING_HOLD_MIN_MS)
-        return true;
-
-    Unit* boss = GetThorim(botAI);
-    bool const atAnchor =
-        boss && boss->GetExactDist2d(&ULDUAR_THORIM_PHASE2_TANK_SPOT) <= ULDUAR_THORIM_OPENING_SETTLED_RADIUS;
-
-    if (elapsed < ULDUAR_THORIM_OPENING_HOLD_MAX_MS && !atAnchor && !ThorimCampSpotInLitCone(botAI, holdSpot))
-        return true;
-
-    ThorimNoteOpeningReleased(bot);
-    return false;
+    WriteThorimState(bot).openingReleased.insert(bot->GetGUID());
+    return std::nullopt;
 }
 
-bool ThorimBalconyHoldSpot(PlayerbotAI* botAI, Player* bot, Position& out)
+Spot ThorimOpeningSpot(Player* bot)
 {
-    if (!botAI || !bot || !TakesRangedSpot(bot) || GetThorimSquad(botAI, bot) != ThorimSquad::Gauntlet)
-        return false;
-
-    uint32 elapsed = 0;
-    if (!ThorimPhase2ElapsedMs(botAI, elapsed) || elapsed >= ULDUAR_THORIM_OPENING_HOLD_MAX_MS)
-        return false;
-
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    uint8 slot = 0;
-    if (!state || !SlotOf(state->balconyHoldSlots, bot, slot))
-        return false;
-
-    Unit* boss = GetThorim(botAI);
-    if (boss && boss->GetVictim() == bot)
-    {
-        ThorimNoteOpeningReleased(bot);
-        return false;
-    }
-
-    Position const& spot = *balconyHoldSpots[std::min<uint8>(slot, ULDUAR_THORIM_BALCONY_HOLD_SLOTS - 1)];
-    if (!ThorimPhase2OpeningHold(botAI, bot, spot))
-        return false;
-
-    out = spot;
-    return true;
+    return GetThorimSquad(bot) != ThorimSquad::Gauntlet
+               ? HoldSpot(bot, &ThorimEncounterState::openingSlots, OPENING_SPOTS)
+               : std::nullopt;
 }
 
-bool ThorimOpeningSpot(PlayerbotAI* botAI, Player* bot, Position& out)
+bool ThorimLustHeld(Player* bot)
 {
     ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!state || state->openingReleased.count(bot->GetGUID()))
+    std::optional<uint32> const elapsed =
+        state && state->phase2StartMs ? ThorimPhase2ElapsedMs(bot) : std::nullopt;
+    if (!elapsed || *elapsed >= ULDUAR_THORIM_OPENING_HOLD_MAX_MS)
         return false;
 
-    uint32 elapsed = 0;
-    if (!ThorimPhase2ElapsedMs(botAI, elapsed) || elapsed >= ULDUAR_THORIM_OPENING_HOLD_MAX_MS)
-        return false;
-
-    if (GetThorimSquad(botAI, bot) == ThorimSquad::Gauntlet)
-        return false;
-
-    uint8 slot = 0;
-    if (!SlotOf(state->openingSlots, bot, slot))
-        return false;
-
-    Position const& spot = *openingSpots[std::min<uint8>(slot, ULDUAR_THORIM_OPENING_SLOTS - 1)];
-    if (!ThorimPhase2OpeningHold(botAI, bot, spot))
-        return false;
-
-    out = spot;
-    return true;
-}
-
-bool ThorimLustHeld(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    ThorimEncounterState const* state = group ? ThorimStateOf(bot) : nullptr;
-    uint32 elapsed = 0;
-    if (!state || !state->phase2StartMs || !ThorimPhase2ElapsedMs(botAI, elapsed) ||
-        elapsed >= ULDUAR_THORIM_OPENING_HOLD_MAX_MS)
-        return false;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (MemberCounts(member, bot->GetInstanceId()) && PlayerbotAI::IsRangedDps(member) &&
-            SquadOf(*state, member) == ThorimSquad::Gauntlet &&
+    for (Player* member : LivingMembers(bot))
+        if (PlayerbotAI::IsRangedDps(member) && SquadOf(*state, member) == ThorimSquad::Gauntlet &&
             member->GetPositionZ() > ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
             return true;
-    }
 
     return false;
 }

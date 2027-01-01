@@ -7,30 +7,21 @@
 #ifndef PLAYERBOTS_ULDVEZAXBURST_H
 #define PLAYERBOTS_ULDVEZAXBURST_H
 
-#include "Define.h"
-
+#include "Multiplier.h"
+#include "RaidCombatHelpers.h"
 #include <string>
-
-class PlayerbotAI;
 
 namespace UldVezax
 {
-enum class VezaxBurstCall : uint8
+class VezaxBurstForAnimusMultiplier : public Multiplier
 {
-    None,
-    Use,
-    Hold,
-    Wait,
-    Animus
-};
+public:
+    VezaxBurstForAnimusMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "vezax burst for the animus multiplier") {}
+    float GetValue(Action* action) override;
 
-struct VezaxBurstDecision
-{
-    VezaxBurstCall call = VezaxBurstCall::None;
-    uint32 cooldownMs = 0;
+private:
+    RaidActionCache<std::string> _burstNames;
 };
-
-VezaxBurstDecision VezaxBurstForAnimus(PlayerbotAI* botAI, std::string const& action);
 }
 
 #endif

@@ -7,34 +7,23 @@
 #ifndef PLAYERBOTS_ULDALGALONDODGE_H
 #define PLAYERBOTS_ULDALGALONDODGE_H
 
-#include <vector>
-
 #include "AlgalonCommon.h"
-#include "EncounterHelpers.h"
-#include "ObjectGuid.h"
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
 
 namespace UldAlgalon
 {
-Position FindAlgalonSmashDodge(Player* bot);
-Position FindAlgalonFieldExit(Player* bot);
-bool IsAlgalonCosmicSmashDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonLeaveBlackHoleDue(PlayerbotAI* botAI, Player* bot);
-
-bool AlgalonUnderStarNear(Player* bot, float radius);
 bool AlgalonCosmicSmashThreatens(Player* bot);
+bool AlgalonCosmicSmashMarkerNear(Player* bot, Position const& spot, float radius);
 bool AlgalonDyingStarThreatens(Player* bot);
-bool AlgalonCosmicSmashMarkerNear(PlayerbotAI* botAI, Position const& spot, float radius);
 bool AlgalonSmashHoldsGround(Player* bot);
-std::vector<EncounterHelpers::HazardCircle> GetAlgalonDodgeHazards(Player* bot, float markerClearance);
-bool AlgalonPathCrossesHole(Player* bot, float x, float y, float clearance = ULDUAR_ALGALON_HOLE_PATH_CLEARANCE);
-bool AlgalonWalkEntersField(Player* bot, float x, float y,
+bool AlgalonWalkEntersField(Player* bot, Position const& to,
                             float standClearance = ULDUAR_ALGALON_FIELD_STAND_CLEARANCE);
-bool AlgalonWalkAround(Player* bot, Position const& to, Position& next);
-bool AlgalonPhasedInField(Player* bot);
+bool AlgalonWalkMeetsDodge(Player* bot, Position const& to);
+std::optional<Position> AlgalonWalkAround(Player* bot, Position const& to);
+
+bool IsAlgalonCosmicSmashDue(Player* bot);
+bool DodgeSmash(RaidWalkAction& self, Player* bot, Position& walk);
+bool IsAlgalonLeaveBlackHoleDue(Player* bot);
+bool LeaveBlackHole(RaidWalkAction& self, Player* bot, Position& walk);
 }
 
 #endif

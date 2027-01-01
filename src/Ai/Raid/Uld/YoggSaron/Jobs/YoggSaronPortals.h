@@ -7,56 +7,27 @@
 #ifndef PLAYERBOTS_YOGGSARONPORTALS_H
 #define PLAYERBOTS_YOGGSARONPORTALS_H
 
-#include <vector>
-
-#include "YoggSaronCommon.h"
 #include "YoggSaronState.h"
-
-class Creature;
-class GameObject;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
+#include "YoggSaronWalk.h"
 
 namespace UldYoggSaron
 {
-struct YoggSaronPortalWave
-{
-    bool active = false;
-    uint32 ordinal = 0;
-    uint32 msToNextWave = 0;
-    bool portalsUp = false;
-};
+void UpdateYoggSaronPortals(YoggSaronEncounterState& state, Player* bot);
 
-YoggSaronPortalWave YoggSaronPortalWaveState(PlayerbotAI* botAI);
+std::optional<Position> YoggSaronPortalWalkSpot(Player* bot);
+bool YoggSaronPortalWalkPending(Player* bot);
+bool YoggSaronPortalDash(Player* bot);
+bool YoggSaronHealerOnTheWayDown(Player* bot);
+bool YoggSaronOwnsPortalWalk(Player* bot);
 
-std::vector<Player*> GetYoggSaronBrainTeam(PlayerbotAI* botAI);
-
-enum YoggSaronPortalIntent : uint32
-{
-    YOGG_SARON_PORTAL_NOT_TEAM = 0,
-    YOGG_SARON_PORTAL_WAITING = 1,
-    YOGG_SARON_PORTAL_SPREADING = 2,
-    YOGG_SARON_PORTAL_HOLDING = 3,
-    YOGG_SARON_PORTAL_LATE = 4,
-};
-
-YoggSaronPortalIntent YoggSaronPortalPlan(PlayerbotAI* botAI, Position& spot);
-void UpdateYoggSaronPortals(YoggSaronEncounterState& state, PlayerbotAI* botAI);
-
-Creature* YoggSaronPlannedPortal(PlayerbotAI* botAI);
-
-bool YoggSaronPortalWalkSpot(PlayerbotAI* botAI, Position& spot);
-bool YoggSaronPortalWalkPending(PlayerbotAI* botAI);
-
-bool YoggSaronPortalDash(PlayerbotAI* botAI);
-bool YoggSaronPortalSideLeg(PlayerbotAI* botAI, Position const& destination, Position& leg);
-
-Player* YoggSaronHealerOnTheWayDown(PlayerbotAI* botAI);
-
-bool YoggSaronHoldingPortalSpot(PlayerbotAI* botAI);
-bool YoggSaronOwnsPortalWalk(PlayerbotAI* botAI);
+bool PortalWalkDue(Player* bot);
+bool WalkToPortal(YoggSaronWalker& legs, Player* bot);
+bool PortalClickDue(Player* bot);
+bool ClickPortal(Player* bot);
+bool FellFromFloor(Player* bot);
+bool BackOntoFloor(YoggSaronWalker& legs, Player* bot);
+bool FollowsInPhase2(Player* bot);
+bool StopFollowing(Player* bot);
 }
 
 #endif

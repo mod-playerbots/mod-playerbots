@@ -5,34 +5,30 @@
  */
 
 #include "FlameLeviathanBoarding.h"
-
+#include "EncounterHelpers.h"
+#include "FlameLeviathanCrew.h"
+#include "Group.h"
+#include "MotionMaster.h"
+#include "RaidDifficulty.h"
+#include "UldScripts.h"
+#include "Vehicle.h"
+#include "WorldPacket.h"
+#include "WorldSession.h"
 #include <algorithm>
 #include <array>
 #include <limits>
-#include <optional>
-#include <unordered_map>
-#include <vector>
-
-#include "FlameLeviathanCrew.h"
-#include "FlameLeviathanState.h"
-#include "Group.h"
-#include "MotionMaster.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "RaidDifficulty.h"
-#include "Timer.h"
-#include "UldScripts.h"
-#include "Unit.h"
-#include "Vehicle.h"
 
 namespace UldFlameLeviathan
 {
 namespace
 {
-constexpr std::array<FlameLeviathanSeat, 5> BOARDING_SEATS = {
-    FlameLeviathanSeat::SiegeDriver, FlameLeviathanSeat::DemolisherDriver, FlameLeviathanSeat::ChopperDriver,
-    FlameLeviathanSeat::DemolisherGunner, FlameLeviathanSeat::SiegeGunner};
+constexpr uint32 ULDUAR_FL_PLAN_CACHE_MS = 1000;
+constexpr uint32 HULL_SCAN_MS = 1000;
+constexpr float HULL_SCAN_SPREAD = 50.0f;
+constexpr float HULL_SCAN_RADIUS = 280.0f;
+
+constexpr std::array BOARDING_SEATS = {Seat::SiegeDriver, Seat::DemolisherDriver, Seat::ChopperDriver,
+                                       Seat::DemolisherGunner, Seat::SiegeGunner};
 
 enum class SeatRole : uint8
 {
@@ -43,7 +39,50 @@ enum class SeatRole : uint8
     MeleeDps
 };
 
-SeatRole FlameLeviathanSeatRole(Player* member)
+constexpr std::pair<Seat, SeatRole> FIRST_PICKS[] = {
+    {Seat::DemolisherGunner, SeatRole::Hunter}, {Seat::SiegeDriver, SeatRole::Tank},
+    {Seat::SiegeDriver, SeatRole::MeleeDps},    {Seat::DemolisherDriver, SeatRole::Heal},
+    {Seat::ChopperDriver, SeatRole::Heal},      {Seat::SiegeGunner, SeatRole::MeleeDps}};
+
+struct Candidate
+{
+    ObjectGuid guid;
+    SeatRole role;
+    Seat seat = Seat::None;
+};
+
+struct HullScan
+{
+    Position centre;
+    uint32 phase;
+    uint32 atMs;
+    bool found;
+};
+
+RaidInstanceState<std::vector<HullScan>> hullScans;
+
+bool HullsAbout(Player* bot)
+{
+    uint32 const now = getMSTime();
+    std::vector<HullScan>& scans = hullScans.For(bot->GetInstanceId());
+    std::erase_if(scans, [now](HullScan const& scan) { return getMSTimeDiff(scan.atMs, now) >= HULL_SCAN_MS; });
+    auto const known = std::ranges::find_if(
+        scans,
+        [bot](HullScan const& scan)
+        { return scan.phase == bot->GetPhaseMask() && bot->GetExactDist2d(scan.centre) <= HULL_SCAN_SPREAD; });
+    if (known != scans.end())
+        return known->found;
+
+    bool const found =
+        !EncounterHelpers::FindCreatureGuidsAround(
+             bot, bot->GetPosition(), HULL_SCAN_RADIUS,
+             {NPC_SALVAGED_DEMOLISHER, NPC_SALVAGED_SIEGE_ENGINE, NPC_VEHICLE_CHOPPER})
+             .empty();
+    scans.push_back({bot->GetPosition(), bot->GetPhaseMask(), now, found});
+    return found;
+}
+
+SeatRole RoleOf(Player* member)
 {
     if (PlayerbotAI::IsTank(member, true))
         return SeatRole::Tank;
@@ -57,213 +96,203 @@ SeatRole FlameLeviathanSeatRole(Player* member)
     return SeatRole::MeleeDps;
 }
 
-bool IsBoardingSeat(FlameLeviathanSeat kind)
+int32 SpareGunners(Player* bot)
 {
-    return std::find(BOARDING_SEATS.begin(), BOARDING_SEATS.end(), kind) != BOARDING_SEATS.end();
-}
-
-constexpr uint32 ULDUAR_FL_PLAN_CACHE_MS = 1000;
-
-void FlameLeviathanDealSeats(Player* bot, std::unordered_map<ObjectGuid, FlameLeviathanSeat>& dealt)
-{
-    dealt.clear();
     Group* group = bot->GetGroup();
-    if (!group)
-        return;
-
-    int32 const perKind = IsRaid25Man(bot) ? 5 : 2;
-    std::array<int32, 10> capacity{};
-    for (FlameLeviathanSeat kind : BOARDING_SEATS)
-        capacity[static_cast<uint8>(kind)] = perKind;
-
-    std::vector<std::pair<Player*, SeatRole>> open;
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        FlameLeviathanSeat const kind = FlameLeviathanSeatOf(member);
-        if (IsBoardingSeat(kind))
-        {
-            --capacity[static_cast<uint8>(kind)];
-            continue;
-        }
-
-        if (kind == FlameLeviathanSeat::OnFoot && GET_PLAYERBOT_AI(member))
-            open.emplace_back(member, FlameLeviathanSeatRole(member));
-    }
-
-    std::sort(open.begin(), open.end(),
-              [](auto const& a, auto const& b) { return a.first->GetGUID() < b.first->GetGUID(); });
-
-    std::vector<FlameLeviathanSeat> plan(open.size(), FlameLeviathanSeat::None);
-    auto const take = [&](FlameLeviathanSeat kind, std::optional<SeatRole> role)
-    {
-        int32& left = capacity[static_cast<uint8>(kind)];
-        for (size_t i = 0; i < open.size() && left > 0; ++i)
-        {
-            if (plan[i] != FlameLeviathanSeat::None || (role && open[i].second != *role))
-                continue;
-
-            plan[i] = kind;
-            --left;
-        }
-    };
-
-    take(FlameLeviathanSeat::DemolisherGunner, SeatRole::RangedDps);
-    take(FlameLeviathanSeat::DemolisherGunner, SeatRole::Hunter);
-    take(FlameLeviathanSeat::SiegeDriver, SeatRole::Tank);
-    take(FlameLeviathanSeat::SiegeDriver, SeatRole::MeleeDps);
-    take(FlameLeviathanSeat::DemolisherDriver, SeatRole::Heal);
-    take(FlameLeviathanSeat::ChopperDriver, SeatRole::Heal);
-    take(FlameLeviathanSeat::SiegeGunner, SeatRole::MeleeDps);
-    for (FlameLeviathanSeat kind : BOARDING_SEATS)
-        take(kind, std::nullopt);
-
-    for (size_t i = 0; i < open.size(); ++i)
-        dealt[open[i].first->GetGUID()] = plan[i];
+    return group && IsRaid25Man(bot)
+               ? std::clamp(int32(group->GetMembersCount()) - (ULDUAR_FL_SEATS_25 - ULDUAR_FL_SPARE_GUNNERS_25), 0,
+                            ULDUAR_FL_SPARE_GUNNERS_25)
+               : 0;
 }
 
-FlameLeviathanSeat FlameLeviathanPlannedSeat(Player* bot)
+std::unordered_map<ObjectGuid, Seat> SeatPlan(Player* bot)
 {
-    FlameLeviathanState const* state = FlameLeviathanStateOf(bot);
+    int32 const spares = SpareGunners(bot);
+    std::unordered_map<Seat, int32> open;
+    for (Seat const seat : BOARDING_SEATS)
+        open[seat] = IsRaid25Man(bot) ? 5 : 2;
+    open[Seat::ChopperPassenger] = spares;
+
+    std::vector<Candidate> onFoot;
+    for (Player* member : Raiders(bot))
+    {
+        Seat const seat = SeatOf(member);
+        if (open.contains(seat))
+            --open[seat];
+        else if (seat == Seat::OnFoot && AiOf(member))
+            onFoot.push_back({member->GetGUID(), RoleOf(member)});
+    }
+    std::ranges::sort(onFoot, {}, [](Candidate const& each) { return each.guid.GetRawValue(); });
+
+    auto const deal = [&](Seat seat, std::optional<SeatRole> role)
+    {
+        for (Candidate& each : onFoot)
+            if (open[seat] > 0 && each.seat == Seat::None && (!role || each.role == *role))
+            {
+                each.seat = seat;
+                --open[seat];
+            }
+    };
+    deal(Seat::DemolisherGunner, SeatRole::RangedDps);
+    deal(Seat::ChopperPassenger, SeatRole::RangedDps);
+    open[Seat::ChopperDriver] -= spares - std::max(open[Seat::ChopperPassenger], 0);
+    for (auto const& [seat, role] : FIRST_PICKS)
+        deal(seat, role);
+    for (Seat const seat : BOARDING_SEATS)
+        deal(seat, std::nullopt);
+
+    std::unordered_map<ObjectGuid, Seat> plan;
+    for (Candidate const& each : onFoot)
+        plan[each.guid] = each.seat;
+
+    return plan;
+}
+
+Seat PlannedSeat(Player* bot)
+{
+    FlameLeviathanState const* state = StateOf(bot);
     if (!state)
-        return FlameLeviathanSeat::None;
+        return Seat::None;
 
     auto const it = state->plan.find(bot->GetGUID());
-    return it != state->plan.end() ? it->second : FlameLeviathanSeat::None;
+    return it != state->plan.end() ? it->second : Seat::None;
 }
 
-bool FlameLeviathanHullOpenFor(Unit* hull, FlameLeviathanSeat kind, bool& waiting)
+bool IsChopperDriverPlanned(Player* bot)
+{
+    FlameLeviathanState const* state = StateOf(bot);
+    return state && std::ranges::any_of(state->plan,
+                                        [](auto const& each) { return each.second == Seat::ChopperDriver; });
+}
+
+bool IsOpenFor(Unit* hull, Seat seat, bool& waiting)
 {
     Vehicle* kit = hull->GetVehicleKit();
-    if (!kit)
-        return false;
-
-    if (!kit->IsVehicleInUse() && !hull->HasNpcFlag(UNIT_NPC_FLAG_SPELLCLICK))
+    if (!kit || (!kit->IsVehicleInUse() && !hull->HasNpcFlag(UNIT_NPC_FLAG_SPELLCLICK)))
         return false;
 
     uint32 const entry = hull->GetEntry();
     bool const driven = kit->GetPassenger(0) != nullptr;
-    switch (kind)
+    switch (seat)
     {
-        case FlameLeviathanSeat::SiegeDriver:
+        case Seat::SiegeDriver:
             return entry == NPC_SALVAGED_SIEGE_ENGINE && !driven;
-        case FlameLeviathanSeat::DemolisherDriver:
+        case Seat::DemolisherDriver:
             return entry == NPC_SALVAGED_DEMOLISHER && !driven;
-        case FlameLeviathanSeat::ChopperDriver:
+        case Seat::ChopperDriver:
             return entry == NPC_VEHICLE_CHOPPER && !driven;
-        case FlameLeviathanSeat::ChopperPassenger:
-            return entry == NPC_VEHICLE_CHOPPER && driven && !kit->GetPassenger(ULDUAR_FL_CHOPPER_REAR_SEAT);
-        case FlameLeviathanSeat::SiegeGunner:
+        case Seat::ChopperPassenger:
         {
-            if (entry != NPC_SALVAGED_SIEGE_ENGINE)
-                return false;
-
-            Unit* turret = kit->GetPassenger(7);
-            Vehicle* turretKit = turret ? turret->GetVehicleKit() : nullptr;
-            if (!turretKit || turretKit->IsVehicleInUse())
-                return false;
-
-            waiting = waiting || !driven;
-            return driven;
+            Player* driver = entry == NPC_VEHICLE_CHOPPER ? PlayerIn(hull, 0) : nullptr;
+            return driver && AiOf(driver) && !PassengerOf(hull, ULDUAR_FL_CHOPPER_REAR_SEAT);
         }
-        case FlameLeviathanSeat::DemolisherGunner:
+        case Seat::SiegeGunner:
         {
-            if (entry != NPC_SALVAGED_DEMOLISHER)
+            Unit* turret = entry == NPC_SALVAGED_SIEGE_ENGINE ? kit->GetPassenger(7) : nullptr;
+            if (!turret || !turret->GetVehicleKit() || turret->GetVehicleKit()->IsVehicleInUse())
                 return false;
-
-            Unit* seat = kit->GetPassenger(ULDUAR_FL_DEMOLISHER_GUNNER_SEAT);
-            Vehicle* seatKit = seat ? seat->GetVehicleKit() : nullptr;
-            if (!seatKit || seatKit->GetPassenger(0) || kit->GetPassenger(ULDUAR_FL_DEMOLISHER_CATAPULT_SEAT))
-                return false;
-
-            waiting = waiting || !driven;
-            return driven;
+            break;
         }
         default:
-            return false;
+        {
+            Unit* gun = entry == NPC_SALVAGED_DEMOLISHER ? GunOf(hull) : nullptr;
+            if (!gun || GunHolder(hull))
+                return false;
+            break;
+        }
     }
+
+    waiting = waiting || !driven;
+    return driven;
 }
 }
 
-void DealFlameLeviathanSeats(FlameLeviathanState& state, PlayerbotAI* botAI, Player* bot)
+void DealSeats(FlameLeviathanState& state, Player* bot)
 {
-    if (FlameLeviathanSeatOf(bot) != FlameLeviathanSeat::OnFoot || FlameLeviathanEngaged(botAI))
+    if (SeatOf(bot) != Seat::OnFoot || Engaged(bot))
         return;
 
     uint32 const now = getMSTime();
-    if (!state.planMs || getMSTimeDiff(state.planMs, now) >= ULDUAR_FL_PLAN_CACHE_MS ||
-        !state.plan.count(bot->GetGUID()))
-    {
-        FlameLeviathanDealSeats(bot, state.plan);
-        state.planMs = now;
-    }
+    if (state.planMs && getMSTimeDiff(state.planMs, now) < ULDUAR_FL_PLAN_CACHE_MS &&
+        state.plan.contains(bot->GetGUID()))
+        return;
+
+    state.plan = SeatPlan(bot);
+    state.planMs = now;
 }
 
-Unit* FlameLeviathanVehicleToBoard(PlayerbotAI* botAI)
+Unit* VehicleToBoard(Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || bot->GetMapId() != ULDUAR_MAP_ID || !bot->IsAlive() || bot->GetVehicle() ||
+    if (bot->GetMapId() != ULDUAR_MAP_ID || !bot->IsAlive() || bot->GetVehicle() ||
         bot->HasAura(SPELL_FL_HOOKSHOT_AURA) ||
         bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == EFFECT_MOTION_TYPE)
         return nullptr;
 
     std::vector<Unit*> hulls;
-    for (ObjectGuid const& guid : botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest vehicles far")->Get())
-    {
-        Unit* hull = botAI->GetUnit(guid);
-        if (!hull || !hull->IsAlive() || hull->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
-            continue;
-
-        uint32 const entry = hull->GetEntry();
-        if (entry == NPC_SALVAGED_DEMOLISHER || entry == NPC_SALVAGED_SIEGE_ENGINE || entry == NPC_VEHICLE_CHOPPER)
-            hulls.push_back(hull);
-    }
-
-    auto const nearest = [bot, &hulls](FlameLeviathanSeat kind, float maxDist, bool& waiting) -> Unit*
-    {
-        Unit* best = nullptr;
-        for (Unit* hull : hulls)
-        {
-            if (bot->GetExactDist(hull) > maxDist || !FlameLeviathanHullOpenFor(hull, kind, waiting) ||
-                (kind == FlameLeviathanSeat::DemolisherGunner && FlameLeviathanBarredFromGun(bot, hull)))
-                continue;
-
-            if (!best || bot->GetExactDist(hull) < bot->GetExactDist(best))
-                best = hull;
-        }
-
-        return best;
-    };
-
-    if (hulls.empty() && !FlameLeviathanPickupChopper(botAI, bot))
+    if (HullsAbout(bot))
+        hulls = Listed(bot, GuidsFrom(bot, "nearest vehicles far"),
+                       {NPC_SALVAGED_DEMOLISHER, NPC_SALVAGED_SIEGE_ENGINE, NPC_VEHICLE_CHOPPER});
+    bool const engaged = Engaged(bot);
+    if (hulls.empty() && !engaged)
         return nullptr;
 
-    float const anywhere = std::numeric_limits<float>::max();
+    Unit* boss = Boss(bot);
+    bool const walledIn = boss && boss->IsInCombat();
     bool waiting = false;
-    if (FlameLeviathanEngaged(botAI))
+    auto const nearest = [&](Seat seat, float maxDist = std::numeric_limits<float>::max())
     {
-        if (Unit* hull = nearest(FlameLeviathanSeat::DemolisherGunner, ULDUAR_FL_REGUN_RADIUS, waiting))
+        return Lowest(
+            hulls,
+            [&](Unit* hull)
+            {
+                return hull->IsAlive() && !hull->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) &&
+                       bot->GetExactDist(hull) <= maxDist &&
+                       (!walledIn || InArena(hull->GetPosition(), ULDUAR_FL_ON_FOOT_ARENA_MARGIN)) &&
+                       IsOpenFor(hull, seat, waiting) &&
+                       !(seat == Seat::DemolisherGunner && IsBarredFromGun(bot, hull));
+            },
+            [bot](Unit* hull) { return bot->GetExactDist(hull); });
+    };
+
+    if (engaged)
+    {
+        if (Unit* hull = nearest(Seat::DemolisherGunner, ULDUAR_FL_REGUN_RADIUS))
             return hull;
 
-        if (Unit* chopper = FlameLeviathanPickupChopper(botAI, bot))
+        if (Unit* chopper = PickupChopper(bot))
             return chopper;
     }
-    else if (FlameLeviathanSeat const planned = FlameLeviathanPlannedSeat(bot); planned != FlameLeviathanSeat::None)
+    else if (Seat const planned = PlannedSeat(bot); planned != Seat::None)
     {
-        if (Unit* hull = nearest(planned, anywhere, waiting))
-            return hull;
-
-        if (waiting)
-            return nullptr;
-    }
-
-    for (FlameLeviathanSeat kind : BOARDING_SEATS)
-    {
-        bool unused = false;
-        if (Unit* hull = nearest(kind, anywhere, unused))
+        Unit* hull = nearest(planned);
+        if (hull || waiting || (planned == Seat::ChopperPassenger && IsChopperDriverPlanned(bot)))
             return hull;
     }
+
+    for (Seat const seat : BOARDING_SEATS)
+        if (Unit* hull = nearest(seat))
+            return hull;
 
     return nullptr;
+}
+
+bool BoardVehicle(RaidWalkAction& act, Player* bot)
+{
+    Unit* hull = VehicleToBoard(bot);
+    if (!hull)
+        return false;
+
+    if (bot->GetDistance(hull) > INTERACTION_DISTANCE)
+        return act.MoveTo(hull, 0.0f,
+                          Engaged(bot) ? MovementPriority::MOVEMENT_COMBAT : MovementPriority::MOVEMENT_NORMAL);
+
+    AiOf(bot)->RemoveShapeshift();
+    hull->HandleSpellClick(bot);
+    if (!bot->GetVehicle())
+        return false;
+
+    WorldPacket packet;
+    bot->GetSession()->HandleCancelMountAuraOpcode(packet);
+    return true;
 }
 }

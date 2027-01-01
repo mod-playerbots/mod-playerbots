@@ -4,18 +4,15 @@
  * or (at your option) any later version.
  */
 
-#include "UldDefinitions.h"
-
 #include "BossAuraActions.h"
 #include "BossAuraTriggers.h"
 #include "BossResistanceMultipliers.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "KologarnEyebeam.h"
+#include "KologarnTanks.h"
+#include "KologarnTargets.h"
 #include "Strategy.h"
-#include "KologarnActions.h"
+#include "UldDefinitions.h"
 #include "UldEncounterGate.h"
-#include "KologarnCommon.h"
-#include "KologarnTriggers.h"
 
 using namespace UldKologarn;
 
@@ -24,34 +21,51 @@ namespace Role = RaidEncounterRules::Role;
 
 namespace
 {
-bool KologarnOwnsTargets(PlayerbotAI* botAI)
-{
-    return botAI->GetState() != BOT_STATE_NON_COMBAT && KologarnEncounterActive(botAI);
-}
-
-bool KologarnStoneGripRide(PlayerbotAI* botAI) { return IsKologarnStoneGripped(botAI->GetBot()) && GetKologarn(botAI); }
-
 constexpr float ULDUAR_KOLOGARN_NEAR_RADIUS = 159.0f;
 
-bool NearKologarn(PlayerbotAI* botAI)
+bool OwnsTargets(PlayerbotAI* botAI)
 {
-    return botAI->GetBot()->GetExactDist((ULDUAR_KOLOGARN_WALKWAY_X_MIN + ULDUAR_KOLOGARN_WALKWAY_X_MAX) / 2.0f,
-                                         (ULDUAR_KOLOGARN_WALKWAY_Y_MIN + ULDUAR_KOLOGARN_WALKWAY_Y_MAX) / 2.0f,
-                                         ULDUAR_KOLOGARN_WALKWAY_Z) <= ULDUAR_KOLOGARN_NEAR_RADIUS;
+    return botAI->GetState() != BOT_STATE_NON_COMBAT && Engaged(botAI->GetBot());
+}
+
+bool NearKologarn(Player* bot)
+{
+    return bot->GetExactDist((ULDUAR_KOLOGARN_WALKWAY_X_MIN + ULDUAR_KOLOGARN_WALKWAY_X_MAX) / 2.0f,
+                             ULDUAR_KOLOGARN_WALKWAY_Y_MIDDLE, ULDUAR_KOLOGARN_WALKWAY_Z) <=
+           ULDUAR_KOLOGARN_NEAR_RADIUS;
+}
+
+bool BelowWalkway(Player* bot)
+{
+    return bot->GetPositionZ() < ULDUAR_KOLOGARN_AXIS_Z_PATHING_ISSUE_DETECT && ViewOf(bot).kologarn;
+}
+
+bool ReturnToWalkway(Player* bot)
+{
+    if (!BelowWalkway(bot))
+        return false;
+
+    bot->NearTeleportTo(1764.3749f, -24.02903f, 448.0f, 0.00087690353f);
+    return true;
 }
 
 void DefineKologarn(EncounterBuilder& e)
 {
-    e.Node<KologarnBodyTankTrigger, KologarnBodyTankAction>(ACTION_RAID);
-    e.Node<KologarnOffTankTrigger, KologarnOffTankAction>(ACTION_RAID);
-    e.Node<KologarnDpsTargetTrigger, KologarnDpsTargetAction>(ACTION_RAID);
+    RaidRowBuilder rows(e);
+    rows.Node("kologarn body tank trigger", When(&BodyTankDue), "kologarn body tank action", CloseIn(&BodyTankDue),
+              ACTION_RAID);
+    rows.Node("kologarn off tank trigger", When(&OffTankPick), "kologarn off tank action", Tank(&Take<&OffTankPick>),
+              ACTION_RAID);
+    rows.Node("kologarn dps target trigger", When(&DpsPick), "kologarn dps target action", Tank(&Take<&DpsPick>),
+              ACTION_RAID);
+    rows.Node("kologarn rubble tank trigger", When(&RubbleToHold), "kologarn rubble tank action", Tank(&HoldRubble),
+              ACTION_RAID + 1);
+    rows.Node("kologarn rubble slowdown trigger", When(&FrostTrapDue), "kologarn rubble slowdown action",
+              Cast("frost trap", &NearestRubble), ACTION_RAID);
+    rows.Node("kologarn smash swap trigger", When(&SmashSwapDue), "kologarn smash swap action", Tank(&SwapOntoBody),
+              ACTION_RAID + 2);
 
-    e.Node<KologarnRubbleTankTrigger, KologarnRubbleTankAction>(ACTION_RAID + 1);
-    e.Node<KologarnRubbleSlowdownTrigger, KologarnRubbleSlowdownAction>(ACTION_RAID);
-
-    e.Node<KologarnSmashSwapTrigger, KologarnSmashSwapAction>(ACTION_RAID + 2);
-
-    e.BetweenPulls(&NearKologarn,
+    e.BetweenPulls(Rule<&NearKologarn>,
                    [](EncounterBuilder& s)
                    {
                        s.Node(
@@ -62,18 +76,24 @@ void DefineKologarn(EncounterBuilder& e)
                            [](PlayerbotAI* botAI) -> Action*
                            { return new BossNatureResistanceAction(botAI, "kologarn"); },
                            ACTION_RAID);
-                       s.Node<KologarnFallFromFloorTrigger, KologarnFallFromFloorAction>(ACTION_RAID + 1);
+                       RaidRowBuilder rows(s);
+                       rows.Node("kologarn fall from floor trigger", When(&BelowWalkway),
+                                 "kologarn fall from floor action", Do(&ReturnToWalkway), ACTION_RAID + 1);
                    });
 
-    e.Node<KologarnBodyUncoveredTrigger, KologarnBodyUncoveredAction>(ACTION_EMERGENCY + 1);
-    e.Node<KologarnEyebeamTrigger, KologarnEyebeamAction>(ACTION_EMERGENCY);
+    rows.Node("kologarn body uncovered trigger", When(&BodyUncovered), "kologarn body uncovered action",
+              CloseIn(&BodyUncovered), ACTION_EMERGENCY + 1);
+    rows.Node(
+        "kologarn eyebeam trigger", When(&EyebeamDue), "kologarn eyebeam action",
+        [](PlayerbotAI* botAI, std::string const& name) { return new KologarnEyebeamAction(botAI, name); },
+        ACTION_EMERGENCY);
 
-    e.OwnTargeting("kologarn disable automatic targeting", Role::Any, KologarnOwnsTargets,
+    e.OwnTargeting("kologarn disable automatic targeting", Role::Any, &OwnsTargets,
                    Family::DpsAssist | Family::TankAssist | Family::DebuffOnAttacker);
-
-    e.Exclusive("kologarn", Role::Any, KologarnStoneGripRide);
-
-    e.BetweenPulls(&NearKologarn, [](EncounterBuilder& s)
+    e.Block("kologarn loose rubble hold", Role::Tank, Rule<&WaitsForLooseRubble>, 0, {"reach melee"});
+    e.Block("kologarn melee spell walk hold", Role::Melee, [](PlayerbotAI*) { return true; }, 0, {"reach spell"});
+    e.Exclusive("kologarn", Role::Any, Rule<&RidesStoneGrip>);
+    e.BetweenPulls(Rule<&NearKologarn>, [](EncounterBuilder& s)
                    { s.Multiplier<BossNatureAspectHoldMultiplier>(Family::Spell, "kologarn"); });
 }
 }

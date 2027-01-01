@@ -12,7 +12,7 @@
 
 namespace UldVezax
 {
-extern RaidInstanceState<VezaxEncounterState> vezaxEncounterStates;
+extern RaidInstanceState<VezaxState> vezaxStates;
 }
 
 #endif

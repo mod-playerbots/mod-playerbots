@@ -7,10 +7,7 @@
 #ifndef PLAYERBOTS_ULDTHORIMHANDS_H
 #define PLAYERBOTS_ULDTHORIMHANDS_H
 
-#include "Define.h"
-
-class Player;
-class PlayerbotAI;
+#include "ThorimCommon.h"
 
 namespace UldThorim
 {
@@ -24,13 +21,11 @@ inline constexpr float ULDUAR_THORIM_HAND_TANK_MIN_PCT = 60.0f;
 
 struct ThorimEncounterState;
 
-void ThorimTickHands(ThorimEncounterState& state, PlayerbotAI* botAI);
-
+void ThorimTickHands(ThorimEncounterState& state, Player* bot);
 bool ThorimHandOnHolder(ThorimEncounterState const& state, Player* holder);
-bool ThorimHandReserved(PlayerbotAI* botAI);
-
-Player* ThorimHandTarget(PlayerbotAI* botAI, Player* bot, uint32& spellId);
-bool CastThorimHand(PlayerbotAI* botAI, Player* target, uint32 spellId);
+bool ThorimHandReserved(Player* bot);
+Player* ThorimHandTarget(Player* bot);
+bool CastThorimHand(Player* bot);
 }
 
 #endif

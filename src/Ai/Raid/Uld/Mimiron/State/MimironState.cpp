@@ -5,13 +5,9 @@
  */
 
 #include "MimironState.h"
-
+#include "Creature.h"
 #include "MimironStateWrite.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
 #include "RaidEncounter.h"
-#include "Timer.h"
 #include "UldEncounterGate.h"
 
 namespace UldMimiron
@@ -29,12 +25,11 @@ RaidInstanceState<MimironState> mimironStates;
 
 MimironState const* MimironStateOf(Player* bot)
 {
-    PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
-    if (!botAI || !bot->GetInstanceId() || !BossStateGateLive(botAI, ULD_BOSS_MIMIRON))
+    if (!bot->GetInstanceId() || !BossStateGateLive(AiOf(bot), ULD_BOSS_MIMIRON))
         return nullptr;
 
     MimironState const* state = mimironStates.Find(bot->GetInstanceId());
-    if (!state || !state->tick.scanMs || GetMSTimeDiffToNow(state->tick.scanMs) > MIMIRON_SCAN_STALE_MS)
+    if (!state || !state->scanMs || GetMSTimeDiffToNow(state->scanMs) > MIMIRON_SCAN_STALE_MS)
         return nullptr;
 
     return state;
@@ -50,14 +45,21 @@ MimironMine const* MineOf(Player* self)
     return mine != state->mine.end() ? &mine->second : nullptr;
 }
 
-bool ClaimMimironPlasmaWindow(Player* bot)
+bool SprayRests(Player* bot, Creature* fireBot)
 {
-    if (!bot)
+    MimironState const* state = MimironStateOf(bot);
+    if (!state)
         return false;
 
+    auto const sprayed = state->sprayedMs.find(fireBot->GetGUID());
+    return sprayed != state->sprayedMs.end() &&
+           GetMSTimeDiffToNow(sprayed->second) < ULDUAR_MIMIRON_FIREBOT_SPRAY_REST_MS;
+}
+
+bool ClaimMimironPlasmaWindow(Player* bot)
+{
     MimironFightState& state = StateFor(bot).fight;
-    if (state.plasmaWindowMs &&
-        GetMSTimeDiffToNow(state.plasmaWindowMs) < ULDUAR_MIMIRON_PLASMA_WINDOW_MS)
+    if (!ScanDue(state.plasmaWindowMs, ULDUAR_MIMIRON_PLASMA_WINDOW_MS))
         return state.plasmaClaimedBy == bot->GetGUID();
 
     state.plasmaWindowMs = getMSTime();
@@ -69,23 +71,33 @@ void NoteMimironCoreCorpse(Player* bot, ObjectGuid corpse) { StateFor(bot).fight
 
 void NoteMimironCoreSpent(Player* bot)
 {
-    if (bot)
-        StateFor(bot).fight.coreSpentMs = getMSTime();
+    StateFor(bot).fight.coreSpentMs = getMSTime();
+    Mine(bot).coreChain = true;
 }
 
-void NoteMimironFireDodge(Player* bot)
+void EndMimironCoreChain(Player* bot) { Mine(bot).coreChain = false; }
+
+void NoteMimironSacrifice(Player* bot, uint8 slot)
 {
-    if (!bot)
-        return;
-
-    Mine(bot).fireDodgeMs = getMSTime();
+    MimironFightState& state = StateFor(bot).fight;
+    state.sacrificesSpent |= 1 << slot;
 }
 
-void NoteMimironFlamesBooking(Player* bot, uint32 bookedMs)
+void NoteMimironSpray(Unit* fireBot)
 {
-    if (!bot)
-        return;
-
-    Mine(bot).flamesBookingMs = bookedMs;
+    mimironStates.For(fireBot->GetInstanceId()).sprayedMs[fireBot->GetGUID()] = getMSTime();
 }
+
+void NoteMimironFireDodge(Player* bot) { Mine(bot).fireDodgeMs = getMSTime(); }
+
+void NoteMimironFlamesBooking(Player* bot, uint32 bookedMs) { Mine(bot).flamesBookingMs = bookedMs; }
+
+void NoteMimironEscape(Player* bot, Position const& to, uint32 bookedMs)
+{
+    MimironMine& mine = Mine(bot);
+    mine.escapeTo = to;
+    mine.escapeBookingMs = bookedMs;
+}
+
+void NoteMimironLeg(Player* bot, MimironLeg const& leg) { Mine(bot).leg = leg; }
 }

@@ -9,29 +9,40 @@
 
 #include "IronAssemblyCommon.h"
 #include "ObjectGuid.h"
-
+#include "RaidPredictiveHealing.h"
+#include <ctime>
 #include <unordered_map>
 
 namespace UldIronAssembly
 {
+struct IronAssemblyLastRune
+{
+    bool taken = false;
+    bool arrived = false;
+    Position rune;
+    time_t laidAt = 0;
+    float heading = 0.0f;
+    Position pull;
+    Position tank;
+    Position meltdown;
+    uint32 electedAtMs = 0;
+};
+
 struct IronAssemblyEncounterState
 {
     std::unordered_map<ObjectGuid, uint8> spreadSlots;
-
-    int8 stackShiftHeading = -1;
-
-    uint32 engagedAtMs = 0;
-
     GuidUnorderedSet meltdownRunners;
-
     ObjectGuid rezDruid{};
     ObjectGuid rezTank{};
-
-    std::unordered_map<ObjectGuid, uint32> tankUpAtMs;
-
     ObjectGuid natureTotemShaman{};
-    uint32 natureTotemElectMs = 0;
+    PredictiveHealing::Prediction prediction;
 
+    IronAssemblyLastRune lastRune;
+    std::unordered_map<ObjectGuid, uint32> tankUpAtMs;
+    int8 stackShiftHeading = -1;
+    uint32 natureTotemElectTick = 0;
+    uint32 steelbreakerAloneAtMs = 0;
+    uint32 engagedAtMs = 0;
     uint32 refreshMs = 0;
 };
 
@@ -39,11 +50,11 @@ IronAssemblyEncounterState const* IronAssemblyStateOf(Player const* bot);
 void TickIronAssembly(PlayerbotAI* botAI);
 void ResetIronAssemblyEncounter(PlayerbotAI* botAI);
 
-bool IronAssemblyOpenerBurstWindowOpen(PlayerbotAI* botAI);
+void NoteSpikeHeal(Player* healer);
 
-void ResetIronAssemblyEncounterState(Player* bot, bool clearInstance);
-bool IronAssemblyEncounterStateIsStale(PlayerbotAI* botAI);
-bool IronAssemblyBotHasEncounterState(Player* bot);
+bool HoldsSpreadSlot(Player* bot);
+bool SpreadSlotStale(Player* bot);
+bool DropSpreadSlot(Player* bot);
 }
 
 #endif

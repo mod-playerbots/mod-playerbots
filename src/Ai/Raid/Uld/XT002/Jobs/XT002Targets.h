@@ -7,15 +7,14 @@
 #ifndef PLAYERBOTS_ULDXT002TARGETS_H
 #define PLAYERBOTS_ULDXT002TARGETS_H
 
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "XT002Common.h"
 
 namespace UldXT002
 {
-Unit* GetXT002DpsTarget(PlayerbotAI* botAI, Player* bot, Unit* currentTarget);
-
-bool IsXT002DpsPriorityDue(PlayerbotAI* botAI);
+bool TargetsXT002(Player* bot);
+bool HasTargetToKeep(Player* bot);
+bool KillOrderDue(Player* bot);
+bool AttackKillOrder(RaidTankAction& fighter, Player* bot);
 }
 
 #endif

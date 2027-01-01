@@ -4,25 +4,48 @@
  * or (at your option) any later version.
  */
 
-#include "VezaxState.h"
-
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Timer.h"
+#include "VezaxAnimus.h"
 #include "VezaxCamp.h"
+#include "VezaxCommon.h"
+#include "VezaxHolds.h"
+#include "VezaxState.h"
 #include "VezaxStateWrite.h"
 
 namespace UldVezax
 {
+std::optional<Position> VezaxWaitingSpot(PlayerbotAI* botAI, Creature* vezax)
+{
+    Player* bot = botAI->GetBot();
+    if (!TakesSlot(bot))
+        return std::nullopt;
+
+    // SlotOf only answers during the fight, read the slots themselves here
+    VezaxState& state = vezaxStates.For(bot->GetInstanceId());
+    auto slot = state.slotAssignments.find(bot->GetGUID());
+    if (slot == state.slotAssignments.end())
+    {
+        AssignSlots(state, bot);
+        slot = state.slotAssignments.find(bot->GetGUID());
+    }
+
+    return slot != state.slotAssignments.end() ? std::optional(SlotSpot(vezax, slot->second)) : std::nullopt;
+}
+
 void TickVezax(PlayerbotAI* botAI)
 {
-    if (VezaxEncounterActive(botAI))
+    Player* bot = botAI->GetBot();
+    ForgetView(bot);
+    if (ViewOf(bot).engaged)
     {
-        VezaxEncounterState& state = vezaxEncounterStates.For(botAI->GetBot()->GetInstanceId());
+        VezaxState& state = vezaxStates.For(bot->GetInstanceId());
         if (!state.engageMs)
             state.engageMs = getMSTime();
 
-        UpdateVezaxCamp(state, botAI);
+        JoinCamp(state, bot);
+        UpdateAnimusLead(state, bot);
     }
 }
 }

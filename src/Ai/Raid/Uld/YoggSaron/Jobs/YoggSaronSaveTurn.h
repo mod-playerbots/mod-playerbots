@@ -42,6 +42,8 @@ struct Cover
     unsigned externalMs = 0;
     bool ownReady = false;
     unsigned bareMs = 0;
+    unsigned healthMs = 0;
+    bool healthCovers = true;
 };
 
 inline Need NeedOf(Pile const& pile)
@@ -55,12 +57,20 @@ inline Need NeedOf(Pile const& pile)
     return pile.healed >= HEALED_GUARDIANS ? Need::Healed : Need::None;
 }
 
-inline unsigned RunningMs(Cover const& cover) { return std::max(cover.ownMs, cover.externalMs); }
+inline unsigned RunningMs(Cover const& cover)
+{
+    return std::max({cover.ownMs, cover.healthMs, cover.externalMs});
+}
+
+inline unsigned CoverMs(Cover const& cover)
+{
+    return cover.healthCovers ? RunningMs(cover) : std::max(cover.ownMs, cover.externalMs);
+}
 
 inline bool OwnDue(Need need, Cover const& cover)
 {
     if (need == Need::Low)
-        return !cover.ownMs;
+        return !cover.ownMs && !cover.healthMs;
 
     return need == Need::Line && RunningMs(cover) <= OWN_LEAD_MS;
 }
@@ -73,7 +83,10 @@ inline bool ExternalDue(Need need, Cover const& cover, float healthPct)
     if (need == Need::None || (need == Need::Healed && healthPct >= HEALED_EXTERNAL_PCT))
         return false;
 
-    return RunningMs(cover) <= EXTERNAL_LEAD_MS && (!cover.ownReady || cover.bareMs >= OWN_GRACE_MS);
+    bool const ownWaits = !cover.healthCovers && cover.healthMs > OWN_LEAD_MS;
+
+    return CoverMs(cover) <= EXTERNAL_LEAD_MS &&
+           (!cover.ownReady || ownWaits || cover.bareMs >= OWN_GRACE_MS);
 }
 
 inline bool ButtonsHeld(Pile const& pile, Cover const& cover)

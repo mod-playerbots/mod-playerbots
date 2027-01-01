@@ -674,6 +674,7 @@ void AddSC_ZulGurubBotScripts();
 void AddSC_randombot_level_mgr();
 void AddSC_RaidInstanceStateScripts();
 void AddNaxxWaitingBosses();
+void AddUldWaitingBosses();
 
 void AddPlayerbotsScripts()
 {
@@ -705,4 +706,5 @@ void AddPlayerbotsScripts()
     AddSC_randombot_level_mgr();
     AddSC_RaidInstanceStateScripts();
     AddNaxxWaitingBosses();
+    AddUldWaitingBosses();
 }

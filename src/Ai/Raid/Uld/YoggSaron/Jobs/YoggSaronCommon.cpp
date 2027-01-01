@@ -5,157 +5,158 @@
  */
 
 #include "YoggSaronCommon.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdio>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <string>
-#include <tuple>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "CellImpl.h"
 #include "Creature.h"
-#include "DBCEnums.h"
-#include "EncounterHelpers.h"
 #include "GameObject.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Group.h"
 #include "InstanceScript.h"
-#include "Item.h"
 #include "LastMovementValue.h"
-#include "Map.h"
+#include "MoveSpline.h"
 #include "ObjectAccessor.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "RaidDifficulty.h"
-#include "RaidHumanTankCall.h"
-#include "RaidInstanceState.h"
-#include "RaidTankDefensive.h"
-#include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
-#include "SpellMgr.h"
-#include "ThreatManager.h"
-#include "Timer.h"
 #include "UldEncounterGate.h"
-#include "UldHardMode.h"
-#include "Unit.h"
-#include "Vehicle.h"
 #include "WorldSession.h"
+#include <algorithm>
+#include <cmath>
+#include <list>
 
 namespace UldYoggSaron
 {
-const std::vector<uint32> ULDUAR_YOGG_SARON_ILLUSION_MOBS = {
-    NPC_INFLUENCE_TENTACLE, NPC_SUIT_OF_ARMOR,   NPC_DEATHSWORN_ZEALOT,  NPC_RUBY_CONSORT,
-    NPC_AZURE_CONSORT,      NPC_BRONZE_CONSORT,  NPC_EMERALD_CONSORT,    NPC_OBSIDIAN_CONSORT};
-
-const Position ULDUAR_YOGG_SARON_PORTAL_SPOTS[ULDUAR_YOGG_SARON_PORTAL_SPOTS_25MAN] = {
-    Position(1964.60f, -42.71f, 325.08f), Position(1986.94f, -46.21f, 324.98f),
-    Position(1989.50f, -6.70f, 325.08f),  Position(1965.52f, -8.09f, 324.95f),
-    Position(2000.84f, -25.40f, 325.19f), Position(1960.22f, -26.14f, 325.01f),
-    Position(1976.30f, -47.83f, 325.11f), Position(1997.69f, -37.46f, 325.04f),
-    Position(1998.07f, -13.36f, 325.17f), Position(1976.99f, -3.96f, 325.17f)};
-
-const Position ULDUAR_YOGG_SARON_MIDDLE = Position(1980.28f, -25.5868f, 329.397f);
-const Position ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE = Position(1927.1511f, 68.507256f, 242.37657f);
-const Position ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE = Position(1925.6553f, -121.59296f, 239.98965f);
-const Position ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE = Position(2104.5667f, -25.509348f, 242.64679f);
-const Position ULDUAR_YOGG_SARON_BRAIN_ROOM_MIDDLE = Position(1980.1971f, -27.854689f, 236.06789f);
-const Position ULDUAR_YOGG_SARON_ICECROWN_CLUSTERS[ULDUAR_YOGG_SARON_ICECROWN_CLUSTER_COUNT] = {
-    Position(1901.60f, -107.58f, 240.09f), Position(1916.27f, -137.88f, 240.07f),
-    Position(1952.63f, -135.08f, 240.10f)};
-const Position ULDUAR_YOGG_SARON_ICECROWN_STAGE_SPOT = Position(1952.10f, -73.62f, 240.008f);
-const Position ULDUAR_YOGG_SARON_STORMWIND_STAGE_SPOT = Position(1955.17f, 18.87f, 239.721f);
-const Position ULDUAR_YOGG_SARON_BRAIN_MELEE_SPOT = Position(1977.0f, -25.43f, 236.30f);
-const Position ULDUAR_YOGG_SARON_BRAIN_WEST_SPOT = Position(1948.05f, -23.76f, 241.785f);
-const Position ULDUAR_YOGG_SARON_BRAIN_SOUTH_SPOT = Position(1992.4f, -52.8f, 240.585f);
-const Position ULDUAR_YOGG_SARON_BRAIN_NORTH_SPOT = Position(1994.6f, -0.1f, 240.292f);
-const Position ULDUAR_YOGG_SARON_STORMWIND_KEEPER_ENTRANCE = Position(1954.06f, 21.66f, 239.71f);
-const Position ULDUAR_YOGG_SARON_ICECROWN_CITADEL_ENTRANCE = Position(1950.11f, -79.284f, 239.98982f);
-const Position ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_ENTRANCE = Position(2048.63f, -25.5f, 239.72f);
-const Position ULDUAR_YOGG_SARON_P1_RANGED_SPOT = Position(1958.78f, -25.587f, 324.889f);
-const Position ULDUAR_YOGG_SARON_HANDOVER_TANK_SPOT = Position(1973.315f, -5.246f, 324.889f);
-const Position ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT = Position(1998.5377f, -22.90317f, 324.8895f);
-const Position ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT = Position(2018.7628f, -18.896868f, 327.07245f);
-const Position ULDUAR_YOGG_SARON_PHASE_3_PILE_SPOTS[ULDUAR_YOGG_SARON_PHASE_3_PILE_COUNT] = {
-    Position(1998.17f, -15.41f, 325.11f), Position(1998.10f, -30.39f, 324.97f)};
-const std::vector<Position> ULDUAR_YOGG_SARON_PHASE_3_RANGED_STANDBY_SPOTS = {
-    Position(2019.18f, -29.08f, 327.154f), Position(2015.72f, -9.16f, 327.155f),
-    Position(2016.95f, -39.03f, 327.678f), Position(2010.26f, -0.55f, 327.291f)};
-const Position ULDUAR_YOGG_SARON_BEACON_DRAG_NORTH = Position(1983.68f, 13.27f, 327.472f);
-const Position ULDUAR_YOGG_SARON_BEACON_DRAG_SOUTH = Position(1993.62f, -62.23f, 327.625f);
-const Position ULDUAR_YOGG_SARON_BEACON_DRAG_NORTHEAST = Position(2017.05f, 5.26f, 328.781f);
-const Position ULDUAR_YOGG_SARON_BEACON_STAGE_NORTH = Position(1990.94f, -4.40f, 325.104f);
-const Position ULDUAR_YOGG_SARON_BEACON_STAGE_SOUTH = Position(1996.06f, -42.75f, 324.889f);
-const Position ULDUAR_YOGG_SARON_BEACON_STAGE_NORTHEAST = Position(2009.52f, -6.19f, 326.989f);
-
 namespace
 {
+constexpr float ROUTE_SLACK = 0.05f;
+constexpr float LIST_RADIUS = 260.0f;
+
+struct SharedList
+{
+    explicit SharedList(std::vector<uint32> const& listed)
+        : entries(listed), creatures(ULDUAR_YOGG_SARON_MIDDLE, LIST_RADIUS, listed) {}
+
+    std::vector<uint32> const entries;
+    RaidCreatureList creatures;
+};
+
+SharedList sharedLists[] = {SharedList(YOGG_SARON_PLATFORM_TARGETS),
+                            SharedList(YOGG_SARON_BRAIN_LEVEL_TARGETS),
+                            SharedList({NPC_OMINOUS_CLOUD}),
+                            SharedList({NPC_DEATH_RAY}),
+                            SharedList({NPC_SANITY_WELL}),
+                            SharedList({NPC_LAUGHING_SKULL}),
+                            SharedList({NPC_DESCEND_INTO_MADNESS})};
+
 thread_local YoggSaronPassReads yoggSaronPassReads;
+thread_local YoggSaronPassReads* heldReads = nullptr;
+RaidInstanceState<std::unordered_map<uint32, ObjectGuid>> knownDoors;
 
-int32 YoggSaronCacheSlot(uint32 const* entries, size_t count, uint32 entry)
+struct Room
 {
-    for (size_t slot = 0; slot < count; ++slot)
-        if (entries[slot] == entry)
-            return static_cast<int32>(slot);
+    YoggSaronRoom room;
+    Position middle;
+    float radius;
+};
 
-    return -1;
+Room const ROOMS[] = {
+    {YOGG_SARON_ROOM_BRAIN, ULDUAR_YOGG_SARON_BRAIN_ROOM_MIDDLE, ULDUAR_YOGG_SARON_BRAIN_ROOM_RADIUS},
+    {YOGG_SARON_ROOM_STORMWIND, ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE, ULDUAR_YOGG_SARON_STORMWIND_KEEPER_RADIUS},
+    {YOGG_SARON_ROOM_ICECROWN, ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE, ULDUAR_YOGG_SARON_ICECROWN_CITADEL_RADIUS},
+    {YOGG_SARON_ROOM_CHAMBER, ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE,
+     ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_RADIUS}};
+
+uint32 BossDataOf(uint32 entry)
+{
+    switch (entry)
+    {
+        case NPC_YOGG_SARON:
+            return ULD_BOSS_YOGGSARON;
+        case NPC_SARA_PHASE_1:
+            return ULD_DATA_SARA;
+        case NPC_BRAIN:
+            return ULD_DATA_BRAIN_OF_YOGG_SARON;
+        default:
+            return 0;
+    }
+}
+
+RaidCreatureList* SharedListOf(uint32 entry)
+{
+    for (SharedList& list : sharedLists)
+        if (std::ranges::find(list.entries, entry) != list.entries.end())
+            return &list.creatures;
+
+    return nullptr;
+}
+
+YoggSaronPassReads* WorldReadsFor(Player* bot)
+{
+    if (YoggSaronPassReads* reads = YoggSaronPassReadsFor(bot))
+        return reads;
+
+    return heldReads && heldReads->bot == bot ? heldReads : nullptr;
+}
+
+uint32 PhaseNow(Player* bot)
+{
+    if (!BossStateGateLive(AiOf(bot), ULD_BOSS_YOGGSARON))
+        return 0;
+
+    if (Creature* yogg = LivingYogg(bot))
+    {
+        if (yogg->HasAura(SPELL_SHADOW_BARRIER))
+            return 2;
+
+        if (YoggSaronNearestCreature(bot, NPC_BRAIN))
+            return 3;
+    }
+
+    return YoggSaronNearestCreature(bot, NPC_SARA_PHASE_1) ? 1 : 0;
+}
+
+float ClosestApproach(Player* bot, float x, float y, Position const& to)
+{
+    return YoggSaronRayLeg::Gap({bot->GetPositionX(), bot->GetPositionY(), x, y}, to.GetPositionX(), to.GetPositionY());
+}
+
+bool KeepsOff(Player* bot, Position const& ray, float radius, float x, float y)
+{
+    return ClosestApproach(bot, x, y, ray) >= std::min(ray.GetExactDist2d(bot), radius) - ROUTE_SLACK;
 }
 }
 
-YoggSaronPassReads* YoggSaronPassReadsFor(PlayerbotAI* botAI)
+YoggSaronPassReads* YoggSaronPassReadsFor(Player* bot)
 {
-    uint32 const passId = EncounterTriggerPassId(botAI);
+    uint32 const passId = EncounterTriggerPassId(AiOf(bot));
     if (!passId)
         return nullptr;
 
-    if (yoggSaronPassReads.botAI != botAI || yoggSaronPassReads.passId != passId)
+    if (yoggSaronPassReads.bot != bot || yoggSaronPassReads.passId != passId)
     {
         yoggSaronPassReads = YoggSaronPassReads();
-        yoggSaronPassReads.botAI = botAI;
+        yoggSaronPassReads.bot = bot;
         yoggSaronPassReads.passId = passId;
     }
 
     return &yoggSaronPassReads;
 }
 
+YoggSaronReadOnce::YoggSaronReadOnce(Player* bot) : _outer(heldReads)
+{
+    _reads.bot = bot;
+    heldReads = &_reads;
+}
+
+YoggSaronReadOnce::~YoggSaronReadOnce() { heldReads = _outer; }
+
 Creature* YoggSaronFindNearestCreature(Player* bot, uint32 entry)
 {
     constexpr float range = ULDUAR_YOGG_SARON_SEARCH_RANGE;
 
-    uint32 type = 0;
-    switch (entry)
-    {
-        case NPC_YOGG_SARON:
-            type = ULD_BOSS_YOGGSARON;
-            break;
-        case NPC_SARA_PHASE_1:
-            type = ULD_DATA_SARA;
-            break;
-        case NPC_BRAIN:
-            type = ULD_DATA_BRAIN_OF_YOGG_SARON;
-            break;
-        default:
-            return bot->FindNearestCreature(entry, range, true);
-    }
-
-    InstanceScript* instance = bot->GetInstanceScript();
+    uint32 const data = BossDataOf(entry);
+    InstanceScript* instance = data ? bot->GetInstanceScript() : nullptr;
     if (!instance)
-        return bot->FindNearestCreature(entry, range, true);
+        return NearestLiving(bot, entry, range);
 
-    Creature* creature = instance->GetCreature(type);
+    Creature* creature = instance->GetCreature(data);
     if (!creature)
         return nullptr;
 
@@ -167,88 +168,102 @@ Creature* YoggSaronFindNearestCreature(Player* bot, uint32 entry)
     return creature->IsAlive() && bot->IsWithinDist(creature, range) && bot->InSamePhase(creature) ? creature : nullptr;
 }
 
-GameObject* YoggSaronNearestDoor(PlayerbotAI* botAI, uint32 entry)
+Creature* YoggSaronNearestCreature(Player* bot, uint32 entry)
 {
-    Player* bot = botAI->GetBot();
-
-    int32 const slot =
-        YoggSaronCacheSlot(YOGG_SARON_CACHED_DOORS, std::size(YOGG_SARON_CACHED_DOORS), entry);
-    YoggSaronPassReads* reads = slot < 0 ? nullptr : YoggSaronPassReadsFor(botAI);
-    if (!reads)
-        return bot->FindNearestGameObject(entry, ULDUAR_YOGG_SARON_SEARCH_RANGE);
-
-    if (!reads->doorRead[slot])
-    {
-        GameObject* found = bot->FindNearestGameObject(entry, ULDUAR_YOGG_SARON_SEARCH_RANGE);
-        reads->doorRead[slot] = true;
-        reads->door[slot] = found ? found->GetGUID() : ObjectGuid::Empty;
-        return found;
-    }
-
-    return reads->door[slot] ? ObjectAccessor::GetGameObject(*bot, reads->door[slot]) : nullptr;
-}
-
-Creature* YoggSaronNearestCreature(PlayerbotAI* botAI, uint32 entry)
-{
-    Player* bot = botAI->GetBot();
-
-    int32 const slot =
-        YoggSaronCacheSlot(YOGG_SARON_CACHED_CREATURES, std::size(YOGG_SARON_CACHED_CREATURES), entry);
-    YoggSaronPassReads* reads = slot < 0 ? nullptr : YoggSaronPassReadsFor(botAI);
+    YoggSaronPassReads* reads = WorldReadsFor(bot);
     if (!reads)
         return YoggSaronFindNearestCreature(bot, entry);
 
-    if (!reads->creatureRead[slot])
+    if (auto const known = reads->creatures.find(entry); known != reads->creatures.end())
+        return known->second ? ObjectAccessor::GetCreature(*bot, known->second) : nullptr;
+
+    Creature* creature = YoggSaronFindNearestCreature(bot, entry);
+    reads->creatures[entry] = creature ? creature->GetGUID() : ObjectGuid::Empty;
+    return creature;
+}
+
+GameObject* YoggSaronNearestDoor(Player* bot, uint32 entry)
+{
+    ObjectGuid& known = knownDoors.For(bot->GetInstanceId())[entry];
+    if (GameObject* door = known ? ObjectAccessor::GetGameObject(*bot, known) : nullptr)
+        return bot->IsWithinDistInMap(door, ULDUAR_YOGG_SARON_SEARCH_RANGE) ? door : nullptr;
+
+    GameObject* door = bot->FindNearestGameObject(entry, ULDUAR_YOGG_SARON_SEARCH_RANGE);
+    known = door ? door->GetGUID() : ObjectGuid::Empty;
+    return door;
+}
+
+Creature* LivingYogg(Player* bot)
+{
+    Creature* yogg = YoggSaronNearestCreature(bot, NPC_YOGG_SARON);
+    return yogg && yogg->IsAlive() ? yogg : nullptr;
+}
+
+Creature* LivingBrain(Player* bot)
+{
+    Creature* brain = YoggSaronNearestCreature(bot, NPC_BRAIN);
+    return brain && brain->IsAlive() ? brain : nullptr;
+}
+
+std::vector<Creature*> LivingAround(Player* bot, std::vector<uint32> const& entries, float radius)
+{
+    return LivingAround(bot, bot, entries, radius);
+}
+
+std::vector<Creature*> LivingAround(Player* bot, WorldObject* center, std::vector<uint32> const& entries, float radius)
+{
+    RaidCreatureList* const list =
+        center->GetPhaseMask() == bot->GetPhaseMask() ? SharedListOf(entries.front()) : nullptr;
+    if (list)
     {
-        Creature* found = YoggSaronFindNearestCreature(bot, entry);
-        reads->creatureRead[slot] = true;
-        reads->creature[slot] = found ? found->GetGUID() : ObjectGuid::Empty;
-        return found;
+        std::vector<Creature*> living = list->All(bot, entries);
+        std::erase_if(living, [&](Creature* creature) { return !center->IsWithinDist(creature, radius, false); });
+        return living;
     }
 
-    return reads->creature[slot] ? ObjectAccessor::GetCreature(*bot, reads->creature[slot]) : nullptr;
+    std::list<Creature*> found;
+    center->GetCreatureListWithEntryInGrid(found, entries, radius);
+
+    std::vector<Creature*> living(found.begin(), found.end());
+    std::erase_if(living, [](Creature* creature) { return !creature->IsAlive(); });
+    return living;
 }
 
-namespace
+Creature* NearestLiving(Player* bot, uint32 entry, float radius)
 {
-uint32 YoggSaronPhaseNow(PlayerbotAI* botAI)
+    return Lowest(
+        LivingAround(bot, {entry}, radius), [&](Creature* creature) { return bot->IsWithinDist(creature, radius); },
+        [bot](Creature* creature) { return bot->GetDistance(creature); });
+}
+
+bool IsImmortalGuardian(Unit const* unit)
 {
-    if (!BossStateGateLive(botAI, ULD_BOSS_YOGGSARON))
-        return 0;
-
-    Creature* yogg = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
-
-    uint32 phase = 0;
-    if (yogg && yogg->IsAlive() && yogg->HasAura(SPELL_SHADOW_BARRIER))
-        phase = 2;
-    else if (yogg && yogg->IsAlive() && YoggSaronNearestCreature(botAI, NPC_BRAIN))
-        phase = 3;
-    else if (YoggSaronNearestCreature(botAI, NPC_SARA_PHASE_1))
-        phase = 1;
-
-    return phase;
-}
+    return unit->GetEntry() == NPC_IMMORTAL_GUARDIAN || unit->GetEntry() == NPC_MARKED_IMMORTAL_GUARDIAN;
 }
 
-uint32 YoggSaronPhase(PlayerbotAI* botAI)
+uint32 YoggSaronPhase(Player* bot)
 {
-    YoggSaronPassReads* reads = YoggSaronPassReadsFor(botAI);
-    if (!reads)
-        return YoggSaronPhaseNow(botAI);
-
-    if (!reads->phaseRead)
-    {
-        reads->phase = YoggSaronPhaseNow(botAI);
-        reads->phaseRead = true;
-    }
-
-    return reads->phase;
+    YoggSaronPassReads* reads = WorldReadsFor(bot);
+    return reads ? Once(reads->phase, [bot] { return PhaseNow(bot); }) : PhaseNow(bot);
 }
 
-bool YoggSaronEncounterActive(PlayerbotAI* botAI) { return YoggSaronPhase(botAI) != 0; }
-bool YoggSaronInPhase1(PlayerbotAI* botAI) { return YoggSaronPhase(botAI) == 1; }
-bool YoggSaronInPhase2(PlayerbotAI* botAI) { return YoggSaronPhase(botAI) == 2; }
-bool YoggSaronInPhase3(PlayerbotAI* botAI) { return YoggSaronPhase(botAI) == 3; }
+bool YoggSaronEncounterActive(Player* bot) { return YoggSaronPhase(bot) != 0; }
+bool YoggSaronInPhase1(Player* bot) { return YoggSaronPhase(bot) == 1; }
+bool YoggSaronInPhase2(Player* bot) { return YoggSaronPhase(bot) == 2; }
+bool YoggSaronInPhase3(Player* bot) { return YoggSaronPhase(bot) == 3; }
+
+bool YoggSaronBeforePhase3(Player* bot)
+{
+    uint32 const phase = YoggSaronPhase(bot);
+    return phase == 1 || phase == 2;
+}
+
+bool YoggSaronPastPhase1(Player* bot) { return YoggSaronPhase(bot) >= 2; }
+
+bool OnPlatformLevel(WorldObject const* object)
+{
+    return object->GetPositionZ() >= ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT;
+}
 
 bool YoggSaronOnBrainLevel(Player* player)
 {
@@ -261,176 +276,63 @@ YoggSaronRoom YoggSaronRoomOf(Player* player)
     if (!player)
         return YOGG_SARON_ROOM_NONE;
 
-    if (player->GetPositionZ() >= ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT)
+    if (OnPlatformLevel(player))
         return YOGG_SARON_ROOM_ARENA;
 
-    if (!YoggSaronOnBrainLevel(player))
-        return YOGG_SARON_ROOM_NONE;
-
-    if (player->GetDistance2d(ULDUAR_YOGG_SARON_BRAIN_ROOM_MIDDLE.GetPositionX(),
-                              ULDUAR_YOGG_SARON_BRAIN_ROOM_MIDDLE.GetPositionY()) <
-        ULDUAR_YOGG_SARON_BRAIN_ROOM_RADIUS)
-        return YOGG_SARON_ROOM_BRAIN;
-
-    if (player->GetDistance2d(ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE.GetPositionX(),
-                              ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE.GetPositionY()) <
-        ULDUAR_YOGG_SARON_STORMWIND_KEEPER_RADIUS)
-        return YOGG_SARON_ROOM_STORMWIND;
-
-    if (player->GetDistance2d(ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE.GetPositionX(),
-                              ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE.GetPositionY()) <
-        ULDUAR_YOGG_SARON_ICECROWN_CITADEL_RADIUS)
-        return YOGG_SARON_ROOM_ICECROWN;
-
-    if (player->GetDistance2d(ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE.GetPositionX(),
-                              ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE.GetPositionY()) <
-        ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_RADIUS)
-        return YOGG_SARON_ROOM_CHAMBER;
+    if (YoggSaronOnBrainLevel(player))
+        for (Room const& room : ROOMS)
+            if (player->GetDistance2d(room.middle.GetPositionX(), room.middle.GetPositionY()) < room.radius)
+                return room.room;
 
     return YOGG_SARON_ROOM_NONE;
 }
 
-bool YoggSaronRoomMiddle(Player* player, Position& middle)
+bool IsIllusionRoom(YoggSaronRoom room)
 {
-    switch (YoggSaronRoomOf(player))
-    {
-        case YOGG_SARON_ROOM_STORMWIND:
-            middle = ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE;
-            return true;
-        case YOGG_SARON_ROOM_ICECROWN:
-            middle = ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE;
-            return true;
-        case YOGG_SARON_ROOM_CHAMBER:
-            middle = ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE;
-            return true;
-        default:
-            return false;
-    }
+    return room >= YOGG_SARON_ROOM_STORMWIND && room <= YOGG_SARON_ROOM_CHAMBER;
 }
 
-uint32 YoggSaronCancelAbilityLock(Player* bot)
+Position const* YoggSaronRoomMiddle(Player* player)
 {
-    std::vector<uint32> locks;
-    for (AuraEffect const* effect : bot->GetAuraEffectsByType(SPELL_AURA_ALLOW_ONLY_ABILITY))
-    {
-        SpellInfo const* spellInfo = effect->GetSpellInfo();
-        if (!spellInfo->HasAttribute(SPELL_ATTR0_NO_AURA_CANCEL) && !spellInfo->IsChanneled() &&
-            spellInfo->IsPositive() && !spellInfo->IsPassive())
-            locks.push_back(spellInfo->Id);
-    }
+    YoggSaronRoom const now = YoggSaronRoomOf(player);
+    for (Room const& room : ROOMS)
+        if (room.room == now && IsIllusionRoom(now))
+            return &room.middle;
 
-    for (uint32 const spell : locks)
-        bot->RemoveOwnedAura(spell, ObjectGuid::Empty, 0, AURA_REMOVE_BY_CANCEL);
-
-    return locks.empty() ? 0 : locks.front();
+    return nullptr;
 }
 
-uint32 YoggSaronSanityOf(Player* player)
+bool YoggSaronAbovePlatform(Unit* unit) { return unit->GetPositionZ() > ULDUAR_YOGG_SARON_PLATFORM_MAX_Z; }
+
+float FromMiddle(WorldObject const* object) { return object->GetExactDist2d(ULDUAR_YOGG_SARON_MIDDLE); }
+
+float EdgeFromMiddle(WorldObject const* object)
 {
-    Aura const* sanity = player ? player->GetAura(SPELL_SANITY) : nullptr;
-    return sanity ? sanity->GetStackAmount() : 0;
+    return object->GetDistance2d(ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(), ULDUAR_YOGG_SARON_MIDDLE.GetPositionY());
 }
 
-float YoggSaronHeadingGap(float from, float to)
+bool YoggSaronGuardianCountsForSara(Unit* guardian)
 {
-    float const gap = Position::NormalizeOrientation(from - to);
-
-    return gap > static_cast<float>(M_PI) ? 2.0f * static_cast<float>(M_PI) - gap : gap;
+    return guardian && FromMiddle(guardian) <= ULDUAR_YOGG_SARON_P1_SARA_NOVA_RADIUS;
 }
+
+bool YoggSaronGuardianOnTheStack(Unit* guardian)
+{
+    return guardian && FromMiddle(guardian) <= ULDUAR_YOGG_SARON_P1_LEASH;
+}
+
+bool YoggSaronInPhase1Room(Player* bot) { return EdgeFromMiddle(bot) <= ULDUAR_YOGG_SARON_P1_ROOM_RADIUS; }
+bool YoggSaronInPhase1Approach(Player* bot) { return EdgeFromMiddle(bot) <= ULDUAR_YOGG_SARON_P1_DOOR_RADIUS; }
 
 bool YoggSaronInBodyKnockback(Player* player)
 {
-    return player && player->GetPositionZ() > ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT &&
-           player->GetDistance2d(ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(),
-                                 ULDUAR_YOGG_SARON_MIDDLE.GetPositionY()) <
-               ULDUAR_YOGG_SARON_BODY_KNOCKBACK_RADIUS;
-}
-
-namespace
-{
-float ClosestApproach(float fromX, float fromY, float toX, float toY, Position const& to)
-{
-    float const legX = toX - fromX;
-    float const legY = toY - fromY;
-    float const legSquared = legX * legX + legY * legY;
-
-    float along = 0.0f;
-    if (legSquared > 0.0f)
-    {
-        along = ((to.GetPositionX() - fromX) * legX + (to.GetPositionY() - fromY) * legY) / legSquared;
-        along = std::max(0.0f, std::min(1.0f, along));
-    }
-
-    return to.GetExactDist2d(fromX + legX * along, fromY + legY * along);
-}
+    return player && OnPlatformLevel(player) && EdgeFromMiddle(player) < ULDUAR_YOGG_SARON_BODY_KNOCKBACK_RADIUS;
 }
 
 bool YoggSaronRouteClearOfBody(Player* bot, float x, float y)
 {
-    if (YoggSaronInBodyKnockback(bot))
-        return true;
-
-    return ClosestApproach(bot->GetPositionX(), bot->GetPositionY(), x, y, ULDUAR_YOGG_SARON_MIDDLE) >=
-           ULDUAR_YOGG_SARON_BODY_KNOCKBACK_CLEAR_RADIUS;
-}
-
-bool YoggSaronRouteClearOfDeathRays(Player* bot, std::vector<Position> const& rays, float x, float y)
-{
-    constexpr float slack = 0.05f;
-    for (Position const& ray : rays)
-    {
-        float const now = ray.GetExactDist2d(bot->GetPositionX(), bot->GetPositionY());
-        float const keep = std::min(now, ULDUAR_YOGG_SARON_DEATH_RAY_CLEAR_RADIUS);
-        if (ClosestApproach(bot->GetPositionX(), bot->GetPositionY(), x, y, ray) < keep - slack)
-            return false;
-    }
-
-    return true;
-}
-
-bool YoggSaronWalkMeetsDeathRay(Player* bot, float x, float y)
-{
-    if (bot->GetPositionZ() < ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT)
-        return false;
-
-    std::list<Creature*> found;
-    bot->GetCreatureListWithEntryInGrid(found, NPC_DEATH_RAY,
-                                        bot->GetExactDist2d(x, y) + ULDUAR_YOGG_SARON_DEATH_RAY_TRIGGER_RADIUS);
-
-    constexpr float slack = 0.05f;
-    for (Creature* ray : found)
-    {
-        if (!ray->IsAlive())
-            continue;
-
-        float const keep = std::min(ray->GetExactDist2d(bot), ULDUAR_YOGG_SARON_DEATH_RAY_TRIGGER_RADIUS);
-        if (ClosestApproach(bot->GetPositionX(), bot->GetPositionY(), x, y, ray->GetPosition()) < keep - slack)
-            return true;
-    }
-
-    return false;
-}
-
-bool YoggSaronHoldWalkForDeathRay(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    LastMovement& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
-    if (bot->isMoving() && last.msTime && last.lastMoveShort.GetMapId() == bot->GetMapId() &&
-        YoggSaronWalkMeetsDeathRay(bot, last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()))
-    {
-        bot->StopMoving();
-        last.clear();
-    }
-
-    return true;
-}
-
-bool YoggSaronDeathRayNear(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-
-    return bot->GetPositionZ() > ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT &&
-           bot->FindNearestCreature(NPC_DEATH_RAY, ULDUAR_YOGG_SARON_DEATH_RAY_CLEAR_RADIUS, true);
+    return YoggSaronInBodyKnockback(bot) || ClosestApproach(bot, x, y, ULDUAR_YOGG_SARON_MIDDLE) >=
+                                                ULDUAR_YOGG_SARON_BODY_KNOCKBACK_CLEAR_RADIUS;
 }
 
 bool YoggSaronBodyDetour(Player* bot, Position const& destination, Position& waypoint)
@@ -438,22 +340,17 @@ bool YoggSaronBodyDetour(Player* bot, Position const& destination, Position& way
     if (YoggSaronRouteClearOfBody(bot, destination.GetPositionX(), destination.GetPositionY()))
         return false;
 
-    float const middleX = ULDUAR_YOGG_SARON_MIDDLE.GetPositionX();
-    float const middleY = ULDUAR_YOGG_SARON_MIDDLE.GetPositionY();
-
-    float const from = std::atan2(bot->GetPositionY() - middleY, bot->GetPositionX() - middleX);
-    float const to = std::atan2(destination.GetPositionY() - middleY, destination.GetPositionX() - middleX);
-
-    float turn = Position::NormalizeOrientation(to - from);
-    if (turn > static_cast<float>(M_PI))
-        turn -= 2.0f * static_cast<float>(M_PI);
+    float const pi = static_cast<float>(M_PI);
+    float const from = ULDUAR_YOGG_SARON_MIDDLE.GetAngle(bot);
+    float turn = Position::NormalizeOrientation(ULDUAR_YOGG_SARON_MIDDLE.GetAngle(&destination) - from);
+    if (turn > pi)
+        turn -= 2.0f * pi;
 
     float const heading = from + turn / 2.0f;
-
-    waypoint = Position(middleX + std::cos(heading) * ULDUAR_YOGG_SARON_BODY_DETOUR_RADIUS,
-                        middleY + std::sin(heading) * ULDUAR_YOGG_SARON_BODY_DETOUR_RADIUS,
-                        destination.GetPositionZ());
-
+    waypoint = Position(
+        ULDUAR_YOGG_SARON_MIDDLE.GetPositionX() + std::cos(heading) * ULDUAR_YOGG_SARON_BODY_DETOUR_RADIUS,
+        ULDUAR_YOGG_SARON_MIDDLE.GetPositionY() + std::sin(heading) * ULDUAR_YOGG_SARON_BODY_DETOUR_RADIUS,
+        destination.GetPositionZ());
     return true;
 }
 
@@ -466,65 +363,193 @@ Position YoggSaronBodyRoute(Player* bot, Position const& spot)
     return waypoint;
 }
 
-bool IsYoggSaronBot(Player* player) { return player && player->GetSession() && player->GetSession()->IsHeadless(); }
-
-bool YoggSaronBeforePhase3(PlayerbotAI* botAI)
+bool YoggSaronRouteClearOfDeathRays(Player* bot, std::vector<Position> const& rays, float x, float y)
 {
-    uint32 const phase = YoggSaronPhase(botAI);
-
-    return phase == 1 || phase == 2;
+    return std::ranges::all_of(
+        rays, [&](Position const& ray) { return KeepsOff(bot, ray, ULDUAR_YOGG_SARON_DEATH_RAY_CLEAR_RADIUS, x, y); });
 }
 
-bool YoggSaronHealerTargetless(PlayerbotAI* botAI)
+bool YoggSaronWalkMeetsDeathRay(Player* bot, float x, float y)
 {
-    return botAI->GetBot()->IsInCombat() &&
-           !botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() && YoggSaronEncounterActive(botAI);
+    if (!OnPlatformLevel(bot))
+        return false;
+
+    constexpr float radius = ULDUAR_YOGG_SARON_DEATH_RAY_TRIGGER_RADIUS;
+    return std::ranges::any_of(LivingAround(bot, {NPC_DEATH_RAY}, bot->GetExactDist2d(x, y) + radius),
+                               [&](Creature* ray) { return !KeepsOff(bot, ray->GetPosition(), radius, x, y); });
 }
 
-namespace
+bool YoggSaronHoldWalkForDeathRay(Player* bot)
 {
-float YoggSaronDistanceFromMiddle(Unit* unit)
-{
-    return unit->GetExactDist2d(ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(),
-                                ULDUAR_YOGG_SARON_MIDDLE.GetPositionY());
-}
-}
-
-bool YoggSaronGuardianCountsForSara(Unit* guardian)
-{
-    return guardian && YoggSaronDistanceFromMiddle(guardian) <= ULDUAR_YOGG_SARON_P1_SARA_NOVA_RADIUS;
-}
-
-bool YoggSaronGuardianOnTheStack(Unit* guardian)
-{
-    return guardian && YoggSaronDistanceFromMiddle(guardian) <= ULDUAR_YOGG_SARON_P1_LEASH;
-}
-
-bool YoggSaronInPhase1Room(Player* bot)
-{
-    return bot->GetDistance2d(ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(), ULDUAR_YOGG_SARON_MIDDLE.GetPositionY()) <=
-           ULDUAR_YOGG_SARON_P1_ROOM_RADIUS;
-}
-
-bool YoggSaronInPhase1Approach(Player* bot)
-{
-    return bot->GetDistance2d(ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(), ULDUAR_YOGG_SARON_MIDDLE.GetPositionY()) <=
-           ULDUAR_YOGG_SARON_P1_DOOR_RADIUS;
-}
-
-bool YoggSaronPlatformIdle(PlayerbotAI* botAI)
-{
-    for (uint32 entry : {NPC_GUARDIAN_OF_YS, NPC_CRUSHER_TENTACLE, NPC_CONSTRICTOR_TENTACLE, NPC_CORRUPTOR_TENTACLE})
-        if (YoggSaronNearestCreature(botAI, entry))
-            return false;
+    LastMovement& last = BookedWalk(bot);
+    if (bot->isMoving() && last.msTime && last.lastMoveShort.GetMapId() == bot->GetMapId() &&
+        YoggSaronWalkMeetsDeathRay(bot, last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()))
+    {
+        bot->StopMoving();
+        last.clear();
+    }
 
     return true;
 }
 
-bool YoggSaronFearWindowActive(PlayerbotAI* botAI)
+bool YoggSaronDeathRayNear(Player* bot)
 {
-    uint32 const phase = YoggSaronPhase(botAI);
+    return OnPlatformLevel(bot) && NearestLiving(bot, NPC_DEATH_RAY, ULDUAR_YOGG_SARON_DEATH_RAY_CLEAR_RADIUS);
+}
 
-    return phase == 2 || phase == 3;
+std::vector<YoggSaronRayLeg::Leg> YoggSaronDeathRayLegs(Player* bot, float radius)
+{
+    std::vector<YoggSaronRayLeg::Leg> legs;
+    if (!OnPlatformLevel(bot))
+        return legs;
+
+    for (Creature* ray : LivingAround(bot, {NPC_DEATH_RAY}, radius))
+    {
+        YoggSaronRayLeg::Leg leg{ray->GetPositionX(), ray->GetPositionY(), ray->GetPositionX(), ray->GetPositionY()};
+        if (!ray->movespline->Finalized())
+        {
+            G3D::Vector3 const end = ray->movespline->FinalDestination();
+            leg.toX = end.x;
+            leg.toY = end.y;
+        }
+
+        legs.push_back(leg);
+    }
+
+    return legs;
+}
+
+bool YoggSaronDeathRayComing(Player* bot)
+{
+    return std::ranges::any_of(
+        YoggSaronDeathRayLegs(bot, ULDUAR_YOGG_SARON_DEATH_RAY_LEG_LENGTH + ULDUAR_YOGG_SARON_DEATH_RAY_LEG_RADIUS),
+        [bot](YoggSaronRayLeg::Leg const& leg)
+        {
+            return YoggSaronRayLeg::Threatens(leg, bot->GetPositionX(), bot->GetPositionY(),
+                                              ULDUAR_YOGG_SARON_DEATH_RAY_DODGE_RADIUS,
+                                              ULDUAR_YOGG_SARON_DEATH_RAY_LEG_RADIUS);
+        });
+}
+
+std::vector<Position> YoggSaronEndingMaladies(Player* bot)
+{
+    std::vector<Position> holders;
+    if (!OnPlatformLevel(bot) || !YoggSaronInPhase2(bot))
+        return holders;
+
+    auto const ends = [](Player* member, uint32 spellId)
+    {
+        Aura const* fear = member->GetAura(spellId);
+        return fear && fear->GetDuration() <= ULDUAR_YOGG_SARON_MALADY_DODGE_MS;
+    };
+
+    for (Player* member : LivingRaiders(bot))
+        if (member != bot && OnPlatformLevel(member) &&
+            (ends(member, SPELL_MALADY_OF_THE_MIND) || ends(member, SPELL_MALADY_OF_THE_MIND_JUMP)))
+            holders.push_back(member->GetPosition());
+
+    return holders;
+}
+
+bool IsYoggSaronBot(Player* player) { return player && player->GetSession() && player->GetSession()->IsHeadless(); }
+
+bool YoggSaronHelpless(Player* member)
+{
+    return member->HasUnitState(UNIT_STATE_CONTROLLED) || member->IsCharmed() ||
+           member->HasUnitFlag(UNIT_FLAG_SILENCED);
+}
+
+bool YoggSaronHealerTargetless(Player* bot)
+{
+    return bot->IsInCombat() && !CurrentTargetOf(bot) && YoggSaronEncounterActive(bot);
+}
+
+bool YoggSaronPlatformIdle(Player* bot)
+{
+    return std::ranges::none_of(
+        std::array{NPC_GUARDIAN_OF_YS, NPC_CRUSHER_TENTACLE, NPC_CONSTRICTOR_TENTACLE, NPC_CORRUPTOR_TENTACLE},
+        [bot](uint32 entry) { return YoggSaronNearestCreature(bot, entry) != nullptr; });
+}
+
+void YoggSaronCancelAbilityLock(Player* bot)
+{
+    std::vector<uint32> locks;
+    for (AuraEffect const* effect : bot->GetAuraEffectsByType(SPELL_AURA_ALLOW_ONLY_ABILITY))
+    {
+        SpellInfo const* spellInfo = effect->GetSpellInfo();
+        if (!spellInfo->HasAttribute(SPELL_ATTR0_NO_AURA_CANCEL) && !spellInfo->IsChanneled() &&
+            spellInfo->IsPositive() && !spellInfo->IsPassive())
+            locks.push_back(spellInfo->Id);
+    }
+
+    for (uint32 const spell : locks)
+        bot->RemoveOwnedAura(spell, ObjectGuid::Empty, 0, AURA_REMOVE_BY_CANCEL);
+}
+
+uint32 YoggSaronSanityOf(Player* player)
+{
+    Aura const* sanity = player ? player->GetAura(SPELL_SANITY) : nullptr;
+    return sanity ? sanity->GetStackAmount() : 0;
+}
+
+float YoggSaronHeadingGap(float from, float to)
+{
+    float const gap = Position::NormalizeOrientation(from - to);
+    return std::min(gap, 2.0f * static_cast<float>(M_PI) - gap);
+}
+
+bool TurnTo(Player* bot, float heading)
+{
+    if (YoggSaronHeadingGap(bot->GetOrientation(), heading) <= ULDUAR_YOGG_SARON_FACING_TOLERANCE)
+        return false;
+
+    bot->SetFacingTo(heading);
+    return true;
+}
+
+LastMovement& BookedWalk(Player* bot)
+{
+    return AiOf(bot)->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
+}
+
+uint32 SpellIdOf(Player* bot, std::string const& spell)
+{
+    return AiOf(bot)->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
+}
+
+bool PowerCovers(Player* player, SpellInfo const* info)
+{
+    return info->PowerType >= MAX_POWERS || info->PowerType == POWER_RUNE ||
+           info->CalcPowerCost(player, info->GetSchoolMask()) <=
+               static_cast<int32>(player->GetPower(Powers(info->PowerType)));
+}
+
+bool TryCast(Player* bot, char const* spell, Unit* target)
+{
+    return AiOf(bot)->CanCastSpell(spell, target) && AiOf(bot)->CastSpell(spell, target);
+}
+
+void ClearTarget(Player* bot)
+{
+    bot->SetTarget(ObjectGuid::Empty);
+    bot->SetSelection(ObjectGuid());
+    AiOf(bot)->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(nullptr);
+}
+
+void StopMinionsOn(Player* bot, Unit* target)
+{
+    for (Unit* minion : bot->m_Controlled)
+        if (minion && minion->GetVictim() == target)
+            minion->AttackStop();
+}
+
+bool ScanDue(uint32& lastMs, uint32 intervalMs)
+{
+    uint32 const now = getMSTime();
+    if (getMSTimeDiff(lastMs, now) < intervalMs)
+        return false;
+
+    lastMs = now;
+    return true;
 }
 }

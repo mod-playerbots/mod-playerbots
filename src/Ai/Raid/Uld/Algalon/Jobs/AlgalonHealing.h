@@ -9,30 +9,17 @@
 
 #include "AlgalonState.h"
 
-class Creature;
-class Player;
-class PlayerbotAI;
-
 namespace UldAlgalon
 {
 void EnsureTankHealers(Player* bot, Creature* boss, AlgalonEncounterState& state);
-bool IsAlgalonTankHealCriticalDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonTankHealDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonTankBeaconDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonHealerFirstDue(PlayerbotAI* botAI, Player* bot);
-
 bool IsAlgalonTankHealer(Player* bot);
-struct AlgalonHealPick
-{
-    Player* target = nullptr;
-    bool critical = false;
-    bool raid = false;
-    bool splash = false;
-};
-AlgalonHealPick GetAlgalonTankHealPick(PlayerbotAI* botAI);
-AlgalonHealPick GetAlgalonHealerFirstPick(PlayerbotAI* botAI);
-char const* GetAlgalonHealSpell(PlayerbotAI* botAI, AlgalonHealPick const& pick);
-Player* GetAlgalonBeaconTarget(PlayerbotAI* botAI);
+bool IsAlgalonTankHealCriticalDue(Player* bot);
+bool IsAlgalonTankHealDue(Player* bot);
+bool HealTanks(Player* bot);
+bool IsAlgalonHealerFirstDue(Player* bot);
+bool HealUnderLine(Player* bot);
+bool IsAlgalonTankBeaconDue(Player* bot);
+bool BeaconTank(Player* bot);
 }
 
 #endif

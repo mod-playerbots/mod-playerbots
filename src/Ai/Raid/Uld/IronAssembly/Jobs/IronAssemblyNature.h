@@ -7,35 +7,23 @@
 #ifndef PLAYERBOTS_ULDIRONASSEMBLYNATURE_H
 #define PLAYERBOTS_ULDIRONASSEMBLYNATURE_H
 
-#include "Define.h"
+#include "IronAssemblyCommon.h"
 #include "RaidResistAura.h"
-#include "UldData.h"
-
-class Player;
-class PlayerbotAI;
 
 namespace UldIronAssembly
 {
 struct IronAssemblyEncounterState;
 
-uint8 IronAssemblyResistWantedSchools(PlayerbotAI* botAI, uint8 previous);
-inline constexpr RaidResistAuraConfig ULD_IRON_ASSEMBLY_RESIST_AURA{ULDUAR_MAP_ID, &IronAssemblyResistWantedSchools,
+uint8 ResistWantedSchools(PlayerbotAI* botAI, uint8 previous);
+inline constexpr RaidResistAuraConfig ULD_IRON_ASSEMBLY_RESIST_AURA{ULDUAR_MAP_ID, &ResistWantedSchools,
                                                                    nullptr};
-bool IsIronAssemblyNatureHunter(PlayerbotAI* botAI);
+bool NatureHunter(PlayerbotAI* botAI);
 
-Player* IronAssemblyNatureTotemShaman(PlayerbotAI* botAI);
-bool IsIronAssemblyNatureTotemShaman(PlayerbotAI* botAI);
-void ElectIronAssemblyNatureTotem(IronAssemblyEncounterState& state, Player* bot);
-
-enum class IronAssemblyNatureTotemStep : uint8
-{
-    None,
-    SetButton,
-    Drop,
-};
-
-IronAssemblyNatureTotemStep IronAssemblyNatureTotemNext(PlayerbotAI* botAI);
-uint32 IronAssemblyNatureTotemSpell(Player* bot);
+void ElectNatureTotem(IronAssemblyEncounterState& state, Player* bot);
+Player* NatureTotemShaman(Player* bot);
+bool HoldsNatureTotem(Player* bot);
+bool NatureTotemDue(Player* bot);
+bool RaiseNatureTotem(Player* bot);
 }
 
 #endif

@@ -7,21 +7,18 @@
 #ifndef PLAYERBOTS_ULDHODIRTARGETS_H
 #define PLAYERBOTS_ULDHODIRTARGETS_H
 
+#include "HodirCommon.h"
 #include "HodirState.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
 
 namespace UldHodir
 {
-bool IsHodirTrappedAllyBreaker(Player* bot, Unit* block);
+bool IsIceBlock(Unit const* unit);
+void AssignOpeningBlock(HodirState& state, Player* bot);
+void RankBreakers(HodirState& state, Player* bot);
 
-void RankHodirBreakers(HodirState& state, PlayerbotAI* botAI, Player* bot);
-Unit* GetHodirAssignedHelperBlock(PlayerbotAI* botAI, Player* bot);
-
-bool IsHodirDpsPriorityDue(PlayerbotAI* botAI, Player* bot);
-Unit* GetHodirDpsTarget(PlayerbotAI* botAI, Player* bot);
+bool PicksTargets(Player* bot);
+bool AttackFightTarget(RaidTankAction& act, Player* bot);
+bool VetoAoeOnIce(Player* bot, Action* action, RaidSplashCache& splash);
 }
 
 #endif

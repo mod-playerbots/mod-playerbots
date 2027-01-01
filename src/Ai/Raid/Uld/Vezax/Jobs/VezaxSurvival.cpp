@@ -5,131 +5,125 @@
  */
 
 #include "VezaxSurvival.h"
-
-#include "AiObjectContext.h"
 #include "EncounterHelpers.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
 #include "SpellInfo.h"
-#include "SpellMgr.h"
-#include "Unit.h"
+#include "VezaxCommon.h"
 #include "VezaxState.h"
-
-#include <utility>
-
-using namespace EncounterHelpers;
+#include <algorithm>
 
 namespace UldVezax
 {
-bool VezaxCarriesProfoundDarkness(PlayerbotAI* botAI)
+namespace
 {
-    return botAI->GetBot()->HasAura(SPELL_VEZAX_PROFOUND_DARKNESS);
-}
+struct External
+{
+    char const* spell;
+    uint32 aura;
+};
 
-Player* VezaxTankBuffHolder(PlayerbotAI* botAI)
+constexpr External EXTERNALS[] = {{"pain suppression", SPELL_VEZAX_PAIN_SUPPRESSION},
+                                  {"guardian spirit", SPELL_VEZAX_GUARDIAN_SPIRIT}};
+
+Player* MainTankHolder(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (bot->getClass() != CLASS_PALADIN || !PlayerbotAI::IsHeal(bot))
+    VezaxView const& view = ViewOf(bot);
+    if (!view.engaged)
         return nullptr;
 
-    return VezaxMainTankHolder(botAI);
-}
-
-Player* VezaxMainTankHolder(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!VezaxEncounterActive(botAI))
-        return nullptr;
-
-    Player* holder = GetGroupMainTank(bot);
+    Player* holder = EncounterHelpers::GetGroupMainTank(bot);
     if (!holder)
     {
-        Unit* victim = GetVezax(botAI)->GetVictim();
-        holder = victim ? victim->ToPlayer() : nullptr;
+        holder = HeldBy(view.vezax);
         if (holder && !PlayerbotAI::IsTank(holder))
-            holder = nullptr;
+            return nullptr;
     }
 
-    if (!holder || holder == bot || !holder->IsAlive() || !holder->IsInWorld() ||
-        holder->GetMapId() != bot->GetMapId())
-        return nullptr;
-
-    return holder;
+    return holder && holder != bot && holder->IsAlive() && holder->IsInWorld() &&
+                   holder->GetMapId() == bot->GetMapId()
+               ? holder
+               : nullptr;
 }
 
-bool VezaxHolderTakesTankBuffs(PlayerbotAI* botAI) { return VezaxTankBuffHolder(botAI) != nullptr; }
-
-Player* VezaxTankBuffTarget(PlayerbotAI* botAI, std::string const& spell)
+Player* TankBuffHolder(Player* bot)
 {
-    Player* holder = VezaxTankBuffHolder(botAI);
-    if (!holder || botAI->HasAura(spell, holder, false, spell == "beacon of light"))
-        return nullptr;
-
-    Player* bot = botAI->GetBot();
-    uint32 const spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
-    SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || !bot->IsWithinDistInMap(holder, info->GetMaxRange(true)) || !bot->IsWithinLOSInMap(holder))
-        return nullptr;
-
-    return botAI->CanCastSpell(spell, holder) ? holder : nullptr;
+    return bot->getClass() == CLASS_PALADIN && ViewOf(bot).heal ? MainTankHolder(bot) : nullptr;
 }
 
-bool VezaxLateSurgeRunning(PlayerbotAI* botAI)
+bool LateSurgeRunning(Player* bot)
 {
-    Unit* vezax = GetVezax(botAI);
-    VezaxEncounterState const* state = VezaxStateOf(botAI);
-    return vezax && state && state->animusSurges == ULDUAR_VEZAX_LATE_SURGE &&
-           vezax->HasAura(SPELL_VEZAX_SURGE_OF_DARKNESS);
+    return StateOf(bot).animusSurges == ULDUAR_VEZAX_LATE_SURGE &&
+           ViewOf(bot).vezax->HasAura(SPELL_VEZAX_SURGE_OF_DARKNESS);
 }
 
-bool VezaxHoldsExternalsForLateSurge(PlayerbotAI* botAI)
+char const* LateSurgeExternal(Player* bot, Player* tank)
 {
-    VezaxEncounterState const* state = VezaxStateOf(botAI);
-    if (!state || !state->animusSummoned || state->animusSurges > ULDUAR_VEZAX_LATE_SURGE)
-        return false;
-
-    if (state->animusSurges == ULDUAR_VEZAX_LATE_SURGE && !VezaxLateSurgeRunning(botAI))
-        return false;
-
-    return VezaxMainTankHolder(botAI) != nullptr;
-}
-
-char const* VezaxLateSurgeExternal(PlayerbotAI* botAI, Player*& holder)
-{
-    static constexpr std::pair<char const*, uint32> externals[] = {
-        {"pain suppression", SPELL_VEZAX_PAIN_SUPPRESSION}, {"guardian spirit", SPELL_VEZAX_GUARDIAN_SPIRIT}};
-
-    holder = nullptr;
-    Player* bot = botAI->GetBot();
-    if (!PlayerbotAI::IsHeal(bot) || !VezaxLateSurgeRunning(botAI))
-        return nullptr;
-
-    Player* tank = VezaxMainTankHolder(botAI);
-    if (!tank || !bot->IsWithinLOSInMap(tank))
-        return nullptr;
-
-    for (auto const& [spell, aura] : externals)
-    {
-        if (tank->HasAura(aura) || !VezaxSpellInReach(botAI, bot, spell, tank) || !botAI->CanCastSpell(spell, tank))
-            continue;
-
-        holder = tank;
-        return spell;
-    }
+    for (External const& external : EXTERNALS)
+        if (!tank->HasAura(external.aura) && SpellInReach(bot, external.spell, tank) &&
+            AiOf(bot)->CanCastSpell(external.spell, tank))
+            return external.spell;
 
     return nullptr;
 }
 
-bool IsVezaxSurgeOfDarknessDue(PlayerbotAI* botAI, Player* bot)
+Player* LateSurgeTank(Player* bot)
 {
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
+    Player* tank = ViewOf(bot).heal && LateSurgeRunning(bot) ? MainTankHolder(bot) : nullptr;
+    return tank && bot->IsWithinLOSInMap(tank) ? tank : nullptr;
+}
+}
 
-    Unit* boss = GetVezax(botAI);
-    if (!boss || !boss->HasAura(SPELL_VEZAX_SURGE_OF_DARKNESS))
-        return false;
+Player* VezaxTankBuff::operator()(Player* bot) const
+{
+    Player* holder = TankBuffHolder(bot);
+    if (!holder || AiOf(bot)->HasAura(spell, holder, false, ownCopy))
+        return nullptr;
 
-    return boss->GetVictim() == bot;
+    SpellInfo const* info = SpellNamed(bot, spell);
+    return info && bot->IsWithinDistInMap(holder, info->GetMaxRange(true)) && bot->IsWithinLOSInMap(holder) &&
+                   AiOf(bot)->CanCastSpell(spell, holder)
+               ? holder
+               : nullptr;
+}
+
+bool HolderTakesTankBuffs(Player* bot) { return TankBuffHolder(bot); }
+
+bool CarriesProfoundDarkness(Player* bot) { return bot->HasAura(SPELL_VEZAX_PROFOUND_DARKNESS); }
+
+bool HoldsExternalsForLateSurge(Player* bot)
+{
+    VezaxState const& state = StateOf(bot);
+    return state.animusSummoned &&
+           (state.animusSurges < ULDUAR_VEZAX_LATE_SURGE || LateSurgeRunning(bot)) && MainTankHolder(bot);
+}
+
+bool LateSurgeExternalDue(Player* bot)
+{
+    Player* tank = LateSurgeTank(bot);
+    return tank && LateSurgeExternal(bot, tank);
+}
+
+bool CastLateSurgeExternal(Player* bot)
+{
+    Player* tank = LateSurgeTank(bot);
+    char const* external = tank ? LateSurgeExternal(bot, tank) : nullptr;
+    return external && AiOf(bot)->CastSpell(external, tank);
+}
+
+bool SurgeOnTank(Player* bot)
+{
+    VezaxView const& view = ViewOf(bot);
+    return view.tank && view.vezax && view.vezax->HasAura(SPELL_VEZAX_SURGE_OF_DARKNESS) &&
+           view.vezax->GetVictim() == bot;
+}
+
+bool DefendAgainstSurge(Player* bot)
+{
+    static char const* const defensives[] = {"shield wall",       "icebound fortitude", "vampiric blood",
+                                             "survival instincts", "divine protection",  "last stand",
+                                             "barkskin",           "shield block"};
+    PlayerbotAI* botAI = AiOf(bot);
+    return SurgeOnTank(bot) && std::ranges::any_of(defensives, [&](char const* defensive)
+                                                   { return botAI->CanCastSpell(defensive, bot) &&
+                                                            botAI->CastSpell(defensive, bot); });
 }
 }

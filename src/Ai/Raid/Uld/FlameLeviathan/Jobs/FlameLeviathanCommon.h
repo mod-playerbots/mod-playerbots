@@ -7,40 +7,32 @@
 #ifndef PLAYERBOTS_ULDFLAMELEVIATHANCOMMON_H
 #define PLAYERBOTS_ULDFLAMELEVIATHANCOMMON_H
 
-#include <optional>
-#include <vector>
-
 #include "ObjectGuid.h"
 #include "Position.h"
+#include "RaidFight.h"
+#include "RaidRows.h"
 #include "UldData.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include <initializer_list>
+#include <vector>
 
 namespace UldFlameLeviathan
 {
+using namespace RaidRows;
+
 enum UlduarFlameLeviathanIds
 {
     NPC_FL_THORIM_HAMMER_TARGET = 33364,
     NPC_FL_MIMIRONS_INFERNO_TARGET = 33369,
     NPC_FL_MIMIRONS_INFERNO = 33370,
     NPC_FL_HODIRS_FURY_TARGET = 33108,
-    NPC_FL_HODIRS_FURY = 33212,
 
     SPELL_FL_PURSUED = 62374,
-    SPELL_FL_GATHERING_SPEED = 62375,
-    SPELL_FL_BATTERING_RAM = 62376,
     SPELL_FL_FLAME_VENTS = 62396,
-    SPELL_FL_MISSILE_BARRAGE = 62400,
     NPC_FL_TURRET = 33139,
     NPC_FL_DEFENSE_TURRET = 33142,
-    NPC_FL_POOL_OF_TAR = 33090,
     NPC_FL_PYRITE_CONTAINER = 33189,
     NPC_FL_MECHANOLIFT = 33214,
 
-    NPC_FL_FREYA_WARD_TARGET = 33366,
-    NPC_FL_FREYA_WARD = 33367,
     NPC_FL_WRITHING_LASHER = 33387,
     NPC_FL_WARD_OF_LIFE = 34275,
     SPELL_FL_TOWER_OF_LIFE = 64482,
@@ -50,7 +42,6 @@ enum UlduarFlameLeviathanIds
     SPELL_FL_STEAM_RUSH = 62346,
 
     SPELL_FL_FIRE_CANNON = 62358,
-    SPELL_FL_ANTI_AIR_ROCKET_SIEGE = 62359,
     SPELL_FL_SHIELD_GENERATOR = 64677,
 
     SPELL_FL_SONIC_HORN = 62974,
@@ -80,7 +71,7 @@ enum UlduarFlameLeviathanIds
     SPELL_FL_FIRST_AID_KIT = 64660,
 };
 
-enum class FlameLeviathanSeat : uint8
+enum class Seat : uint8
 {
     None = 0,
     SiegeDriver = 1,
@@ -107,11 +98,12 @@ enum FlameLeviathanTowerFlags
     FL_TOWER_STORM = 0x1,
     FL_TOWER_FLAMES = 0x2,
     FL_TOWER_FROST = 0x4,
-    FL_TOWER_LIFE = 0x8,
-    FL_TOWER_ALL = 0xF
+    FL_TOWER_ALL = 0x7
 };
 
 inline constexpr float ULDUAR_FL_TOWER_HAZARD_MARGIN = 8.0f;
+
+inline constexpr float ULDUAR_FL_ARENA_SCAN = 200.0f;
 
 inline constexpr float ULDUAR_FL_TOWER_HAZARD_CLEAR_SCAN = 45.0f;
 
@@ -127,10 +119,22 @@ extern std::vector<Position> const ULDUAR_FL_ARENA_CORNERS;
 inline constexpr float ULDUAR_FL_SIEGE_STAND_DIST = 8.0f;
 
 inline constexpr float ULDUAR_FL_CHOPPER_STAND_DIST = 20.0f;
-inline constexpr float ULDUAR_FL_DEMOLISHER_BAND = 50.0f;
 
 inline constexpr float ULDUAR_FL_STATION_LEAD_S = 1.5f;
 inline constexpr float ULDUAR_FL_STATION_LEAD_MAX = 10.0f;
+
+inline constexpr float ULDUAR_FL_STAND_NEAR = 28.0f;
+inline constexpr float ULDUAR_FL_STAND_FAR = 58.0f;
+inline constexpr float ULDUAR_FL_STAND_PICK_NEAR = 34.0f;
+inline constexpr float ULDUAR_FL_STAND_PICK_FAR = 50.0f;
+inline constexpr float ULDUAR_FL_STAND_CROWD = 8.0f;
+inline constexpr float ULDUAR_FL_STAND_SPACING = 11.0f;
+inline constexpr float ULDUAR_FL_STAND_CRATE_PICK = 45.0f;
+inline constexpr uint32 ULDUAR_FL_STAND_LOW_FUEL = 25;
+inline constexpr float ULDUAR_FL_STAND_LEAD_S = 2.0f;
+inline constexpr float ULDUAR_FL_STAND_ARRIVE = 3.0f;
+inline constexpr float ULDUAR_FL_STAND_PATCH_MARGIN = 1.0f;
+inline constexpr float ULDUAR_FL_STAND_PICK_SLACK = 0.5f;
 
 inline constexpr float ULDUAR_FL_CENTRE_TURN_DEADZONE = 15.0f;
 inline constexpr float ULDUAR_FL_TAR_LEAD_DIST = 30.0f;
@@ -151,8 +155,8 @@ inline constexpr uint32 ULDUAR_FL_INCREASED_SPEED_COST = 25;
 inline constexpr uint32 ULDUAR_FL_PYRITE_BARREL_COST = 5;
 
 inline constexpr uint32 ULDUAR_FL_PYRITE_MAX_STACKS = 10;
-inline constexpr uint32 ULDUAR_FL_PYRITE_BURST_STACKS = 6;
 inline constexpr uint32 ULDUAR_FL_PYRITE_REFRESH_RESERVE = 20;
+inline constexpr uint32 ULDUAR_FL_PYRITE_GUNNER_RESERVE = 10;
 
 inline constexpr uint32 ULDUAR_FL_PYRITE_REFRESH_SLACK_MS = 2000;
 
@@ -188,6 +192,7 @@ inline constexpr uint32 ULDUAR_FL_SHIELD_GENERATOR_COOLDOWN_MS = 60000;
 inline constexpr uint32 ULDUAR_FL_TAR_COOLDOWN_MS = 15000;
 inline constexpr uint32 ULDUAR_FL_SPEED_RECAST_MS = 1000;
 inline constexpr uint32 ULDUAR_FL_ANTI_AIR_ROCKET_COOLDOWN_MS = 250;
+inline constexpr uint32 ULDUAR_FL_ANTI_AIR_ROCKET_LAND_SLACK_MS = 250;
 
 inline constexpr float ULDUAR_FL_BATTERING_RAM_RADIUS = 25.0f;
 
@@ -211,12 +216,10 @@ inline constexpr float ULDUAR_FL_STATION_SPACING = 12.0f;
 
 inline constexpr float ULDUAR_FL_STATION_MAX_ARC = 2.0f * float(M_PI) / 3.0f;
 
-inline constexpr uint32 ULDUAR_FL_CRATE_GRAB_CEILING = 75;
+inline constexpr uint32 ULDUAR_FL_CRATE_CREDIT = 25;
+inline constexpr uint32 ULDUAR_FL_CRATE_YIELD_MS = 2000;
 
 inline constexpr float ULDUAR_FL_CRATE_GRAB_RANGE = 49.0f;
-
-inline constexpr uint32 ULDUAR_FL_CRATE_DETOUR_ENERGY = 30;
-inline constexpr float ULDUAR_FL_CRATE_DETOUR_RADIUS = 60.0f;
 
 inline constexpr float ULDUAR_FL_LIFT_DROP_RADIUS = 20.0f;
 
@@ -231,6 +234,10 @@ inline constexpr float ULDUAR_FL_KITE_DETOUR_MAX_TURN = float(M_PI) / 2.0f;
 inline constexpr float ULDUAR_FL_KITE_REROUTE_MIN_TURN = float(M_PI) / 2.0f;
 inline constexpr float ULDUAR_FL_KITE_REROUTE_LOOKAHEAD = 2.0f * ULDUAR_FL_KITE_FIRE_LOOKAHEAD;
 
+inline constexpr uint32 ULDUAR_FL_TURN_MS = 1300;
+inline constexpr uint32 ULDUAR_FL_TURN_AIM_MS = 650;
+inline constexpr uint32 ULDUAR_FL_TURN_AGAIN_MS = 8000;
+
 inline constexpr int32 ULDUAR_FL_DETOUR_SIDE_STEPS = 2;
 inline constexpr uint32 ULDUAR_FL_DETOUR_SIDE_HOLD_MS = 3000;
 inline constexpr float ULDUAR_FL_DETOUR_GOAL_SHIFT = 15.0f;
@@ -241,6 +248,8 @@ inline constexpr float ULDUAR_FL_THROW_LEAD_S = 1.0f;
 inline constexpr float ULDUAR_FL_THROW_FACING_ARC = float(M_PI) / 6.0f;
 inline constexpr uint32 ULDUAR_FL_CATAPULT_WAIT_MS = 10000;
 inline constexpr uint32 ULDUAR_FL_CATAPULT_TURN_WAIT_MS = 6000;
+inline constexpr uint32 ULDUAR_FL_CATAPULT_FUEL_SLACK = 10;
+inline constexpr uint32 ULDUAR_FL_CATAPULT_FUEL_WAIT_MS = 10000;
 inline constexpr uint32 ULDUAR_FL_SEAT_CLAIM_MS = 15000;
 inline constexpr uint32 ULDUAR_FL_SEAT_CLAIM_GRACE_MS = 2000;
 inline constexpr uint32 ULDUAR_FL_RIDER_CAP_25 = 2;
@@ -249,6 +258,10 @@ inline constexpr float ULDUAR_FL_GRAB_CRATE_SPEED = 40.0f;
 inline constexpr uint32 ULDUAR_FL_GRAB_LAND_SLACK_MS = 1000;
 inline constexpr uint32 ULDUAR_FL_GRAB_HOLD_MAX_MS = 5000;
 inline constexpr float ULDUAR_FL_CATAPULT_STACK_YD = 4.5f;
+
+inline constexpr int32 ULDUAR_FL_SEATS_25 = 25;
+inline constexpr int32 ULDUAR_FL_SPARE_GUNNERS_25 = 2;
+inline constexpr uint32 ULDUAR_FL_PLAYER_REGUN_MS = 5000;
 
 inline constexpr float ULDUAR_FL_PICKUP_ARRIVE = 3.0f;
 inline constexpr uint32 ULDUAR_FL_PICKUP_TIMEOUT_MS = 20000;
@@ -263,48 +276,55 @@ inline constexpr float ULDUAR_FL_FIRST_AID_KIT_HEALTH_PCT = 80.0f;
 
 inline constexpr uint32 ULDUAR_FL_FIRE_CANNON_POOL = 100;
 
-Unit* FlameLeviathanBoss(PlayerbotAI* botAI);
-bool FlameLeviathanEngaged(PlayerbotAI* botAI);
-Unit* FlameLeviathanRiddenVehicle(Player* bot);
-bool FlameLeviathanIsDriver(Player* bot);
-bool FlameLeviathanIsPursued(Player* bot);
-bool FlameLeviathanIsVentChanneling(Unit* boss);
-bool FlameLeviathanInConeRange(Unit* caster, Unit* target, float radius);
-bool FlameLeviathanFaceForCone(Unit* vehicleBase, Unit* target, float halfAngle, float radius);
-bool FlameLeviathanInCone(Unit* vehicleBase, Unit* target, float halfAngle, float radius);
-bool FlameLeviathanCrewUsable(Player* member);
-bool FlameLeviathanCanRide(Player* member);
-Position FlameLeviathanCornerPostPoint(uint8 index);
-bool FlameLeviathanInArena(Position const& pos, float margin = 0.0f);
-float FlameLeviathanDemolisherStandDist(Unit* boss);
-Position FlameLeviathanArenaCentre();
-FlameLeviathanSeat FlameLeviathanSeatOf(Player* member);
-bool FlameLeviathanShutdown(Unit* boss);
-Player* FlameLeviathanSeatedPlayer(Unit* hull, int8 seat);
-Player* FlameLeviathanCatapultPassenger(Unit* demolisher);
-Player* FlameLeviathanChopperPassenger(Unit* chopper);
-bool FlameLeviathanGunnerless(Unit* demolisher);
+bool Has(std::vector<ObjectGuid> const& guids, ObjectGuid guid);
+GuidVector GuidsFrom(Player* bot, char const* value);
+GuidVector const& NearestNpcs(Player* bot);
+GuidVector const& PossibleTargets(Player* bot);
+GuidVector const& HazardsInSight(Player* bot);
+GuidVector const& AddsInSight(Player* bot);
+void ForgetView(Player* bot);
+bool SeesOnlyArena(Player* bot);
+std::vector<Creature*> InSightRange(Player* bot, std::vector<uint32> const& entries);
+std::vector<Creature*> ArenaCreatures(Player* bot, std::vector<uint32> const& entries);
+std::vector<Unit*> Listed(Player* bot, GuidVector const& guids, std::initializer_list<uint32> entries);
 
-class FlameLeviathanSight
-{
-public:
-    explicit FlameLeviathanSight(PlayerbotAI* botAI) : _botAI(botAI) {}
+Position SpotAt(Position const& from, float bearing, float yards);
+Position Toward(Position const& from, Position const& to, float yards);
+float TurnBetween(float bearing, float reference);
+Position ArenaCentre();
+Position CornerPostPoint(uint8 corner);
+bool InArena(Position const& pos, float margin = 0.0f);
 
-    PlayerbotAI* BotAI() const { return _botAI; }
-    GuidVector const& NearestNpcs();
-    GuidVector const& PossibleTargets();
-    // reads are reused until this runs, so call it before anything that can move or change a unit
-    void Invalidate()
-    {
-        _nearestNpcs.reset();
-        _possibleTargets.reset();
-    }
+Unit* Boss(Player* bot);
+bool Engaged(Player* bot);
+bool IsShutdown(Unit* boss);
+bool IsVentChanneling(Unit* boss);
 
-private:
-    PlayerbotAI* _botAI;
-    std::optional<GuidVector> _nearestNpcs;
-    std::optional<GuidVector> _possibleTargets;
-};
+Unit* PassengerOf(Unit* hull, int8 seat);
+Player* PlayerIn(Unit* hull, int8 seat);
+Unit* GunOf(Unit* demolisher);
+Unit* GunHolder(Unit* demolisher);
+Player* CatapultPassenger(Unit* demolisher);
+Player* ChopperPassenger(Unit* chopper);
+bool IsGunnerless(Unit* demolisher);
+
+Seat SeatOf(Player* member);
+Unit* HullOf(Player* member);
+bool IsDriver(Player* member);
+Unit* DrivenHull(Player* member, uint32 entry);
+bool IsPursued(Player* member);
+bool IsCrewUsable(Player* member);
+bool CanRide(Player* member);
+bool RidesAsSpare(Player* bot);
+bool LeaveVehicle(Player* bot);
+
+bool InConeRange(Unit* caster, Unit* target, float radius);
+bool InCone(Unit* vehicle, Unit* target, float halfAngle, float radius);
+bool FaceForCone(Unit* vehicle, Unit* target, float halfAngle, float radius);
+bool OnGlobalCooldown(Unit* vehicle, uint32 spellId);
+void StartCooldown(Unit* vehicle, uint32 spellId, uint32 cooldownMs);
+bool Shoot(Player* bot, uint32 spellId, Unit* target, uint32 cooldownMs = 1000);
+bool CastOnSelf(Player* bot, uint32 spellId, uint32 cost, uint32 cooldownMs);
 }
 
 #endif

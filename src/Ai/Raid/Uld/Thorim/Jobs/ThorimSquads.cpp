@@ -5,122 +5,75 @@
  */
 
 #include "ThorimSquads.h"
-
-#include <string>
-#include <unordered_set>
-#include <vector>
-
-#include "Group.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
 #include "RaidDifficulty.h"
 #include "ThorimState.h"
-#include "Timer.h"
+#include <algorithm>
+#include <unordered_set>
+#include <vector>
 
 namespace UldThorim
 {
 namespace
 {
+Player* GauntletTank(std::vector<Player*> const& roster)
+{
+    for (Player* member : roster)
+        if (IsBotPlayer(member) && PlayerbotAI::IsAssistTankOfIndex(member, 0))
+            return member;
+
+    for (Player* member : roster)
+        if (IsBotPlayer(member) && PlayerbotAI::IsTank(member) && !PlayerbotAI::IsMainTank(member))
+            return member;
+
+    return nullptr;
+}
+
 void AssignThorimSquads(ThorimEncounterState& state, Player* bot)
 {
     if (state.squadsAssigned)
         return;
 
-    Group* group = bot->GetGroup();
-    if (!group)
+    if (!bot->GetGroup())
     {
         state.squads[bot->GetGUID()] = static_cast<uint8>(ThorimSquad::Arena);
         state.squadsAssigned = true;
         return;
     }
 
-    uint32 const instanceId = bot->GetInstanceId();
-
     std::vector<Player*> roster;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (MemberCounts(member, instanceId))
-            roster.push_back(member);
-    }
+    for (Player* member : LivingMembers(bot))
+        roster.push_back(member);
 
-    if (roster.empty())
+    if (roster.empty() || PlayerbotAI::GetMainTankGuid(bot->GetGroup()).IsEmpty())
         return;
-
-    if (PlayerbotAI::GetMainTankGuid(group).IsEmpty())
-        return;
-
-    bool const twentyFive = IsRaid25Man(bot);
-    uint32 healerQuota = twentyFive ? 2 : 1;
-
-    uint32 dpsQuota = twentyFive ? 9 : 4;
 
     size_t const floorSize = static_cast<size_t>(ULDUAR_THORIM_ARENA_MIN_MEMBERS);
     size_t const cap = roster.size() > floorSize ? roster.size() - floorSize : 0;
-
     std::unordered_set<ObjectGuid> gauntlet;
-    auto take = [&gauntlet, cap](Player* member)
+    auto const take = [&](uint32 quota, bool (*fits)(Player*, bool))
     {
-        if (gauntlet.size() >= cap)
-            return false;
-
-        gauntlet.insert(member->GetGUID());
-        return true;
+        for (Player* member : roster)
+            if (quota && gauntlet.size() < cap && IsBotPlayer(member) && !PlayerbotAI::IsMainTank(member) &&
+                fits(member, false) && gauntlet.insert(member->GetGUID()).second)
+                --quota;
     };
 
-    Player* gauntletTank = nullptr;
-    for (Player* member : roster)
-        if (IsBotPlayer(member) && PlayerbotAI::IsAssistTankOfIndex(member, 0))
-        {
-            gauntletTank = member;
-            break;
-        }
-
-    if (!gauntletTank)
-        for (Player* member : roster)
-            if (IsBotPlayer(member) && PlayerbotAI::IsTank(member) && !PlayerbotAI::IsMainTank(member))
-            {
-                gauntletTank = member;
-                break;
-            }
-
-    size_t tankCount = 0;
-    for (Player* member : roster)
-        if (PlayerbotAI::IsTank(member))
-            ++tankCount;
-
-    if (gauntletTank && tankCount > 1 && !PlayerbotAI::IsMainTank(gauntletTank))
-        take(gauntletTank);
+    bool const twentyFive = IsRaid25Man(bot);
+    uint32 dpsQuota = twentyFive ? 9 : 4;
+    Player* tank = GauntletTank(roster);
+    auto const tanks =
+        std::count_if(roster.begin(), roster.end(), [](Player* member) { return PlayerbotAI::IsTank(member); });
+    if (tank && tanks > 1 && !PlayerbotAI::IsMainTank(tank))
+    {
+        if (cap)
+            gauntlet.insert(tank->GetGUID());
+    }
     else
         ++dpsQuota;
 
-    for (Player* member : roster)
-    {
-        if (!healerQuota)
-            break;
-
-        if (!IsBotPlayer(member) || gauntlet.count(member->GetGUID()) || PlayerbotAI::IsMainTank(member))
-            continue;
-
-        if (!PlayerbotAI::IsHeal(member) || !take(member))
-            continue;
-
-        --healerQuota;
-    }
-
-    for (Player* member : roster)
-    {
-        if (!dpsQuota)
-            break;
-
-        if (!IsBotPlayer(member) || gauntlet.count(member->GetGUID()) || PlayerbotAI::IsMainTank(member))
-            continue;
-
-        if (!PlayerbotAI::IsDps(member) || !take(member))
-            continue;
-
-        --dpsQuota;
-    }
+    take(twentyFive ? 2 : 1, &PlayerbotAI::IsHeal);
+    take(dpsQuota, &PlayerbotAI::IsDps);
 
     for (Player* member : roster)
         if (IsBotPlayer(member))
@@ -129,63 +82,32 @@ void AssignThorimSquads(ThorimEncounterState& state, Player* bot)
 
     state.squadsAssigned = true;
 }
-
-void TickHumanSquads(ThorimEncounterState& state, Player* bot)
-{
-    if (state.humanSquadScanMs &&
-        GetMSTimeDiffToNow(state.humanSquadScanMs) < ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS)
-        return;
-
-    state.humanSquadScanMs = getMSTime();
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || IsBotPlayer(member) || member->GetMapId() != ULDUAR_MAP_ID)
-            continue;
-
-        state.squads[member->GetGUID()] =
-            static_cast<uint8>(HumanInGauntlet(member) ? ThorimSquad::Gauntlet : ThorimSquad::Arena);
-    }
-}
 }
 
 void UpdateThorimSquads(ThorimEncounterState& state, Player* bot)
 {
     AssignThorimSquads(state, bot);
-    TickHumanSquads(state, bot);
+    if (ScanDue(state.humanSquadScanMs, ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS))
+        for (Player* member : SlotHolders(bot))
+            if (!IsBotPlayer(member))
+                state.squads[member->GetGUID()] =
+                    static_cast<uint8>(HumanInGauntlet(member) ? ThorimSquad::Gauntlet : ThorimSquad::Arena);
 }
 
-ThorimSquad GetThorimSquad(PlayerbotAI* botAI, Player* bot)
+ThorimSquad GetThorimSquad(Player* bot)
 {
-    if (!botAI || !bot || bot->GetMapId() != ULDUAR_MAP_ID)
-        return ThorimSquad::None;
-
-    if (!NearThorimEncounter(bot))
-        return ThorimSquad::None;
-
-    if (!GetThorim(botAI))
-        return ThorimSquad::None;
-
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!state)
-        return ThorimSquad::None;
-
-    auto const itr = state->squads.find(bot->GetGUID());
-    return itr == state->squads.end() ? ThorimSquad::Arena : static_cast<ThorimSquad>(itr->second);
+    ThorimEncounterState const* state =
+        bot->GetMapId() == ULDUAR_MAP_ID && NearThorimEncounter(bot) && GetThorim(bot) ? ThorimStateOf(bot) : nullptr;
+    return state ? SquadOf(*state, bot) : ThorimSquad::None;
 }
 
-bool ThorimGauntletSquadOnClock(PlayerbotAI* botAI, Player* bot)
+bool ThorimGauntletSquadOnClock(Player* bot)
 {
-    return ThorimSplitActive(botAI) && GetThorimSquad(botAI, bot) == ThorimSquad::Gauntlet;
+    return ThorimSplitActive(bot) && GetThorimSquad(bot) == ThorimSquad::Gauntlet;
 }
 
-bool ThorimCorridorFleeHeld(PlayerbotAI* botAI, Player* bot)
+bool ThorimCorridorFleeHeld(Player* bot)
 {
-    return PastThorimPortcullis(bot) && ThorimGauntletSquadOnClock(botAI, bot);
+    return PastThorimPortcullis(bot) && ThorimGauntletSquadOnClock(bot);
 }
 }

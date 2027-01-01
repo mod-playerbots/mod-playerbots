@@ -7,9 +7,10 @@
 #ifndef PLAYERBOTS_ULDVEZAXSTATE_H
 #define PLAYERBOTS_ULDVEZAXSTATE_H
 
+#include "EncounterHelpers.h"
 #include "ObjectGuid.h"
 #include "Position.h"
-#include "VezaxCommon.h"
+#include <unordered_map>
 
 class Creature;
 class Player;
@@ -18,10 +19,16 @@ class Unit;
 
 namespace UldVezax
 {
-struct VezaxEncounterState
+struct VezaxMine
+{
+    bool inSlot = false;
+};
+
+struct VezaxState
 {
     std::unordered_map<ObjectGuid, uint8> slotAssignments;
     GuidUnorderedSet formationJoined;
+    std::unordered_map<ObjectGuid, VezaxMine> mine;
 
     Position crashImpact;
     uint32 crashCastMs = 0;
@@ -31,26 +38,30 @@ struct VezaxEncounterState
     bool vaporKilled = false;
     bool animusSummoned = false;
     uint32 animusSummonMs = 0;
+    ObjectGuid animus;
+    EncounterHelpers::BurstHoldState animusHold;
+    bool animusJoined = false;
     uint32 engageMs = 0;
     uint32 vaporSummonMs = 0;
     uint8 vaporSummons = 0;
     uint8 animusSurges = 0;
 };
 
-VezaxEncounterState const* VezaxStateOf(PlayerbotAI* botAI);
-
+VezaxState const& StateOf(Player* bot);
+VezaxMine& Mine(Player* bot);
 void TickVezax(PlayerbotAI* botAI);
+std::optional<Position> VezaxWaitingSpot(PlayerbotAI* botAI, Creature* vezax);
+void ResetVezax(PlayerbotAI* botAI);
+
+void Hush(Creature* pet);
+void Unhush(Creature* pet);
+bool IsHushed(Creature* pet);
 
 void VezaxNoteShadowCrash(Unit* vezax, Position const& impact, uint32 flightMs);
-void VezaxHushPet(Creature* pet);
-void VezaxUnhushPet(Creature* pet);
-bool VezaxIsHushedPet(Creature* pet);
 void VezaxNoteVaporKilled(Unit* vapor);
 void VezaxNoteAnimusSummoned(Unit* vapor);
 void VezaxNoteVaporSummon(Unit* vezax);
 void VezaxNoteSurge(Unit* vezax);
-
-void ResetVezaxEncounter(PlayerbotAI* botAI);
 }
 
 #endif

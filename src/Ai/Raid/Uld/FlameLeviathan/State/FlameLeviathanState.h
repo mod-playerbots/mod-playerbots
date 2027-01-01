@@ -7,63 +7,114 @@
 #ifndef PLAYERBOTS_ULDFLAMELEVIATHANSTATE_H
 #define PLAYERBOTS_ULDFLAMELEVIATHANSTATE_H
 
-#include <unordered_map>
-#include <vector>
-
 #include "FlameLeviathanCommon.h"
-#include "ObjectGuid.h"
+#include "Timer.h"
+#include <unordered_map>
 
 namespace UldFlameLeviathan
 {
-struct FlameLeviathanState
+struct FlameLeviathanFlight
 {
-    ObjectGuid ventClaimedBy{};
+    uint32 castMs = 0;
+    uint32 flightMs = 0;
 
-    ObjectGuid pursuedVehicle{};
+    bool Flying() const { return getMSTimeDiff(castMs, getMSTime()) < flightMs; }
+};
 
-    ObjectGuid ramTarget{};
+struct FlameLeviathanBarrels
+{
+    std::vector<uint32> inFlight;
+    uint32 leadMs = ULDUAR_FL_PYRITE_FLIGHT_MS;
+    uint8 lastStacks = 0;
+    int32 lastDurationMs = 0;
+};
 
+struct FlameLeviathanMine
+{
+    FlameLeviathanBarrels barrels;
+
+    std::optional<Position> issued;
+    bool parked = false;
+    int32 kiteNode = -1;
+    int32 kiteStep = 0;
+    int8 detourSide = 0;
+    uint32 detourSideMs = 0;
+    Position detourGoal;
+    std::optional<Position> dodgeGoal;
+    bool turning = false;
+    uint32 turnMs = 0;
+
+    std::unordered_map<ObjectGuid, FlameLeviathanFlight> rockets;
+    uint32 catapultSinceMs = 0;
+    uint32 turnWaitMs = 0;
+    ObjectGuid grabbedCrate;
+    uint32 grabMs = 0;
+    uint32 grabFlightMs = 0;
+    uint32 crateYieldMs = 0;
+};
+
+struct FlameLeviathanSends
+{
+    uint32 count = 0;
+    uint32 last = 0;
+};
+
+struct FlameLeviathanStand
+{
+    Position goal;
+    bool driving = false;
+};
+
+struct FlameLeviathanPull
+{
     uint32 ventStartMs = 0;
     bool ventChanneling = false;
-
-    std::unordered_map<ObjectGuid, bool> frozen;
-
-    ObjectGuid ventReserve{};
-
     std::vector<ObjectGuid> siegeOrder;
-
     std::vector<ObjectGuid> furyReticles;
     std::unordered_map<ObjectGuid, uint32> furyStunnedMs;
-    GuidUnorderedSet furyArmed;
-
-    std::unordered_map<ObjectGuid, ObjectGuid> origin;
-    std::unordered_map<ObjectGuid, ObjectGuid> gunSeats;
-    GuidUnorderedSet seatClaims;
     std::unordered_map<ObjectGuid, uint32> claimMs;
-    std::unordered_map<ObjectGuid, uint32> catapultSends;
-    std::unordered_map<ObjectGuid, uint32> catapultLastSend;
+    std::unordered_map<ObjectGuid, FlameLeviathanSends> catapultSends;
     uint32 catapultSendSeq = 0;
-    std::unordered_map<ObjectGuid, ObjectGuid> pickup;
     std::unordered_map<ObjectGuid, uint32> pickupMs;
+    std::unordered_map<ObjectGuid, FlameLeviathanFlight> crateFlights;
+    bool shutdownSoon = false;
+    uint32 riders = 0;
+    uint32 catapultOpenMs = 0;
+    std::unordered_map<ObjectGuid, uint32> gunOpenMs;
+    std::unordered_map<ObjectGuid, FlameLeviathanStand> stands;
+};
+
+struct FlameLeviathanState
+{
+    FlameLeviathanPull pull;
+
+    ObjectGuid ventClaimedBy{};
+    ObjectGuid pursuedVehicle{};
+    ObjectGuid ramTarget{};
+    ObjectGuid ventReserve{};
+    GuidUnorderedSet furyArmed;
+    std::unordered_map<ObjectGuid, ObjectGuid> origin;
+    GuidUnorderedSet seatClaims;
+    std::unordered_map<ObjectGuid, ObjectGuid> pickup;
     std::unordered_map<ObjectGuid, ObjectGuid> ferry;
     GuidUnorderedSet drop;
     GuidUnorderedSet yielded;
     GuidUnorderedSet cratesTaken;
     bool shutdown{};
-    bool shutdownSoon = false;
-    uint32 riders = 0;
+    uint32 catapultSlots{};
 
-    std::unordered_map<ObjectGuid, FlameLeviathanSeat> plan;
+    std::unordered_map<ObjectGuid, Seat> plan;
     uint32 planMs = 0;
-
+    std::unordered_map<ObjectGuid, FlameLeviathanMine> mine;
     uint32 scanMs = 0;
 };
 
-FlameLeviathanState const* FlameLeviathanStateOf(Player* bot);
-void FlameLeviathanTick(PlayerbotAI* botAI);
-void FlameLeviathanClaimVentChannel(Player* bot);
-void FlameLeviathanClaimSeat(Player* bot, Unit* demolisher);
-void FlameLeviathanTakeCrate(Player* bot, Unit* crate);
+FlameLeviathanState const* StateOf(Player* member);
+FlameLeviathanMine& Mine(Player* bot);
+void TickFlameLeviathan(PlayerbotAI* botAI);
+void ClaimVentChannel(Player* bot);
+void ClaimSeat(Player* bot, Unit* demolisher);
+void TakeCrate(Player* bot, Unit* demolisher, Unit* crate, uint32 flightMs);
 }
 
 #endif

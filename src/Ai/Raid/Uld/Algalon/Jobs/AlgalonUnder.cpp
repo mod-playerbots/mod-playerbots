@@ -5,44 +5,32 @@
  */
 
 #include "AlgalonUnder.h"
-
-#include <algorithm>
-#include <cmath>
-#include <cstring>
-#include <limits>
-#include <string>
-#include <tuple>
-#include <unordered_set>
-#include <vector>
-
 #include "AlgalonStars.h"
 #include "Creature.h"
-#include "Group.h"
-#include "Player.h"
-#include "SharedDefines.h"
+#include "RtiTargetValue.h"
 #include "Spell.h"
 #include "Timer.h"
-#include <RtiTargetValue.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <tuple>
 
 namespace UldAlgalon
 {
 namespace
 {
-bool UnderBand(uint32 tickHp, int32 nextTickMs, int32 fromMs, int32 toMs, uint32& lo, uint32& hi)
+bool PlaceInBand(AlgalonScanUnit& star, int32 fromMs, int32 toMs)
 {
-    int32 const first = fromMs - nextTickMs;
-    int32 const last = toMs - nextTickMs;
-    if (last < 0)
+    int32 const second = IN_MILLISECONDS;
+    int32 const last = toMs - star.nextTickMs;
+    int32 const lowest = std::max(0, (fromMs - star.nextTickMs + second - 1) / second);
+    int32 const highest = last / second + 1;
+    if (!star.tickHp || last < 0 || highest <= lowest)
         return false;
 
-    int32 const second = static_cast<int32>(IN_MILLISECONDS);
-    int32 const kLo = first <= 0 ? 1 : (first + second - 1) / second + 1;
-    int32 const kHi = last / second + 1;
-    if (kHi < kLo)
-        return false;
-
-    lo = static_cast<uint32>(kLo - 1) * tickHp;
-    hi = static_cast<uint32>(kHi) * tickHp;
+    star.underLo = lowest * star.tickHp;
+    star.underHi = highest * star.tickHp;
     return true;
 }
 
@@ -83,8 +71,8 @@ void MarkUnder(AlgalonEncounterState& state, uint32 now)
         star.under = state.underStars.count(star.guid) > 0;
         star.underLo = 0;
         star.underHi = 0;
-        if (star.under && star.tickHp)
-            UnderBand(star.tickHp, star.nextTickMs, from, to, star.underLo, star.underHi);
+        if (star.under)
+            PlaceInBand(star, from, to);
 
         star.underDying =
             star.under && frozen && star.tickHp && DrainDeathMs(star) <= ULDUAR_ALGALON_UNDER_DYING_MS;
@@ -93,65 +81,34 @@ void MarkUnder(AlgalonEncounterState& state, uint32 now)
 
 void PlanPairStar(AlgalonEncounterState& state)
 {
-    if (PairHoleUp(state))
-    {
-        state.pairStar = ObjectGuid::Empty;
-        return;
-    }
-
-    AlgalonScanUnit const* latched = FindScanned(state.stars, state.pairStar);
-    if (latched && latched->position.GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT) <= ULDUAR_ALGALON_PAIR_STAR_KEEP_REACH)
+    auto const reach = [](AlgalonScanUnit const& star)
+    { return star.position.GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT); };
+    bool const holeUp = PairHoleUp(state);
+    AlgalonScanUnit const* latched = holeUp ? nullptr : FindScanned(state.stars, state.pairStar);
+    if (latched && reach(*latched) <= ULDUAR_ALGALON_PAIR_STAR_KEEP_REACH)
         return;
 
-    AlgalonScanUnit const* pick = nullptr;
-    bool pickClear = false;
-    for (AlgalonScanUnit const& star : state.stars)
+    auto const price = [&reach](AlgalonScanUnit const& star)
     {
-        float const reach = star.position.GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT);
-        if (reach > ULDUAR_ALGALON_TANK_SHELTER_REACH)
-            continue;
-
-        bool const clear = star.position.GetExactDist2d(ULDUAR_ALGALON_HOLD_SPOT) >= ULDUAR_ALGALON_STAR_BOSS_CLEARANCE;
-        if (!pick || (clear && !pickClear) ||
-            (clear == pickClear && reach < pick->position.GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT)))
-        {
-            pick = &star;
-            pickClear = clear;
-        }
-    }
-
-    state.pairStar = pick ? pick->guid : ObjectGuid::Empty;
+        float const toHold = star.position.GetExactDist2d(ULDUAR_ALGALON_HOLD_SPOT);
+        return std::make_pair(toHold < ULDUAR_ALGALON_STAR_BOSS_CLEARANCE, reach(star));
+    };
+    state.pairStar =
+        GuidOf(holeUp ? nullptr
+                      : Cheapest(state.stars, price, [&reach](AlgalonScanUnit const& star)
+                                 { return reach(star) <= ULDUAR_ALGALON_TANK_SHELTER_REACH; }));
 }
 
 void PlanShelterStar(AlgalonEncounterState& state)
 {
     if (!state.holes.empty())
-    {
         state.shelterStar = ObjectGuid::Empty;
-        return;
-    }
-
-    if (FindScanned(state.stars, state.pairStar))
-    {
+    else if (FindScanned(state.stars, state.pairStar))
         state.shelterStar = state.pairStar;
-        return;
-    }
-
-    if (FindScanned(state.stars, state.shelterStar))
-        return;
-
-    AlgalonScanUnit const* nearest = nullptr;
-    for (AlgalonScanUnit const& star : state.stars)
-        if (!nearest || star.position.GetExactDist2d(ULDUAR_ALGALON_HOLD_SPOT) <
-                            nearest->position.GetExactDist2d(ULDUAR_ALGALON_HOLD_SPOT))
-            nearest = &star;
-
-    state.shelterStar = nearest ? nearest->guid : ObjectGuid::Empty;
-}
-
-void ReleaseUnderStar(AlgalonEncounterState& state, AlgalonScanUnit const& star)
-{
-    state.underReleased.insert(star.guid);
+    else if (!FindScanned(state.stars, state.shelterStar))
+        state.shelterStar = GuidOf(Cheapest(
+            state.stars, [](AlgalonScanUnit const& star)
+            { return star.position.GetExactDist2d(ULDUAR_ALGALON_HOLD_SPOT); }, Always));
 }
 
 void CarryBulkSpeed(AlgalonEncounterState& state)
@@ -164,25 +121,11 @@ void CarryBulkSpeed(AlgalonEncounterState& state)
     state.bulkTeam = measured ? (state.bulkCycleTeamMs + state.bulkCycleMs / 2) / state.bulkCycleMs : 0;
 }
 
-uint8 FinisherRank(Player* member)
+float FinisherRank(Player* member)
 {
-    switch (member->getClass())
-    {
-        case CLASS_HUNTER:
-            return 0;
-        case CLASS_PRIEST:
-            return 1;
-        case CLASS_SHAMAN:
-            return 2;
-        case CLASS_DRUID:
-            return 3;
-        case CLASS_WARLOCK:
-            return 4;
-        case CLASS_MAGE:
-            return 5;
-        default:
-            return 6;
-    }
+    constexpr std::array<uint8, 6> order = {CLASS_HUNTER, CLASS_PRIEST,  CLASS_SHAMAN,
+                                            CLASS_DRUID,  CLASS_WARLOCK, CLASS_MAGE};
+    return static_cast<float>(std::find(order.begin(), order.end(), member->getClass()) - order.begin());
 }
 
 bool LastFinishWindow(AlgalonEncounterState const& state, int32 toCast)
@@ -213,7 +156,7 @@ std::vector<Player*> FinisherOrder(Group* group, AlgalonEncounterState const& st
         float const order = away ? member->GetExactDist2d(inReachOf->position) : FinisherRank(member);
         return std::make_tuple(away, order, member->GetGUID());
     };
-    std::sort(able.begin(), able.end(), [&key](Player* a, Player* b) { return key(a) < key(b); });
+    SortBy(able, key);
     return able;
 }
 
@@ -265,13 +208,22 @@ bool HandOverFinish(Group* group, AlgalonEncounterState& state, AlgalonScanUnit 
 
 AlgalonScanUnit const* PickBulkStar(AlgalonEncounterState const& state)
 {
-    AlgalonScanUnit const* next = nullptr;
-    for (AlgalonScanUnit const& star : state.stars)
-        if (star.under && star.guid != state.finishLatch && BulkLeftHp(star) &&
-            (!next || BulkLeftHp(star) > BulkLeftHp(*next)))
-            next = &star;
+    auto const mostLeft = [](AlgalonScanUnit const& star) { return -static_cast<int64>(BulkLeftHp(star)); };
+    return Cheapest(state.stars, mostLeft, [&state](AlgalonScanUnit const& star)
+                    { return star.under && star.guid != state.finishLatch && BulkLeftHp(star); });
+}
 
-    return next;
+int32 PacedKillWithoutFinisherMs(AlgalonEncounterState const& state, AlgalonScanUnit const& paced, uint32 now)
+{
+    if (paced.lossMeasured && paced.guid == state.focusStar &&
+        getMSTimeDiff(state.focusSinceMs, now) >= ULDUAR_ALGALON_STAR_LOG_MS)
+        return StarDeathAt(paced, paced.lossPctPerSec);
+
+    float const drain = ULDUAR_ALGALON_STAR_DRAIN_PCT_PER_SEC;
+    float const known = TeamSpeed(state, state.teamKillPctPerSec, state.teamKillTeam);
+    float const team = known > drain ? known : ULDUAR_ALGALON_STAR_KILL_SLOW_PCT_PER_SEC;
+    float const members = static_cast<float>(state.starTeam.size());
+    return StarDeathAt(paced, drain + (team - drain) * (members - 1.0f) / members);
 }
 }
 
@@ -320,7 +272,7 @@ void PlanUnderStars(AlgalonEncounterState& state, uint32 now)
         {
             for (AlgalonScanUnit const& star : state.stars)
                 if (state.underStars.count(star.guid))
-                    ReleaseUnderStar(state, star);
+                    state.underReleased.insert(star.guid);
 
             state.underStars.clear();
         }
@@ -330,7 +282,7 @@ void PlanUnderStars(AlgalonEncounterState& state, uint32 now)
     }
 
     state.underNoSoakMs = 0;
-    int32 const toHit = toCast + static_cast<int32>(ULDUAR_ALGALON_BIG_BANG_CAST_MS);
+    int32 const toHit = toCast + ULDUAR_ALGALON_BIG_BANG_CAST_MS;
     int32 const from = toHit - ULDUAR_ALGALON_UNDER_LEAD_MS;
     int32 const to = toHit + ULDUAR_ALGALON_UNDER_TAIL_MS;
     int32 const stretchFrom = toHit - (ULDUAR_ALGALON_HIDE_MARGIN_MS + ULDUAR_ALGALON_UNDER_HIDE_STRETCH_MS -
@@ -342,46 +294,26 @@ void PlanUnderStars(AlgalonEncounterState& state, uint32 now)
     state.underStars.clear();
     bool const releasing =
         toCast <= ULDUAR_ALGALON_UNDER_RELEASE_FROM_MS && toCast > ULDUAR_ALGALON_UNDER_RELEASE_TO_MS;
-    std::vector<AlgalonScanUnit*> kept;
-    std::vector<AlgalonScanUnit*> candidates;
+    std::vector<AlgalonScanUnit const*> kept;
+    std::vector<AlgalonScanUnit const*> candidates;
     for (AlgalonScanUnit& star : state.stars)
     {
-        star.underLo = 0;
-        star.underHi = 0;
         if (state.underReleased.count(star.guid) || star.guid == state.shelterStar ||
-            star.guid == state.pairStar || !star.tickHp ||
-            !UnderBand(star.tickHp, star.nextTickMs, from, to, star.underLo, star.underHi))
+            star.guid == state.pairStar || !PlaceInBand(star, from, to))
             continue;
 
-        if (!planned.count(star.guid))
-        {
-            if (DrainDeathMs(star) >= from)
-                candidates.push_back(&star);
-
-            continue;
-        }
-
-        if (DrainDeathMs(star) < stretchFrom)
-        {
-            ReleaseUnderStar(state, star);
-            continue;
-        }
-
-        kept.push_back(&star);
+        bool const keeps = planned.count(star.guid);
+        if (DrainDeathMs(star) >= (keeps ? stretchFrom : from))
+            (keeps ? kept : candidates).push_back(&star);
+        else if (keeps)
+            state.underReleased.insert(star.guid);
     }
 
-    std::sort(kept.begin(), kept.end(), [&state](AlgalonScanUnit const* a, AlgalonScanUnit const* b)
-              {
-                  bool const aFinish = a->guid == state.finishLatch;
-                  bool const bFinish = b->guid == state.finishLatch;
-                  if (aFinish != bFinish)
-                      return aFinish;
-
-                  return BulkLeftHp(*a) < BulkLeftHp(*b);
-              });
+    SortBy(kept, [&state](AlgalonScanUnit const* star)
+           { return std::make_pair(star->guid != state.finishLatch, BulkLeftHp(*star)); });
 
     int32 work = 0;
-    for (AlgalonScanUnit* star : kept)
+    for (AlgalonScanUnit const* star : kept)
     {
         int32 const own = BulkWorkMs(state, *star);
         if (releasing && work + own > toCast)
@@ -389,7 +321,7 @@ void PlanUnderStars(AlgalonEncounterState& state, uint32 now)
             auto const since = state.underLateMs.try_emplace(star->guid, now).first;
             if (getMSTimeDiff(since->second, now) >= ULDUAR_ALGALON_UNDER_LATE_HOLD_MS)
             {
-                ReleaseUnderStar(state, *star);
+                state.underReleased.insert(star->guid);
                 continue;
             }
         }
@@ -401,9 +333,7 @@ void PlanUnderStars(AlgalonEncounterState& state, uint32 now)
     }
 
     int32 const available = toCast - ULDUAR_ALGALON_UNDER_FINISH_MS;
-    std::sort(candidates.begin(), candidates.end(), [&state](AlgalonScanUnit const* a, AlgalonScanUnit const* b)
-              { return BulkWorkMs(state, *a) < BulkWorkMs(state, *b); });
-
+    SortBy(candidates, [&state](AlgalonScanUnit const* star) { return BulkWorkMs(state, *star); });
     for (AlgalonScanUnit const* star : candidates)
     {
         int32 const own = BulkWorkMs(state, *star);
@@ -449,11 +379,29 @@ AlgalonScanUnit const* UnderBulkStar(Group* group, AlgalonEncounterState& state,
     if (next && HandOverFinish(group, state, *next, toCast))
         next = PickBulkStar(state);
 
-    if (!next)
+    if (next)
+        state.bulkStar = next->guid;
+
+    return next;
+}
+
+AlgalonScanUnit const* FinishThroughPacedKill(Group* group, AlgalonEncounterState& state, AlgalonScanUnit const& paced,
+                                              uint32 now)
+{
+    int32 const toCast = MsUntil(state.nextBigBangMs, now);
+    if (state.starTeam.size() <= ULDUAR_ALGALON_STAR_TEAM_10 || state.urgent ||
+        !LastFinishWindow(state, toCast) || state.finishStar.IsEmpty() ||
+        PacedKillWithoutFinisherMs(state, paced, now) > toCast - ULDUAR_ALGALON_STAR_BIG_BANG_LEAD_MS)
         return nullptr;
 
-    state.bulkStar = next->guid;
-    return next;
+    ValidateUnderFinish(group, state);
+    AlgalonScanUnit const* finish = FindScanned(state.stars, state.finishLatch);
+    if (!finish)
+        return nullptr;
+
+    state.finishPaired = true;
+    state.finishHelpLatch.clear();
+    return finish;
 }
 
 void ElectFinishHelp(Group* group, AlgalonEncounterState& state, bool teamFree, uint32 now)
@@ -503,16 +451,10 @@ void ElectFinishHelp(Group* group, AlgalonEncounterState& state, bool teamFree, 
 
 void ShareFinish(AlgalonEncounterState& state, AlgalonScanUnit const* finish)
 {
-    state.finishStar = finish ? finish->guid : ObjectGuid::Empty;
+    state.finishStar = GuidOf(finish);
     state.finisher = finish ? state.finisherLatch : ObjectGuid::Empty;
-    std::vector<ObjectGuid> leaving;
-    for (ObjectGuid const& guid : state.finishHelp)
-        if (!finish || !state.finishHelpLatch.count(guid))
-            leaving.push_back(guid);
-
-    for (ObjectGuid const& guid : leaving)
-        state.finishHelp.erase(guid);
-
+    DropFrom(state.finishHelp,
+             [&](ObjectGuid const& guid) { return !finish || !state.finishHelpLatch.count(guid); });
     if (finish)
         for (ObjectGuid const& guid : state.finishHelpLatch)
             state.finishHelp.insert(guid);
@@ -526,15 +468,11 @@ void DropFinish(AlgalonEncounterState& state)
     state.finishPaired = false;
 }
 
-void StopCastsAtLine(Player* bot, Group* group, AlgalonEncounterState const& state, char const* window)
+void StopCastsAtLine(Player* bot, Group* group, AlgalonEncounterState const& state, StarPick pick)
 {
     ObjectGuid const skull = group->GetTargetIcon(RtiTargetValue::skullIndex);
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : Bots(group))
     {
-        Player* member = ref->GetSource();
-        if (!IsBot(member))
-            continue;
-
         ObjectGuid const focus = StarFocusOf(state, member->GetGUID());
         for (CurrentSpellTypes const type : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL, CURRENT_AUTOREPEAT_SPELL})
         {
@@ -542,7 +480,7 @@ void StopCastsAtLine(Player* bot, Group* group, AlgalonEncounterState const& sta
             ObjectGuid const target = spell ? spell->m_targets.GetUnitTargetGUID() : ObjectGuid::Empty;
             AlgalonScanUnit const* scanned = target.IsEmpty() ? nullptr : FindScanned(state.stars, target);
             if (!scanned || !scanned->under ||
-                (target == focus && target == state.focusStar && std::strcmp(window, "under")))
+                (target == focus && target == state.focusStar && pick != StarPick::Under))
                 continue;
 
             bool const left = target != focus && target != skull;

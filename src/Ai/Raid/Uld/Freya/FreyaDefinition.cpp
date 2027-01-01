@@ -4,29 +4,27 @@
  * or (at your option) any later version.
  */
 
-#include "UldDefinitions.h"
-
-#include "AiObjectContext.h"
 #include "BossAuraActions.h"
 #include "BossAuraTriggers.h"
 #include "BossResistanceMultipliers.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
-#include "RaidTankDefensive.h"
-#include "Strategy.h"
-#include "FreyaActions.h"
-#include "UldEncounterGate.h"
-#include "FreyaCommon.h"
+#include "FreyaArmy.h"
+#include "FreyaBurn.h"
 #include "FreyaDefensives.h"
-#include "FreyaHazards.h"
+#include "FreyaDodges.h"
+#include "FreyaGuards.h"
+#include "FreyaHealing.h"
 #include "FreyaKite.h"
 #include "FreyaLashers.h"
-#include "FreyaMultipliers.h"
-#include "FreyaState.h"
-#include "FreyaTriggers.h"
-
-#include <cmath>
-#include <vector>
+#include "FreyaReach.h"
+#include "FreyaRoots.h"
+#include "FreyaSpores.h"
+#include "FreyaTanks.h"
+#include "FreyaTargets.h"
+#include "FreyaTremor.h"
+#include "RaidTankDefensive.h"
+#include "Strategy.h"
+#include "UldDefinitions.h"
+#include "UldEncounterGate.h"
 
 using namespace UldFreya;
 
@@ -35,250 +33,117 @@ namespace Role = RaidEncounterRules::Role;
 
 namespace
 {
-bool FreyaAlive(PlayerbotAI* botAI)
-{
-    Unit* freya = GetFreyaScan(botAI).Boss();
-    return freya && freya->IsAlive();
-}
-
-bool FreyaOwnsTargets(PlayerbotAI* botAI) { return botAI->GetState() == BOT_STATE_COMBAT && FreyaAlive(botAI); }
-
-bool FreyaTankOnLasher(PlayerbotAI* botAI)
-{
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    return target && target->GetEntry() == NPC_DETONATING_LASHER;
-}
-
-bool FreyaTargetIsGift(PlayerbotAI* botAI)
-{
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    return target && target->IsAlive() && target->GetEntry() == NPC_EONARS_GIFT;
-}
-
-bool FreyaTargetOnOtherTank(PlayerbotAI* botAI)
-{
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    Unit* victim = target ? target->GetVictim() : nullptr;
-    Player* holder = victim ? victim->ToPlayer() : nullptr;
-    return holder && holder != botAI->GetBot() && PlayerbotAI::IsTank(holder);
-}
-
-bool FreyaMeleeNearBomb(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    return !PlayerbotAI::IsTank(bot) &&
-           bot->FindNearestGameObject(GOBJECT_NATURE_BOMB, ULDUAR_FREYA_HAZARD_SEARCH_RADIUS) != nullptr;
-}
-
-bool FreyaMeleeApproachEndsIn(PlayerbotAI* botAI, bool behind,
-                              std::vector<EncounterHelpers::HazardCircle> const& keepOut)
-{
-    if (keepOut.empty())
-        return false;
-
-    Player* bot = botAI->GetBot();
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    if (!target)
-        return false;
-
-    float const reach = sPlayerbotAIConfig.MeleeDistance + bot->GetCombatReach() + target->GetCombatReach();
-    auto const endsIn = [&keepOut, target, reach](float angle)
-    {
-        float const x = target->GetPositionX() + reach * std::cos(angle);
-        float const y = target->GetPositionY() + reach * std::sin(angle);
-        for (auto const& [centre, radius] : keepOut)
-            if (centre.GetExactDist2d(x, y) < radius)
-                return true;
-
-        return false;
-    };
-
-    if (!behind)
-        return endsIn(target->GetAngle(bot));
-
-    float const flank = float(M_PI) * 3.0f / 5.0f;
-    return endsIn(target->GetOrientation() + flank) || endsIn(target->GetOrientation() - flank);
-}
-
-std::vector<EncounterHelpers::HazardCircle> FreyaLowLasherBlasts(PlayerbotAI* botAI)
-{
-    if (PlayerbotAI::IsTank(botAI->GetBot()))
-        return {};
-
-    FreyaWaveState state;
-    GatherFreyaWaveState(botAI, state);
-
-    std::vector<EncounterHelpers::HazardCircle> blasts;
-    for (Unit* lasher : state.detonatingLashers)
-        if (lasher->IsAlive() && lasher->GetHealthPct() < ULDUAR_FREYA_LASHER_BAIL_PCT &&
-            !IsFreyaLowLasherChasing(botAI->GetBot(), lasher))
-            blasts.emplace_back(lasher->GetPosition(), ULDUAR_FREYA_DETONATE_RADIUS + 1.0f);
-
-    return blasts;
-}
-
-std::vector<EncounterHelpers::HazardCircle> FreyaKitedSnaplasherReach(PlayerbotAI* botAI)
-{
-    Unit* snaplasher = GetFreyaSnaplasherToKite(botAI);
-    if (!snaplasher)
-        return {};
-
-    float const reach = GetFreyaSnaplasherKiteReach(snaplasher, botAI->GetBot(), ULDUAR_FREYA_SNAPLASHER_KITE_MARGIN);
-    return {{snaplasher->GetPosition(), reach}};
-}
-
-bool FreyaMeleeReachIntoBlast(PlayerbotAI* botAI)
-{
-    return FreyaMeleeApproachEndsIn(botAI, false, FreyaLowLasherBlasts(botAI));
-}
-
-bool FreyaMeleeBehindIntoBlast(PlayerbotAI* botAI)
-{
-    return FreyaMeleeApproachEndsIn(botAI, true, FreyaLowLasherBlasts(botAI));
-}
-
-bool FreyaMeleeReachIntoKite(PlayerbotAI* botAI)
-{
-    return FreyaMeleeApproachEndsIn(botAI, false, FreyaKitedSnaplasherReach(botAI));
-}
-
-bool FreyaMeleeBehindIntoKite(PlayerbotAI* botAI)
-{
-    return FreyaMeleeApproachEndsIn(botAI, true, FreyaKitedSnaplasherReach(botAI));
-}
-
-bool FreyaMeleeReachIntoBomb(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (PlayerbotAI::IsTank(bot))
-        return false;
-
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    if (!target)
-        return false;
-
-    float const reach = sPlayerbotAIConfig.MeleeDistance + bot->GetCombatReach() + target->GetCombatReach();
-    float const angle = target->GetAngle(bot);
-    Position const end(target->GetPositionX() + reach * std::cos(angle),
-                       target->GetPositionY() + reach * std::sin(angle), target->GetPositionZ(), 0.0f);
-
-    std::vector<Position> const bombs =
-        GetFreyaNatureBombPositions(bot, bot->GetExactDist2d(&end) + ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS);
-    for (Position const& bomb : bombs)
-        if (bomb.GetExactDist2d(&end) < ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS)
-            return true;
-
-    return FreyaWalkCrossesNatureBomb(bot->GetPosition(), end, bombs, ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS);
-}
-
 constexpr float ULDUAR_FREYA_CONSERVATORY_RADIUS = 256.0f;
 
-bool InConservatory(PlayerbotAI* botAI)
+bool InConservatory(Player* bot)
 {
-    return botAI->GetBot()->GetExactDist(ULDUAR_FREYA_TANK_ANCHOR) <= ULDUAR_FREYA_CONSERVATORY_RADIUS;
+    return bot->GetExactDist(ULDUAR_FREYA_TANK_ANCHOR) <= ULDUAR_FREYA_CONSERVATORY_RADIUS;
 }
 
 void DefineFreya(EncounterBuilder& e)
 {
-    e.Node<FreyaNearNatureBombTrigger, FreyaMoveAwayNatureBombAction>(ACTION_RAID + 4);
-
-    e.Node<FreyaTankNatureBombTrigger, FreyaTankNatureBombAction>(ACTION_RAID + 4);
-
-    e.Node<FreyaNaturesFuryBailTrigger, FreyaNaturesFuryBailAction>(ACTION_RAID + 4);
-    e.Node<FreyaStepOutOfSunbeamTrigger, FreyaStepOutOfSunbeamAction>(ACTION_RAID + 4);
-
-    e.Node<FreyaAddTankDefensiveTrigger, FreyaAddTankDefensiveAction>(ACTION_RAID + 4);
-    e.Node<FreyaAddTankExternalTrigger, FreyaAddTankExternalAction>(ACTION_RAID + 4);
-
-    e.Node<FreyaLasherAboutToBlowTrigger, FreyaLasherAboutToBlowAction>(ACTION_RAID + 3);
-    e.Node<FreyaKiteSnaplasherTrigger, FreyaKiteSnaplasherAction>(ACTION_RAID + 3);
-    e.Node<FreyaFrostNovaLashersTrigger, FreyaFrostNovaLashersAction>(ACTION_RAID + 2);
-    e.Node<FreyaTrapLashersTrigger, FreyaTrapLashersAction>(ACTION_RAID + 2);
-    e.Node<FreyaArmyWalkTrigger, FreyaArmyWalkAction>(ACTION_RAID + 2);
-    e.Node<FreyaSummonArmyTrigger, FreyaSummonArmyAction>(ACTION_RAID + 2);
-    e.Node<FreyaRangedCampTrigger, FreyaRangedCampAction>(ACTION_RAID);
-
-    e.Node<FreyaReachHeldPackTrigger, FreyaReachHeldPackAction>(ACTION_RAID + 1);
-    e.Node<FreyaReachGiftTrigger, FreyaReachGiftAction>(ACTION_RAID + 1);
-    e.Node<FreyaReachLasherTankTrigger, FreyaReachLasherTankAction>(ACTION_RAID + 1);
-
-    e.Node<FreyaMoveToHealingSporeTrigger, FreyaMoveToHealingSporeAction>(ACTION_RAID + 2);
-
-    e.Node<FreyaTankAddsTrigger, FreyaTankAddsAction>(ACTION_RAID + 1);
-
-    e.Node<FreyaTankHoldFreyaTrigger, FreyaTankHoldFreyaAction>(ACTION_RAID + 1);
-
-    e.Node<FreyaRedirectThreatTrigger, FreyaRedirectThreatAction>(ACTION_RAID + 1);
-    e.Node<FreyaSetDpsPriorityTrigger, FreyaSetDpsPriorityAction>(ACTION_RAID);
-    e.BetweenPulls(&InConservatory,
+    RaidRowBuilder rows(e);
+    rows.Node("freya near nature bomb", When(&NearNatureBomb), "freya move away nature bomb", Walk(&LeaveNatureBomb),
+              ACTION_RAID + 4);
+    rows.Node("freya tank nature bomb", When(&TankByNatureBomb), "freya tank nature bomb", Walk(&DragOffNatureBomb),
+              ACTION_RAID + 4);
+    rows.Node("freya nature fury bail", When(&FuryNearRaid), "freya nature fury bail", Walk(&CarryFuryAway),
+              ACTION_RAID + 4);
+    rows.Node("freya step out of sunbeam", When(&SunbeamToLeave), "freya step out of sunbeam",
+              Walk(&LeaveSunbeamTarget), ACTION_RAID + 4);
+    rows.Node("freya add tank defensive", When(&AddTankDefensive), "freya add tank defensive",
+              Do(&PressAddTankDefensive), ACTION_RAID + 4);
+    rows.Node("freya add tank external", When(&ExternalToGive), "freya add tank external", Do(&GiveExternal),
+              ACTION_RAID + 4);
+    rows.Node("freya lasher about to blow", When(&LasherAboutToBlow), "freya lasher about to blow",
+              Walk(&LeaveLasherBlast), ACTION_RAID + 3);
+    rows.Node("freya kite snaplasher", When(&InKiteRing), "freya kite snaplasher", Walk(&RunFromSnaplasher),
+              ACTION_RAID + 3);
+    rows.Node("freya frost nova lashers", When(&LashersToNova), "freya frost nova lashers",
+              Cast("frost nova", &LashersToNova), ACTION_RAID + 2);
+    rows.Node("freya trap lashers", When(&LashersToTrap), "freya trap lashers", Cast("frost trap", &LashersToTrap),
+              ACTION_RAID + 2);
+    rows.Node("freya army walk", When(&OffArmyCamp), "freya army walk", Walk(&WalkToArmyCamp), ACTION_RAID + 2);
+    rows.Node("freya summon army", When(&ArmyToCast), "freya summon army", Cast("army of the dead", &ArmyToCast),
+              ACTION_RAID + 2);
+    rows.Node("freya ranged camp", When(&OffRangedCamp), "freya ranged camp", Walk(&GatherAtCamp), ACTION_RAID);
+    rows.Node("freya reach held pack", When(&HeldPackOutOfReach), "freya reach held pack", Walk(&WalkToHeldPack),
+              ACTION_RAID + 1);
+    rows.Node("freya reach gift", When(&GiftPastLashers), "freya reach gift", Walk(&WalkToGift), ACTION_RAID + 1);
+    rows.Node("freya reach lasher tank", When(&TankOutOfHealReach), "freya reach lasher tank", Walk(&WalkToTank),
+              ACTION_RAID + 1);
+    rows.Node("freya move to healing spore trigger", When(&SporeWalkDue), "freya move to healing spore action",
+              Walk(&WalkToSpore), ACTION_RAID + 2);
+    rows.Node("freya tank adds", When(&HoldsAdds), "freya tank adds", HoldAdds(), ACTION_RAID + 1);
+    rows.Node("freya tank hold freya", When(&FreyaOffAnchor), "freya tank hold freya", Walk(&BringFreyaBack),
+              ACTION_RAID + 1);
+    rows.Node("freya redirect threat", When(&Redirects), "freya redirect threat", Do(&RedirectThreat),
+              ACTION_RAID + 1);
+    rows.Node("freya set dps priority", When(&PicksTargets), "freya set dps priority", Tank(&AttackPriority),
+              ACTION_RAID);
+    rows.Node("freya go round pools", When(&RoundPoolsDue), "freya go round pools", Walk(&GoRoundPools),
+              ACTION_MOVE - 1);
+    e.BetweenPulls(Rule<&InConservatory>,
                    [](EncounterBuilder& s)
                    {
                        s.Node(
-                           "freya nature resistance trigger",
-                           [](PlayerbotAI* botAI) -> Trigger*
+                           "freya nature resistance trigger", [](PlayerbotAI* botAI) -> Trigger*
                            { return new BossNatureResistanceTrigger(botAI, "freya"); },
-                           "freya nature resistance action",
-                           [](PlayerbotAI* botAI) -> Action*
-                           { return new BossNatureResistanceAction(botAI, "freya"); },
-                           ACTION_RAID);
+                           "freya nature resistance action", [](PlayerbotAI* botAI) -> Action*
+                           { return new BossNatureResistanceAction(botAI, "freya"); }, ACTION_RAID);
                        s.Node(
-                           "freya fire resistance trigger",
-                           [](PlayerbotAI* botAI) -> Trigger*
+                           "freya fire resistance trigger", [](PlayerbotAI* botAI) -> Trigger*
                            { return new BossFireResistanceTrigger(botAI, "freya"); },
-                           "freya fire resistance action",
-                           [](PlayerbotAI* botAI) -> Action*
-                           { return new BossFireResistanceAction(botAI, "freya"); },
-                           ACTION_RAID);
+                           "freya fire resistance action", [](PlayerbotAI* botAI) -> Action*
+                           { return new BossFireResistanceAction(botAI, "freya"); }, ACTION_RAID);
                    });
-
-    e.Node<FreyaFreeRootedAllyTrigger, FreyaFreeRootedAllyAction>(ACTION_RAID + 5);
-    e.BetweenPulls(&InConservatory,
+    rows.Node("freya free rooted ally", When(&AllyToFree), "freya free rooted ally", Do(&FreeAlly), ACTION_RAID + 5);
+    e.BetweenPulls(Rule<&InConservatory>,
                    [](EncounterBuilder& s)
                    {
-                       s.Node<FreyaBreakIronRootsTrigger, FreyaBreakIronRootsAction>(ACTION_RAID + 5);
-                       s.Node<FreyaDodgeUnstableSunBeamTrigger, FreyaDodgeUnstableSunBeamAction>(ACTION_RAID + 4);
+                       RaidRowBuilder between(s);
+                       between.Node("freya break iron roots", When(&Rooted), "freya break iron roots",
+                                    Tank(&BreakRoots), ACTION_RAID + 5);
+                       between.Node("freya dodge unstable sun beam", When(&InSunBeam),
+                                    "freya dodge unstable sun beam", Walk(&LeaveSunBeam), ACTION_RAID + 4);
                    });
-    e.Node<FreyaGroundTremorHoldCastTrigger, FreyaGroundTremorHoldCastAction>(ACTION_EMERGENCY + 2);
+    rows.Node("freya ground tremor hold cast", When(&CastingIntoTremor), "freya ground tremor hold cast",
+              Do(&StopCastForTremor), ACTION_EMERGENCY + 2);
 
-    e.OwnTargeting("freya disable automatic targeting", Role::Dps, FreyaOwnsTargets, Family::DpsAssist);
-    e.OwnTargeting("freya disable automatic targeting", Role::Tank, FreyaOwnsTargets, Family::TankAssist);
-
-    e.Multiplier<FreyaTrioSyncMultiplier>(Family::Melee | Family::Spell);
-
-    e.Multiplier<FreyaLasherFinishAoeMultiplier>(Family::AnyAction);
-
-    e.Multiplier<FreyaLasherTrapReserveMultiplier>(Family::Spell);
-    e.Multiplier<FreyaArmyRuneReserveMultiplier>(Family::Spell);
-
-    e.Block("freya avoid aoe hold", Role::Any, FreyaAlive, Family::AvoidAoe);
-
-    e.Block("freya gift dot hold", Role::Dps, FreyaTargetIsGift, Family::DebuffOnAttacker);
-
-    e.Block("freya lasher taunt reserve", Role::Tank, FreyaTankOnLasher, 0,
+    e.OwnTargeting("freya disable automatic targeting", Role::Dps, Rule<&OwnsTargets>, Family::DpsAssist);
+    e.OwnTargeting("freya disable automatic targeting", Role::Tank, Rule<&OwnsTargets>, Family::TankAssist);
+    e.Multiplier<RaidVeto>(Family::Melee | Family::Spell, "freya trio sync", &VetoTrioFinisher);
+    e.Multiplier<RaidVeto>(Family::AnyAction, "freya lasher finish aoe", &VetoAoeOnFinishingPack);
+    e.Multiplier<RaidVeto>(Family::Spell, "freya lasher trap reserve", &VetoExplosiveTrap);
+    e.Multiplier<RaidVeto>(Family::Spell, "freya army rune reserve", &VetoArmyRunes);
+    e.Block("freya avoid aoe hold", Role::Any, Rule<&FreyaUp>, Family::AvoidAoe);
+    e.Block("freya gift dot hold", Role::Dps, Rule<&TargetsGift>, Family::DebuffOnAttacker);
+    e.Block("freya lasher taunt reserve", Role::Tank, Rule<&TargetsLasher>, 0,
             {"hand of reckoning", "righteous defense", "taunt", "growl", "dark command", "death grip", "mocking blow"});
-
-    e.Block("freya area taunt hold", Role::Tank, FreyaAlive, 0, {"challenging shout", "challenging roar"});
-
-    e.Block("freya righteous defense hold", Role::Tank, FreyaTargetOnOtherTank, 0, {"righteous defense"});
-
-    e.Block("freya add tank defensive hold", Role::Tank, IsFreyaAddTankDefensiveHeld, 0, HeldTankDefensiveNames());
-
-    e.Multiplier<FreyaAddTankExternalHoldMultiplier>(Family::Spell);
-
-    e.Block("freya nature bomb melee guard", Role::Melee, FreyaMeleeNearBomb, 0, {"set behind"});
-    e.Block("freya nature bomb reach guard", Role::Melee, FreyaMeleeReachIntoBomb, Family::Charge, {"reach melee"});
-
-    e.Block("freya lasher blast reach guard", Role::Melee, FreyaMeleeReachIntoBlast, Family::Charge, {"reach melee"});
-    e.Block("freya lasher blast behind guard", Role::Melee, FreyaMeleeBehindIntoBlast, Family::SetBehind);
-
-    e.Block("freya snaplasher kite reach guard", Role::Melee, FreyaMeleeReachIntoKite, Family::Charge, {"reach melee"});
-    e.Block("freya snaplasher kite behind guard", Role::Melee, FreyaMeleeBehindIntoKite, Family::SetBehind);
-
-    e.Multiplier<FreyaGroundTremorCastGateMultiplier>(Family::Spell);
-    e.BetweenPulls(&InConservatory, [](EncounterBuilder& s)
+    e.Block("freya area taunt hold", Role::Tank, Rule<&FreyaUp>, 0, {"challenging shout", "challenging roar"});
+    e.Block("freya righteous defense hold", Role::Tank, Rule<&TargetOnOtherTank>, 0, {"righteous defense"});
+    e.Block("freya add tank defensive hold", Role::Tank, Rule<&AddTankSavesDefensives>, 0, HeldTankDefensiveNames());
+    e.Multiplier<RaidVeto>(Family::Spell, "freya add tank external hold", &VetoHeldExternal);
+    e.Block("freya nature bomb melee guard", Role::Melee, Rule<&MeleeNearBomb>, 0, {"set behind"});
+    e.Multiplier<RaidVeto>(Family::Reach | Family::ReachHeal | Family::Charge, "freya pool reach guard",
+                           &VetoReachThroughPool);
+    e.Block("freya sun beam behind guard", Role::Melee, Rule<&BehindEndsInBeam>, Family::SetBehind);
+    e.Block("freya spore cover behind guard", Role::Melee, Rule<&BehindLeavesCover>, Family::SetBehind);
+    e.Block("freya lasher blast reach guard", Role::Melee, Rule<&ReachEndsInBlast>, Family::Charge, {"reach melee"});
+    e.Block("freya lasher blast behind guard", Role::Melee, Rule<&BehindEndsInBlast>, Family::SetBehind);
+    e.Block("freya snaplasher kite reach guard", Role::Melee, Rule<&ReachEndsInKite>, Family::Charge, {"reach melee"});
+    e.Block("freya snaplasher kite behind guard", Role::Melee, Rule<&BehindEndsInKite>, Family::SetBehind);
+    e.Block("freya burn stand", Role::Melee, Rule<&StandsInBurn>, Family::SetBehind | Family::MoveOutOfEnemyContact);
+    e.Block("freya burn reach guard", Role::Melee, Rule<&HoldsBurnReach>, Family::Charge, {"reach melee"});
+    e.Block("freya burn tank stand", Role::Tank, Rule<&TanksBurn>, Family::TankFace);
+    e.Block("freya tank wait", Role::Tank, Rule<&WaitsForBoss>, Family::TankFace, {"reach melee"});
+    e.Block("freya melee spell walk hold", Role::Melee, [](PlayerbotAI*) { return true; }, 0, {"reach spell"});
+    rows.KeepStandingWalk("freya standing walk");
+    e.Multiplier<RaidVeto>(Family::Spell, "freya ground tremor cast gate", &VetoCastIntoTremor);
+    e.BetweenPulls(Rule<&InConservatory>, [](EncounterBuilder& s)
                    { s.Multiplier<BossNatureAspectHoldMultiplier>(Family::Spell, "freya"); });
 
-    e.Tick(TickFreya);
+    e.Tick(&TickFreya);
 }
 }
 

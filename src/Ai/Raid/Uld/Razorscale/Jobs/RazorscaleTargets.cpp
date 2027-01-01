@@ -5,90 +5,82 @@
  */
 
 #include "RazorscaleTargets.h"
-
+#include "AttackersValue.h"
+#include "Creature.h"
 #include "EncounterHelpers.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "RazorscaleCommon.h"
-#include "RtiTargetValue.h"
+#include "UldEncounterGate.h"
+#include <algorithm>
+#include <tuple>
 
 using namespace EncounterHelpers;
 
 namespace UldRazorscale
 {
-Unit* GetRazorscaleAddKillTarget(PlayerbotAI* botAI)
+namespace
 {
-    Unit* sentinel = nullptr;
-    Unit* watcher = nullptr;
-    Unit* guardian = nullptr;
+constexpr uint32 ADD_KILL_ORDER[] = {UNIT_DARK_RUNE_SENTINEL, UNIT_DARK_RUNE_WATCHER, UNIT_DARK_RUNE_GUARDIAN};
 
-    for (ObjectGuid const& guid : GetRazorscaleScan(botAI).PossibleTargets())
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
+auto AddRank(Unit* add) { return std::ranges::find(ADD_KILL_ORDER, add->GetEntry()) - ADD_KILL_ORDER; }
 
-        switch (unit->GetEntry())
+Unit* PickAdd(Player* bot)
+{
+    return Lowest(
+        CreaturesNear(bot),
+        [bot](Creature* add)
+        { return AddRank(add) < std::ssize(ADD_KILL_ORDER) && AttackersValue::IsPossibleTarget(add, bot); },
+        [](Creature* add)
         {
-            case RazorscaleBossHelper::UNIT_DARK_RUNE_SENTINEL:
-                if (!sentinel || unit->GetHealth() < sentinel->GetHealth())
-                    sentinel = unit;
-                break;
-            case RazorscaleBossHelper::UNIT_DARK_RUNE_WATCHER:
-                if (!watcher)
-                    watcher = unit;
-                break;
-            case RazorscaleBossHelper::UNIT_DARK_RUNE_GUARDIAN:
-                if (!guardian)
-                    guardian = unit;
-                break;
-            default:
-                break;
-        }
-    }
-
-    if (sentinel)
-        return sentinel;
-
-    return watcher ? watcher : guardian;
+            bool const isSentinel = add->GetEntry() == UNIT_DARK_RUNE_SENTINEL;
+            return std::make_tuple(AddRank(add), isSentinel ? add->GetHealth() : 0, add->GetGUID());
+        });
 }
 
-Unit* GetRazorscaleKillTarget(PlayerbotAI* botAI)
+Unit* AddToKill(Player* bot)
 {
-    Unit* boss = GetRazorscaleScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
+    return Once(ViewOf(bot).add, [bot] { return PickAdd(bot); });
+}
+
+Unit* PickTarget(Player* bot)
+{
+    Unit* boss = ViewOf(bot).boss;
+    Unit* target = boss && IsAirborne(boss) ? AddToKill(bot) : boss;
+    if (!target || !AttackersValue::IsValidTarget(target, bot))
         return nullptr;
 
-    if (boss->GetPositionZ() <= RazorscaleBossHelper::RAZORSCALE_FLYING_Z_THRESHOLD)
-        return boss;
-
-    return GetRazorscaleAddKillTarget(botAI);
+    Player* victim = HeldBy(target);
+    bool const loose = victim && !PlayerbotAI::IsTank(victim);
+    return loose || !PlayerbotAI::IsTank(bot) ? target : nullptr;
+}
 }
 
-bool IsRazorscaleKillTargetDue(PlayerbotAI* botAI, Player* bot)
+void AppendRazorscaleTargetExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 {
-    if (!IsMechanicTrackerBot(bot, ULDUAR_MAP_ID))
-        return false;
-
-    Unit* target = GetRazorscaleKillTarget(botAI);
-    if (!target)
-        return false;
-
-    Group* group = bot->GetGroup();
-    if (group && group->GetTargetIcon(RtiTargetValue::skullIndex) == target->GetGUID())
-        return false;
-
-    return true;
+    Unit* boss = BossStateGateLive(botAI, ULD_BOSS_RAZORSCALE) ? ViewOf(botAI->GetBot()).boss : nullptr;
+    if (boss && IsAirborne(boss))
+        exclusions.insert(boss->GetGUID());
 }
 
-bool IsRazorscalePetControlDue(PlayerbotAI* botAI, Player* bot)
+Unit* TargetToKill(Player* bot)
 {
-    Unit* boss = GetRazorscaleScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
+    return Once(ViewOf(bot).target, [bot] { return PickTarget(bot); });
+}
+
+bool HasTargetToKill(Player* bot) { return TargetToKill(bot) != nullptr; }
+
+bool HasPetToSend(Player* bot) { return ViewOf(bot).boss && bot->GetGuardianPet(); }
+
+bool SendPet(Player* bot)
+{
+    Unit* boss = ViewOf(bot).boss;
+    if (!boss)
         return false;
 
-    return bot->GetGuardianPet() != nullptr;
+    if (Unit* target = IsAirborne(boss) ? AddToKill(bot) : boss)
+        CommandPetAttack(AiOf(bot), target);
+    else
+        StopPet(AiOf(bot));
+
+    return false;
 }
 }

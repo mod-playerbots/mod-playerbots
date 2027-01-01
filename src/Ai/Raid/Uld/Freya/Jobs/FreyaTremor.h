@@ -9,13 +9,13 @@
 
 #include "FreyaCommon.h"
 
+class Spell;
+
 namespace UldFreya
 {
-bool IsFreyaGroundTremorCasting(Unit* boss);
-
-Unit* GetFreyaGroundTremorCaster(PlayerbotAI* botAI);
-
-bool IsFreyaGroundTremorHoldDue(PlayerbotAI* botAI, Player* bot);
+Spell* TremorOf(Player* bot);
+bool CastingIntoTremor(Player* bot);
+bool StopCastForTremor(Player* bot);
 }
 
 #endif

@@ -5,29 +5,22 @@
  */
 
 #include "IronAssemblyRebuff.h"
-
-#include "Group.h"
 #include "IronAssemblyState.h"
 #include "PaladinBlessingHelper.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
-
 #include <algorithm>
 #include <array>
-#include <optional>
-#include <string>
-#include <vector>
+#include <utility>
 
 namespace UldIronAssembly
 {
 namespace
 {
-struct IronAssemblyRaidBuff
+struct RaidBuff
 {
     uint8 playerClass;
     uint32 firstRank;
@@ -36,103 +29,83 @@ struct IronAssemblyRaidBuff
     bool paladinTanksOnly;
 };
 
-std::array<IronAssemblyRaidBuff, 3> const IRON_ASSEMBLY_RAID_BUFFS = {{
+constexpr RaidBuff RAID_BUFFS[] = {
     {CLASS_DRUID, 1126, "mark of the wild", "gift of the wild", false},
     {CLASS_PRIEST, 1243, "power word: fortitude", "prayer of fortitude", false},
     {CLASS_MAGE, 1459, "arcane intellect", "arcane brilliance", true},
-}};
+};
 
-IronAssemblyRaidBuff const* IronAssemblyRaidBuffOf(uint8 playerClass)
+struct Rebuff
 {
-    for (IronAssemblyRaidBuff const& buff : IRON_ASSEMBLY_RAID_BUFFS)
-    {
-        if (buff.playerClass == playerClass)
-            return &buff;
-    }
+    Player* tank = nullptr;
+    uint32 spellId = 0;
+};
 
-    return nullptr;
+RaidBuff const* RaidBuffOf(Player* bot)
+{
+    RaidBuff const* buff = std::ranges::find(RAID_BUFFS, bot->getClass(), &RaidBuff::playerClass);
+    return buff != std::end(RAID_BUFFS) ? buff : nullptr;
 }
 
-bool IronAssemblyRebuffsFirst(Player* lhs, Player* rhs)
-{
-    auto const order = [](Player* member)
-    { return PlayerbotAI::IsTank(member) ? 2 : (PlayerbotAI::IsHeal(member) ? 1 : 0); };
+bool Rebuffs(Player* bot) { return bot->getClass() == CLASS_PALADIN || RaidBuffOf(bot); }
 
-    int const left = order(lhs);
-    int const right = order(rhs);
-    return left != right ? left < right : lhs->GetGUID() < rhs->GetGUID();
+std::pair<int, uint64> RebuffOrder(Player* member)
+{
+    return {PlayerbotAI::IsTank(member) ? 2 : PlayerbotAI::IsHeal(member) ? 1 : 0, member->GetGUID().GetRawValue()};
 }
 
-uint32 IronAssemblyHighestKnownRank(Player* member, uint32 firstRank)
+uint32 HighestKnownRank(Player* member, uint32 firstRank)
 {
     uint32 known = 0;
     for (uint32 rank = firstRank; rank; rank = sSpellMgr->GetNextSpellInChain(rank))
-    {
         if (member->HasSpell(rank))
             known = rank;
-    }
 
     return known;
 }
 
-bool IronAssemblyRebuffCaster(Player* member, uint32 instanceId)
-{
-    return IronAssemblyMemberCounts(member, instanceId) && GET_PLAYERBOT_AI(member) && IronAssemblyBotInHall(member);
-}
-
-bool IronAssemblyCanRebuff(Player* member, Player* tank, uint32 spellId)
+bool CanRebuff(Player* member, Player* tank, uint32 spellId)
 {
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    return info && !member->GetSpellHistory()->HasCooldown(spellId) &&
+    return info && member->IsAlive() && AiOf(member) && InHall(member) &&
+           !member->GetSpellHistory()->HasCooldown(spellId) &&
            static_cast<int32>(member->GetPower(POWER_MANA)) >= info->CalcPowerCost(member, info->GetSchoolMask()) &&
            member->IsWithinDistInMap(tank, ULDUAR_IRON_ASSEMBLY_REBUFF_REACH) && member->IsWithinLOSInMap(tank);
 }
 
-void GatherIronAssemblyRevivedTanks(Player* bot, Group* group, std::vector<Player*>& revived)
+std::vector<Player*> RevivedTanks(Player* bot)
 {
+    std::vector<Player*> revived;
     IronAssemblyEncounterState const* state = IronAssemblyStateOf(bot);
     if (!state)
-        return;
+        return revived;
 
     uint32 const now = std::max<uint32>(getMSTime(), 1);
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : Raid(bot))
     {
-        Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != ULDUAR_MAP_ID || member->GetInstanceId() != bot->GetInstanceId())
-            continue;
-
         auto const up = state->tankUpAtMs.find(member->GetGUID());
-        if (!member->IsAlive() || up == state->tankUpAtMs.end() || !PlayerbotAI::IsTank(member))
-            continue;
-
-        uint32 const upAt = up->second ? up->second : now;
-        if (getMSTimeDiff(upAt, now) < ULDUAR_IRON_ASSEMBLY_REBUFF_WINDOW_MS && IronAssemblyBotInHall(member))
+        if (up != state->tankUpAtMs.end() && PlayerbotAI::IsTank(member) && InHall(member) &&
+            getMSTimeDiff(up->second ? up->second : now, now) < ULDUAR_IRON_ASSEMBLY_REBUFF_WINDOW_MS)
             revived.push_back(member);
     }
+
+    return revived;
 }
 
-bool DeriveIronAssemblyBlessing(Player* bot, Group* group, std::vector<Player*> const& revived,
-                                IronAssemblyTankRebuff& duty)
+Rebuff FindBlessing(Player* bot, std::vector<Player*> const& revived)
 {
     using namespace ai::blessing;
 
-    std::vector<Player*> paladins;
-    bool renewedHope = false;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != ULDUAR_MAP_ID || member->GetInstanceId() != bot->GetInstanceId())
-            continue;
-
-        if (member->getClass() == CLASS_PRIEST &&
-            (member->HasAura(SPELL_RENEWED_HOPE_R1) || member->HasAura(SPELL_RENEWED_HOPE_R2)))
-            renewedHope = true;
-
-        if (member->getClass() == CLASS_PALADIN && GET_PLAYERBOT_AI(member))
-            paladins.push_back(member);
-    }
-
-    std::sort(paladins.begin(), paladins.end(), IronAssemblyRebuffsFirst);
+    std::vector<Player*> paladins = Here(bot);
+    bool const renewedHope = std::ranges::any_of(paladins,
+                                                 [](Player* member)
+                                                 {
+                                                     return member->getClass() == CLASS_PRIEST &&
+                                                            HasEither(member, SPELL_RENEWED_HOPE_R1,
+                                                                      SPELL_RENEWED_HOPE_R2);
+                                                 });
+    std::erase_if(paladins, [](Player* member) { return member->getClass() != CLASS_PALADIN || !AiOf(member); });
+    std::ranges::sort(paladins, {}, &RebuffOrder);
 
     for (Player* tank : revived)
     {
@@ -146,10 +119,7 @@ bool DeriveIronAssemblyBlessing(Player* bot, Group* group, std::vector<Player*> 
                 continue;
 
             present[category] = true;
-            ObjectGuid const caster = aura->GetCasterGUID();
-            free.erase(std::remove_if(free.begin(), free.end(),
-                                      [&caster](Player* paladin) { return paladin->GetGUID() == caster; }),
-                       free.end());
+            std::erase_if(free, [aura](Player* paladin) { return paladin->GetGUID() == aura->GetCasterGUID(); });
         }
 
         RoleProfile const role = ResolveRoleProfile(tank);
@@ -159,125 +129,100 @@ bool DeriveIronAssemblyBlessing(Player* bot, Group* group, std::vector<Player*> 
             if (category == BASE_NONE || wanted == paladins.size())
                 break;
 
-            if (renewedHope && category == BASE_SANCTUARY && role != ROLE_PALADIN_TANK)
-                continue;
-
-            if (std::none_of(paladins.begin(), paladins.end(), [category](Player* paladin)
-                             { return HighestKnownBlessingRank(paladin, category, false).has_value(); }))
+            auto const knows = [category](Player* paladin)
+            { return HighestKnownBlessingRank(paladin, category, false).has_value(); };
+            if ((renewedHope && category == BASE_SANCTUARY && role != ROLE_PALADIN_TANK) ||
+                std::ranges::none_of(paladins, knows))
                 continue;
 
             ++wanted;
             if (present[category])
                 continue;
 
-            for (auto paladin = free.begin(); paladin != free.end(); ++paladin)
-            {
-                std::optional<uint32> const spell = HighestKnownBlessingRank(*paladin, category, false);
-                if (!spell || !IronAssemblyRebuffCaster(*paladin, bot->GetInstanceId()) ||
-                    !IronAssemblyCanRebuff(*paladin, tank, *spell))
-                    continue;
+            auto const caster = std::ranges::find_if(
+                free, [&](Player* paladin)
+                { return CanRebuff(paladin, tank, HighestKnownBlessingRank(paladin, category, false).value_or(0)); });
+            if (caster == free.end())
+                continue;
 
-                if (*paladin == bot)
-                {
-                    duty.tank = tank;
-                    duty.spellId = *spell;
-                    return true;
-                }
+            if (*caster == bot)
+                return {tank, *HighestKnownBlessingRank(bot, category, false)};
 
-                free.erase(paladin);
-                break;
-            }
+            free.erase(caster);
         }
     }
 
-    return false;
-}
+    return {};
 }
 
-void UpdateIronAssemblyTankRises(IronAssemblyEncounterState& state, Player* bot)
+Rebuff FindRaidBuff(Player* bot, std::vector<Player*> const& revived)
 {
-    Group* group = bot->GetGroup();
-    if (!group || (bot->getClass() != CLASS_PALADIN && !IronAssemblyRaidBuffOf(bot->getClass())))
-        return;
-
-    uint32 const now = std::max<uint32>(getMSTime(), 1);
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != ULDUAR_MAP_ID || member->GetInstanceId() != bot->GetInstanceId())
-            continue;
-
-        auto const up = state.tankUpAtMs.find(member->GetGUID());
-        if ((member->IsAlive() && up == state.tankUpAtMs.end()) || !PlayerbotAI::IsTank(member))
-            continue;
-
-        if (!member->IsAlive())
-        {
-            state.tankUpAtMs[member->GetGUID()] = 0;
-            continue;
-        }
-
-        if (!up->second)
-            up->second = now;
-    }
-}
-
-static bool DeriveIronAssemblyTankRebuff(PlayerbotAI* botAI, Player* bot, IronAssemblyTankRebuff& duty)
-{
-    std::vector<Player*> revived;
-    Group* group = bot->GetGroup();
-    if (group)
-        GatherIronAssemblyRevivedTanks(bot, group, revived);
-
-    if (revived.empty())
-        return false;
-
-    if (bot->getClass() == CLASS_PALADIN)
-        return DeriveIronAssemblyBlessing(bot, group, revived, duty);
-
-    IronAssemblyRaidBuff const* buff = IronAssemblyRaidBuffOf(bot->getClass());
+    PlayerbotAI* botAI = AiOf(bot);
+    RaidBuff const* buff = RaidBuffOf(bot);
     for (Player* tank : revived)
     {
         if ((buff->paladinTanksOnly && tank->getClass() != CLASS_PALADIN) || botAI->HasAura(buff->single, tank) ||
             botAI->HasAura(buff->group, tank))
             continue;
 
-        Player* caster = nullptr;
-        uint32 casterSpell = 0;
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (!member || member->getClass() != buff->playerClass || PlayerbotAI::IsTank(member) ||
-                !IronAssemblyRebuffCaster(member, bot->GetInstanceId()) ||
-                (caster && !IronAssemblyRebuffsFirst(member, caster)))
-                continue;
-
-            uint32 const spell = IronAssemblyHighestKnownRank(member, buff->firstRank);
-            if (spell && IronAssemblyCanRebuff(member, tank, spell))
+        Player* caster = Lowest(
+            Raid(bot),
+            [&](Player* member)
             {
-                caster = member;
-                casterSpell = spell;
-            }
-        }
-
+                return member->getClass() == buff->playerClass && !PlayerbotAI::IsTank(member) &&
+                       CanRebuff(member, tank, HighestKnownRank(member, buff->firstRank));
+            },
+            &RebuffOrder);
         if (caster == bot)
-        {
-            duty.tank = tank;
-            duty.spellId = casterSpell;
-            return true;
-        }
+            return {tank, HighestKnownRank(bot, buff->firstRank)};
     }
 
-    return false;
+    return {};
 }
 
-bool IronAssemblyTankRebuffDuty(PlayerbotAI* botAI, Player* bot, IronAssemblyTankRebuff& duty)
+Rebuff NextRebuff(Player* bot)
 {
-    duty = IronAssemblyTankRebuff();
-    if (!botAI || !bot || (bot->getClass() != CLASS_PALADIN && !IronAssemblyRaidBuffOf(bot->getClass())) ||
-        !IronAssemblyFormationActive(botAI))
+    if (!Rebuffs(bot) || !ViewOf(bot).active)
+        return {};
+
+    std::vector<Player*> const revived = RevivedTanks(bot);
+    if (revived.empty())
+        return {};
+
+    Rebuff const rebuff = bot->getClass() == CLASS_PALADIN ? FindBlessing(bot, revived) : FindRaidBuff(bot, revived);
+    return rebuff.spellId && AiOf(bot)->CanCastSpell(rebuff.spellId, rebuff.tank) ? rebuff : Rebuff();
+}
+}
+
+void UpdateTankRises(IronAssemblyEncounterState& state, Player* bot)
+{
+    if (!Rebuffs(bot))
+        return;
+
+    for (Player* member : Here(bot))
+    {
+        auto const up = state.tankUpAtMs.find(member->GetGUID());
+        bool const alive = member->IsAlive();
+        if ((alive && (up == state.tankUpAtMs.end() || up->second)) || !PlayerbotAI::IsTank(member))
+            continue;
+
+        state.tankUpAtMs[member->GetGUID()] = alive ? std::max<uint32>(getMSTime(), 1) : 0;
+    }
+}
+
+bool RebuffDue(Player* bot) { return NextRebuff(bot).spellId; }
+
+bool RebuffTank(Player* bot)
+{
+    Rebuff const rebuff = NextRebuff(bot);
+    if (!rebuff.spellId)
         return false;
 
-    return DeriveIronAssemblyTankRebuff(botAI, bot, duty) && botAI->CanCastSpell(duty.spellId, duty.tank);
+    PlayerbotAI* botAI = AiOf(bot);
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(rebuff.spellId);
+    if (info && info->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK)
+        botAI->RemoveShapeshift();
+
+    return botAI->CastSpell(rebuff.spellId, rebuff.tank);
 }
 }

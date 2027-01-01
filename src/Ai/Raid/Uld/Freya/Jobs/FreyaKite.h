@@ -7,15 +7,14 @@
 #ifndef PLAYERBOTS_ULDFREYAKITE_H
 #define PLAYERBOTS_ULDFREYAKITE_H
 
-#include "FreyaCommon.h"
+#include "FreyaHazards.h"
 
 namespace UldFreya
 {
-Unit* GetFreyaSnaplasherToKite(PlayerbotAI* botAI);
-
-float GetFreyaSnaplasherKiteReach(Unit* snaplasher, Player* bot, float margin);
-
-bool IsFreyaKiteDue(PlayerbotAI* botAI, Player* bot);
+Unit* KitedSnaplasher(Player* bot);
+Hazards KiteRing(Player* bot, float margin = ULDUAR_FREYA_SNAPLASHER_KITE_MARGIN);
+bool InKiteRing(Player* bot);
+bool RunFromSnaplasher(RaidWalkAction& walk, Player* bot);
 }
 
 #endif

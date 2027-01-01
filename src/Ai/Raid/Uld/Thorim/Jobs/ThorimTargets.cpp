@@ -5,15 +5,8 @@
  */
 
 #include "ThorimTargets.h"
-
-#include <algorithm>
-#include <array>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "AttackersValue.h"
+#include "Creature.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
 #include "ThorimBalcony.h"
@@ -21,302 +14,299 @@
 #include "ThorimSquads.h"
 #include "ThorimStands.h"
 #include "ThorimState.h"
+#include <algorithm>
+#include <array>
 
 namespace UldThorim
 {
-void GatherThorimEncounterTargets(PlayerbotAI* botAI, ThorimEncounterTargets& out)
+namespace
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot)
-        return;
+enum class Tier : uint8
+{
+    None,
+    Acolyte,
+    Evoker,
+    Champion,
+    Warbringer,
+    Commoner,
+    Guard,
+    Trash,
+    Colossus,
+    RuneGiant
+};
 
-    GuidVector const& units = botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get();
-    for (ObjectGuid const& guid : units)
+Position const ADDS_CENTRE(2155.0f, -329.0f, 419.0f);
+constexpr float ADDS_RADIUS = 150.0f;
+
+std::vector<uint32> const ADDS = {NPC_DARK_RUNE_ACOLYTE_I,
+                                  NPC_DARK_RUNE_ACOLYTE_G,
+                                  NPC_DARK_RUNE_EVOKER,
+                                  NPC_DARK_RUNE_CHAMPION,
+                                  NPC_DARK_RUNE_WARBRINGER,
+                                  NPC_DARK_RUNE_COMMONER,
+                                  NPC_IRON_RING_GUARD,
+                                  NPC_IRON_HONOR_GUARD,
+                                  NPC_RUNIC_COLOSSUS,
+                                  NPC_ANCIENT_RUNE_GIANT,
+                                  NPC_JORMUNGAR_BEHEMOT,
+                                  NPC_CAPTURED_MERCENARY_SOLDIER_ALLY,
+                                  NPC_CAPTURED_MERCENARY_SOLDIER_HORDE,
+                                  NPC_CAPTURED_MERCENARY_CAPTAIN_ALLY,
+                                  NPC_CAPTURED_MERCENARY_CAPTAIN_HORDE};
+std::vector<uint32> const BLIZZARDS = {NPC_SIF_BLIZZARD};
+
+std::vector<uint32> AddsAndBlizzards()
+{
+    std::vector<uint32> entries = ADDS;
+    entries.insert(entries.end(), BLIZZARDS.begin(), BLIZZARDS.end());
+    return entries;
+}
+
+RaidCreatureList inRoom(ADDS_CENTRE, ADDS_RADIUS, AddsAndBlizzards());
+
+constexpr std::array GAUNTLET_TIERS = {Tier::Acolyte, Tier::Guard, Tier::Trash};
+constexpr std::array MELEE_TIERS = {Tier::Acolyte, Tier::Champion, Tier::Warbringer,
+                                    Tier::Evoker,  Tier::Commoner, Tier::Trash};
+constexpr std::array RANGED_TIERS = {Tier::Acolyte,    Tier::Evoker,   Tier::Champion,
+                                     Tier::Warbringer, Tier::Commoner, Tier::Trash};
+
+Tier TierOf(Unit const* mob)
+{
+    switch (mob->GetEntry())
     {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive() || !unit->IsHostileTo(bot))
-            continue;
-
-        if (bot->GetDistance(unit) > ULDUAR_THORIM_DPS_TARGET_RANGE)
-            continue;
-
-        switch (unit->GetEntry())
-        {
-            case NPC_DARK_RUNE_ACOLYTE_I:
-            case NPC_DARK_RUNE_ACOLYTE_G:
-                out.acolytes.push_back(unit);
-                break;
-            case NPC_DARK_RUNE_EVOKER:
-                out.evokers.push_back(unit);
-                break;
-            case NPC_DARK_RUNE_CHAMPION:
-                out.champions.push_back(unit);
-                break;
-            case NPC_DARK_RUNE_WARBRINGER:
-                out.warbringers.push_back(unit);
-                break;
-            case NPC_DARK_RUNE_COMMONER:
-                out.commoners.push_back(unit);
-                break;
-            case NPC_IRON_RING_GUARD:
-            case NPC_IRON_HONOR_GUARD:
-                out.guards.push_back(unit);
-                break;
-            case NPC_CAPTURED_MERCENARY_SOLDIER_ALLY:
-            case NPC_CAPTURED_MERCENARY_SOLDIER_HORDE:
-            case NPC_CAPTURED_MERCENARY_CAPTAIN_ALLY:
-            case NPC_CAPTURED_MERCENARY_CAPTAIN_HORDE:
-            case NPC_JORMUNGAR_BEHEMOT:
-                out.trash.push_back(unit);
-                break;
-            case NPC_RUNIC_COLOSSUS:
-                out.colossus = unit;
-                break;
-            case NPC_ANCIENT_RUNE_GIANT:
-                out.runeGiant = unit;
-                break;
-            default:
-                break;
-        }
+        case NPC_DARK_RUNE_ACOLYTE_I:
+        case NPC_DARK_RUNE_ACOLYTE_G:
+            return Tier::Acolyte;
+        case NPC_DARK_RUNE_EVOKER:
+            return Tier::Evoker;
+        case NPC_DARK_RUNE_CHAMPION:
+            return Tier::Champion;
+        case NPC_DARK_RUNE_WARBRINGER:
+            return Tier::Warbringer;
+        case NPC_DARK_RUNE_COMMONER:
+            return Tier::Commoner;
+        case NPC_IRON_RING_GUARD:
+        case NPC_IRON_HONOR_GUARD:
+            return Tier::Guard;
+        case NPC_RUNIC_COLOSSUS:
+            return Tier::Colossus;
+        case NPC_ANCIENT_RUNE_GIANT:
+            return Tier::RuneGiant;
+        default:
+            return IsThorimStartPackMob(mob) ? Tier::Trash : Tier::None;
     }
 }
 
-bool ThorimDpsTargetAllowed(PlayerbotAI* botAI, Unit* target)
+std::vector<Unit*> AddsNear(Player* bot)
 {
-    if (!target || !target->IsAlive())
+    std::vector<Unit*> mobs;
+    for (Creature* add : inRoom.All(bot, ADDS))
+        if (bot->GetDistance(add) <= ULDUAR_THORIM_DPS_TARGET_RANGE)
+            mobs.push_back(add);
+
+    return mobs;
+}
+
+bool Attackable(Player* bot, Unit* mob) { return mob->IsHostileTo(bot) && AttackersValue::IsPossibleTarget(mob, bot); }
+
+template <class Fits>
+Unit* PickAmong(Player* bot, std::vector<Unit*> const& mobs, Unit* current, Position const& pivot, Fits const& fits)
+{
+    bool const held = std::ranges::find(mobs, current) != mobs.end() && fits(current) && Attackable(bot, current);
+    Unit* picked = held ? current : nullptr;
+    for (Unit* mob : mobs)
+        if (mob != current && fits(mob) &&
+            (!picked || mob->GetExactDist2d(pivot) + ULDUAR_THORIM_TARGET_SWITCH_MARGIN <
+                            picked->GetExactDist2d(pivot)) &&
+            Attackable(bot, mob))
+            picked = mob;
+
+    return picked;
+}
+
+bool PackLeftToOthers(Player* bot, Unit const* mob)
+{
+    return !mob->IsInCombat() && IsThorimCorridorMob(mob) && !ThorimMayOpenPack(bot, mob);
+}
+
+bool TargetAllowed(Player* bot, Unit* target)
+{
+    if (!target->IsAlive())
         return false;
 
-    Unit* boss = GetThorim(botAI);
-    if (!boss || boss->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
+    Unit* boss = GetThorim(bot);
+    if (!boss || !ThorimAloft(boss))
         return true;
 
     if (target == boss)
-        return ThorimBalconyHitAllowed(botAI, botAI->GetBot());
+        return ThorimBalconyHitAllowed(bot);
 
-    return target->GetEntry() != NPC_SIF;
+    return target->GetEntry() != NPC_SIF && !(PlayerbotAI::IsDps(bot) && PackLeftToOthers(bot, target));
 }
 
-namespace
+Unit* GauntletPick(Player* bot, Unit* boss, Unit* current, std::vector<Unit*> const& mobs)
 {
+    if (Unit* colossus = ThorimGauntletColossusHeld(bot))
+        return colossus;
 
-Unit* SelectThorimTierTarget(Unit* currentTarget, std::vector<Unit*> const& candidates, Position const& pivot)
-{
-    Unit* selected = nullptr;
-    for (Unit* candidate : candidates)
-        if (candidate && candidate == currentTarget)
-        {
-            selected = candidate;
-            break;
-        }
+    if (Unit* giant = ThorimGauntletGiantHeld(bot))
+        return giant;
 
-    for (Unit* candidate : candidates)
-    {
-        if (!candidate || candidate == selected)
-            continue;
+    bool const fighting = std::ranges::any_of(
+        mobs, [bot](Unit* mob) { return IsThorimGauntletMob(mob) && mob->IsInCombat() && Attackable(bot, mob); });
+    auto const open = [bot, fighting](Unit* mob)
+    { return (!fighting || !IsThorimGauntletMob(mob) || mob->IsInCombat()) && !PackLeftToOthers(bot, mob); };
 
-        if (!selected)
-        {
-            selected = candidate;
-            continue;
-        }
+    for (Tier const tier : GAUNTLET_TIERS)
+        if (Unit* pick = PickAmong(bot, mobs, current, *bot,
+                                   [tier, &open](Unit* mob) { return TierOf(mob) == tier && open(mob); }))
+            return pick;
 
-        float const held = selected->GetExactDist2d(pivot.GetPositionX(), pivot.GetPositionY());
-        float const offered = candidate->GetExactDist2d(pivot.GetPositionX(), pivot.GetPositionY());
-        if (offered + ULDUAR_THORIM_TARGET_SWITCH_MARGIN < held)
-            selected = candidate;
-    }
+    for (Unit* mob : mobs)
+        if (mob->GetEntry() == NPC_RUNIC_COLOSSUS && open(mob) && Attackable(bot, mob) &&
+            (mob->IsInCombat() || ThorimGauntletColossusPull(bot) == mob))
+            return mob;
 
-    return selected;
+    for (Unit* mob : mobs)
+        if (mob->GetEntry() == NPC_ANCIENT_RUNE_GIANT && open(mob) && Attackable(bot, mob))
+            return mob;
+
+    return ThorimBalconyHitAllowed(bot) ? boss : nullptr;
 }
 
-Unit* NoteThorimDpsTarget(Player* bot, Unit* target)
+Unit* ArenaPick(Player* bot, Unit* current, std::vector<Unit*> const& mobs)
 {
-    ThorimNoteDpsTarget(bot, target ? target->GetGUID() : ObjectGuid::Empty);
-    return target;
-}
-
-void DropIdleGauntletMobsWhileFighting(ThorimEncounterTargets& targets)
-{
-    auto const engaged = [](Unit* unit) { return unit && IsThorimGauntletMob(unit) && unit->IsInCombat(); };
-    bool const fighting = std::any_of(targets.acolytes.begin(), targets.acolytes.end(), engaged) ||
-                          std::any_of(targets.guards.begin(), targets.guards.end(), engaged) ||
-                          engaged(targets.colossus) || engaged(targets.runeGiant);
-    if (!fighting)
-        return;
-
-    auto const idle = [](Unit* unit) { return unit && IsThorimGauntletMob(unit) && !unit->IsInCombat(); };
-    std::erase_if(targets.acolytes, idle);
-    std::erase_if(targets.guards, idle);
-    if (idle(targets.colossus))
-        targets.colossus = nullptr;
-    if (idle(targets.runeGiant))
-        targets.runeGiant = nullptr;
-}
-
-}
-
-Unit* GetThorimDpsTarget(PlayerbotAI* botAI, Player* bot, Unit* currentTarget)
-{
-    if (!botAI || !bot || !NearThorimEncounter(bot))
-        return nullptr;
-
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsAlive() || !boss->IsHostileTo(bot))
-        return nullptr;
-
-    if (boss->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
-    {
-        if (GetThorimPhase2Role(botAI, bot) == ThorimPhase2Role::Ranged)
-        {
-            ThorimEncounterTargets leftovers;
-            GatherThorimEncounterTargets(botAI, leftovers);
-
-            std::vector<Unit*> inside;
-            for (Unit* candidate : leftovers.evokers)
-                if (ThorimInArenaBox(candidate))
-                    inside.push_back(candidate);
-
-            if (Unit* pick = SelectThorimTierTarget(currentTarget, inside, ULDUAR_THORIM_NEAR_ARENA_CENTER))
-                return NoteThorimDpsTarget(bot, pick);
-        }
-
-        return NoteThorimDpsTarget(bot, boss);
-    }
-
-    ThorimEncounterTargets targets;
-    GatherThorimEncounterTargets(botAI, targets);
-
-    if (GetThorimSquad(botAI, bot) == ThorimSquad::Gauntlet)
-    {
-        if (Unit* giant = ThorimGauntletGiantHeld(botAI, bot))
-            return NoteThorimDpsTarget(bot, giant);
-
-        DropIdleGauntletMobsWhileFighting(targets);
-
-        std::vector<std::vector<Unit*> const*> const tiers = {&targets.acolytes, &targets.guards,
-                                                              &targets.trash};
-        for (auto const* tier : tiers)
-            if (Unit* pick = SelectThorimTierTarget(currentTarget, *tier, *bot))
-                return NoteThorimDpsTarget(bot, pick);
-
-        if (targets.colossus &&
-            (targets.colossus->IsInCombat() || ThorimGauntletColossusPull(botAI, bot) == targets.colossus))
-            return NoteThorimDpsTarget(bot, targets.colossus);
-
-        if (targets.runeGiant)
-            return NoteThorimDpsTarget(bot, targets.runeGiant);
-
-        if (ThorimBalconyHitAllowed(botAI, bot))
-            return NoteThorimDpsTarget(bot, boss);
-
-        return NoteThorimDpsTarget(bot, nullptr);
-    }
-
-    bool const melee = PlayerbotAI::IsMelee(bot);
-    using TierOrder = std::array<std::vector<Unit*> const*, 6>;
-    TierOrder const meleeTiers = {&targets.acolytes, &targets.champions, &targets.warbringers,
-                                  &targets.evokers, &targets.commoners, &targets.trash};
-    TierOrder const rangedTiers = {&targets.acolytes, &targets.evokers, &targets.champions,
-                                   &targets.warbringers, &targets.commoners, &targets.trash};
-    TierOrder const& tiers = melee ? meleeTiers : rangedTiers;
-
+    bool const melee = !PartOf(bot).ranged;
     Position const& pivot = melee ? static_cast<Position const&>(*bot) : ULDUAR_THORIM_NEAR_ARENA_CENTER;
-
-    for (int pass = 0; pass < (melee ? 2 : 1); ++pass)
-    {
-        bool const limitReach = melee && pass == 0;
-
-        for (auto const* tier : tiers)
+    for (bool const inReach : {true, false})
+        for (Tier const tier : melee ? MELEE_TIERS : RANGED_TIERS)
         {
-            std::vector<Unit*> inside;
-            for (Unit* candidate : *tier)
+            auto const fits = [&](Unit* mob)
             {
-                if (!ThorimInArenaBox(candidate))
-                    continue;
-
-                if (limitReach && bot->GetExactDist2d(candidate) > ULDUAR_THORIM_MELEE_TARGET_REACH)
-                    continue;
-
-                inside.push_back(candidate);
-            }
-
-            if (Unit* pick = SelectThorimTierTarget(currentTarget, inside, pivot))
-                return NoteThorimDpsTarget(bot, pick);
+                return TierOf(mob) == tier &&
+                       (!inReach || bot->GetExactDist2d(mob) <= ULDUAR_THORIM_MELEE_TARGET_REACH);
+            };
+            if (Unit* pick = melee || !inReach ? PickAmong(bot, mobs, current, pivot, fits) : nullptr)
+                return pick;
         }
-    }
 
-    return NoteThorimDpsTarget(bot, nullptr);
+    return nullptr;
 }
 
-bool ThorimHasDpsTarget(PlayerbotAI* botAI, Player* bot)
+Unit* PickTarget(Player* bot, Unit* boss, Unit* current)
 {
-    if (!botAI || !bot || !NearThorimEncounter(bot))
-        return false;
+    bool const aloft = ThorimAloft(boss);
+    if (!aloft && GetThorimPhase2Role(bot) != ThorimPhase2Role::Ranged)
+        return boss;
 
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsAlive())
-        return false;
+    std::vector<Unit*> mobs = AddsNear(bot);
+    if (aloft && GetThorimSquad(bot) == ThorimSquad::Gauntlet)
+        return GauntletPick(bot, boss, current, mobs);
 
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!state)
-        return false;
+    std::erase_if(mobs, [](Unit* mob) { return !ThorimInArenaBox(mob); });
+    if (aloft)
+        return ArenaPick(bot, current, mobs);
 
-    auto const itr = state->dpsTargets.find(bot->GetGUID());
-    return itr != state->dpsTargets.end() && !itr->second.IsEmpty();
+    Unit* evoker = PickAmong(bot, mobs, current, ULDUAR_THORIM_NEAR_ARENA_CENTER,
+                             [](Unit* mob) { return mob->GetEntry() == NPC_DARK_RUNE_EVOKER; });
+    return evoker ? evoker : boss;
 }
 
-void ThorimClearStaleMarks(PlayerbotAI* botAI, Player* bot)
+Unit* DpsTarget(Player* bot, Unit* current)
 {
-    if (!botAI || !bot)
-        return;
+    Unit* boss = NearThorimEncounter(bot) ? GetThorim(bot) : nullptr;
+    if (!boss || !boss->IsAlive() || !ThorimHostile(boss, bot))
+        return nullptr;
 
-    botAI->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Set({});
+    Unit* pick = PickTarget(bot, boss, current);
+    WriteThorimState(bot).dpsTargets[bot->GetGUID()] = pick ? pick->GetGUID() : ObjectGuid::Empty;
+    return pick;
+}
+
+void ClearStaleMarks(Player* bot)
+{
+    AiOf(bot)->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Set({});
 
     Group* group = bot->GetGroup();
-    if (!group)
+    ThorimEncounterState& state = WriteThorimState(bot);
+    if (!group || state.marksCleared)
         return;
 
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (state && state->marksCleared)
-        return;
-
-    ThorimNoteMarksCleared(bot);
-
+    state.marksCleared = true;
     for (int8 const icon : {RtiTargetValue::skullIndex, RtiTargetValue::crossIndex, RtiTargetValue::moonIndex})
         if (group->GetTargetIcon(icon))
             group->SetTargetIcon(icon, bot->GetGUID(), ObjectGuid::Empty);
 }
+}
 
-bool IsThorimDpsPriorityDue(PlayerbotAI* botAI, Player* bot)
+std::vector<Unit*> ThorimMobsInReach(Player* bot)
 {
-    if (!NearThorimEncounter(bot))
-        return false;
+    std::vector<Unit*> mobs = AddsNear(bot);
+    std::erase_if(mobs, [bot](Unit* mob) { return !Attackable(bot, mob); });
+    return mobs;
+}
 
-    Unit* boss = GetThorim(botAI);
+bool ThorimSifBlizzardNear(Player* bot)
+{
+    return std::ranges::any_of(inRoom.All(bot, BLIZZARDS), [bot](Creature* blizzard)
+                               { return bot->IsWithinDist(blizzard, ULDUAR_THORIM_SIF_BLIZZARD_RADIUS); });
+}
+
+bool ThorimHasDpsTarget(Player* bot)
+{
+    Unit* boss = NearThorimEncounter(bot) ? GetThorim(bot) : nullptr;
+    ThorimEncounterState const* state = boss && boss->IsAlive() ? ThorimStateOf(bot) : nullptr;
+    ObjectGuid const* pick = state ? Known(state->dpsTargets, bot->GetGUID()) : nullptr;
+    return pick && !pick->IsEmpty();
+}
+
+bool IsThorimDpsPriorityDue(Player* bot)
+{
+    Unit* boss = NearThorimEncounter(bot) ? GetThorim(bot) : nullptr;
     if (!boss || !boss->IsInCombat())
         return false;
 
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* currentTarget = AI_VALUE(Unit*, "current target");
+    Unit* const current = CurrentTargetOf(bot);
+    bool const heals = PartOf(bot).heals;
+    bool const leads = !heals && PartOf(bot).tank && !ThorimPhase2Active(bot);
+    if (leads)
+        for (auto const held : {&ThorimGauntletColossusPull, &ThorimGauntletColossusHeld, &ThorimGauntletGiantHeld})
+            if (Unit* giant = held(bot))
+                return giant != current;
 
-    if (PlayerbotAI::IsHeal(bot))
-        return currentTarget && !ThorimDpsTargetAllowed(botAI, currentTarget);
-
-    if (PlayerbotAI::IsTank(bot) && !ThorimPhase2Active(botAI))
-    {
-        if (Unit* colossus = ThorimGauntletColossusPull(botAI, bot))
-            return colossus != currentTarget;
-
-        if (Unit* giant = ThorimGauntletGiantHeld(botAI, bot))
-            return giant != currentTarget;
-
-        return currentTarget && !ThorimDpsTargetAllowed(botAI, currentTarget);
-    }
-
-    if (currentTarget && !ThorimDpsTargetAllowed(botAI, currentTarget))
+    if (current && !TargetAllowed(bot, current))
         return true;
 
-    Unit* target = GetThorimDpsTarget(botAI, bot, currentTarget);
-    return target && target != currentTarget;
+    if (heals || leads)
+        return false;
+
+    Unit* target = DpsTarget(bot, current);
+    return target && target != current;
+}
+
+bool AttackDpsPick(RaidTankAction& self, Player* bot)
+{
+    if (!IsThorimDpsPriorityDue(bot))
+        return false;
+
+    ClearStaleMarks(bot);
+
+    Unit* current = CurrentTargetOf(bot);
+    if (current && !TargetAllowed(bot, current))
+    {
+        bot->AttackStop();
+        bot->InterruptNonMeleeSpells(true);
+        bot->SetTarget(ObjectGuid::Empty);
+        bot->SetSelection(ObjectGuid());
+        current = nullptr;
+        AiOf(bot)->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(nullptr);
+    }
+
+    Unit* target = DpsTarget(bot, current);
+    if (!target || !TargetAllowed(bot, target) ||
+        (target == current && (!PlayerbotAI::IsMelee(bot) || bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING))))
+        return false;
+
+    return self.Attack(target);
 }
 }

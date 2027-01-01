@@ -7,41 +7,22 @@
 #ifndef PLAYERBOTS_ULDVEZAXCRASH_H
 #define PLAYERBOTS_ULDVEZAXCRASH_H
 
-#include "Position.h"
 #include "VezaxCommon.h"
-
-#include <vector>
-
-class Player;
-class PlayerbotAI;
 
 namespace UldVezax
 {
-struct VezaxHazard
-{
-    Position position;
-    float radius = ULDUAR_VEZAX_HAZARD_RADIUS;
-};
-
-void GatherVezaxHazards(Player* bot, std::vector<VezaxHazard>& hazards,
-                        float searchRadius = ULDUAR_VEZAX_HAZARD_SEARCH_RADIUS);
-
-bool TryGetVezaxNearestHazard(Player* bot, std::vector<VezaxHazard> const& hazards,
-                              VezaxHazard& hazard);
-
-bool VezaxCanSoakShadowCrashField(Player* bot);
-
-bool TryGetVezaxShadowCrashImpact(PlayerbotAI* botAI, Position& impact);
-bool VezaxWalkMeetsShadowCrash(PlayerbotAI* botAI, Position const& destination);
-bool VezaxReachSpellMeetsShadowCrash(PlayerbotAI* botAI);
-bool VezaxMarkWalkMeetsShadowCrash(PlayerbotAI* botAI);
-bool VezaxEscapeUnderway(PlayerbotAI* botAI);
+std::optional<Position> CrashImpact(Player* bot);
+bool CrashOnWalkTo(Player* bot, Position const& destination);
+bool ReachSpellMeetsCrash(Player* bot);
+bool MarkWalkMeetsCrash(Player* bot);
 
 bool VezaxDodgesShadowCrash(Player* bot);
-bool TryGetVezaxDodgeSpot(Player* bot, Position const& impact, Position& spot);
+bool CrashDodgeDue(Player* bot);
+bool DodgeCrash(RaidWalkAction& walker, Player* bot);
 
-bool IsVezaxShadowCrashDodgeDue(PlayerbotAI* botAI, Player* bot);
-bool IsVezaxShadowCrashSoakDue(PlayerbotAI* botAI, Player* bot);
+Position StandInField(Player* bot, Position const& slot);
+std::optional<Position> FieldToSoak(Player* bot);
+bool SoakField(RaidWalkAction& walker, Player* bot);
 }
 
 #endif

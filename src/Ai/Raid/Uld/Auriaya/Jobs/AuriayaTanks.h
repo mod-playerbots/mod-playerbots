@@ -11,23 +11,41 @@
 
 namespace UldAuriaya
 {
-Unit* GetAuriayaLooseSentry(PlayerbotAI* botAI, Player* tank);
+bool SentryTauntDue(Player* bot);
+bool TauntSentry(RaidTankAction& act, Player* bot);
 
-bool InAuriayaSentryTauntReach(Player* tank, Unit* sentry);
+Unit* HoldSentryOf(Player* tank);
+bool HoldsSentries(Player* bot);
+Unit* OffTankPick(Player* bot);
 
-Unit* GetAuriayaOffTankSentry(Player* bot);
+bool MainTankAlone(Player* bot);
+bool MainTankSentryDue(Player* bot);
+bool HoldHerAndTauntSentry(RaidTankAction& act, Player* bot);
 
-Unit* GetAuriayaOffTankHoldSentry(Player* tank);
+bool InBearForm(Player* bot);
+bool OutOfForm(Player* bot);
+bool FormUpDue(Player* bot);
 
-bool AuriayaOffTankHoldsSentries(PlayerbotAI* botAI);
-
-bool AuriayaMainTankAlone(PlayerbotAI* botAI);
-
-Unit* GetAuriayaMainTankSentry(Player* tank);
-
-bool IsAuriayaSentryTauntDue(PlayerbotAI* botAI, Player* bot);
-bool IsAuriayaOffTankTargetDue(PlayerbotAI* botAI, Player* bot);
-bool IsAuriayaMainTankSentryDue(PlayerbotAI* botAI, Player* bot);
+bool BraceDue(Player* bot);
+bool Brace(Player* bot);
 }
+
+class AuriayaBearFormTrigger : public Trigger
+{
+public:
+    static constexpr char const* Name = "auriaya bear form trigger";
+
+    AuriayaBearFormTrigger(PlayerbotAI* botAI) : Trigger(botAI, Name) {}
+    bool IsActive() override { return UldAuriaya::OutOfForm(bot); }
+};
+
+class AuriayaPrePullBearFormTrigger : public Trigger
+{
+public:
+    static constexpr char const* Name = "auriaya pre pull bear form trigger";
+
+    AuriayaPrePullBearFormTrigger(PlayerbotAI* botAI) : Trigger(botAI, Name) {}
+    bool IsActive() override { return UldAuriaya::FormUpDue(bot); }
+};
 
 #endif

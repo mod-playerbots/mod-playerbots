@@ -7,43 +7,51 @@
 #ifndef PLAYERBOTS_ULDMIMIRONTANKS_H
 #define PLAYERBOTS_ULDMIMIRONTANKS_H
 
-#include "MimironCommon.h"
-
-class Spell;
+#include "MimironState.h"
 
 namespace UldMimiron
 {
-struct MimironFightState;
+class MimironBombBotTaunt : public RaidDirectAttackAction
+{
+public:
+    using RaidDirectAttackAction::RaidDirectAttackAction;
+    bool Execute(Event event) override;
+};
 
-bool IsMimironTankAnchorSlot(PlayerbotAI* botAI, Player* bot);
+inline RowAction TauntBombBot() { return MakeRow<MimironBombBotTaunt>(); }
 
-bool IsMimironTankDragReady(PlayerbotAI* botAI, Player* bot);
-void UpdateMimironTankDrag(MimironFightState& state, PlayerbotAI* botAI, Player* bot);
+bool TankAnchored(Player* bot);
+bool TankDragReady(Player* bot);
+void UpdateTankDrag(MimironFightState& state, Player* bot);
+bool VetoTankMove(Player* bot, Action* action, RaidSplashCache& splash);
 
-bool IsMimironBombTank(PlayerbotAI* botAI, Player* bot);
-Unit* GetMimironBombBotToTaunt(PlayerbotAI* botAI, Player* bot);
+bool IsBombTank(Player* bot);
+bool BombBotTauntDue(Player* bot);
+bool BombTankHoldDue(Player* bot);
+bool DropTarget(Player* bot);
+bool BombTankFormDue(Player* bot);
+bool TakeBearForm(Player* bot);
 
-bool IsMimironJunkBotHolder(PlayerbotAI* botAI, Player* bot);
-Unit* GetMimironJunkBotHoldTarget(PlayerbotAI* botAI, Player* bot);
-Unit* GetMimironJunkBotTaunt(PlayerbotAI* botAI, Player* bot);
-bool IsMimironJunkBotHoldDue(PlayerbotAI* botAI, Player* bot);
+bool IsJunkBotHolder(Player* bot);
+bool JunkBotTauntDue(Player* bot);
+bool TauntJunkBot(Player* bot);
+Unit* JunkBotToHold(Player* bot);
+bool JunkBotHoldDue(Player* bot);
 
-Unit* GetMimironPhase4TankFocus(PlayerbotAI* botAI, Player* bot);
+bool IsPhase4AcuTank(Player* bot);
+bool Phase4FocusDue(Player* bot);
+bool HoldPhase4Focus(RaidTankAction& tank, Player* bot);
 
-bool IsMimironPhase4AcuTank(Player* bot);
-Unit* GetMimironPhase4AcuTankFocus(PlayerbotAI* botAI, Player* bot);
+Unit* LooseAcuFocus(Player* bot);
+bool HasLooseAcuFocus(Player* bot);
 
-Spell* GetMimironPlasmaBlastCast(Unit* cannon);
+bool PlasmaDue(Player* bot);
+bool CoverPlasma(Player* bot);
+bool VetoTankDefensive(Player* bot, Action* action, RaidSplashCache& splash);
 
-Unit* GetMimironPlasmaVictim(Player* bot);
-bool HasMimironTankDefensive(Unit* victim);
-
-bool IsMimironAcuMarkDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironPhase4FocusDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironBombTankHoldDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironBombTankFormDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironPlasmaDefensiveDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironRedirectDue(PlayerbotAI* botAI, Player* bot);
+bool RedirectDue(Player* bot);
+Player* RedirectTank(Player* bot);
+Unit* RedirectDump(Player* bot);
 }
 
 #endif

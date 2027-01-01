@@ -7,18 +7,16 @@
 #ifndef PLAYERBOTS_ULDTHORIMFROSTAURA_H
 #define PLAYERBOTS_ULDTHORIMFROSTAURA_H
 
-#include "ThorimCommon.h"
-
 class Player;
-class PlayerbotAI;
 
 namespace UldThorim
 {
 struct ThorimEncounterState;
 
-void ThorimTickFrostAuraPaladin(ThorimEncounterState& state, PlayerbotAI* botAI);
-
-bool IsThorimFrostAuraPaladin(Player const* bot);
+void ThorimTickFrostAuraPaladin(ThorimEncounterState& state, Player* bot);
+bool IsThorimFrostAuraPaladin(Player* bot);
+bool ThorimFrostAuraDue(Player* bot);
+bool RaiseThorimFrostAura(Player* bot);
 }
 
 #endif

@@ -7,19 +7,16 @@
 #ifndef PLAYERBOTS_ULDTHORIMBLIZZARD_H
 #define PLAYERBOTS_ULDTHORIMBLIZZARD_H
 
+#include "ThorimCommon.h"
 #include <utility>
 #include <vector>
-
-#include "Position.h"
-
-class Player;
 
 namespace UldThorim
 {
 struct ThorimEncounterState;
-
-std::vector<Position> const& ScanThorimBlizzard(ThorimEncounterState& state, Player* bot);
-std::vector<Position> const& ThorimBlizzardSpots(Player* bot);
+void ScanThorimBlizzard(ThorimEncounterState& state, Player* bot);
+std::vector<HazardCircle> ThorimBlizzardCircles(Player* bot);
+bool ThorimSlowedByBlizzard(Player const* bot);
 float ThorimSegmentDistance2d(Position const& point, Position const& from, Position const& to);
 std::vector<std::pair<Position, Position>> ThorimBlizzardPathAhead(Player* bot);
 bool ThorimRingBlizzardAhead(Player* bot, Position const& spot);

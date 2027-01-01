@@ -4,138 +4,90 @@
  * or (at your option) any later version.
  */
 
-#include "YoggSaronState.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <string>
-#include <tuple>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "CellImpl.h"
-#include "Creature.h"
-#include "DBCEnums.h"
-#include "EncounterHelpers.h"
-#include "GameObject.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Group.h"
-#include "InstanceScript.h"
-#include "Item.h"
 #include "LastMovementValue.h"
-#include "Map.h"
-#include "ObjectAccessor.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "RaidDifficulty.h"
+#include "RaidDirectTargeting.h"
 #include "RaidHumanTankCall.h"
-#include "RaidInstanceState.h"
 #include "RaidTankDefensive.h"
 #include "Spell.h"
-#include "SpellAuraEffects.h"
-#include "SpellAuras.h"
-#include "SpellInfo.h"
-#include "SpellMgr.h"
-#include "ThreatManager.h"
-#include "Timer.h"
-#include "UldEncounterGate.h"
-#include "UldHardMode.h"
 #include "UldTankCall.h"
-#include "Unit.h"
-#include "Vehicle.h"
-#include "WorldSession.h"
-#include "YoggSaronCommon.h"
-#include "YoggSaronSara.h"
-#include "YoggSaronNova.h"
-#include "YoggSaronIllusions.h"
-#include "YoggSaronBrain.h"
-#include "YoggSaronTentacles.h"
+#include "YoggSaronAreaTaunt.h"
 #include "YoggSaronBeacon.h"
-#include "YoggSaronTanks.h"
-#include "YoggSaronTankSaves.h"
-#include "YoggSaronInterrupts.h"
-#include "YoggSaronRoar.h"
-#include "YoggSaronPortals.h"
-#include "YoggSaronPhase3.h"
+#include "YoggSaronBrain.h"
 #include "YoggSaronBrainLink.h"
+#include "YoggSaronGaze.h"
+#include "YoggSaronIllusions.h"
+#include "YoggSaronInterrupts.h"
+#include "YoggSaronNova.h"
+#include "YoggSaronPhase3.h"
+#include "YoggSaronPortals.h"
+#include "YoggSaronPredict.h"
+#include "YoggSaronRoar.h"
+#include "YoggSaronSara.h"
+#include "YoggSaronShare.h"
+#include "YoggSaronSkulls.h"
 #include "YoggSaronStateWrite.h"
+#include "YoggSaronTankSaves.h"
+#include "YoggSaronTanks.h"
+#include "YoggSaronTentacles.h"
 
 namespace UldYoggSaron
 {
 namespace
 {
-void YoggSaronTickRtiMark(PlayerbotAI* botAI)
+constexpr uint32 RAID_SCAN_MS = 250;
+
+void TickFloor(YoggSaronEncounterState& state, PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    if (YoggSaronRoomOf(bot) != YOGG_SARON_ROOM_ARENA)
-        return;
+    auto const [mine, first] = state.mine.try_emplace(bot->GetGUID());
+    if (first)
+        RaidRestoreLegacyRti(botAI, ULDUAR_MAP_ID);
 
-    std::string const mark = botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Get();
-    if (mark == "skull" || mark == "diamond")
-        return;
-
-    botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("skull");
+    YoggSaronRoom& floor = mine->second.floor;
+    if (floor != YOGG_SARON_ROOM_NONE && YoggSaronRoomOf(bot) == YOGG_SARON_ROOM_ARENA)
+        floor = YOGG_SARON_ROOM_ARENA;
 }
 
-void YoggSaronDropWalkBookedOnOtherLevel(PlayerbotAI* botAI)
+void DropWalkOfOtherLevel(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    LastMovement& last = botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
-    if (!last.msTime || last.lastMoveShort.GetMapId() != bot->GetMapId() || (!bot->isMoving() && !last.IsHoldActive()))
-        return;
-
-    float const axis = ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT;
-    if ((last.lastMoveShort.GetPositionZ() < axis) == (bot->GetPositionZ() < axis))
-        return;
-
-    uint32 const phase = YoggSaronPhase(botAI);
-    if (phase != 2 && phase != 3)
+    LastMovement& last = BookedWalk(bot);
+    if (!last.msTime || last.lastMoveShort.GetMapId() != bot->GetMapId() ||
+        (!bot->isMoving() && !last.IsHoldActive()) ||
+        (last.lastMoveShort.GetPositionZ() >= ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT) ==
+            OnPlatformLevel(bot) ||
+        !YoggSaronPastPhase1(bot))
         return;
 
     last.clear();
 }
 
-bool YoggSaronHoldsPhase1Guardian(Player* human)
+void CallHumanNova(Player* sender, Player* human)
 {
-    for (Unit* attacker : human->getAttackers())
-        if (attacker->GetVictim() == human && attacker->GetEntry() == NPC_GUARDIAN_OF_YS && attacker->IsAlive())
-            return true;
-
-    return false;
-}
-
-void YoggSaronCallHumanNova(Player* sender, Player* human)
-{
-    if (!YoggSaronInPhase1Room(human) || !YoggSaronHoldsPhase1Guardian(human))
+    bool const holdsGuardian =
+        YoggSaronInPhase1Room(human) &&
+        std::ranges::any_of(human->getAttackers(),
+                            [human](Unit* attacker)
+                            {
+                                return attacker->GetVictim() == human && attacker->GetEntry() == NPC_GUARDIAN_OF_YS &&
+                                       attacker->IsAlive();
+                            });
+    if (!holdsGuardian)
         return;
 
     uint32 const weakest = ReadyTankDefensiveSpell(human, false, 0, 0);
-    uint32 const needMs = YoggSaronNovaNeedMs(human, weakest && IsMagicOnlyTankDefensive(weakest));
-    if (!needMs)
-        return;
-
-    CallHumanTankDefensive(sender, human, ReadyTankDefensiveSpell(human, false, 0, needMs), 0,
-                           UldTankCallReason("uld_tank_call_guardian_nova",
-                                             "a Guardian next to you is about to explode"));
+    if (uint32 const needMs = YoggSaronNovaNeedMs(human, weakest && IsMagicOnlyTankDefensive(weakest)))
+        CallHumanTankDefensive(sender, human, ReadyTankDefensiveSpell(human, false, 0, needMs), 0,
+                               UldTankCallReason("uld_tank_call_guardian_nova",
+                                                 "a Guardian next to you is about to explode"));
 }
 
-void YoggSaronCallHumanPile(PlayerbotAI* botAI, Player* human)
+void CallHumanPile(Player* sender, Player* human)
 {
     if (human->getAttackers().empty() || YoggSaronOnBrainLevel(human))
         return;
 
-    Player* sender = botAI->GetBot();
-    if (uint32 const saveButton = YoggSaronHumanSaveButton(botAI, human))
+    if (uint32 const saveButton = YoggSaronHumanSaveButton(sender, human))
     {
         CallHumanTankDefensive(
             sender, human, saveButton, 0,
@@ -144,88 +96,57 @@ void YoggSaronCallHumanPile(PlayerbotAI* botAI, Player* human)
     }
 
     uint32 const spellId = ReadyTankDefensiveSpell(human, true, 0, 0);
-    if (!spellId || YoggSaronHoldsTankButton(botAI, human, spellId))
+    if (!spellId || YoggSaronHoldsTankButton(sender, human, spellId))
         return;
 
     uint32 const healed = YoggSaronPileHealedOn(human);
+    uint32 const pile = YoggSaronGuardiansOn(human);
     if (healed >= ULDUAR_YOGG_SARON_BEACON_PILE_RESET_GUARDIANS)
-    {
         CallHumanTankDefensive(
             sender, human, spellId, 0,
             UldTankCallReason("uld_tank_call_beacon_heal", "the beacon healed %count Guardians on you", healed));
-        return;
-    }
-
-    uint32 const pile = YoggSaronGuardiansOn(human);
-    if (pile >= ULDUAR_YOGG_SARON_TANK_SWAP_MIN_GUARDIANS && human->GetHealthPct() < ULDUAR_YOGG_SARON_TANK_SWAP_PCT)
+    else if (pile >= ULDUAR_YOGG_SARON_TANK_SWAP_MIN_GUARDIANS &&
+             human->GetHealthPct() < ULDUAR_YOGG_SARON_TANK_SWAP_PCT)
         CallHumanTankDefensive(
             sender, human, spellId, 0,
             UldTankCallReason("uld_tank_call_guardian_pile", "%count Guardians on you and you are low", pile));
 }
 
-void YoggSaronTickHumanTankCalls(YoggSaronEncounterState& state, PlayerbotAI* botAI)
+void TickHumanTankCalls(YoggSaronEncounterState& state, Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    if (!group || !bot->IsAlive())
+    if (!bot->GetGroup() || !bot->IsAlive() || !ScanDue(state.humanCallScanMs, RAID_SCAN_MS))
         return;
 
-    constexpr uint32 scanIntervalMs = 250;
-    uint32 const now = getMSTime();
-    if (getMSTimeDiff(state.humanCallScanMs, now) < scanIntervalMs)
-        return;
-
-    state.humanCallScanMs = now;
-
-    uint32 const phase = YoggSaronPhase(botAI);
+    uint32 const phase = YoggSaronPhase(bot);
     if (phase != 1 && phase != 3)
         return;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* human = ref->GetSource();
-        if (!human || IsYoggSaronBot(human) || !human->IsAlive() || human->GetMap() != bot->GetMap())
-            continue;
-
-        if (phase == 1)
-            YoggSaronCallHumanNova(bot, human);
-        else
-            YoggSaronCallHumanPile(botAI, human);
-    }
+    for (Player* human : LivingRaiders(bot))
+        if (!IsYoggSaronBot(human))
+            (phase == 1 ? CallHumanNova : CallHumanPile)(bot, human);
 }
 
-void YoggSaronCutCastsInDeathRays(YoggSaronEncounterState& state, PlayerbotAI* botAI)
+void CutCastsInDeathRays(YoggSaronEncounterState& state, Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    if (!group || !bot->IsAlive())
+    if (!bot->GetGroup() || !bot->IsAlive() ||
+        !ScanDue(state.castCutScanMs, ULDUAR_YOGG_SARON_DEATH_RAY_CAST_CUT_SCAN_MS))
         return;
 
-    uint32 const now = getMSTime();
-    if (getMSTimeDiff(state.castCutScanMs, now) < ULDUAR_YOGG_SARON_DEATH_RAY_CAST_CUT_SCAN_MS)
-        return;
-
-    state.castCutScanMs = now;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : LivingRaiders(bot))
     {
-        Player* member = ref->GetSource();
-        if (!IsYoggSaronBot(member) || !member->IsAlive() || member->GetMap() != bot->GetMap() ||
-            member->GetPositionZ() <= ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT)
+        if (!IsYoggSaronBot(member) || !OnPlatformLevel(member))
             continue;
 
         Spell* spell = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
         if (!spell || spell->getState() != SPELL_STATE_PREPARING)
             spell = member->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
 
-        if (!spell ||
-            (spell->getState() != SPELL_STATE_PREPARING && spell->getState() != SPELL_STATE_CASTING) ||
+        if (!spell || (spell->getState() != SPELL_STATE_PREPARING && spell->getState() != SPELL_STATE_CASTING) ||
             spell->GetCastTimeRemaining() <= ULDUAR_YOGG_SARON_DEATH_RAY_CAST_FINISH_MS)
             continue;
 
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!memberAI || !memberAI->CanMove() ||
-            !member->FindNearestCreature(NPC_DEATH_RAY, ULDUAR_YOGG_SARON_DEATH_RAY_TRIGGER_RADIUS, true))
+        PlayerbotAI* memberAI = AiOf(member);
+        if (!memberAI || !memberAI->CanMove() || !YoggSaronDeathRayComing(member))
             continue;
 
         memberAI->RequestSpellInterrupt();
@@ -236,47 +157,53 @@ void YoggSaronCutCastsInDeathRays(YoggSaronEncounterState& state, PlayerbotAI* b
 void YoggSaronTick(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
+    YoggSaronReadOnce const reads(bot);
     YoggSaronEncounterState& state = yoggSaronStates.For(bot->GetInstanceId());
     state.tickMs = getMSTime();
+    TickFloor(state, botAI);
 
     if (YoggSaronInPhase1Room(bot))
         StampYoggSaronNovaGates(state, bot);
 
-    YoggSaronTickHumanTankCalls(state, botAI);
-    YoggSaronCutCastsInDeathRays(state, botAI);
-    YoggSaronTickHandover(state, botAI);
-    YoggSaronTickRtiMark(botAI);
-    YoggSaronDropWalkBookedOnOtherLevel(botAI);
-    YoggSaronTickReprisal(state, botAI);
-    YoggSaronTickIllusionShare(state, botAI);
-    YoggSaronTickBrainHold(state, botAI);
-    YoggSaronTickRoar(state, botAI);
-    YoggSaronTickBeacon(state, botAI);
-    YoggSaronTickTankSaves(state, botAI);
-    YoggSaronNudgeDrainLifeKicker(state, botAI);
+    TickHumanTankCalls(state, bot);
+    CutCastsInDeathRays(state, bot);
+    YoggSaronTickHandover(state, bot);
+    DropWalkOfOtherLevel(bot);
+    YoggSaronTickReprisal(state, bot);
+    YoggSaronTickIllusionShare(state, bot);
+    YoggSaronTickBrainHold(state, bot);
+    YoggSaronTickRoar(state, bot);
+    YoggSaronTickBeacon(state, bot);
+    YoggSaronTickGazeClock(state, bot);
+    YoggSaronTickAreaTaunt(state, bot);
+    YoggSaronTickTankSaves(state, bot);
+    YoggSaronTickPrediction(state, bot);
+    YoggSaronNudgeDrainLifeKicker(state, bot);
 
-    if (YoggSaronRoomOf(bot) == YOGG_SARON_ROOM_ARENA)
-        UpdateYoggSaronPortals(state, botAI);
+    bool const below = YoggSaronOnBrainLevel(bot);
+    bool const tank = PlayerbotAI::IsTank(bot);
+    if (OnPlatformLevel(bot))
+        UpdateYoggSaronPortals(state, bot);
 
-    if (!PlayerbotAI::IsTank(bot) && !YoggSaronOnBrainLevel(bot) && YoggSaronInPhase1(botAI))
-        ElectYoggSaronPhase1Focus(state, botAI);
+    if (!tank && !below && YoggSaronInPhase1(bot))
+        ElectYoggSaronPhase1Focus(state, bot);
 
-    if (PlayerbotAI::IsTank(bot) && botAI->CanMove())
-        UpdateYoggSaronPowerBreak(state, botAI);
+    if (tank && botAI->CanMove())
+        UpdateYoggSaronPowerBreak(state, bot);
 
-    if (YoggSaronMayDrag(bot) && !YoggSaronOnBrainLevel(bot))
-        UpdateYoggSaronBeaconDrags(state, botAI);
+    if (YoggSaronMayDrag(bot) && !below)
+        UpdateYoggSaronBeaconDrags(state, bot);
 
-    if (PlayerbotAI::IsTank(bot))
+    if (tank)
         ReleaseYoggSaronTankSwap(state, bot);
 
-    if (!state.phase3StartMs && YoggSaronPhase3LustWanted(botAI))
+    if (!state.phase3StartMs && YoggSaronPhase3LustWanted(bot))
         state.phase3StartMs = getMSTime();
 
-    if (YoggSaronOnBrainLevel(bot) && !(PlayerbotAI::IsMelee(bot) && !PlayerbotAI::IsHeal(bot)))
+    if (below && !(PlayerbotAI::IsMelee(bot) && !PlayerbotAI::IsHeal(bot)))
         ScanYoggSaronBrainSpotSight(state, bot);
 
-    if (YoggSaronInPhase2(botAI) && bot->GetPositionZ() >= ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT)
+    if (OnPlatformLevel(bot) && YoggSaronInPhase2(bot))
         PruneYoggSaronBrainLinks(state);
 }
 }

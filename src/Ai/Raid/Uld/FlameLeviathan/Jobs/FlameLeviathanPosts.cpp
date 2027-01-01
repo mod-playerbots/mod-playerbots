@@ -5,126 +5,56 @@
  */
 
 #include "FlameLeviathanPosts.h"
-
-#include <algorithm>
-#include <iterator>
-#include <vector>
-
 #include "FlameLeviathanVents.h"
-#include "Group.h"
-#include "Player.h"
 #include "UldScripts.h"
-#include "Unit.h"
+#include <algorithm>
 
 namespace UldFlameLeviathan
 {
-static int32 FlameLeviathanSiegeRank(Player* bot)
+void OrderSiegeEngines(FlameLeviathanState& state, Player* bot, Unit* boss)
 {
-    if (!bot || !FlameLeviathanIsDriver(bot))
-        return -1;
-
-    Unit* base = bot->GetVehicleBase();
-    if (!base || base->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE)
-        return -1;
-
-    FlameLeviathanState const* state = FlameLeviathanStateOf(bot);
-    if (!state)
-        return -1;
-
-    ObjectGuid const myGuid = base->GetGUID();
-    auto const it = std::find(state->siegeOrder.begin(), state->siegeOrder.end(), myGuid);
-    if (it == state->siegeOrder.end())
-        return -1;
-
-    return static_cast<int32>(std::distance(state->siegeOrder.begin(), it));
-}
-
-void OrderFlameLeviathanSiegeEngines(FlameLeviathanState& state, Player* bot, Unit* boss)
-{
-    Group* group = bot->GetGroup();
-    if (!group || !boss->HasAura(SPELL_FL_TOWER_OF_LIFE))
+    if (!boss->HasAura(SPELL_FL_TOWER_OF_LIFE))
         return;
 
-    std::vector<ObjectGuid> drivers;
+    std::vector<ObjectGuid> driven;
     std::vector<ObjectGuid> posting;
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    for (Player* member : Raiders(bot))
+        if (Unit* hull = DrivenHull(member, NPC_SALVAGED_SIEGE_ENGINE))
+        {
+            driven.push_back(hull->GetGUID());
+            if (!IsPursued(member) && IsCrewUsable(member) && hull->GetGUID() != state.ventReserve)
+                posting.push_back(hull->GetGUID());
+        }
+
+    std::vector<ObjectGuid>& order = state.pull.siegeOrder;
+    if (order.empty() && !posting.empty())
     {
-        Player* member = gref->GetSource();
-        if (!member || !FlameLeviathanIsDriver(member))
-            continue;
-
-        Unit* memberBase = member->GetVehicleBase();
-        if (!memberBase || memberBase->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE)
-            continue;
-
-        drivers.push_back(memberBase->GetGUID());
-        if (!FlameLeviathanIsPursued(member) && FlameLeviathanCrewUsable(member) &&
-            memberBase->GetGUID() != state.ventReserve)
-            posting.push_back(memberBase->GetGUID());
-    }
-
-    if (posting.empty())
-        return;
-
-    if (state.siegeOrder.empty())
-    {
-        state.siegeOrder = drivers;
-        std::sort(state.siegeOrder.begin(), state.siegeOrder.end());
+        order = driven;
+        std::sort(order.begin(), order.end());
     }
 
     for (ObjectGuid const& hull : posting)
-        if (std::find(state.siegeOrder.begin(), state.siegeOrder.end(), hull) == state.siegeOrder.end())
-            state.siegeOrder.push_back(hull);
+        if (!Has(order, hull))
+            order.push_back(hull);
 }
 
-int8 FlameLeviathanCornerPost(PlayerbotAI* botAI, Player* bot)
+std::optional<uint8> CornerPost(Player* driver)
 {
-    Unit* boss = FlameLeviathanBoss(botAI);
-    if (!bot || !boss || !boss->HasAura(SPELL_FL_TOWER_OF_LIFE))
-        return -1;
+    Unit* boss = Boss(driver);
+    Unit* hull = DrivenHull(driver, NPC_SALVAGED_SIEGE_ENGINE);
+    FlameLeviathanState const* state = StateOf(driver);
+    if (!boss || !hull || !state || !boss->HasAura(SPELL_FL_TOWER_OF_LIFE) || IsPursued(driver) ||
+        !IsCrewUsable(driver) || IsVentReserve(driver))
+        return std::nullopt;
 
-    if (FlameLeviathanIsPursued(bot) || !FlameLeviathanCrewUsable(bot))
-        return -1;
-
-    if (FlameLeviathanIsVentReserve(bot))
-        return -1;
-
-    int32 rank = FlameLeviathanSiegeRank(bot);
-    if (rank < 0)
-        return -1;
-
+    std::vector<ObjectGuid> const& order = state->pull.siegeOrder;
+    auto const rankOf = [&order](ObjectGuid guid) -> std::size_t
+    { return std::ranges::find(order, guid) - order.begin(); };
+    std::size_t rank = rankOf(hull->GetGUID());
     if (rank == 0)
-    {
-        FlameLeviathanState const* state = FlameLeviathanStateOf(bot);
-        if (!state)
-            return -1;
+        rank = rankOf(state->ventReserve);
 
-        auto const it = std::find(state->siegeOrder.begin(), state->siegeOrder.end(), state->ventReserve);
-        if (it == state->siegeOrder.end())
-            return -1;
-
-        rank = static_cast<int32>(std::distance(state->siegeOrder.begin(), it));
-    }
-
-    if (rank <= 0 || rank > static_cast<int32>(ULDUAR_FL_ARENA_CORNERS.size()))
-        return -1;
-
-    return static_cast<int8>(rank - 1);
-}
-
-int8 FlameLeviathanHullCornerPost(PlayerbotAI* botAI, Player* bot, Unit* hull)
-{
-    Group* group = bot ? bot->GetGroup() : nullptr;
-    if (!group || !hull)
-        return -1;
-
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (member && member->GetVehicleBase() == hull && FlameLeviathanIsDriver(member))
-            return FlameLeviathanCornerPost(botAI, member);
-    }
-
-    return -1;
+    return rank > 0 && rank < order.size() && rank <= ULDUAR_FL_ARENA_CORNERS.size() ? std::optional<uint8>(rank - 1)
+                                                                                    : std::nullopt;
 }
 }

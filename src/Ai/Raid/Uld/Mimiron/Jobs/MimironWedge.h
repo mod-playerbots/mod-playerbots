@@ -7,50 +7,34 @@
 #ifndef PLAYERBOTS_ULDMIMIRONWEDGE_H
 #define PLAYERBOTS_ULDMIMIRONWEDGE_H
 
-#include <optional>
-#include <vector>
-
-#include "MimironCommon.h"
-
-class Group;
+#include "MimironState.h"
 
 namespace UldMimiron
 {
-struct MimironFightState;
+uint32 IndexOf(Player* bot, std::vector<Player*> const& members);
 
-Position const& GetMimironPhase1StackAnchor(PlayerbotAI* botAI, Player* bot);
-void UpdateMimironPhase1Camp(MimironFightState& state, PlayerbotAI* botAI, Player* bot, Unit* focus);
+bool IsWedgeMember(Player* member);
+std::vector<Player*> const& WedgeMembers(Player* bot);
+std::vector<Position> RangedWedge(Position const& anchor, float centreline, uint32 count);
+uint32 FirefighterWedgeIndex(Player* bot, std::vector<Player*> const& members);
+Point ClampToRoom(Point anchor);
+float East();
+float WedgeCentreline(Player* bot);
+void UpdateWedgeAim(MimironFightState& state, Player* bot);
 
-bool MimironMeleeArcIndex(Group* group, Player* bot, bool phase4, uint32& index, uint32& count);
-float MimironPhase2ClumpOffset(uint32 index, uint32 count);
+Position CampSlot(Player* bot, Unit* focus, uint32 index, uint32 count);
+void UpdateCamp(MimironFightState& state, Player* bot);
 
-MimironBurstSector GetMimironOtherGroupSector(PlayerbotAI* botAI, Player* bot, Unit* vx001);
-MimironBurstSector GetMimironOtherClumpSector(PlayerbotAI* botAI, Player* bot, Unit* vx001);
-MimironBurstSector GetMimironClumpBandSector(PlayerbotAI* botAI, Player* bot, Unit* vx001);
-std::optional<float> GetMimironPhase2BombLean(PlayerbotAI* botAI, Player* bot, Unit* frostBomb);
+Point StickyShift(Player* bot, std::vector<Position> const& slots, Unit* focus);
+void UpdateStickyShift(MimironFightState& state, std::vector<Position> const& slots, Unit* focus);
 
-bool IsMimironSpotInSector(Unit* vx001, MimironBurstSector const& sector, Position const& dest);
+std::vector<Player*> const& MeleeArc(Player* bot, bool phase4);
+float ClumpOffset(uint32 index, uint32 count);
 
-Position ClampMimironAnchorToRoom(Position anchor);
-
-void MimironWedgeSlot(float firstRow, uint32 rows, uint32 index, uint32 count, float halfAngle,
-                      float spacing, float& outRadius, float& outOffset);
-
-uint32 MimironRangedWedgeRows(uint32 count);
-
-bool IsMimironWedgeMember(Player* member);
-
-uint32 MimironHardModeWedgeIndex(Group* group, Player* bot, uint32 rows, uint32 count);
-
-void MimironStickyShiftIntoRange(Player* bot, std::vector<Position> const& slots, Unit* focus, float& shiftX,
-                                 float& shiftY);
-void UpdateMimironStickyShift(MimironFightState& state, std::vector<Position> const& slots, Unit* focus);
-
-Position MimironPhase1CampSlot(Player* bot, Position const& anchor, Unit* focus, uint32 index,
-                               uint32 count);
-
-float GetMimironWedgeCentreline(PlayerbotAI* botAI, Player* bot);
-void UpdateMimironWedgeAim(MimironFightState& state, PlayerbotAI* botAI, Player* bot);
+std::optional<MimironSector> OtherGroupSector(Player* bot);
+std::optional<MimironSector> OtherClumpSector(Player* bot);
+std::optional<MimironSector> ClumpBandSector(Player* bot);
+std::optional<float> Phase2BombLean(Player* bot, Point frostBomb);
 }
 
 #endif

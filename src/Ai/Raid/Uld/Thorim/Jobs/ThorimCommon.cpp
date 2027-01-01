@@ -5,83 +5,40 @@
  */
 
 #include "ThorimCommon.h"
-
-#include <cmath>
-
 #include "Creature.h"
 #include "Map.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "Playerbots.h"
+#include "Spell.h"
 #include "ThorimState.h"
 #include "Timer.h"
 #include "UldScripts.h"
 #include "UldTargets.h"
-#include "Unit.h"
 #include "WorldSession.h"
+#include <cmath>
 
 namespace UldThorim
 {
-const Position ULDUAR_THORIM_NEAR_ARENA_CENTER = Position(2134.9854f, -263.11853f, 419.8465f);
-const Position ULDUAR_THORIM_NEAR_ENTRANCE_POSITION = Position(2172.4355f, -258.27957f, 418.47162f);
-const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_6_YARDS_1 = Position(2235.4f, -265.08844f, 412.17548f);
-const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_6_YARDS_2 = Position(2235.4f, -275.81122f, 412.17548f);
-const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_5_YARDS_1 = Position(2235.4f, -294.62448f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_10_YARDS_1 = Position(2235.4f, -310.15308f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_10_YARDS_2 = Position(2235.4f, -318.66003f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_10_YARDS_3 = Position(2235.4f, -329.0533f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_2_YARDS_1 = Position(2237.20f, -360.50f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_6_YARDS_1 = Position(2221.6f, -264.77167f, 412.17548f);
-const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_6_YARDS_2 = Position(2221.6f, -275.85248f, 412.17548f);
-const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_5_YARDS_1 = Position(2221.6f, -295.01193f, 412.13434f);
-const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_10_YARDS_1 = Position(2221.6f, -307.44992f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_10_YARDS_2 = Position(2221.6f, -318.20795f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_10_YARDS_3 = Position(2221.6f, -328.0144f, 412.1348f);
-const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_2_YARDS_1 = Position(2219.50f, -360.57f, 412.1348f);
-const Position ULDUAR_THORIM_BALCONY_1 = Position(2141.0f, -408.0f, 438.247f);
-const Position ULDUAR_THORIM_BALCONY_2 = Position(2151.0f, -396.0f, 438.247f);
-const Position ULDUAR_THORIM_BALCONY_3 = Position(2152.0f, -365.0f, 438.744f);
-const Position ULDUAR_THORIM_BALCONY_4 = Position(2151.0f, -332.0f, 438.247f);
-const Position ULDUAR_THORIM_BALCONY_5 = Position(2137.5f, -318.0f, 438.222f);
-const Position ULDUAR_THORIM_JUMP_START_POINT = Position(2137.137f, -291.19025f, 438.24753f, 1.7059844f);
-const Position ULDUAR_THORIM_JUMP_END_POINT = Position(2137.8818f, -278.18942f, 419.66653f);
-const Position ULDUAR_THORIM_BALCONY_HOLD1_SPOT = Position(2126.0f, -294.0f, 438.247f);
-const Position ULDUAR_THORIM_BALCONY_HOLD2_SPOT = Position(2138.0f, -296.0f, 438.247f);
-const Position ULDUAR_THORIM_BALCONY_HOLD3_SPOT = Position(2150.0f, -297.0f, 438.247f);
-const Position ULDUAR_THORIM_BALCONY_HOLD4_SPOT = Position(2132.0f, -307.0f, 438.243f);
-const Position ULDUAR_THORIM_BALCONY_HOLD5_SPOT = Position(2144.0f, -307.0f, 438.243f);
-const Position ULDUAR_THORIM_BALCONY_HOLD6_SPOT = Position(2138.0f, -318.0f, 438.222f);
-const Position ULDUAR_THORIM_PHASE2_TANK_SPOT = Position(2110.7483f, -252.65265f, 419.440f);
-const Position ULDUAR_THORIM_PHASE2_RANGE1_SPOT = Position(2123.00f, -282.00f, 419.528f);
-const Position ULDUAR_THORIM_PHASE2_RANGE2_SPOT = Position(2124.50f, -270.50f, 419.729f);
-const Position ULDUAR_THORIM_PHASE2_RANGE3_SPOT = Position(2137.50f, -269.00f, 419.845f);
-const Position ULDUAR_THORIM_PHASE2_RANGE4_SPOT = Position(2132.50f, -257.50f, 419.845f);
-const Position ULDUAR_THORIM_PHASE2_RANGE5_SPOT = Position(2142.00f, -250.50f, 419.691f);
-const Position ULDUAR_THORIM_PHASE2_RANGE6_SPOT = Position(2131.50f, -245.00f, 419.612f);
-const Position ULDUAR_THORIM_PHASE2_OPENING1_SPOT = Position(2114.0f, -232.0f, 420.146f);
-const Position ULDUAR_THORIM_PHASE2_OPENING2_SPOT = Position(2128.0f, -226.0f, 420.146f);
-const Position ULDUAR_THORIM_PHASE2_OPENING3_SPOT = Position(2140.0f, -232.0f, 419.337f);
-const Position ULDUAR_THORIM_PHASE2_OPENING4_SPOT = Position(2146.0f, -244.0f, 419.531f);
-const Position ULDUAR_THORIM_PHASE2_MELEE1_SPOT = Position(2118.75f, -252.65f, 419.596f);
-const Position ULDUAR_THORIM_PHASE2_MELEE2_SPOT = Position(2110.75f, -244.65f, 419.359f);
-const Position ULDUAR_THORIM_PHASE2_MELEE3_SPOT = Position(2110.75f, -260.65f, 419.485f);
-const Position ULDUAR_THORIM_PHASE2_OFFTANK_SPOT = Position(2107.25f, -252.65f, 419.371f);
-const Position ULDUAR_THORIM_RUNE_GIANT_HOLD_SPOT = Position(2187.79f, -432.78f, 426.39f);
-
 namespace
 {
 Position const THORIM_RUNIC_COLOSSUS_SPAWN(2227.5f, -396.179f, 412.176f);
 
+bool AboveWing(WorldObject const* who)
+{
+    return who->GetPositionZ() >= ULDUAR_THORIM_WING_MAX_Z &&
+           who->GetPositionZ() <= ULDUAR_THORIM_BALCONY_BOX_MAX_Z;
+}
+
+ObjectGuid NearestCreature(Player* bot, uint32 entry)
+{
+    Creature* found = bot->FindNearestCreature(entry, ULDUAR_THORIM_COLOSSUS_SEARCH_RANGE, true);
+    return found ? found->GetGUID() : ObjectGuid::Empty;
+}
+
 bool OnThorimBalcony(WorldObject const* who)
 {
-    if (!who)
-        return false;
-
     float const x = who->GetPositionX();
     float const y = who->GetPositionY();
-    float const z = who->GetPositionZ();
-
-    return z >= ULDUAR_THORIM_WING_MAX_Z && z <= ULDUAR_THORIM_BALCONY_BOX_MAX_Z &&
-           x >= ULDUAR_THORIM_BALCONY_BOX_MIN_X && x <= ULDUAR_THORIM_BALCONY_BOX_MAX_X &&
+    return AboveWing(who) && x >= ULDUAR_THORIM_BALCONY_BOX_MIN_X && x <= ULDUAR_THORIM_BALCONY_BOX_MAX_X &&
            y >= ULDUAR_THORIM_BALCONY_BOX_MIN_Y && y <= ULDUAR_THORIM_BALCONY_BOX_MAX_Y;
 }
 }
@@ -91,12 +48,9 @@ bool PastThorimPortcullis(Player const* who)
     if (!NearThorimEncounter(who))
         return false;
 
-    if (OnThorimBalcony(who))
-        return true;
-
     float const x = who->GetPositionX();
     float const y = who->GetPositionY();
-    return y < ULDUAR_THORIM_ARENA_BOX_MIN_Y ||
+    return OnThorimBalcony(who) || y < ULDUAR_THORIM_ARENA_BOX_MIN_Y ||
            (x > ULDUAR_THORIM_ARENA_BOX_MAX_X && y < ULDUAR_THORIM_ARENA_BOX_MAX_Y);
 }
 
@@ -106,16 +60,23 @@ bool HumanInGauntlet(Player const* member)
            PastThorimPortcullis(member);
 }
 
-bool MemberCounts(Player const* member, uint32 instanceId)
+bool HoldsFormationSlot(Player const* member, Player const* bot)
 {
-    return member && member->IsAlive() && member->GetMapId() == ULDUAR_MAP_ID &&
-           member->GetInstanceId() == instanceId;
+    return member && member->GetMapId() == ULDUAR_MAP_ID && member->GetInstanceId() == bot->GetInstanceId();
 }
 
-bool HoldsFormationSlot(Player const* member, uint32 instanceId)
+bool MemberCounts(Player const* member, Player const* bot)
 {
-    return member && member->GetMapId() == ULDUAR_MAP_ID && member->GetInstanceId() == instanceId;
+    return HoldsFormationSlot(member, bot) && member->IsAlive();
 }
+
+bool OnThorimFloor(Player const* member, Player const* bot)
+{
+    return MemberCounts(member, bot) && member->IsInWorld() &&
+           member->GetPositionZ() <= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD;
+}
+
+bool OnFloorBeside(Player const* member, Player const* bot) { return member != bot && OnThorimFloor(member, bot); }
 
 bool TakesRangedSpot(Player* member)
 {
@@ -169,6 +130,12 @@ bool ThorimSightFrom(Player const* bot, Unit const* target, float x, float y, fl
                                           VMAP::ModelIgnoreFlags::Nothing);
 }
 
+Position SpotAt(Position const& from, float angle, float yards)
+{
+    return Position(from.GetPositionX() + std::cos(angle) * yards, from.GetPositionY() + std::sin(angle) * yards,
+                    from.GetPositionZ());
+}
+
 float AbsAngleDelta(float first, float second)
 {
     float delta = std::fabs(Position::NormalizeOrientation(first) - Position::NormalizeOrientation(second));
@@ -178,22 +145,52 @@ float AbsAngleDelta(float first, float second)
     return delta;
 }
 
-float BearingFromBoss(Unit* boss, float x, float y)
+float BearingTo(Position const& from, Position const& to)
 {
-    return std::atan2(y - boss->GetPositionY(), x - boss->GetPositionX());
+    return std::atan2(to.GetPositionY() - from.GetPositionY(), to.GetPositionX() - from.GetPositionX());
 }
 
-bool InLightningChargeCone(float bearing, float coneBearing)
+bool InCone(Unit const* boss, float coneBearing, Position const& at, float margin)
 {
-    float const halfWidth = ULDUAR_THORIM_LIGHTNING_CHARGE_CONE_ANGLE / 2.0f + ULDUAR_THORIM_LIGHTNING_CHARGE_MARGIN;
-    return AbsAngleDelta(bearing, coneBearing) <= halfWidth;
+    float const halfCone = ULDUAR_THORIM_LIGHTNING_CHARGE_CONE_ANGLE / 2.0f;
+    return AbsAngleDelta(BearingTo(*boss, at), coneBearing) <= halfCone + margin;
 }
 
-bool InLightningChargeConeRanged(float bearing, float coneBearing)
+bool InRingCone(Unit const* boss, Unit const* orb, Position const& at)
 {
-    float const halfWidth =
-        ULDUAR_THORIM_LIGHTNING_CHARGE_CONE_ANGLE / 2.0f + ULDUAR_THORIM_LIGHTNING_CHARGE_RANGED_MARGIN;
-    return AbsAngleDelta(bearing, coneBearing) <= halfWidth;
+    return InCone(boss, BearingTo(*boss, *orb), at, ULDUAR_THORIM_LIGHTNING_CHARGE_MARGIN);
+}
+
+bool InCampCone(Unit const* boss, Unit const* orb, Position const& at)
+{
+    return InCone(boss, BearingTo(*boss, *orb), at, ULDUAR_THORIM_LIGHTNING_CHARGE_RANGED_MARGIN);
+}
+
+Spell* PinningCast(Player* member)
+{
+    Spell* cast = AiOf(member) && !member->HasUnitState(UNIT_STATE_ROOT)
+                      ? member->GetCurrentSpell(CURRENT_GENERIC_SPELL)
+                      : nullptr;
+    return cast && cast->getState() == SPELL_STATE_PREPARING && member->IsMovementPreventedByCasting() ? cast : nullptr;
+}
+
+Spot NearestClear(Player* bot, std::vector<HazardCircle> const& hazards, float radius, Position const& home,
+                  std::function<bool(float, float)> const& accept, HazardSweepCache* cache)
+{
+    Position const spot = FindNearestPositionClearOfHazards(bot, hazards, radius, ULDUAR_THORIM_SWEEP_STEP,
+                                                            ULDUAR_THORIM_SWEEP_ANGLE_STEP, &home, accept, cache);
+    return spot == Position() ? Spot() : spot;
+}
+
+uint32 SpellIdOf(Player* bot, std::string const& spell)
+{
+    return AiOf(bot)->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
+}
+
+bool GoTo(RaidWalkAction& self, Position const& spot, MovementPriority priority, bool lessDelay, bool backward)
+{
+    return self.MoveTo(ULDUAR_MAP_ID, spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ(), false, false,
+                       false, true, priority, lessDelay, backward);
 }
 
 bool NearThorimEncounter(Player const* bot)
@@ -204,117 +201,84 @@ bool NearThorimEncounter(Player const* bot)
     return bot->GetPositionZ() < ULDUAR_THORIM_WING_MAX_Z || OnThorimBalcony(bot) || OnThorimArenaRim(bot);
 }
 
-void RefreshThorimBoss(ThorimEncounterState& state, PlayerbotAI* botAI)
+Unit* LivingUnit(Player* bot, ObjectGuid guid)
 {
-    if (state.bossGuid)
-    {
-        Unit* cached = botAI->GetUnit(state.bossGuid);
-        if (cached && cached->IsAlive())
-            return;
-
-        state.bossGuid.Clear();
-    }
-
-    Unit* boss = GetUldUnitByEntry(botAI, NPC_THORIM);
-    if (boss)
-        state.bossGuid = boss->GetGUID();
+    Unit* unit = guid ? ObjectAccessor::GetUnit(*bot, guid) : nullptr;
+    return unit && unit->IsAlive() ? unit : nullptr;
 }
 
-Unit* GetThorim(PlayerbotAI* botAI)
+ThorimPart const& PartOf(Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot)
-        return nullptr;
+    struct Look
+    {
+        ObjectGuid bot;
+        uint32 tick = 0;
+        ThorimPart part;
+    };
 
+    thread_local Look last;
+    if (last.tick != WorldTick() || last.bot != bot->GetGUID())
+        last = {bot->GetGUID(),
+                WorldTick(),
+                {PlayerbotAI::IsTank(bot), PlayerbotAI::IsHeal(bot), PlayerbotAI::IsRanged(bot)}};
+
+    return last.part;
+}
+
+bool ThorimHostile(Unit* boss, Player* bot)
+{
+    struct Look
+    {
+        ObjectGuid bot;
+        uint32 tick = 0;
+        uint32 faction = 0;
+        bool hostile = false;
+    };
+
+    thread_local Look last;
+    if (last.tick != WorldTick() || last.bot != bot->GetGUID() || last.faction != boss->GetFaction())
+        last = {bot->GetGUID(), WorldTick(), boss->GetFaction(), boss->IsHostileTo(bot)};
+
+    return last.hostile;
+}
+
+Unit* GetThorim(Player* bot)
+{
+    Unit* known = KnownThorim(bot);
+    return known ? known : GetUldUnitByEntry(AiOf(bot), NPC_THORIM);
+}
+
+Unit* GetThorimRunicColossus(Player* bot)
+{
     ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (state && state->bossGuid)
-    {
-        Unit* cached = botAI->GetUnit(state->bossGuid);
-        if (cached && cached->IsAlive())
-            return cached;
-    }
-
-    return GetUldUnitByEntry(botAI, NPC_THORIM);
+    return state ? LivingUnit(bot, state->colossusGuid) : nullptr;
 }
 
-void RefreshThorimColossus(ThorimEncounterState& state, PlayerbotAI* botAI)
+Unit* GetThorimAncientRuneGiant(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (state.colossusGuid)
-    {
-        Unit* cached = botAI->GetUnit(state.colossusGuid);
-        if (cached && cached->IsAlive())
-            return;
-    }
-
-    if (bot->GetExactDist(THORIM_RUNIC_COLOSSUS_SPAWN) > ULDUAR_THORIM_COLOSSUS_SEARCH_RANGE)
-        return;
-
-    if (state.colossusScanMs && GetMSTimeDiffToNow(state.colossusScanMs) < ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS)
-        return;
-
-    state.colossusScanMs = getMSTime();
-    state.colossusGuid.Clear();
-
-    Unit* colossus = bot->FindNearestCreature(NPC_RUNIC_COLOSSUS, ULDUAR_THORIM_COLOSSUS_SEARCH_RANGE, true);
-    if (colossus)
-        state.colossusGuid = colossus->GetGUID();
+    ThorimEncounterState const* state = ThorimStateOf(bot);
+    return state ? LivingUnit(bot, state->runeGiantGuid) : nullptr;
 }
 
-Unit* GetThorimRunicColossus(PlayerbotAI* botAI)
-{
-    ThorimEncounterState const* state = ThorimStateOf(botAI ? botAI->GetBot() : nullptr);
-    if (!state || !state->colossusGuid)
-        return nullptr;
+bool ThorimAloft(Unit const* boss) { return boss->GetPositionZ() >= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD; }
 
-    Unit* cached = botAI->GetUnit(state->colossusGuid);
-    return cached && cached->IsAlive() ? cached : nullptr;
+bool ThorimSplitActive(Player* bot)
+{
+    Unit* boss = NearThorimEncounter(bot) ? GetThorim(bot) : nullptr;
+    return boss && boss->IsInCombat() && ThorimAloft(boss) && ThorimHostile(boss, bot);
 }
 
-void RefreshThorimRuneGiant(ThorimEncounterState& state, Player* bot)
+bool ThorimPhase2Active(Player* bot)
 {
-    if (state.runeGiantScanMs && GetMSTimeDiffToNow(state.runeGiantScanMs) < ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS)
-        return;
-
-    state.runeGiantScanMs = getMSTime();
-    state.runeGiantGuid.Clear();
-
-    Unit* giant = bot->FindNearestCreature(NPC_ANCIENT_RUNE_GIANT, ULDUAR_THORIM_COLOSSUS_SEARCH_RANGE, true);
-    if (giant)
-        state.runeGiantGuid = giant->GetGUID();
-}
-
-Unit* GetThorimAncientRuneGiant(PlayerbotAI* botAI)
-{
-    ThorimEncounterState const* state = ThorimStateOf(botAI ? botAI->GetBot() : nullptr);
-    if (!state)
-        return nullptr;
-
-    Unit* cached = botAI->GetUnit(state->runeGiantGuid);
-    return cached && cached->IsAlive() ? cached : nullptr;
-}
-
-bool ThorimSplitActive(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!NearThorimEncounter(bot))
-        return false;
-
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsHostileTo(bot))
-        return false;
-
-    return boss->IsInCombat() && boss->GetPositionZ() >= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD;
+    Unit* boss = NearThorimEncounter(bot) ? GetThorim(bot) : nullptr;
+    return boss && !ThorimAloft(boss) && boss->IsInWorld() && !boss->IsDuringRemoveFromWorld() &&
+           ThorimHostile(boss, bot);
 }
 
 bool ThorimInArenaBox(WorldObject const* who)
 {
-    if (!who)
-        return false;
-
     float const x = who->GetPositionX();
     float const y = who->GetPositionY();
-
     return x > ULDUAR_THORIM_ARENA_BOX_MIN_X && x < ULDUAR_THORIM_ARENA_BOX_MAX_X &&
            y > ULDUAR_THORIM_ARENA_BOX_MIN_Y && y < ULDUAR_THORIM_ARENA_BOX_MAX_Y &&
            who->GetPositionZ() < ULDUAR_THORIM_ARENA_BOX_MAX_Z;
@@ -322,31 +286,30 @@ bool ThorimInArenaBox(WorldObject const* who)
 
 bool OnThorimArenaRim(WorldObject const* who)
 {
-    if (!who)
-        return false;
-
     float const x = who->GetPositionX();
     float const y = who->GetPositionY();
-    float const z = who->GetPositionZ();
-
-    return z >= ULDUAR_THORIM_WING_MAX_Z && z <= ULDUAR_THORIM_BALCONY_BOX_MAX_Z &&
-           x > ULDUAR_THORIM_ARENA_BOX_MIN_X && x < ULDUAR_THORIM_ARENA_BOX_MAX_X &&
+    return AboveWing(who) && x > ULDUAR_THORIM_ARENA_BOX_MIN_X && x < ULDUAR_THORIM_ARENA_BOX_MAX_X &&
            y > ULDUAR_THORIM_BALCONY_BOX_MAX_Y && y < ULDUAR_THORIM_ARENA_BOX_MAX_Y &&
-           who->GetExactDist2d(&ULDUAR_THORIM_NEAR_ARENA_CENTER) >= ULDUAR_THORIM_ARENA_RIM_MIN_RADIUS;
+           who->GetExactDist2d(ULDUAR_THORIM_NEAR_ARENA_CENTER) >= ULDUAR_THORIM_ARENA_RIM_MIN_RADIUS;
 }
 
-bool ThorimArenaFloorPoint(Player const* bot, float x, float y, Position& out)
+bool InsideArenaWalls(float x, float y)
+{
+    return x >= ULDUAR_THORIM_ARENA_BOX_MIN_X && x <= ULDUAR_THORIM_ARENA_BOX_MAX_X &&
+           y >= ULDUAR_THORIM_ARENA_BOX_MIN_Y && y <= ULDUAR_THORIM_ARENA_BOX_MAX_Y;
+}
+
+Spot ThorimArenaFloorPoint(Player const* bot, float x, float y)
 {
     Position const& centre = ULDUAR_THORIM_NEAR_ARENA_CENTER;
     if (centre.GetExactDist2d(x, y) > ULDUAR_THORIM_ARENA_FLOOR_RADIUS)
-        return false;
+        return std::nullopt;
 
     float const z = bot->GetMapWaterOrGroundLevel(x, y, centre.GetPositionZ() + ULDUAR_THORIM_ARENA_FLOOR_LIFT);
     if (z <= INVALID_HEIGHT || std::fabs(z - centre.GetPositionZ()) > ULDUAR_THORIM_ARENA_FLOOR_LIFT)
-        return false;
+        return std::nullopt;
 
-    out = Position(x, y, z);
-    return true;
+    return Position(x, y, z);
 }
 
 bool ThorimInRampBox(float x, float y)
@@ -355,16 +318,26 @@ bool ThorimInRampBox(float x, float y)
            y >= ULDUAR_THORIM_RAMP_BOX_MIN_Y && y <= ULDUAR_THORIM_RAMP_BOX_MAX_Y;
 }
 
-bool ThorimPhase2Active(PlayerbotAI* botAI)
+void RefreshThorimBoss(ThorimEncounterState& state, Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!NearThorimEncounter(bot))
-        return false;
+    if (LivingUnit(bot, state.bossGuid))
+        return;
 
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld() || !boss->IsHostileTo(bot))
-        return false;
+    Unit* boss = GetUldUnitByEntry(AiOf(bot), NPC_THORIM);
+    state.bossGuid = boss ? boss->GetGUID() : ObjectGuid::Empty;
+}
 
-    return boss->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD;
+void RefreshThorimColossus(ThorimEncounterState& state, Player* bot)
+{
+    if (!LivingUnit(bot, state.colossusGuid) &&
+        bot->GetExactDist(THORIM_RUNIC_COLOSSUS_SPAWN) <= ULDUAR_THORIM_COLOSSUS_SEARCH_RANGE &&
+        ScanDue(state.colossusScanMs, ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS))
+        state.colossusGuid = NearestCreature(bot, NPC_RUNIC_COLOSSUS);
+}
+
+void RefreshThorimRuneGiant(ThorimEncounterState& state, Player* bot)
+{
+    if (ScanDue(state.runeGiantScanMs, ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS))
+        state.runeGiantGuid = NearestCreature(bot, NPC_ANCIENT_RUNE_GIANT);
 }
 }

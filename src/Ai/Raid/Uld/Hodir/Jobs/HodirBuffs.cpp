@@ -5,92 +5,44 @@
  */
 
 #include "HodirBuffs.h"
-
 #include "BossAuraTriggers.h"
-#include "Creature.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "SpellAuras.h"
 #include "HodirCommon.h"
+#include "SpellAuras.h"
+#include <algorithm>
 
 namespace UldHodir
 {
-bool IsHodirLustHeld(PlayerbotAI* botAI)
+bool LustHeld(Player* bot)
 {
-    Unit* boss = GetHodir(botAI);
-    if (!boss || !boss->IsInCombat())
-        return false;
-
-    Aura const* timer = boss->GetAura(SPELL_HODIR_SHATTER_CHEST_TIMER);
-    if (!timer ||
-        timer->GetMaxDuration() - timer->GetDuration() >= static_cast<int32>(ULDUAR_HODIR_LUST_FALLBACK_MS))
-        return false;
-
-    return !botAI->GetBot()->FindNearestCreature(NPC_TOASTY_FIRE, ULDUAR_HODIR_ROOM_SEARCH_RADIUS, true);
+    HodirView const& view = ViewOf(bot);
+    Aura const* timer = view.engaged ? view.hodir->GetAura(SPELL_HODIR_SHATTER_CHEST_TIMER) : nullptr;
+    return timer &&
+           timer->GetMaxDuration() - timer->GetDuration() < static_cast<int32>(ULDUAR_HODIR_LUST_FALLBACK_MS) &&
+           !NearestCreature(bot, bot, NPC_TOASTY_FIRE, ULDUAR_HODIR_ROOM_SEARCH_RADIUS);
 }
 
-Player* GetHodirResistancePaladin(PlayerbotAI* /*botAI*/, Player* bot)
+bool HoldsFrostResistance(Player* bot)
 {
-    Group* group = bot ? bot->GetGroup() : nullptr;
-    if (!group)
-        return nullptr;
+    if (bot->getClass() != CLASS_PALADIN || !ViewOf(bot).engaged)
+        return false;
 
-    static uint32 const ranks[] = {SPELL_FROST_RESISTANCE_AURA_RANK_5, SPELL_FROST_RESISTANCE_AURA_RANK_4,
-                                   SPELL_FROST_RESISTANCE_AURA_RANK_3, SPELL_FROST_RESISTANCE_AURA_RANK_2,
-                                   SPELL_FROST_RESISTANCE_AURA_RANK_1};
-
-    Player* tank = nullptr;
-    Player* dps = nullptr;
-    Player* healer = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    auto const knowsAura = [](Player* member)
     {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->getClass() != CLASS_PALADIN ||
-            member->GetMapId() != bot->GetMapId())
-            continue;
-
-        bool knows = false;
-        for (uint32 rank : ranks)
-            if (member->HasActiveSpell(rank))
-            {
-                knows = true;
-                break;
-            }
-
-        if (!knows)
-            continue;
-
-        if (PlayerbotAI::IsTank(member))
-        {
-            if (!tank)
-                tank = member;
-        }
-        else if (PlayerbotAI::IsHeal(member))
-        {
-            if (!healer)
-                healer = member;
-        }
-        else if (!dps)
-        {
-            dps = member;
-        }
-    }
-
-    if (tank)
-        return tank;
-
-    return dps ? dps : healer;
+        static uint32 const ranks[] = {SPELL_FROST_RESISTANCE_AURA_RANK_5, SPELL_FROST_RESISTANCE_AURA_RANK_4,
+                                       SPELL_FROST_RESISTANCE_AURA_RANK_3, SPELL_FROST_RESISTANCE_AURA_RANK_2,
+                                       SPELL_FROST_RESISTANCE_AURA_RANK_1};
+        return member->getClass() == CLASS_PALADIN && IsDutyBot(member) &&
+               std::ranges::any_of(ranks, [member](uint32 rank) { return member->HasActiveSpell(rank); });
+    };
+    auto const tankThenDealer = [](Player* member)
+    { return PlayerbotAI::IsTank(member) ? 0 : PlayerbotAI::IsHeal(member) ? 2 : 1; };
+    return Lowest(LivingRaiders(bot), knowsAura, tankThenDealer) == bot;
 }
 
-bool IsHodirFrostResistanceDue(PlayerbotAI* botAI, Player* bot)
+bool FrostResistanceDue(Player* bot)
 {
-    if (!IsHodirEngaged(botAI))
-        return false;
-
-    if (botAI->HasAura("frost resistance aura", bot))
-        return false;
-
-    return GetHodirResistancePaladin(botAI, bot) == bot;
+    return HoldsFrostResistance(bot) && !AiOf(bot)->HasAura("frost resistance aura", bot);
 }
+
+bool RaiseFrostResistance(Player* bot) { return AiOf(bot)->DoSpecificAction("frost resistance aura", Event(), true); }
 }

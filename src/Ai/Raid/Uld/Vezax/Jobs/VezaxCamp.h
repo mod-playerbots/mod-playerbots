@@ -7,34 +7,27 @@
 #ifndef PLAYERBOTS_ULDVEZAXCAMP_H
 #define PLAYERBOTS_ULDVEZAXCAMP_H
 
-#include "Define.h"
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
+#include "VezaxCommon.h"
 
 namespace UldVezax
 {
-struct VezaxEncounterState;
+struct VezaxState;
 
-enum class VezaxFormation
-{
-    Outside,
-    NoBoss,
-    Idle,
-    On,
-    Kept
-};
+bool InFormation(Player* bot);
+void JoinCamp(VezaxState& state, Player* bot);
+bool TakesSlot(Player* member);
+void AssignSlots(VezaxState& state, Player* bot);
 
-VezaxFormation ReadVezaxFormation(PlayerbotAI* botAI);
-bool VezaxFormationActive(PlayerbotAI* botAI);
+std::optional<Position> CampSlot(Player* bot);
+std::optional<uint8> SlotOf(Player* bot);
+bool InRightBlock(uint8 slot);
+Position SlotSpot(Unit* vezax, uint8 slot);
+Position StrafeFrom(Position const& slot, float yards);
+bool PullIntoAnimusReach(Player* bot, Unit* animus, Position& spot);
+void PullSlotIntoAnimusReach(Player* bot, Position& slot);
 
-float VezaxSlotTolerance(Player* bot);
-void EnsureVezaxSlotAssignments(VezaxEncounterState& state, Player* bot);
-bool TryGetVezaxSlot(Player* bot, Position& position);
-
-bool IsVezaxRaidPositionDue(PlayerbotAI* botAI, Player* bot);
-void UpdateVezaxCamp(VezaxEncounterState& state, PlayerbotAI* botAI);
+bool CampWalkDue(Player* bot);
+bool WalkToCamp(RaidWalkAction& walker, Player* bot);
 }
 
 #endif

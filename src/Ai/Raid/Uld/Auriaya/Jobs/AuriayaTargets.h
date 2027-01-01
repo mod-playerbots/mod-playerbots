@@ -11,11 +11,11 @@
 
 namespace UldAuriaya
 {
-bool AuriayaSentriesUnengaged(PlayerbotAI* botAI);
+bool MayOpenFire(Player* bot);
+bool AttackFocus(RaidTankAction& act, Player* bot);
 
-Unit* GetAuriayaFocusTarget(PlayerbotAI* botAI);
-
-bool IsAuriayaSetDpsPriorityDue(PlayerbotAI* botAI, Player* bot);
+char const* SentryCooldown(Player* bot);
+bool BurstSentry(Player* bot);
 }
 
 #endif

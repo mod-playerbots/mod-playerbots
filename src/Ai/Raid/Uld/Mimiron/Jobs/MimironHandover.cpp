@@ -5,109 +5,96 @@
  */
 
 #include "MimironHandover.h"
-
-#include <algorithm>
-#include <cmath>
-#include <limits>
-#include <list>
-#include <vector>
-
 #include "Creature.h"
-#include "EncounterHelpers.h"
-#include "Group.h"
 #include "MimironHazards.h"
-#include "MimironState.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
+#include "MimironSpread.h"
+#include "MimironWedge.h"
 #include "RaidEncounter.h"
-#include "Timer.h"
 #include "UldEncounterGate.h"
-#include "UldHardMode.h"
 #include "UldScripts.h"
-#include "Unit.h"
 #include "Vehicle.h"
-
-using namespace EncounterHelpers;
+#include <algorithm>
 
 namespace UldMimiron
 {
 namespace
 {
-bool IsMimironMechSpent(Creature const* mech)
+struct StagedMechs
 {
-    return mech && mech->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) &&
-           mech->GetHealthPct() < ULDUAR_MIMIRON_SPENT_HEALTH_PCT;
+    Creature* mkII;
+    Creature* vx001;
+    Creature* acu;
+};
+
+struct BlockPlace
+{
+    uint32 row;
+    float across;
+};
+
+bool Spent(Creature* mech)
+{
+    return mech && !Selectable(mech) && mech->GetHealthPct() < ULDUAR_MIMIRON_SPENT_HEALTH_PCT;
 }
 
-MimironHandoverStep ReadMimironHandoverStep(PlayerbotAI* botAI, Player* bot)
+bool MimironRides(Creature* mech, int8 seat)
 {
-    if (!IsMimironHardModeActive(botAI) || !BossStateGateLive(botAI, ULD_BOSS_MIMIRON))
+    Vehicle* kit = mech ? mech->GetVehicleKit() : nullptr;
+    Unit* pilot = kit ? kit->GetPassenger(seat) : nullptr;
+    return pilot && pilot->GetEntry() == NPC_MIMIRON;
+}
+
+MimironHandoverStep OpeningStep(MimironHandoverState const& state, StagedMechs const& mechs)
+{
+    if (!mechs.mkII || mechs.vx001 || mechs.acu || Selectable(mechs.mkII) || Spent(mechs.mkII))
         return MimironHandoverStep::None;
 
-    if (bot->FindNearestCreature(NPC_AERIAL_COMMAND_UNIT, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE))
+    return state.seedsUp ? MimironHandoverStep::Opening : MimironHandoverStep::Pocket;
+}
+
+MimironHandoverStep BandStep(StagedMechs const& mechs)
+{
+    if (mechs.acu || !Spent(mechs.mkII))
         return MimironHandoverStep::None;
 
-    Creature* leviathanMkII = bot->FindNearestCreature(NPC_LEVIATHAN_MKII, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    if (!IsMimironMechSpent(leviathanMkII))
-        return MimironHandoverStep::None;
-
-    Creature* vx001 = bot->FindNearestCreature(NPC_VX001, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    if (!vx001)
+    if (!mechs.vx001)
         return MimironHandoverStep::Hold;
 
-    if (!vx001->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) || vx001->GetVehicleBase() ||
-        vx001->GetHealthPct() < ULDUAR_MIMIRON_SPENT_HEALTH_PCT)
+    if (Selectable(mechs.vx001) || mechs.vx001->GetVehicleBase() || Spent(mechs.vx001))
         return MimironHandoverStep::None;
 
-    if (Vehicle* kit = vx001->GetVehicleKit())
-    {
-        for (int8 seat : {0, 1})
-        {
-            Unit* passenger = kit->GetPassenger(seat);
-            if (passenger && passenger->GetEntry() == NPC_MIMIRON)
-                return MimironHandoverStep::WalkIn;
-        }
-    }
-
-    return MimironHandoverStep::Late;
+    return MimironRides(mechs.vx001, 0) || MimironRides(mechs.vx001, 1) ? MimironHandoverStep::WalkIn
+                                                                       : MimironHandoverStep::Late;
 }
 
-float PickMimironHoldBearing(PlayerbotAI* botAI)
+float PickHoldBearing(Player* bot)
 {
-    MimironFirefighterHazards const hazards = GetMimironFirefighterHazards(botAI);
     float const middle = ULDUAR_MIMIRON_HOLD_OUTER_RADIUS -
                          0.5f * ULDUAR_MIMIRON_HOLD_ROW_STEP * static_cast<float>(ULDUAR_MIMIRON_HOLD_ROWS - 1);
 
-    float bestBearing = 0.0f;
-    uint32 bestFire = std::numeric_limits<uint32>::max();
-    float bestReach = 0.0f;
+    float picked = 0.0f;
+    MimironFirePick best;
     for (uint32 i = 0; i < ULDUAR_MIMIRON_HOLD_BEARINGS; ++i)
     {
-        float const bearing = 2.0f * static_cast<float>(M_PI) * static_cast<float>(i) /
-                              static_cast<float>(ULDUAR_MIMIRON_HOLD_BEARINGS);
-        Position const centre(ULDUAR_MIMIRON_ROOM_CENTER.GetPositionX() + middle * std::cos(bearing),
-                              ULDUAR_MIMIRON_ROOM_CENTER.GetPositionY() + middle * std::sin(bearing),
-                              ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
-
-        uint32 fire = 0;
-        for (Position const& flame : hazards.flames)
-            if (centre.GetExactDist2d(flame.GetPositionX(), flame.GetPositionY()) <= ULDUAR_MIMIRON_HOLD_CLEAR_RADIUS)
-                ++fire;
-
-        float const reach = centre.GetExactDist2d(ULDUAR_MIMIRON_PHASE1_TANK_SPOT);
-        if (fire < bestFire || (fire == bestFire && reach < bestReach))
-        {
-            bestBearing = bearing;
-            bestFire = fire;
-            bestReach = reach;
-        }
+        float const bearing = 2.0f * RAID_PI * static_cast<float>(i) / static_cast<float>(ULDUAR_MIMIRON_HOLD_BEARINGS);
+        Point const centre = Ahead(PointOf(ULDUAR_MIMIRON_ROOM_CENTER), bearing, middle);
+        if (best.Better(CountNear(FloorOf(bot).flames, centre, ULDUAR_MIMIRON_HOLD_CLEAR_RADIUS),
+                        Distance(centre, PointOf(ULDUAR_MIMIRON_PHASE1_TANK_SPOT))))
+            picked = bearing;
     }
 
-    return bestBearing;
+    return picked;
 }
 
-uint32 MimironPocketRows(uint32 count)
+BlockPlace PlaceInBlock(uint32 index, uint32 count, uint32 rows)
+{
+    uint32 const perRow = (count + rows - 1) / rows;
+    uint32 const row = index / perRow;
+    uint32 const inRow = std::min(perRow, count - row * perRow);
+    return {row, static_cast<float>(index % perRow) - 0.5f * static_cast<float>(inRow - 1)};
+}
+
+uint32 PocketRows(uint32 count)
 {
     uint32 rows = 1;
     while (rows * rows < count)
@@ -116,194 +103,99 @@ uint32 MimironPocketRows(uint32 count)
     return rows;
 }
 
-Position MimironPocketPoint(Position const& pocket, float depth, float lateral)
+Position PocketPoint(Position const& pocket, float depth, float lateral)
 {
-    float const inward =
-        pocket.GetAngle(ULDUAR_MIMIRON_ROOM_CENTER.GetPositionX(), ULDUAR_MIMIRON_ROOM_CENTER.GetPositionY());
-    float const side = inward + 0.5f * static_cast<float>(M_PI);
-    return Position(pocket.GetPositionX() + depth * std::cos(inward) + lateral * std::cos(side),
-                    pocket.GetPositionY() + depth * std::sin(inward) + lateral * std::sin(side),
-                    ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
+    float const inward = Bearing(PointOf(pocket), PointOf(ULDUAR_MIMIRON_ROOM_CENTER));
+    return OnFloor(Ahead(Ahead(PointOf(pocket), inward, depth), inward + 0.5f * RAID_PI, lateral));
 }
 
-uint32 CountMimironPocketMembers(Player* bot, Group* group, uint32* index, Position* centroid)
+std::optional<MimironSlot> PocketBlockSlot(Player* bot, Position const& pocket)
 {
-    uint32 count = 0;
-    float sumX = 0.0f;
-    float sumY = 0.0f;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    std::vector<Player*> const members = LivingRaiders(bot);
+    if (members.empty())
+        return std::nullopt;
+
+    uint32 const count = static_cast<uint32>(members.size());
+    uint32 const index = IndexOf(bot, members);
+    BlockPlace const place = PlaceInBlock(index, count, PocketRows(count));
+    return MimironSlot{PocketPoint(pocket, static_cast<float>(place.row) * ULDUAR_MIMIRON_HOLD_ROW_STEP,
+                                   place.across * ULDUAR_MIMIRON_HOLD_SPACING)};
+}
+
+Position PickPocket(Player* bot)
+{
+    std::vector<Player*> const members = LivingRaiders(bot);
+    Point raid = members.empty() ? At(bot) : Point();
+    for (Player* member : members)
     {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || !member->IsInMap(bot))
-            continue;
-
-        if (index && member == bot)
-            *index = count;
-
-        sumX += member->GetPositionX();
-        sumY += member->GetPositionY();
-        ++count;
+        raid.x += member->GetPositionX() / members.size();
+        raid.y += member->GetPositionY() / members.size();
     }
 
-    if (centroid && count)
-        *centroid = Position(sumX / static_cast<float>(count), sumY / static_cast<float>(count),
-                             ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
+    uint32 const rows = PocketRows(static_cast<uint32>(members.size()));
+    float const depth = 0.5f * ULDUAR_MIMIRON_HOLD_ROW_STEP * static_cast<float>(rows - 1);
 
-    return count;
-}
-
-Position PickMimironPocket(PlayerbotAI* botAI, Player* bot)
-{
-    Position raid = bot->GetPosition();
-    uint32 count = 1;
-    if (Group* group = bot->GetGroup())
-        count = std::max<uint32>(1, CountMimironPocketMembers(bot, group, nullptr, &raid));
-
-    MimironFirefighterHazards const hazards = GetMimironFirefighterHazards(botAI);
-    float const depth = 0.5f * ULDUAR_MIMIRON_HOLD_ROW_STEP * static_cast<float>(MimironPocketRows(count) - 1);
-
-    Position best = ULDUAR_MIMIRON_POCKET_NORTH;
-    uint32 bestFire = std::numeric_limits<uint32>::max();
-    float bestReach = 0.0f;
-    for (Position const* pocket : {&ULDUAR_MIMIRON_POCKET_NORTH, &ULDUAR_MIMIRON_POCKET_SOUTH})
+    Position picked = ULDUAR_MIMIRON_POCKET_NORTH;
+    MimironFirePick best;
+    for (Position const& pocket : {ULDUAR_MIMIRON_POCKET_NORTH, ULDUAR_MIMIRON_POCKET_SOUTH})
     {
-        Position const middle = MimironPocketPoint(*pocket, depth, 0.0f);
-
-        uint32 fire = 0;
-        for (Position const& flame : hazards.flames)
-            if (middle.GetExactDist2d(flame.GetPositionX(), flame.GetPositionY()) <= ULDUAR_MIMIRON_HOLD_CLEAR_RADIUS)
-                ++fire;
-
-        float const reach = middle.GetExactDist2d(raid.GetPositionX(), raid.GetPositionY());
-        if (fire < bestFire || (fire == bestFire && reach < bestReach))
-        {
-            best = *pocket;
-            bestFire = fire;
-            bestReach = reach;
-        }
+        Point const middle = PointOf(PocketPoint(pocket, depth, 0.0f));
+        if (best.Better(CountNear(FloorOf(bot).flames, middle, ULDUAR_MIMIRON_HOLD_CLEAR_RADIUS),
+                        Distance(middle, raid)))
+            picked = pocket;
     }
 
-    return best;
+    return picked;
 }
 
-MimironPocketHandover ReadMimironPocketHandover(Player* bot, MimironPocketHandover latched)
+MimironPocketHandover ReadPocketHandover(MimironPocketHandover latched, StagedMechs const& mechs)
 {
-    Creature* aerialCommandUnit =
-        bot->FindNearestCreature(NPC_AERIAL_COMMAND_UNIT, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    if (IsMimironMechSpent(aerialCommandUnit))
-        return latched == MimironPocketHandover::ToPhase4 || !aerialCommandUnit->GetVehicleBase()
+    if (Spent(mechs.acu))
+        return latched == MimironPocketHandover::ToPhase4 || !mechs.acu->GetVehicleBase()
                    ? MimironPocketHandover::ToPhase4
                    : MimironPocketHandover::None;
 
-    Creature* vx001 = bot->FindNearestCreature(NPC_VX001, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    if (IsMimironMechSpent(vx001) && !vx001->GetVehicleBase())
-        return MimironPocketHandover::ToAerialUnit;
-
-    return MimironPocketHandover::None;
+    return Spent(mechs.vx001) && !mechs.vx001->GetVehicleBase() ? MimironPocketHandover::ToAerialUnit
+                                                                : MimironPocketHandover::None;
 }
 
-bool MimironPocketAddsAlive(Player* bot)
-{
-    std::list<Creature*> adds;
-    bot->GetCreatureListWithEntryInGrid(
-        adds, std::vector<uint32>{NPC_EMERGENCY_FIRE_BOT, NPC_JUNK_BOT, NPC_ASSAULT_BOT, NPC_BOMB_BOT},
-        ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    for (Creature* add : adds)
-        if (add && add->IsAlive())
-            return true;
-
-    return false;
-}
-
-bool IsMimironPocketWalkInDue(Player* bot, MimironPocketHandover handover)
-{
-    if (handover == MimironPocketHandover::ToPhase4)
-    {
-        Creature* vx001 = bot->FindNearestCreature(NPC_VX001, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-        return vx001 && vx001->GetVehicleBase();
-    }
-
-    Creature* aerialCommandUnit =
-        bot->FindNearestCreature(NPC_AERIAL_COMMAND_UNIT, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    Vehicle* kit = aerialCommandUnit ? aerialCommandUnit->GetVehicleKit() : nullptr;
-    Unit* pilot = kit ? kit->GetPassenger(0) : nullptr;
-    return pilot && pilot->GetEntry() == NPC_MIMIRON;
-}
-
-void ResetMimironPocket(MimironHandoverState& state)
+void ResetPocket(MimironHandoverState& state)
 {
     state.pocketHandover = MimironPocketHandover::None;
     state.pocketPicked = false;
     state.pocketWalkIn = false;
 }
 
-bool HoldMimironPocketForSeeds(MimironHandoverState const& state)
+bool HeldForSeeds(MimironHandoverState const& state)
 {
     uint32 const since = state.seedSeenMs ? GetMSTimeDiffToNow(state.seedSeenMs) : 0;
-    bool const hold = state.seedSeenMs &&
-                      since + ULDUAR_MIMIRON_POCKET_SEED_WAIT_MS >= ULDUAR_MIMIRON_SEED_INTERVAL_MS &&
-                      since < ULDUAR_MIMIRON_SEED_INTERVAL_MS + ULDUAR_MIMIRON_POCKET_SEED_LATE_MS;
-
-    return hold;
+    return state.seedSeenMs && since + ULDUAR_MIMIRON_POCKET_SEED_WAIT_MS >= ULDUAR_MIMIRON_SEED_INTERVAL_MS &&
+           since < ULDUAR_MIMIRON_SEED_INTERVAL_MS + ULDUAR_MIMIRON_POCKET_SEED_LATE_MS;
 }
 
-MimironHandoverStep ReadMimironOpeningStep(MimironHandoverState const& state, PlayerbotAI* botAI, Player* bot)
+MimironHandoverStep PocketStep(MimironHandoverState& state, Player* bot, StagedMechs const& mechs)
 {
-    if (!IsMimironHardModeActive(botAI) || !BossStateGateLive(botAI, ULD_BOSS_MIMIRON))
-        return MimironHandoverStep::None;
-
-    Creature* leviathanMkII = bot->FindNearestCreature(NPC_LEVIATHAN_MKII, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    if (!leviathanMkII || !leviathanMkII->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) ||
-        leviathanMkII->GetHealthPct() < ULDUAR_MIMIRON_SPENT_HEALTH_PCT ||
-        bot->FindNearestCreature(NPC_VX001, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE) ||
-        bot->FindNearestCreature(NPC_AERIAL_COMMAND_UNIT, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE))
-        return MimironHandoverStep::None;
-
-    return state.seedsUp ? MimironHandoverStep::Opening : MimironHandoverStep::Pocket;
-}
-
-uint32 MimironPocketBlockSlot(Player* bot, Group* group, Position const& pocket, Position& out, uint32& index)
-{
-    index = 0;
-    uint32 const count = CountMimironPocketMembers(bot, group, &index, nullptr);
-    if (count == 0)
-        return 0;
-
-    uint32 const rows = MimironPocketRows(count);
-    uint32 const perRow = (count + rows - 1) / rows;
-    uint32 const row = index / perRow;
-    uint32 const inRow = std::min(perRow, count - row * perRow);
-    float const lateral =
-        (static_cast<float>(index % perRow) - 0.5f * static_cast<float>(inRow - 1)) * ULDUAR_MIMIRON_HOLD_SPACING;
-
-    out = MimironPocketPoint(pocket, static_cast<float>(row) * ULDUAR_MIMIRON_HOLD_ROW_STEP, lateral);
-    return count;
-}
-
-MimironHandoverStep UpdateMimironPocket(MimironHandoverState& state, PlayerbotAI* botAI, Player* bot)
-{
-    if (!IsMimironHardModeActive(botAI) || !BossStateGateLive(botAI, ULD_BOSS_MIMIRON))
-    {
-        ResetMimironPocket(state);
-        return MimironHandoverStep::None;
-    }
-
-    MimironPocketHandover const handover = ReadMimironPocketHandover(bot, state.pocketHandover);
+    MimironPocketHandover const handover = ReadPocketHandover(state.pocketHandover, mechs);
     if (handover != state.pocketHandover)
     {
-        ResetMimironPocket(state);
+        ResetPocket(state);
         state.pocketHandover = handover;
     }
 
-    if (handover == MimironPocketHandover::None || MimironPocketAddsAlive(bot))
+    if (handover == MimironPocketHandover::None ||
+        !RoomUnits(bot, {NPC_EMERGENCY_FIRE_BOT, NPC_JUNK_BOT, NPC_ASSAULT_BOT, NPC_BOMB_BOT},
+                   ULDUAR_MIMIRON_STAGING_SEARCH_RANGE)
+             .empty())
         return MimironHandoverStep::None;
 
-    if (state.pocketWalkIn || IsMimironPocketWalkInDue(bot, handover))
+    bool const pilotIn = handover == MimironPocketHandover::ToPhase4 ? mechs.vx001 && mechs.vx001->GetVehicleBase()
+                                                                     : MimironRides(mechs.acu, 0);
+    if (state.pocketWalkIn || pilotIn)
     {
         if (!state.pocketPicked)
             return MimironHandoverStep::None;
 
-        if (!state.pocketWalkIn && HoldMimironPocketForSeeds(state))
+        if (!state.pocketWalkIn && HeldForSeeds(state))
             return MimironHandoverStep::Pocket;
 
         state.pocketWalkIn = true;
@@ -312,75 +204,38 @@ MimironHandoverStep UpdateMimironPocket(MimironHandoverState& state, PlayerbotAI
 
     if (!state.pocketPicked)
     {
-        state.pocket = PickMimironPocket(botAI, bot);
+        state.pocket = PickPocket(bot);
         state.pocketPicked = true;
     }
 
     return MimironHandoverStep::Pocket;
 }
+
+std::optional<MimironSlot> OpeningPocketSlot(Player* bot)
+{
+    if (!FirefighterOn(bot) || BossStateGateLive(AiOf(bot), ULD_BOSS_MIMIRON) || !InRoom(bot))
+        return std::nullopt;
+
+    Player* master = AiOf(bot)->GetMaster();
+    if (master && master != bot && master->IsInMap(bot) && !InRoom(master))
+        return std::nullopt;
+
+    return PocketBlockSlot(bot, ULDUAR_MIMIRON_POCKET_NORTH);
+}
 }
 
-MimironHandoverStep CachedMimironHandoverStep(Player* bot)
+void UpdateSeedClock(MimironHandoverState& state, Player* bot)
 {
-    MimironState const* state = MimironStateOf(bot);
-    if (!state || !state->handover.scanMs ||
-        GetMSTimeDiffToNow(state->handover.scanMs) > ULDUAR_MIMIRON_HANDOVER_STALE_MS)
-        return MimironHandoverStep::None;
-
-    return state->handover.step;
-}
-
-void UpdateMimironHandover(MimironHandoverState& state, PlayerbotAI* botAI, Player* bot)
-{
-    state.scanMs = getMSTime();
-
-    MimironHandoverStep const opening = ReadMimironOpeningStep(state, botAI, bot);
-    if (opening != MimironHandoverStep::None)
-    {
-        state.step = opening;
-        state.picked = false;
-        state.pocketHandover = MimironPocketHandover::None;
-        state.pocketWalkIn = false;
-        state.pocketPicked = true;
-        state.pocket = ULDUAR_MIMIRON_POCKET_NORTH;
-        return;
-    }
-
-    MimironHandoverStep const band = ReadMimironHandoverStep(botAI, bot);
-    if (band != MimironHandoverStep::None)
-    {
-        state.step = band;
-        ResetMimironPocket(state);
-        if (!state.picked)
-        {
-            state.bearing = PickMimironHoldBearing(botAI);
-            state.picked = true;
-        }
-        return;
-    }
-
-    state.picked = false;
-    state.step = UpdateMimironPocket(state, botAI, bot);
-}
-
-void UpdateMimironSeedClock(MimironHandoverState& state, PlayerbotAI* botAI, Player* bot)
-{
-    if (!IsMimironHardModeActive(botAI) || !BossStateGateLive(botAI, ULD_BOSS_MIMIRON))
+    state.seedsUp = false;
+    if (!FirefighterOn(bot))
     {
         state.seedCounter = 0;
         state.seedSeenMs = 0;
-        state.seedsUp = false;
         return;
     }
 
-    std::list<Creature*> seeds;
-    bot->GetCreatureListWithEntryInGrid(seeds, NPC_FLAMES_INITIAL, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE);
-    state.seedsUp = false;
-    for (Creature* seed : seeds)
+    for (Creature* seed : RoomUnits(bot, {NPC_FLAMES_INITIAL}, ULDUAR_MIMIRON_STAGING_SEARCH_RANGE))
     {
-        if (!seed)
-            continue;
-
         state.seedsUp = true;
         if (seed->GetGUID().GetCounter() <= state.seedCounter)
             continue;
@@ -390,88 +245,114 @@ void UpdateMimironSeedClock(MimironHandoverState& state, PlayerbotAI* botAI, Pla
     }
 }
 
-void ResetMimironHandover(MimironHandoverState& state)
+void UpdateHandover(MimironHandoverState& state, Player* bot)
+{
+    state.scanMs = getMSTime();
+    if (!FirefighterOn(bot))
+    {
+        ResetHandover(state);
+        return;
+    }
+
+    StagedMechs const mechs{StagedUnit(bot, NPC_LEVIATHAN_MKII), StagedUnit(bot, NPC_VX001),
+                            StagedUnit(bot, NPC_AERIAL_COMMAND_UNIT)};
+    MimironHandoverStep const opening = OpeningStep(state, mechs);
+    if (opening != MimironHandoverStep::None)
+    {
+        state.step = opening;
+        state.picked = false;
+        ResetPocket(state);
+        state.pocketPicked = true;
+        state.pocket = ULDUAR_MIMIRON_POCKET_NORTH;
+        return;
+    }
+
+    MimironHandoverStep const band = BandStep(mechs);
+    if (band == MimironHandoverStep::None)
+    {
+        state.picked = false;
+        state.step = PocketStep(state, bot, mechs);
+        return;
+    }
+
+    state.step = band;
+    ResetPocket(state);
+    if (!state.picked)
+    {
+        state.bearing = PickHoldBearing(bot);
+        state.picked = true;
+    }
+}
+
+void ResetHandover(MimironHandoverState& state)
 {
     state.step = MimironHandoverStep::None;
     state.picked = false;
-    ResetMimironPocket(state);
+    ResetPocket(state);
 }
 
-MimironHandoverStep GetMimironHandoverStep(PlayerbotAI* botAI, Player* bot)
+MimironHandoverStep HandoverStepOf(Player* bot)
 {
-    if (!botAI || !bot || !IsNearMimironRoom(bot) || GetMimironRingFocus(botAI))
+    MimironState const* state =
+        ViewOf(bot).nearRoom && !ViewOf(bot).Focus() ? MimironStateOf(bot) : nullptr;
+    if (!state || !state->handover.scanMs ||
+        GetMSTimeDiffToNow(state->handover.scanMs) > ULDUAR_MIMIRON_HANDOVER_STALE_MS)
         return MimironHandoverStep::None;
 
-    return CachedMimironHandoverStep(bot);
+    return state->handover.step;
 }
 
-bool GetMimironHoldSlot(Player* bot, Group* group, Position& out, uint32& index, uint32& count)
+std::optional<MimironSlot> HoldSlot(Player* bot)
 {
     MimironState const* state = MimironStateOf(bot);
-    if (!state || !state->handover.picked)
-        return false;
+    std::vector<Player*> const members = LivingRaiders(bot);
+    if (!state || !state->handover.picked || members.empty())
+        return std::nullopt;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || !member->IsInMap(bot))
-            continue;
-
-        if (member == bot)
-            index = count;
-
-        ++count;
-    }
-
-    if (count == 0)
-        return false;
-
-    uint32 const perRow = (count + ULDUAR_MIMIRON_HOLD_ROWS - 1) / ULDUAR_MIMIRON_HOLD_ROWS;
-    uint32 const row = index / perRow;
-    uint32 const inRow = std::min(perRow, count - row * perRow);
-    float const radius = ULDUAR_MIMIRON_HOLD_OUTER_RADIUS - static_cast<float>(row) * ULDUAR_MIMIRON_HOLD_ROW_STEP;
-    float const offset = (static_cast<float>(index % perRow) - 0.5f * static_cast<float>(inRow - 1)) *
-                         ULDUAR_MIMIRON_HOLD_SPACING / radius;
-    float const bearing = Position::NormalizeOrientation(state->handover.bearing + offset);
-
-    out = Position(ULDUAR_MIMIRON_ROOM_CENTER.GetPositionX() + radius * std::cos(bearing),
-                   ULDUAR_MIMIRON_ROOM_CENTER.GetPositionY() + radius * std::sin(bearing),
-                   ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
-    return true;
+    uint32 const count = static_cast<uint32>(members.size());
+    uint32 const index = IndexOf(bot, members);
+    BlockPlace const place = PlaceInBlock(index, count, ULDUAR_MIMIRON_HOLD_ROWS);
+    float const radius =
+        ULDUAR_MIMIRON_HOLD_OUTER_RADIUS - static_cast<float>(place.row) * ULDUAR_MIMIRON_HOLD_ROW_STEP;
+    float const bearing = state->handover.bearing + place.across * ULDUAR_MIMIRON_HOLD_SPACING / radius;
+    return MimironSlot{Out(ULDUAR_MIMIRON_ROOM_CENTER, bearing, radius)};
 }
 
-bool GetMimironPocketSlot(Player* bot, Group* group, Position& out, uint32& index, uint32& count)
+std::optional<MimironSlot> PocketSlot(Player* bot)
 {
-    index = 0;
-    count = 0;
-
     MimironState const* state = MimironStateOf(bot);
-    if (!state || !state->handover.pocketPicked || !group)
-        return false;
-
-    count = MimironPocketBlockSlot(bot, group, state->handover.pocket, out, index);
-    return count != 0;
+    return state && state->handover.pocketPicked ? PocketBlockSlot(bot, state->handover.pocket) : std::nullopt;
 }
 
-bool GetMimironOpeningPocketSlot(PlayerbotAI* botAI, Player* bot, Position& out)
+bool OpeningPocketHeld(Player* bot) { return OpeningPocketSlot(bot).has_value(); }
+
+bool OpeningPocketDue(Player* bot)
 {
-    if (!botAI || !bot || !IsMimironHardModeActive(botAI) || BossStateGateLive(botAI, ULD_BOSS_MIMIRON) ||
-        !IsInMimironRoom(bot))
-        return false;
-
-    Player* master = botAI->GetMaster();
-    if (master && master != bot && master->IsInMap(bot) && !IsInMimironRoom(master))
-        return false;
-
-    Group* group = bot->GetGroup();
-    uint32 index = 0;
-    return group && MimironPocketBlockSlot(bot, group, ULDUAR_MIMIRON_POCKET_NORTH, out, index) != 0;
+    std::optional<MimironSlot> const slot = OpeningPocketSlot(bot);
+    return slot && bot->GetExactDist2d(slot->at) > slot->tolerance;
 }
 
-bool IsMimironOpeningPocketDue(PlayerbotAI* botAI, Player* bot)
+bool WalkToOpeningPocket(RaidWalkAction& walk, Player* bot)
 {
-    Position slot;
-    return GetMimironOpeningPocketSlot(botAI, bot, slot) &&
-           bot->GetExactDist2d(slot.GetPositionX(), slot.GetPositionY()) > ULDUAR_MIMIRON_SPREAD_TOLERANCE;
+    std::optional<MimironSlot> const slot = OpeningPocketSlot(bot);
+    return slot && bot->GetExactDist2d(slot->at) > slot->tolerance &&
+           walk.MoveTo(bot->GetMapId(), slot->at.GetPositionX(), slot->at.GetPositionY(), slot->at.GetPositionZ(),
+                       false, false, false, true, MovementPriority::MOVEMENT_NORMAL);
 }
+
+bool HandoverDrinkHeld(Player* bot)
+{
+    MimironHandoverStep const step = HandoverStepOf(bot);
+    if (step == MimironHandoverStep::Late || step == MimironHandoverStep::WalkIn ||
+        step == MimironHandoverStep::Pocket)
+        return true;
+
+    if (step != MimironHandoverStep::Hold)
+        return false;
+
+    std::optional<MimironSlot> const& slot = SlotOf(bot);
+    return slot && bot->GetExactDist2d(slot->at) > ULDUAR_MIMIRON_SPREAD_TOLERANCE;
+}
+
+bool HandoverFollowHeld(Player* bot) { return HandoverStepOf(bot) != MimironHandoverStep::None && SlotOf(bot); }
 }

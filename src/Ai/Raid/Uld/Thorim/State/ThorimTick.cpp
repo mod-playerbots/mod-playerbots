@@ -4,9 +4,6 @@
  * or (at your option) any later version.
  */
 
-#include "ThorimState.h"
-
-#include "Player.h"
 #include "PlayerbotAI.h"
 #include "ThorimBalcony.h"
 #include "ThorimBlizzard.h"
@@ -20,80 +17,85 @@
 #include "ThorimLateHolds.h"
 #include "ThorimLightning.h"
 #include "ThorimOpening.h"
+#include "ThorimPredict.h"
 #include "ThorimRing.h"
 #include "ThorimSquads.h"
 #include "ThorimStartPack.h"
-#include "ThorimStateWrite.h"
+#include "ThorimState.h"
 #include "ThorimTanks.h"
 #include "Timer.h"
-#include "Unit.h"
 
 namespace UldThorim
 {
 namespace
 {
-void UpdateThorimEngagement(ThorimEncounterState& state, PlayerbotAI* botAI)
+void TrackEngagement(ThorimEncounterState& state, Unit* boss)
 {
-    if (Unit* boss = GetThorim(botAI))
-        TrackThorimEngagement(state, boss);
+    if (boss->IsInCombat())
+        state.resetDone.clear();
+
+    if ((boss->GetHealth() < boss->GetMaxHealth() || boss->IsInCombat()) && ThorimAloft(boss))
+        state.phase2StartMs = 0;
 }
 
-void ScanThorimHazards(ThorimEncounterState& state, PlayerbotAI* botAI, Player* bot)
+void ScanHazards(ThorimEncounterState& state, Player* bot)
 {
-    if (ThorimPhase2Active(botAI))
+    Unit* boss = GetThorim(bot);
+    if (!ThorimPhase2Active(bot))
     {
-        ScanThorimOrb(state, bot, SPELL_THORIM_LIGHTNING_ORB_VISUAL);
-        if (bot->GetPositionZ() <= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
-        {
-            ScanThorimBlizzard(state, bot);
-            ScanThorimSifLanding(state, bot);
-        }
+        if (boss && boss->IsAlive() && ThorimAloft(boss) && GetThorimSquad(bot) == ThorimSquad::Arena)
+            ScanThorimChargedOrb(state, bot);
 
         return;
     }
 
-    Unit* boss = GetThorim(botAI);
-    if (boss && boss->IsAlive() && boss->GetPositionZ() >= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD &&
-        GetThorimSquad(botAI, bot) == ThorimSquad::Arena)
-        ScanThorimOrb(state, bot, SPELL_THORIM_CHARGE_ORB);
+    ScanThorimLitOrb(state, bot);
+    if (bot->GetPositionZ() > ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
+        return;
+
+    ScanThorimBlizzard(state, bot);
+    ScanThorimSifLanding(state, bot);
 }
 }
 
 void TickThorim(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    if (!bot || bot->GetMapId() != ULDUAR_MAP_ID || !NearThorimEncounter(bot))
+    if (bot->GetMapId() != ULDUAR_MAP_ID || !NearThorimEncounter(bot))
         return;
 
-    ThorimEncounterState& state = thorimStates.For(bot->GetInstanceId());
+    ThorimEncounterState& state = WriteThorimState(bot);
     state.refreshMs = getMSTime();
 
-    UpdateThorimEngagement(state, botAI);
-    RefreshThorimBoss(state, botAI);
-    if (GetThorim(botAI))
+    if (Unit* boss = GetThorim(bot))
+        TrackEngagement(state, boss);
+
+    RefreshThorimBoss(state, bot);
+    if (GetThorim(bot))
         UpdateThorimSquads(state, bot);
 
-    RefreshThorimColossus(state, botAI);
-    TickRunicSmash(state, botAI, bot);
-    UpdateThorimGauntletLead(state, botAI, bot);
-    ThorimTickStartPack(state, botAI, bot);
-    RefreshThorimBalconyLookups(state, botAI, bot);
-    ScanThorimHazards(state, botAI, bot);
-    UpdateThorimOpening(state, botAI, bot);
-    UpdateThorimCamp(state, botAI, bot);
-    UpdateThorimRing(state, botAI, bot);
-    TrackThorimUnreachable(state, botAI);
+    RefreshThorimColossus(state, bot);
+    TickRunicSmash(state, bot);
+    UpdateThorimGauntletLead(state, bot);
+    ThorimTickStartPack(state, bot);
+    RefreshThorimBalconyLookups(state, bot);
+    ScanHazards(state, bot);
+    UpdateThorimOpening(state, bot);
+    UpdateThorimCamp(state, bot);
+    UpdateThorimRing(state, bot);
+    TrackThorimUnreachable(state, bot);
 
-    ThorimTickBarrierBail(state, botAI, bot);
-    ThorimTickLateHolds(state, botAI);
-    ThorimTickHands(state, botAI);
-    ThorimTickHumanTankCalls(state, botAI);
-    ThorimTickAnchorTank(state, botAI);
-    ThorimTickUnbalancingStrike(state, botAI);
-    ThorimTickFrostAuraPaladin(state, botAI);
-    ThorimTickChainLightning(state, botAI);
-    ThorimTickCampCastBreaks(state, botAI);
-    ThorimTickFrostNovaCastBreaks(state, botAI);
-    ThorimTickRunicSmashCastBreaks(state, botAI);
+    ThorimTickBarrierBail(state, bot);
+    ThorimTickLateHolds(state, bot);
+    ThorimTickHands(state, bot);
+    ThorimTickHumanTankCalls(state, bot);
+    ThorimTickAnchorTank(state, bot);
+    ThorimTickUnbalancingStrike(state, bot);
+    ThorimTickFrostAuraPaladin(state, bot);
+    ThorimTickChainLightning(state, bot);
+    ThorimTickPrediction(state, bot);
+    ThorimTickCampCastBreaks(state, bot);
+    ThorimTickFrostNovaCastBreaks(state, bot);
+    ThorimTickRunicSmashCastBreaks(state, bot);
 }
 }

@@ -8,16 +8,17 @@
 #define PLAYERBOTS_ULDKOLOGARNEYEBEAM_H
 
 #include "KologarnCommon.h"
-#include "Position.h"
 
 namespace UldKologarn
 {
-Unit* GetKologarnEyebeamChasing(Player* bot);
-Unit* GetKologarnNearestEyebeam(Player* bot, float radius);
+class KologarnEyebeamAction : public MovementAction
+{
+public:
+    KologarnEyebeamAction(PlayerbotAI* botAI, std::string const& name) : MovementAction(botAI, name) {}
+    bool Execute(Event event) override;
+};
 
-Position GetKologarnEyebeamEscapeStep(Player* bot, Unit* eye);
-
-bool IsKologarnEyebeamDue(PlayerbotAI* botAI, Player* bot);
+bool EyebeamDue(Player* bot);
 }
 
 #endif

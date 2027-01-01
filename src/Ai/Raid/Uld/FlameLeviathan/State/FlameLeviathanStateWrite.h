@@ -8,13 +8,10 @@
 #define PLAYERBOTS_ULDFLAMELEVIATHANSTATEWRITE_H
 
 #include "FlameLeviathanState.h"
-#include "RaidInstanceState.h"
 
 namespace UldFlameLeviathan
 {
-extern RaidInstanceState<FlameLeviathanState> flStates;
-
-FlameLeviathanState& FlameLeviathanStateFor(Player* bot);
+FlameLeviathanState& WritableState(Player* bot);
 }
 
 #endif

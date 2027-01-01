@@ -7,21 +7,13 @@
 #ifndef PLAYERBOTS_ULDHODIRTHREAT_H
 #define PLAYERBOTS_ULDHODIRTHREAT_H
 
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "HodirWalk.h"
 
 namespace UldHodir
 {
-float GetHodirThreatShare(Unit* hodir, Player* bot);
-
-bool IsHodirThreatKeptOut(PlayerbotAI* botAI, Player* bot, Position const& spot);
-
-bool IsHodirThreatStepOutDue(PlayerbotAI* botAI, Player* bot);
-bool IsHodirThreatStepOutClear(PlayerbotAI* botAI, Player* bot, Position const& dest);
-Position FindHodirThreatStepOut(PlayerbotAI* botAI, Player* bot);
+bool ThreatKeptOut(Player* bot, Position const& spot);
+bool ThreatStepOutDue(Player* bot);
+bool StepOutOfThreat(RaidWalkAction& act, Player* bot);
 }
 
 #endif

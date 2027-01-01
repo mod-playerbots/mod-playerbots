@@ -7,14 +7,13 @@
 #ifndef PLAYERBOTS_ULDRAZORSCALETANKS_H
 #define PLAYERBOTS_ULDRAZORSCALETANKS_H
 
-class Player;
-class PlayerbotAI;
+#include "RazorscaleCommon.h"
 
 namespace UldRazorscale
 {
-bool IsRazorscaleFuseArmorSwapDue(PlayerbotAI* botAI, Player* bot);
-
-bool IsRazorscaleFuseArmorSwapUseful(Player* bot);
+bool PickMainTank(Player* bot);
+bool FuseArmorSwapDue(Player* bot);
+bool SwapMainTank(Player* bot);
 }
 
 #endif

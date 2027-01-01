@@ -7,7 +7,13 @@
 #ifndef PLAYERBOTS_ULDTHORIM_H
 #define PLAYERBOTS_ULDTHORIM_H
 
+#include "PlayerbotAI.h"
 #include "ThorimCommon.h"
+
+namespace UldThorim
+{
+inline Unit* GetThorim(PlayerbotAI* botAI) { return GetThorim(botAI->GetBot()); }
+}
 
 using UldThorim::GetThorim;
 using UldThorim::NearThorimEncounter;

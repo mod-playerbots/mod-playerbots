@@ -5,12 +5,6 @@
  */
 
 #include "AlgalonBerserk.h"
-
-#include <algorithm>
-#include <limits>
-#include <string>
-#include <tuple>
-
 #include "AlgalonCommon.h"
 #include "Creature.h"
 #include "Group.h"
@@ -24,6 +18,9 @@
 #include "SpellMgr.h"
 #include "Timer.h"
 #include "Unit.h"
+#include <algorithm>
+#include <limits>
+#include <tuple>
 
 namespace UldAlgalon
 {
@@ -113,8 +110,7 @@ int32 UntilPunchMs(AlgalonEncounterState const& state, uint32 now)
 
 bool PunchLands(Creature* boss, Player* paladin, int32 tauntMs, int32 punchMs, int32 holdMs)
 {
-    float const gap = std::max(0.0f, paladin->GetExactDist2d(boss) - ULDUAR_ALGALON_MELEE_REACH);
-    int32 const runMs = static_cast<int32>(gap / std::max(1.0f, boss->GetSpeed(MOVE_RUN)) * IN_MILLISECONDS);
+    int32 const runMs = RunMs(boss, std::max(0.0f, paladin->GetExactDist2d(boss) - ULDUAR_ALGALON_MELEE_REACH));
     return punchMs >= tauntMs + runMs - ULDUAR_ALGALON_PUNCH_SLACK_MS && punchMs <= tauntMs + holdMs;
 }
 
@@ -138,7 +134,7 @@ bool PickTaunt(Player* paladin, Creature* boss, Player* victim, int32 withinMs, 
 AlgalonBerserkTurn BerserkTurn(Group* group, Creature* boss, AlgalonEncounterState const& state, uint32 now)
 {
     AlgalonBerserkTurn best;
-    if (!state.berserk || state.bigBangCasting || boss->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) ||
+    if (!state.berserk || state.bigBangCasting || !Selectable(boss) ||
         boss->GetDiminishing(DIMINISHING_TAUNT) >= DIMINISHING_LEVEL_TAUNT_IMMUNE)
         return best;
 
@@ -159,11 +155,10 @@ AlgalonBerserkTurn BerserkTurn(Group* group, Creature* boss, AlgalonEncounterSta
                                turn.paladin->GetGUID());
     };
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : Bots(group))
     {
-        Player* member = ref->GetSource();
         AlgalonBerserkTurn turn;
-        if (!IsBot(member) || member == taunter || IsAlgalonPhased(member) || !HoldsWithin(member, 0) ||
+        if (member == taunter || IsAlgalonPhased(member) || !HoldsWithin(member, 0) ||
             !PickTaunt(member, boss, victim, tauntMs, turn.target, turn.tauntId))
             continue;
 
@@ -181,13 +176,6 @@ AlgalonBerserkTurn BerserkTurn(Group* group, Creature* boss, AlgalonEncounterSta
     return best;
 }
 
-bool KeepsShield(Player* bot, AlgalonEncounterState const& state)
-{
-    int32 const untilStart = MsUntil(BerserkHoldStartMs(state), getMSTime());
-    return state.engaged && state.introEndMs && untilStart <= ULDUAR_ALGALON_SHIELD_KEPT_MS &&
-           ShieldReadyWithin(bot, std::max(0, untilStart));
-}
-
 void CallHumanPaladin(Group* group, Creature* boss, AlgalonEncounterState& state, AlgalonBerserkTurn const& turn,
                       uint32 now)
 {
@@ -197,29 +185,30 @@ void CallHumanPaladin(Group* group, Creature* boss, AlgalonEncounterState& state
         return;
 
     Player* sender = FindTracker(group);
-    for (GroupReference* ref = group->GetFirstMember(); sender && ref; ref = ref->next())
+    if (!sender)
+        return;
+
+    for (Player* member : Unphased(group))
     {
-        Player* member = ref->GetSource();
-        if (IsBot(member) || !CanStayOut(member) || !HoldsWithin(member, 0) ||
-            !state.berserkCalled.insert(member->GetGUID()).second)
+        if (IsBot(member) || !HoldsWithin(member, 0) || !state.berserkCalled.insert(member->GetGUID()).second)
             continue;
 
         SendAlgalonCall(sender, member->GetName() + ", Algalon is enraged: Divine Shield, then taunt him");
         return;
     }
 }
-}
 
-bool AlgalonBerserkTurn::ShieldDue() const { return paladin && !shielded; }
-
-bool AlgalonBerserkTurn::StandsBy() const
+AlgalonBerserkTurn OwnBerserkTurn(Player* bot)
 {
-    return paladin && shielded && untilMs <= ULDUAR_ALGALON_BERSERK_STAND_BY_MS;
-}
+    AlgalonEncounterState const* state = bot->getClass() == CLASS_PALADIN ? EngagedState(bot) : nullptr;
+    Group* group = bot->GetGroup();
+    Creature* boss = state && state->berserk && group ? FindAlgalon(bot) : nullptr;
+    if (!boss)
+        return {};
 
-bool AlgalonBerserkTurn::TauntDue() const
-{
-    return paladin && untilMs <= ULDUAR_ALGALON_BERSERK_TAUNT_LEAD_MS && !waitsForPunch;
+    AlgalonBerserkTurn const turn = BerserkTurn(group, boss, *state, getMSTime());
+    return turn.paladin == bot ? turn : AlgalonBerserkTurn();
+}
 }
 
 void TrackBerserk(Group* group, Creature* boss, AlgalonEncounterState& state, uint32 now)
@@ -230,12 +219,8 @@ void TrackBerserk(Group* group, Creature* boss, AlgalonEncounterState& state, ui
 
     int32 const untilStart = MsUntil(BerserkHoldStartMs(state), now);
     bool held = false;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : Fighters(group))
     {
-        Player* member = ref->GetSource();
-        if (!InFight(member))
-            continue;
-
         if (Aura const* punch = member->GetAura(SPELL_ALGALON_PHASE_PUNCH))
         {
             uint32 const landed = now - static_cast<uint32>(punch->GetMaxDuration() - punch->GetDuration());
@@ -250,45 +235,54 @@ void TrackBerserk(Group* group, Creature* boss, AlgalonEncounterState& state, ui
     state.tauntsHeld = held;
     AlgalonBerserkTurn const turn = BerserkTurn(group, boss, state, now);
     CallHumanPaladin(group, boss, state, turn, now);
-
-    PlayerbotAI* holderAI = turn.paladin ? GET_PLAYERBOT_AI(turn.paladin) : nullptr;
-    if (holderAI && (turn.ShieldDue() || turn.StandsBy()))
-        holderAI->RequestSpellInterrupt();
-}
-
-AlgalonBerserkTurn GetAlgalonBerserkTurn(Player* bot)
-{
-    AlgalonEncounterState const* state = FindState(bot);
-    Group* group = bot ? bot->GetGroup() : nullptr;
-    Creature* boss = state && state->engaged && group ? FindAlgalon(bot) : nullptr;
-    if (!boss || bot->getClass() != CLASS_PALADIN)
-        return {};
-
-    AlgalonBerserkTurn const turn = BerserkTurn(group, boss, *state, getMSTime());
-    return turn.paladin == bot ? turn : AlgalonBerserkTurn();
+    if (turn.ShieldDue() || turn.StandsBy())
+        AiOf(turn.paladin)->RequestSpellInterrupt();
 }
 
 bool IsAlgalonBerserkHoldDue(Player* bot)
 {
-    AlgalonBerserkTurn const turn = GetAlgalonBerserkTurn(bot);
+    AlgalonBerserkTurn const turn = OwnBerserkTurn(bot);
     return turn.ShieldDue() || turn.StandsBy();
+}
+
+bool HoldThroughBerserk(Player* bot)
+{
+    PlayerbotAI* botAI = AiOf(bot);
+    AlgalonBerserkTurn turn = OwnBerserkTurn(bot);
+    if (turn.ShieldDue())
+    {
+        StopCasting(bot);
+        turn.shielded = botAI->CanCastSpell(SPELL_ALGALON_DIVINE_SHIELD, bot) &&
+                        botAI->CastSpell(SPELL_ALGALON_DIVINE_SHIELD, bot);
+    }
+
+    if (!turn.shielded || !turn.TauntDue())
+        return turn.shielded;
+
+    StopCasting(bot);
+    botAI->CastSpell(turn.tauntId, turn.target);
+    return true;
 }
 
 bool AlgalonTauntsHeld(Player* bot)
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    return state && state->engaged && state->tauntsHeld;
+    AlgalonEncounterState const* state = EngagedState(bot);
+    return state && state->tauntsHeld;
 }
 
 bool AlgalonKeepsFromWrath(Player* bot)
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    return state && KeepsShield(bot, *state);
+    AlgalonEncounterState const* state = EngagedState(bot);
+    if (!state || !state->introEndMs)
+        return false;
+
+    int32 const untilStart = MsUntil(BerserkHoldStartMs(*state), getMSTime());
+    return untilStart <= ULDUAR_ALGALON_SHIELD_KEPT_MS && ShieldReadyWithin(bot, std::max(0, untilStart));
 }
 
 bool AlgalonKeepsFromForbearance(Player* bot)
 {
     AlgalonEncounterState const* state = FindState(bot);
-    return state && state->berserk && KeepsShield(bot, *state);
+    return state && state->berserk && AlgalonKeepsFromWrath(bot);
 }
 }

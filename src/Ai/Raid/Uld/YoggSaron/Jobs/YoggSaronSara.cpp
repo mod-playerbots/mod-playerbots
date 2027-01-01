@@ -5,79 +5,100 @@
  */
 
 #include "YoggSaronSara.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdio>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <string>
-#include <tuple>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "CellImpl.h"
-#include "Creature.h"
-#include "DBCEnums.h"
-#include "EncounterHelpers.h"
-#include "GameObject.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Group.h"
-#include "InstanceScript.h"
-#include "Item.h"
-#include "LastMovementValue.h"
-#include "Map.h"
 #include "ObjectAccessor.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "RaidDifficulty.h"
-#include "RaidHumanTankCall.h"
-#include "RaidInstanceState.h"
-#include "RaidTankDefensive.h"
-#include "Spell.h"
-#include "SpellAuraEffects.h"
-#include "SpellAuras.h"
-#include "SpellInfo.h"
-#include "SpellMgr.h"
-#include "ThreatManager.h"
-#include "Timer.h"
 #include "UldEncounterGate.h"
-#include "UldHardMode.h"
-#include "Unit.h"
-#include "Vehicle.h"
-#include "WorldSession.h"
-#include "YoggSaronCommon.h"
-#include "YoggSaronState.h"
 #include "YoggSaronNova.h"
+#include "YoggSaronState.h"
+#include <algorithm>
+#include <cmath>
 
 namespace UldYoggSaron
 {
 namespace
 {
-bool YoggSaronHandoverOpen(PlayerbotAI* botAI)
+bool HoldsAGuardian(Unit* attacker, Player* bot)
 {
-    if (!BossStateGateLive(botAI, ULD_BOSS_YOGGSARON))
-        return false;
+    return attacker->GetEntry() == NPC_GUARDIAN_OF_YS && attacker->IsAlive() && attacker->GetVictim() == bot;
+}
 
-    Creature* yogg = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
-    return yogg && yogg->IsAlive() && !yogg->HasAura(SPELL_SHADOW_BARRIER) &&
-           !YoggSaronNearestCreature(botAI, NPC_BRAIN);
+std::optional<Position> TankPullSpot(Player* bot)
+{
+    if (!PlayerbotAI::IsTank(bot) || !YoggSaronInPhase1(bot) || !YoggSaronInPhase1Room(bot))
+        return std::nullopt;
+
+    Unit* pulled = Lowest(bot->getAttackers(),
+                          [bot](Unit* attacker)
+                          { return HoldsAGuardian(attacker, bot) && !YoggSaronGuardianOnTheStack(attacker); },
+                          [](Unit* attacker) { return attacker->GetHealth(); });
+    if (!pulled || YoggSaronHandoverState(bot).active)
+        return std::nullopt;
+
+    Position const& middle = ULDUAR_YOGG_SARON_MIDDLE;
+    float const across = pulled->GetAngle(middle.GetPositionX(), middle.GetPositionY());
+    return Position(middle.GetPositionX() + ULDUAR_YOGG_SARON_P1_TANK_PULL_OFFSET * std::cos(across),
+                    middle.GetPositionY() + ULDUAR_YOGG_SARON_P1_TANK_PULL_OFFSET * std::sin(across),
+                    middle.GetPositionZ());
+}
+
+bool WaitsOutNovaGap(Player* bot, Unit* guardian)
+{
+    return guardian->GetHealthPct() < ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT &&
+           YoggSaronGuardianDiedWithin(bot, ULDUAR_YOGG_SARON_P1_NOVA_GAP_MS);
+}
+
+bool WaitsOnLowerNeighbour(Player* bot, Unit* guardian)
+{
+    constexpr float radius = ULDUAR_YOGG_SARON_P1_NOVA_CHAIN_RADIUS;
+    return guardian->GetHealthPct() < ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT &&
+           std::ranges::any_of(LivingAround(bot, guardian, {NPC_GUARDIAN_OF_YS}, radius),
+                               [guardian](Creature* other)
+                               {
+                                   return other != guardian && other->GetHealth() < guardian->GetHealth() &&
+                                          other->GetExactDist2d(guardian) <= radius;
+                               });
+}
+
+bool Waits(Player* bot, Unit* guardian)
+{
+    return WaitsOutNovaGap(bot, guardian) || WaitsOnLowerNeighbour(bot, guardian);
+}
+
+Creature* HeldFocus(YoggSaronEncounterState const* state, Player* bot)
+{
+    return state && state->phase1Focus ? ObjectAccessor::GetCreature(*bot, state->phase1Focus) : nullptr;
+}
+
+template <class Close>
+bool LowGuardianNear(Player* bot, Unit* focus, Close const& close)
+{
+    if (focus && !focus->IsAlive())
+        focus = nullptr;
+
+    return std::ranges::any_of(
+        GuardiansAround(bot, sPlayerbotAIConfig.SightDistance),
+        [&](Creature* guardian)
+        {
+            return guardian != focus && guardian->GetHealthPct() < ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT &&
+                   (close(guardian) ||
+                    (focus && guardian->GetExactDist2d(focus) <= ULDUAR_YOGG_SARON_P1_AOE_HOLD_RADIUS));
+        });
 }
 }
 
-void YoggSaronTickHandover(YoggSaronEncounterState& state, PlayerbotAI* botAI)
+std::vector<Creature*> GuardiansAround(Player* bot, float radius)
 {
+    return LivingAround(bot, {NPC_GUARDIAN_OF_YS}, radius);
+}
+
+void YoggSaronTickHandover(YoggSaronEncounterState& state, Player* bot)
+{
+    Creature* yogg = LivingYogg(bot);
+    if (!yogg)
+        return;
+
     uint32 const now = getMSTime();
-
-    if (YoggSaronHandoverOpen(botAI))
+    if (!yogg->HasAura(SPELL_SHADOW_BARRIER) && !YoggSaronNearestCreature(bot, NPC_BRAIN))
     {
         state.handoverRingMs = 0;
         if (!state.handoverStartMs)
@@ -96,319 +117,58 @@ void YoggSaronTickHandover(YoggSaronEncounterState& state, PlayerbotAI* botAI)
         state.handoverRingMs = 0;
 }
 
-YoggSaronHandover YoggSaronHandoverState(PlayerbotAI* botAI)
+YoggSaronHandover YoggSaronHandoverState(Player* bot)
 {
-    Player* bot = botAI->GetBot();
     YoggSaronEncounterState const* state = YoggSaronStateOf(bot);
-
-    YoggSaronHandover answer;
     if (!state)
-        return answer;
+        return {};
 
-    uint32 const now = getMSTime();
-    answer.active = state->handoverStartMs != 0;
-
-    bool const holding = !answer.active && state->handoverRingMs &&
-                         getMSTimeDiff(state->handoverRingMs, now) < ULDUAR_YOGG_SARON_HANDOVER_HOLD_MS;
-
-    if (!answer.active && !holding)
-        return answer;
-
-    answer.clearing = PlayerbotAI::IsTank(bot) || PlayerbotAI::IsMelee(bot);
-
-    return answer;
+    bool const active = state->handoverStartMs != 0;
+    bool const holding = !active && state->handoverRingMs &&
+                         getMSTimeDiff(state->handoverRingMs, getMSTime()) < ULDUAR_YOGG_SARON_HANDOVER_HOLD_MS;
+    return {active, (active || holding) && (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsMelee(bot))};
 }
 
 bool YoggSaronHandoverChased(Player* bot)
 {
-    for (Unit* attacker : bot->getAttackers())
-        if (attacker->GetEntry() == NPC_GUARDIAN_OF_YS && attacker->IsAlive() && attacker->GetVictim() == bot &&
-            bot->GetExactDist2d(attacker) <= ULDUAR_YOGG_SARON_SHADOW_NOVA_CLEAR_RADIUS)
-            return true;
-
-    return false;
+    return std::ranges::any_of(bot->getAttackers(),
+                               [bot](Unit* attacker)
+                               {
+                                   return HoldsAGuardian(attacker, bot) &&
+                                          bot->GetExactDist2d(attacker) <= ULDUAR_YOGG_SARON_SHADOW_NOVA_CLEAR_RADIUS;
+                               });
 }
 
-bool YoggSaronHandoverBackLine(PlayerbotAI* botAI)
+bool YoggSaronHandoverBackLine(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    YoggSaronHandover const handover = YoggSaronHandoverState(botAI);
+    YoggSaronHandover const handover = YoggSaronHandoverState(bot);
     return handover.active && handover.clearing && !PlayerbotAI::IsTank(bot) && !YoggSaronHandoverChased(bot) &&
-           ULDUAR_YOGG_SARON_MIDDLE.GetExactDist2d(bot) >= ULDUAR_YOGG_SARON_P1_BACK_LINE_INNER_EDGE;
+           FromMiddle(bot) >= ULDUAR_YOGG_SARON_P1_BACK_LINE_INNER_EDGE;
 }
 
-Position const& YoggSaronHandoverSpot(Player* bot)
+bool YoggSaronCloudsCanWake(Player* bot) { return !YoggSaronHandoverState(bot).active; }
+
+bool YoggSaronBotTankAlive(Player* bot)
 {
-    return PlayerbotAI::IsTank(bot) || YoggSaronHandoverChased(bot) ? ULDUAR_YOGG_SARON_HANDOVER_TANK_SPOT
-                                                                    : ULDUAR_YOGG_SARON_P1_RANGED_SPOT;
+    if (!bot->GetGroup())
+        return PlayerbotAI::IsTank(bot);
+
+    return std::ranges::any_of(Raiders(bot),
+                               [](Player* member)
+                               { return member->IsAlive() && PlayerbotAI::IsTank(member) && IsYoggSaronBot(member); });
 }
 
-bool YoggSaronCloudsCanWake(PlayerbotAI* botAI) { return !YoggSaronHandoverState(botAI).active; }
-
-bool YoggSaronPhase1TankPullSpot(PlayerbotAI* botAI, Position& spot)
+bool YoggSaronLeftoverGuardianKillable(Player* bot, Unit* guardian)
 {
-    Player* bot = botAI->GetBot();
-    if (!PlayerbotAI::IsTank(bot) || !YoggSaronInPhase1(botAI) || !YoggSaronInPhase1Room(bot))
-        return false;
-
-    Unit* pulled = nullptr;
-    for (Unit* attacker : bot->getAttackers())
-    {
-        if (attacker->GetEntry() != NPC_GUARDIAN_OF_YS || !attacker->IsAlive() || attacker->GetVictim() != bot ||
-            YoggSaronGuardianOnTheStack(attacker))
-            continue;
-
-        if (!pulled || attacker->GetHealth() < pulled->GetHealth())
-            pulled = attacker;
-    }
-
-    if (!pulled || YoggSaronHandoverState(botAI).active)
-        return false;
-
-    Position const& middle = ULDUAR_YOGG_SARON_MIDDLE;
-    float const across = pulled->GetAngle(middle.GetPositionX(), middle.GetPositionY());
-    spot.Relocate(middle.GetPositionX() + ULDUAR_YOGG_SARON_P1_TANK_PULL_OFFSET * std::cos(across),
-                  middle.GetPositionY() + ULDUAR_YOGG_SARON_P1_TANK_PULL_OFFSET * std::sin(across),
-                  middle.GetPositionZ());
-    return true;
+    return guardian && guardian->IsAlive() && !Waits(bot, guardian);
 }
 
-bool YoggSaronPhase1GuardianPreferred(Unit* candidate, Unit* incumbent)
+bool YoggSaronPhase1GuardianKillable(Player* bot, Unit* guardian)
 {
-    if (!candidate)
-        return false;
-
-    if (!incumbent)
-        return true;
-
-    bool const candidateIn = YoggSaronGuardianOnTheStack(candidate);
-    if (candidateIn != YoggSaronGuardianOnTheStack(incumbent))
-        return candidateIn;
-
-    return candidate->GetHealth() < incumbent->GetHealth();
-}
-
-Unit* YoggSaronPhase1TauntTarget(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-
-    std::list<Creature*> guardians;
-    bot->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, sPlayerbotAIConfig.SightDistance);
-
-    Unit* focus = nullptr;
-    for (Creature* guardian : guardians)
-    {
-        if (!guardian->IsAlive())
-            continue;
-
-        Player* victim = botAI->GetPlayer(guardian->GetTarget());
-        if (victim && PlayerbotAI::IsTank(victim))
-            continue;
-
-        if (YoggSaronGuardianOnTheStack(guardian))
-            continue;
-
-        if (bot->GetDistance(guardian) > ULDUAR_YOGG_SARON_P1_TAUNT_RANGE)
-            continue;
-
-        if (YoggSaronPhase1GuardianPreferred(guardian, focus))
-            focus = guardian;
-    }
-
-    return focus;
-}
-
-Unit* YoggSaronPhase1StackTarget(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-
-    std::list<Creature*> guardians;
-    bot->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, ULDUAR_YOGG_SARON_P1_TAUNT_RANGE);
-
-    Unit* pick = nullptr;
-    bool pickKillable = false;
-    for (Creature* guardian : guardians)
-    {
-        if (!guardian->IsAlive() || !bot->IsWithinMeleeRange(guardian))
-            continue;
-
-        bool const killable = YoggSaronPhase1GuardianKillable(botAI, guardian);
-        bool better = !pick || (killable && !pickKillable);
-        if (pick && killable == pickKillable)
-            better = killable ? guardian->GetHealth() < pick->GetHealth() : guardian->GetHealth() > pick->GetHealth();
-
-        if (better)
-        {
-            pick = guardian;
-            pickKillable = killable;
-        }
-    }
-
-    return pick;
-}
-
-bool YoggSaronBotTankAlive(PlayerbotAI* botAI)
-{
-    Group* group = botAI->GetBot()->GetGroup();
-    if (!group)
-        return PlayerbotAI::IsTank(botAI->GetBot());
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || !PlayerbotAI::IsTank(member))
-            continue;
-
-        if (member->GetSession() && member->GetSession()->IsHeadless())
-            return true;
-    }
-
-    return false;
-}
-
-namespace
-{
-bool YoggSaronGuardianWaitsOutNovaGap(Player* bot, Unit* guardian)
-{
-    return guardian->GetHealthPct() < ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT &&
-           YoggSaronGuardianDiedWithin(bot, ULDUAR_YOGG_SARON_P1_NOVA_GAP_MS);
-}
-
-bool YoggSaronGuardianWaitsOnLowerNeighbour(Unit* guardian)
-{
-    if (guardian->GetHealthPct() >= ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT)
-        return false;
-
-    std::list<Creature*> guardians;
-    guardian->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, ULDUAR_YOGG_SARON_P1_NOVA_CHAIN_RADIUS);
-    for (Creature* other : guardians)
-    {
-        if (other != guardian && other->IsAlive() && other->GetHealth() < guardian->GetHealth() &&
-            other->GetExactDist2d(guardian) <= ULDUAR_YOGG_SARON_P1_NOVA_CHAIN_RADIUS)
-            return true;
-    }
-
-    return false;
-}
-}
-
-bool YoggSaronPhase1GuardianKillable(PlayerbotAI* botAI, Unit* guardian)
-{
-    if (!guardian || !guardian->IsAlive())
-        return false;
-
-    if (YoggSaronGuardianWaitsOutNovaGap(botAI->GetBot(), guardian) || YoggSaronGuardianWaitsOnLowerNeighbour(guardian))
-        return false;
-
-    return YoggSaronGuardianOnTheStack(guardian) ||
-           guardian->GetHealthPct() > ULDUAR_YOGG_SARON_P1_PARK_HEALTH_PCT ||
-           YoggSaronHandoverState(botAI).active || !YoggSaronBotTankAlive(botAI);
-}
-
-Unit* YoggSaronPhase1TankHeldTarget(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!YoggSaronHandoverState(botAI).clearing &&
-        bot->GetDistance2d(ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(), ULDUAR_YOGG_SARON_MIDDLE.GetPositionY()) >
-            ULDUAR_YOGG_SARON_P1_CLOUD_FREE_RADIUS)
-        return nullptr;
-
-    Unit* current = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    if (!current || !current->IsAlive() || current->GetEntry() != NPC_GUARDIAN_OF_YS ||
-        (!YoggSaronGuardianWaitsOutNovaGap(bot, current) && !YoggSaronGuardianWaitsOnLowerNeighbour(current)))
-        return nullptr;
-
-    Unit* hold = YoggSaronPhase1StackTarget(botAI);
-    if (!hold || hold == current)
-        return nullptr;
-
-    bool const better = YoggSaronPhase1GuardianKillable(botAI, hold) || hold->GetHealth() > current->GetHealth();
-    return better ? current : nullptr;
-}
-
-Unit* YoggSaronPhase1Focus(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    YoggSaronEncounterState const* state = YoggSaronStateOf(bot);
-    ObjectGuid const heldGuid = state ? state->phase1Focus : ObjectGuid::Empty;
-
-    Creature* held = heldGuid ? ObjectAccessor::GetCreature(*bot, heldGuid) : nullptr;
-    if (!YoggSaronInPhase1Room(bot))
-        return YoggSaronPhase1GuardianKillable(botAI, held) ? held : nullptr;
-
-    return held;
-}
-
-void ElectYoggSaronPhase1Focus(YoggSaronEncounterState& state, PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!YoggSaronInPhase1Room(bot))
-        return;
-
-    ObjectGuid const heldGuid = state.phase1Focus;
-
-    Creature* held = heldGuid ? ObjectAccessor::GetCreature(*bot, heldGuid) : nullptr;
-    bool const heldKillable = YoggSaronPhase1GuardianKillable(botAI, held);
-
-    std::list<Creature*> guardians;
-    bot->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, sPlayerbotAIConfig.SightDistance);
-
-    bool const handover = YoggSaronHandoverState(botAI).active;
-
-    Unit* best = nullptr;
-    bool killableOnStack = false;
-    for (Creature* guardian : guardians)
-    {
-        if (!YoggSaronPhase1GuardianKillable(botAI, guardian))
-            continue;
-
-        killableOnStack = killableOnStack || YoggSaronGuardianOnTheStack(guardian);
-        if (handover ? !best || guardian->GetHealth() < best->GetHealth()
-                     : YoggSaronPhase1GuardianPreferred(guardian, best))
-            best = guardian;
-    }
-
-    bool const lower = heldKillable && best && best != held && YoggSaronLowGuardianTakesOver(best, held);
-    bool const abandon =
-        heldKillable && (lower || (!handover && !YoggSaronGuardianCountsForSara(held) && killableOnStack));
-    if (heldKillable && !abandon)
-        return;
-
-    state.phase1Focus = best ? best->GetGUID() : ObjectGuid::Empty;
-}
-
-bool YoggSaronPhase1AoeHold(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    YoggSaronEncounterState const* state = YoggSaronStateOf(bot);
-    ObjectGuid const focusGuid = state ? state->phase1Focus : ObjectGuid::Empty;
-
-    Creature* focus = focusGuid ? ObjectAccessor::GetCreature(*bot, focusGuid) : nullptr;
-    if (focus && !focus->IsAlive())
-        focus = nullptr;
-
-    std::list<Creature*> guardians;
-    bot->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, sPlayerbotAIConfig.SightDistance);
-
-    for (Creature* guardian : guardians)
-    {
-        if (guardian == focus || !guardian->IsAlive() ||
-            guardian->GetHealthPct() >= ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT)
-            continue;
-
-        if (guardian->GetDistance2d(ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(),
-                                    ULDUAR_YOGG_SARON_MIDDLE.GetPositionY()) <= ULDUAR_YOGG_SARON_P1_AOE_HOLD_RADIUS ||
-            (focus && guardian->GetExactDist2d(focus) <= ULDUAR_YOGG_SARON_P1_AOE_HOLD_RADIUS))
-            return true;
-    }
-
-    return false;
-}
-
-bool YoggSaronLeftoverGuardianKillable(PlayerbotAI* botAI, Unit* guardian)
-{
-    return guardian && guardian->IsAlive() && !YoggSaronGuardianWaitsOutNovaGap(botAI->GetBot(), guardian) &&
-           !YoggSaronGuardianWaitsOnLowerNeighbour(guardian);
+    return YoggSaronLeftoverGuardianKillable(bot, guardian) &&
+           (YoggSaronGuardianOnTheStack(guardian) ||
+            guardian->GetHealthPct() > ULDUAR_YOGG_SARON_P1_PARK_HEALTH_PCT || YoggSaronHandoverState(bot).active ||
+            !YoggSaronBotTankAlive(bot));
 }
 
 bool YoggSaronLowGuardianTakesOver(Unit* candidate, Unit* current)
@@ -417,89 +177,128 @@ bool YoggSaronLowGuardianTakesOver(Unit* candidate, Unit* current)
            candidate->GetHealth() < current->GetHealth();
 }
 
-bool YoggSaronLeftoverAoeHold(PlayerbotAI* botAI)
+Unit* YoggSaronPhase1TauntTarget(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    if (target && !target->IsAlive())
-        target = nullptr;
+    return Lowest(
+        GuardiansAround(bot, sPlayerbotAIConfig.SightDistance),
+        [bot](Creature* guardian)
+        {
+            Player* victim = AiOf(bot)->GetPlayer(guardian->GetTarget());
+            return !(victim && PlayerbotAI::IsTank(victim)) && !YoggSaronGuardianOnTheStack(guardian) &&
+                   bot->GetDistance(guardian) <= ULDUAR_YOGG_SARON_P1_TAUNT_RANGE;
+        },
+        [](Creature* guardian) { return guardian->GetHealth(); });
+}
 
-    std::list<Creature*> guardians;
-    bot->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, sPlayerbotAIConfig.SightDistance);
+Unit* YoggSaronPhase1StackTarget(Player* bot)
+{
+    std::vector<Creature*> const guardians = GuardiansAround(bot, ULDUAR_YOGG_SARON_P1_TAUNT_RANGE);
+    auto const inReach = [bot](Creature* guardian) { return bot->IsWithinMeleeRange(guardian); };
 
-    for (Creature* guardian : guardians)
-    {
-        if (guardian == target || !guardian->IsAlive() ||
-            guardian->GetHealthPct() >= ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT)
-            continue;
+    Creature* const killable = Lowest(
+        guardians, [&](Creature* guardian)
+        { return inReach(guardian) && YoggSaronPhase1GuardianKillable(bot, guardian); },
+        [](Creature* guardian) { return guardian->GetHealth(); });
+    if (killable)
+        return killable;
 
-        if (guardian->GetExactDist2d(bot) <= ULDUAR_YOGG_SARON_P1_AOE_HOLD_RADIUS ||
-            (target && guardian->GetExactDist2d(target) <= ULDUAR_YOGG_SARON_P1_AOE_HOLD_RADIUS))
-            return true;
-    }
+    return Lowest(guardians, inReach, [](Creature* guardian) { return -static_cast<int64>(guardian->GetHealth()); });
+}
 
-    return false;
+Unit* YoggSaronPhase1TankHeldTarget(Player* bot)
+{
+    if (!YoggSaronHandoverState(bot).clearing && EdgeFromMiddle(bot) > ULDUAR_YOGG_SARON_P1_CLOUD_FREE_RADIUS)
+        return nullptr;
+
+    Unit* current = CurrentTargetOf(bot);
+    if (!current || !current->IsAlive() || current->GetEntry() != NPC_GUARDIAN_OF_YS || !Waits(bot, current))
+        return nullptr;
+
+    Unit* hold = YoggSaronPhase1StackTarget(bot);
+    bool const better = hold && hold != current &&
+                        (YoggSaronPhase1GuardianKillable(bot, hold) || hold->GetHealth() > current->GetHealth());
+    return better ? current : nullptr;
+}
+
+Unit* YoggSaronPhase1Focus(Player* bot)
+{
+    Creature* held = HeldFocus(YoggSaronStateOf(bot), bot);
+    return YoggSaronInPhase1Room(bot) || YoggSaronPhase1GuardianKillable(bot, held) ? held : nullptr;
+}
+
+void ElectYoggSaronPhase1Focus(YoggSaronEncounterState& state, Player* bot)
+{
+    if (!YoggSaronInPhase1Room(bot))
+        return;
+
+    Creature* const held = HeldFocus(&state, bot);
+    std::vector<Creature*> killable = GuardiansAround(bot, sPlayerbotAIConfig.SightDistance);
+    std::erase_if(killable, [bot](Creature* guardian) { return !YoggSaronPhase1GuardianKillable(bot, guardian); });
+
+    bool const handover = YoggSaronHandoverState(bot).active;
+    bool const onStack = std::ranges::any_of(killable, YoggSaronGuardianOnTheStack);
+    Creature* const best = Lowest(
+        killable,
+        [&](Creature* guardian) { return handover || !onStack || YoggSaronGuardianOnTheStack(guardian); },
+        [](Creature* guardian) { return guardian->GetHealth(); });
+
+    if (YoggSaronPhase1GuardianKillable(bot, held) &&
+        !(best && best != held && YoggSaronLowGuardianTakesOver(best, held)) &&
+        (handover || YoggSaronGuardianCountsForSara(held) || !onStack))
+        return;
+
+    state.phase1Focus = best ? best->GetGUID() : ObjectGuid::Empty;
+}
+
+bool YoggSaronPhase1AoeHold(Player* bot)
+{
+    return LowGuardianNear(bot, HeldFocus(YoggSaronStateOf(bot), bot), [](Creature* guardian)
+                           { return EdgeFromMiddle(guardian) <= ULDUAR_YOGG_SARON_P1_AOE_HOLD_RADIUS; });
+}
+
+bool YoggSaronLeftoverAoeHold(Player* bot)
+{
+    return LowGuardianNear(bot, CurrentTargetOf(bot), [bot](Creature* guardian)
+                           { return guardian->GetExactDist2d(bot) <= ULDUAR_YOGG_SARON_P1_AOE_HOLD_RADIUS; });
 }
 
 Position YoggSaronCloudLead(Creature* cloud, uint32 leadMs)
 {
     float const travel = cloud->GetSpeed(MOVE_RUN) * leadMs / IN_MILLISECONDS;
     float const heading = cloud->GetOrientation();
-
     return Position(cloud->GetPositionX() + std::cos(heading) * travel,
                     cloud->GetPositionY() + std::sin(heading) * travel, cloud->GetPositionZ());
 }
 
-bool YoggSaronRouteClearOfClouds(Player* bot, std::vector<Position> const& clouds, float x, float y)
+bool YoggSaronRouteClearOfClouds(Player* bot, std::vector<Position> const& clouds, float x, float y, bool mayLeaveOne)
 {
-    float const originX = bot->GetPositionX();
-    float const originY = bot->GetPositionY();
-    float const legX = x - originX;
-    float const legY = y - originY;
-    float const legSquared = legX * legX + legY * legY;
-
-    for (Position const& cloud : clouds)
-    {
-        float along = 0.0f;
-        if (legSquared > 0.0f)
+    constexpr float avoid = ULDUAR_YOGG_SARON_CLOUD_AVOID_RADIUS;
+    constexpr float slack = 0.1f;
+    YoggSaronRayLeg::Leg const walk{bot->GetPositionX(), bot->GetPositionY(), x, y};
+    return std::ranges::none_of(
+        clouds,
+        [&](Position const& cloud)
         {
-            along = ((cloud.GetPositionX() - originX) * legX + (cloud.GetPositionY() - originY) * legY) / legSquared;
-            along = std::max(0.0f, std::min(1.0f, along));
-        }
-
-        if (cloud.GetExactDist2d(originX + legX * along, originY + legY * along) <
-            ULDUAR_YOGG_SARON_CLOUD_AVOID_RADIUS)
-            return false;
-    }
-
-    return true;
+            float const nearest = mayLeaveOne ? std::min(avoid, bot->GetExactDist2d(cloud) - slack) : avoid;
+            return YoggSaronRayLeg::Gap(walk, cloud.GetPositionX(), cloud.GetPositionY()) < nearest;
+        });
 }
 
 bool YoggSaronWalkCrossesCloud(Player* bot, Position const& to, Position const* exempt, float exemptRadius)
 {
+    constexpr float avoid = ULDUAR_YOGG_SARON_CLOUD_AVOID_RADIUS;
     float const leg = bot->GetExactDist2d(to.GetPositionX(), to.GetPositionY());
-
-    std::list<Creature*> found;
-    bot->GetCreatureListWithEntryInGrid(found, NPC_OMINOUS_CLOUD, leg + ULDUAR_YOGG_SARON_CLOUD_AVOID_RADIUS);
-    if (found.empty())
-        return false;
-
     float const speed = bot->GetSpeed(MOVE_RUN);
     uint32 const arrivalMs = speed > 0.0f ? static_cast<uint32>(leg / speed * IN_MILLISECONDS) : 0;
+    float const legX = to.GetPositionX() - bot->GetPositionX();
+    float const legY = to.GetPositionY() - bot->GetPositionY();
 
-    float const originX = bot->GetPositionX();
-    float const originY = bot->GetPositionY();
-    float const legX = to.GetPositionX() - originX;
-    float const legY = to.GetPositionY() - originY;
+    std::vector<Creature*> const clouds = LivingAround(bot, {NPC_OMINOUS_CLOUD}, leg + avoid);
+    if (std::ranges::any_of(clouds, [bot](Creature* cloud) { return bot->GetExactDist2d(cloud) < avoid; }))
+        return false;
 
-    for (Creature* cloud : found)
+    for (Creature* cloud : clouds)
     {
-        if (!cloud->IsAlive())
-            continue;
-
-        if (bot->GetExactDist2d(cloud) < ULDUAR_YOGG_SARON_CLOUD_AVOID_RADIUS)
-            return false;
-
         if (exempt && cloud->GetExactDist2d(exempt) <= exemptRadius)
             continue;
 
@@ -507,12 +306,79 @@ bool YoggSaronWalkCrossesCloud(Player* bot, Position const& to, Position const* 
         {
             float const share = static_cast<float>(step) / ULDUAR_YOGG_SARON_WALK_CLOUD_STEPS;
             Position const at = YoggSaronCloudLead(cloud, static_cast<uint32>(arrivalMs * share));
-            if (at.GetExactDist2d(originX + legX * share, originY + legY * share) <
-                ULDUAR_YOGG_SARON_CLOUD_AVOID_RADIUS)
+            if (at.GetExactDist2d(bot->GetPositionX() + legX * share, bot->GetPositionY() + legY * share) < avoid)
                 return true;
         }
     }
 
     return false;
+}
+
+bool YoggSaronTankHoldsSpot(Player* bot) { return YoggSaronHandoverState(bot).clearing || TankPullSpot(bot); }
+
+bool OffTheStack(Player* bot)
+{
+    if ((!PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsMelee(bot)) || YoggSaronNovaFrail(bot))
+        return false;
+
+    YoggSaronMine& mine = Mine(bot);
+    float const fromSara = EdgeFromMiddle(bot);
+    bool const pile = !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot);
+    float const leash = pile ? ULDUAR_YOGG_SARON_P1_PILE_LEASH : ULDUAR_YOGG_SARON_P1_LEASH;
+    float const release = pile ? ULDUAR_YOGG_SARON_P1_PILE_RELEASE : ULDUAR_YOGG_SARON_P1_LEASH_RELEASE;
+    bool const beyond = fromSara > (mine.returning ? release : leash);
+    bool const clearing = YoggSaronHandoverState(bot).clearing;
+
+    if (clearing || (!beyond && fromSara >= ULDUAR_YOGG_SARON_BODY_KNOCKBACK_CLEAR_RADIUS))
+    {
+        mine.returning = false;
+        return clearing;
+    }
+
+    bool const returning = beyond && YoggSaronInPhase1Approach(bot) && YoggSaronInPhase1(bot);
+    mine.returning = returning;
+
+    std::optional<Position> const spot = returning ? std::nullopt : TankPullSpot(bot);
+    return returning || (spot && bot->GetExactDist2d(*spot) > ULDUAR_YOGG_SARON_P1_TANK_PULL_ARRIVED);
+}
+
+bool WalkToTheStack(YoggSaronWalker& legs, Player* bot)
+{
+    if (!YoggSaronHandoverState(bot).clearing)
+        return legs.GoTo(TankPullSpot(bot).value_or(ULDUAR_YOGG_SARON_MIDDLE));
+
+    if (PlayerbotAI::IsTank(bot))
+        return legs.GoTo(ULDUAR_YOGG_SARON_HANDOVER_TANK_SPOT);
+
+    Position const& spot =
+        YoggSaronHandoverChased(bot) ? ULDUAR_YOGG_SARON_HANDOVER_TANK_SPOT : ULDUAR_YOGG_SARON_P1_RANGED_SPOT;
+    TakeOverWalk(bot, spot);
+    return legs.GoTo(spot);
+}
+
+bool OffPhase1Station(Player* bot)
+{
+    if (!AiOf(bot)->CanMove() ||
+        (!PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsHeal(bot) && !YoggSaronNovaFrail(bot)) ||
+        !YoggSaronInPhase1Approach(bot))
+        return false;
+
+    Position const& spot = ULDUAR_YOGG_SARON_P1_RANGED_SPOT;
+    bool& parked = Mine(bot).parked;
+    float const fromSara = EdgeFromMiddle(bot);
+    float const fromSpot = bot->GetDistance2d(spot.GetPositionX(), spot.GetPositionY());
+    float const stack =
+        ULDUAR_YOGG_SARON_P1_RANGED_STACK_RADIUS * (parked ? ULDUAR_YOGG_SARON_P1_PARKED_STACK_SCALE : 1.0f);
+    bool const offBand = std::abs(fromSara - ULDUAR_YOGG_SARON_P1_RANGED_STATION_RADIUS) >
+                         ULDUAR_YOGG_SARON_P1_RANGED_BAND_TOLERANCE;
+
+    parked = fromSara <= ULDUAR_YOGG_SARON_P1_ROOM_RADIUS && !offBand && fromSpot <= stack;
+    return !parked && YoggSaronInPhase1(bot);
+}
+
+bool WalkToPhase1Station(YoggSaronWalker& legs, Player* bot)
+{
+    return YoggSaronWalkMakingProgress(bot, "p1station", ULDUAR_YOGG_SARON_P1_RANGED_SPOT) &&
+           legs.GoTo(ULDUAR_YOGG_SARON_P1_RANGED_SPOT);
 }
 }

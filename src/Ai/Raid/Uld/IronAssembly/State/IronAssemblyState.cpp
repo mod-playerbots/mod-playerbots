@@ -5,74 +5,68 @@
  */
 
 #include "IronAssemblyState.h"
-
 #include "IronAssemblyStateWrite.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
 #include "Timer.h"
+#include <algorithm>
 
 namespace UldIronAssembly
 {
 namespace
 {
-constexpr uint32 IRON_ASSEMBLY_STATE_STALE_MS = 1000;
+constexpr uint32 STATE_STALE_MS = 1000;
 }
 
 RaidInstanceState<IronAssemblyEncounterState> ironAssemblyStates;
 
 IronAssemblyEncounterState const* IronAssemblyStateOf(Player const* bot)
 {
-    IronAssemblyEncounterState const* state = bot ? ironAssemblyStates.Find(bot->GetInstanceId()) : nullptr;
-    if (!state || !state->refreshMs || getMSTimeDiff(state->refreshMs, getMSTime()) > IRON_ASSEMBLY_STATE_STALE_MS)
-        return nullptr;
-
-    return state;
-}
-
-bool IronAssemblyOpenerBurstWindowOpen(PlayerbotAI* botAI)
-{
-    IronAssemblyTargets targets;
-    GatherIronAssemblyTargets(botAI, targets);
-    if (targets.AliveCount() < 3)
-        return false;
-
-    IronAssemblyEncounterState const* state = IronAssemblyStateOf(botAI->GetBot());
-    return state && state->engagedAtMs &&
-           GetMSTimeDiffToNow(state->engagedAtMs) < ULDUAR_IRON_ASSEMBLY_OPENER_BURST_WINDOW_MS;
-}
-
-bool IronAssemblyEncounterStateIsStale(PlayerbotAI* botAI)
-{
-    IronAssemblyTargets targets;
-    GatherIronAssemblyTargets(botAI, targets);
-
-    return IronAssemblyCouncilAtFullHealth(targets);
-}
-
-bool IronAssemblyBotHasEncounterState(Player* bot)
-{
-    if (!bot || !bot->GetInstanceId())
-        return false;
-
     IronAssemblyEncounterState const* state = ironAssemblyStates.Find(bot->GetInstanceId());
-    return state && state->spreadSlots.count(bot->GetGUID()) > 0;
+    bool const fresh = state && state->refreshMs && getMSTimeDiff(state->refreshMs, getMSTime()) <= STATE_STALE_MS;
+    return fresh ? state : nullptr;
 }
 
-void ResetIronAssemblyEncounterState(Player* bot, bool clearInstance)
+void NoteSpikeHeal(Player* healer)
 {
-    if (!bot)
-        return;
+    if (IronAssemblyEncounterState* state = ironAssemblyStates.Find(healer->GetInstanceId()))
+        PredictiveHealing::NoteSpikeCast(state->prediction, healer);
+}
 
-    if (clearInstance)
-    {
-        ironAssemblyStates.Reset(bot->GetInstanceId());
-        return;
-    }
+bool HoldsSpreadSlot(Player* bot)
+{
+    IronAssemblyEncounterState const* state =
+        bot->GetInstanceId() ? ironAssemblyStates.Find(bot->GetInstanceId()) : nullptr;
+    return state && state->spreadSlots.count(bot->GetGUID());
+}
 
-    IronAssemblyEncounterState* state = ironAssemblyStates.Find(bot->GetInstanceId());
+bool SpreadSlotStale(Player* bot)
+{
+    auto const untouched = [](Unit* member) { return member && member->GetHealth() >= member->GetMaxHealth(); };
+    return HoldsSpreadSlot(bot) && std::ranges::all_of(ViewOf(bot).members.All(), untouched);
+}
+
+bool DropSpreadSlot(Player* bot)
+{
+    if (IronAssemblyEncounterState* state = ironAssemblyStates.Find(bot->GetInstanceId()))
+        state->spreadSlots.erase(bot->GetGUID());
+
+    return false;
+}
+
+void ResetIronAssemblyEncounter(PlayerbotAI* botAI)
+{
+    IronAssemblyEncounterState* state = ironAssemblyStates.Find(botAI->GetBot()->GetInstanceId());
     if (!state)
         return;
 
-    state->spreadSlots.erase(bot->GetGUID());
+    state->engagedAtMs = 0;
+    state->meltdownRunners.clear();
+    state->rezDruid = ObjectGuid::Empty;
+    state->rezTank = ObjectGuid::Empty;
+    state->tankUpAtMs.clear();
+    state->lastRune = IronAssemblyLastRune();
+    state->steelbreakerAloneAtMs = 0;
+    state->stackShiftHeading = -1;
+    PredictiveHealing::Stop(state->prediction);
 }
 }

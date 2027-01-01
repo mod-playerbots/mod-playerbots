@@ -5,13 +5,12 @@
  */
 
 #include "XT002Common.h"
-
-#include "Creature.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "RaidCombatHelpers.h"
 #include "SpellMgr.h"
+#include "UldHardMode.h"
 #include "UldScripts.h"
-#include "Unit.h"
+#include <limits>
 
 namespace UldXT002
 {
@@ -23,119 +22,162 @@ const Position ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_MELEE = Position(871.5199f, -42.
 const Position ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_RANGED_SOUTH = Position(837.0746f, -41.01061f, 409.80362f);
 const Position ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_RANGED_NORTH = Position(837.0746f, 28.01061f, 409.811f);
 
-static Unit* GetFirstAliveNpcByEntry(PlayerbotAI* botAI, GuidVector const& npcs, uint32 entry)
+namespace
 {
-    for (ObjectGuid const& guid : npcs)
-    {
-        if (guid.GetEntry() != entry && !guid.IsPet())
-            continue;
+constexpr float YARD_LIST_RADIUS = 180.0f;
 
-        Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && unit->GetEntry() == entry)
-            return unit;
-    }
+RaidTickViews<XT002View> tickViews;
+RaidCreatureList yardCreatures(ULDUAR_XT002_SPAWN, YARD_LIST_RADIUS,
+                               {NPC_XT002, NPC_HEART_OF_DECONSTRUCTOR, PB_NPC_XT002_BOOMBOT, PB_NPC_XT002_VOID_ZONE});
 
-    return nullptr;
+Unit* FirstInYard(Player* bot, uint32 entry)
+{
+    std::vector<Creature*> const found = InYard(bot, {entry});
+    return found.empty() ? nullptr : found.front();
 }
 
-static Unit* GetFirstAliveNpcByEntry(PlayerbotAI* botAI, uint32 entry)
+XT002View Look(Player* bot)
 {
-    return GetFirstAliveNpcByEntry(botAI, botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest npcs")->Get(),
-                                   entry);
+    XT002View view;
+    view.tank = PlayerbotAI::IsTank(bot);
+    view.heal = PlayerbotAI::IsHeal(bot);
+    view.melee = PlayerbotAI::IsMelee(bot);
+    view.rangedDps = PlayerbotAI::IsRangedDps(bot);
+    view.dps = IsRaidDpsBot(bot);
+    view.bomb = bot->HasAura(BombSpell(bot));
+    view.light = bot->HasAura(LightSpell(bot));
+
+    PlayerbotAI* botAI = AiOf(bot);
+    AiObjectContext* context = botAI->GetAiObjectContext();
+    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "nearest npcs"))
+        if (Unit* unit = botAI->GetUnit(guid); unit && unit->IsAlive())
+            view.npcs.push_back(unit);
+
+    view.xt002 = FirstInYard(bot, NPC_XT002);
+    view.engaged = view.xt002 && view.xt002->IsInCombat();
+    view.heartbreak = IsXT002HeartbreakActive(bot, view.xt002);
+
+    Unit* heart = FirstInYard(bot, NPC_HEART_OF_DECONSTRUCTOR);
+    if (heart && Selectable(heart) && heart->HasAura(SPELL_XT002_EXPOSED_HEART))
+        view.heart = heart;
+
+    return view;
+}
 }
 
-Unit* GetXT002(PlayerbotAI* botAI) { return GetFirstAliveNpcByEntry(botAI, NPC_XT002); }
+XT002View& ViewOf(Player* bot) { return tickViews.Of(bot, &Look); }
 
-Unit* GetXT002ExposedHeart(PlayerbotAI* botAI)
-{
-    Unit* heart = GetFirstAliveNpcByEntry(botAI, NPC_HEART_OF_DECONSTRUCTOR);
-    if (!heart || heart->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
-        return nullptr;
-
-    return heart->HasAura(SPELL_XT002_EXPOSED_HEART) ? heart : nullptr;
-}
-
-bool IsXT002Submerged(Unit* xt002)
-{
-    if (!xt002)
-        return false;
-
-    return xt002->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) || xt002->HasAura(SPELL_XT002_SUBMERGE);
-}
-
-uint32 GetXT002SearingLightSpellId(Player* bot)
-{
-    return sSpellMgr->GetSpellIdForDifficulty(SPELL_XT002_SEARING_LIGHT, bot);
-}
+void ForgetView(Player* bot) { tickViews.Forget(bot); }
 
 uint32 GetXT002HeartbreakSpellId(Player* bot)
 {
     return sSpellMgr->GetSpellIdForDifficulty(SPELL_XT002_HEARTBREAK, bot);
 }
 
-uint32 GetXT002GravityBombSpellId(Player* bot)
+uint32 LightSpell(Player* bot) { return sSpellMgr->GetSpellIdForDifficulty(SPELL_XT002_SEARING_LIGHT, bot); }
+
+uint32 BombSpell(Player* bot) { return sSpellMgr->GetSpellIdForDifficulty(SPELL_XT002_GRAVITY_BOMB, bot); }
+
+bool Submerged(Unit* xt002) { return xt002 && (!Selectable(xt002) || xt002->HasAura(SPELL_XT002_SUBMERGE)); }
+
+bool Evading(Unit* unit) { return unit->IsCreature() && unit->ToCreature()->IsEvadingAttacks(); }
+
+bool LeftItsPile(Unit* xt002, Unit* add)
 {
-    return sSpellMgr->GetSpellIdForDifficulty(SPELL_XT002_GRAVITY_BOMB, bot);
+    return !xt002 || add->GetExactDist2d(xt002) <= ULDUAR_XT002_ADD_LEASH_RADIUS;
 }
 
-bool IsXT002AddEngageable(Unit* xt002, Unit* unit)
+Unit* NearestAdd(Player* bot, uint32 entry, float reach)
 {
-    if (!unit)
-        return false;
-
-    if (!xt002)
-        return true;
-
-    return unit->GetExactDist2d(xt002) <= ULDUAR_XT002_ADD_LEASH_RADIUS;
+    XT002View const& view = ViewOf(bot);
+    return NearestTo(bot, view.npcs,
+                     [&](Unit* unit)
+                     {
+                         return unit->GetEntry() == entry && LeftItsPile(view.xt002, unit) &&
+                                unit->GetExactDist2d(bot) <= reach;
+                     });
 }
 
-Unit* GetXT002EngageableAdd(PlayerbotAI* botAI, Player* bot, uint32 entry, float botReach)
+std::vector<Creature*> InYard(Player* bot, std::vector<uint32> const& entries)
 {
-    Unit* nearest = nullptr;
-    float nearestDistance = 0.0f;
-
-    GuidVector const& npcs = botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest npcs")->Get();
-
-    Unit* xt002 = GetFirstAliveNpcByEntry(botAI, npcs, NPC_XT002);
-
-    for (ObjectGuid const& guid : npcs)
-    {
-        if (guid.GetEntry() != entry && !guid.IsPet())
-            continue;
-
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive() || unit->GetEntry() != entry)
-            continue;
-
-        if (!IsXT002AddEngageable(xt002, unit))
-            continue;
-
-        float const distance = unit->GetExactDist2d(bot);
-        if (distance > botReach)
-            continue;
-
-        if (!nearest || distance < nearestDistance)
-        {
-            nearest = unit;
-            nearestDistance = distance;
-        }
-    }
-
-    return nearest;
+    return yardCreatures.Near(bot, entries, sPlayerbotAIConfig.SightDistance);
 }
 
-bool IsXT002AddEvading(Unit* unit)
+bool CreatureWithin(Player* bot, uint32 entry, float range)
 {
-    Creature const* creature = unit ? unit->ToCreature() : nullptr;
-    return creature && creature->IsEvadingAttacks();
+    return std::ranges::any_of(yardCreatures.Near(bot, {entry}, range),
+                               [&](Creature* creature) { return bot->IsWithinDist(creature, range); });
 }
 
-std::vector<XT002BombLot> GetXT002BombLots(Player* bot)
+std::vector<Player*> const& BombCarriers(Player* bot)
 {
-    if (PlayerbotAI::IsMelee(bot))
-        return {{ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_MELEE, -1.0f, ULDUAR_XT002_BOMB_GRID_X_CELLS_MELEE}};
+    return Once(ViewOf(bot).bombCarriers,
+                [bot]
+                {
+                    std::vector<Player*> carriers = LivingRaiders(bot);
+                    std::erase_if(carriers,
+                                  [bomb = BombSpell(bot)](Player* member) { return !member->HasAura(bomb); });
+                    return carriers;
+                });
+}
 
-    return {{ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_RANGED_SOUTH, -1.0f},
-            {ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_RANGED_NORTH, 1.0f}};
+std::vector<Point> Puddles(Player* bot, WorldObject const* from)
+{
+    std::vector<Point> puddles;
+    for (Creature* puddle : yardCreatures.All(bot, {PB_NPC_XT002_VOID_ZONE}))
+        if (from->IsWithinDist(puddle, ULDUAR_XT002_VOID_ZONE_SEARCH_RADIUS, false))
+            puddles.push_back(At(puddle));
+
+    return puddles;
+}
+
+std::vector<Point> HeartbreakPuddles(Player* bot, WorldObject const* from)
+{
+    return ViewOf(bot).heartbreak ? Puddles(bot, from) : std::vector<Point>();
+}
+
+std::vector<Point> OtherRaiders(Player* bot)
+{
+    std::vector<Point> others;
+    for (Player* member : LivingRaiders(bot))
+        if (member != bot)
+            others.push_back(At(member));
+
+    return others;
+}
+
+Point HeadingOf(RaidWalkAction& walker)
+{
+    WorldPosition const& to = walker.Booked().lastMoveShort;
+    return {to.GetPositionX(), to.GetPositionY()};
+}
+
+float Room(std::vector<Point> const& taken, Point at)
+{
+    float room = std::numeric_limits<float>::max();
+    for (Point const& other : taken)
+        room = std::min(room, Distance(other, at));
+
+    return room;
+}
+
+float DistanceToLane(Point puddle, Point from, Point to)
+{
+    Point const run{to.x - from.x, to.y - from.y};
+    float const lengthSq = run.x * run.x + run.y * run.y;
+    float const along =
+        lengthSq > 0.0f
+            ? std::clamp(((puddle.x - from.x) * run.x + (puddle.y - from.y) * run.y) / lengthSq, 0.0f, 1.0f)
+            : 0.0f;
+    return Distance(puddle, {from.x + run.x * along, from.y + run.y * along});
+}
+
+float LaneRoom(std::vector<Point> const& puddles, Point from, Point to, float most)
+{
+    float room = most;
+    for (Point const& puddle : puddles)
+        room = std::min(room, DistanceToLane(puddle, from, to));
+
+    return room;
 }
 }

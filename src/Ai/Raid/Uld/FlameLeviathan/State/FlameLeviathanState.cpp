@@ -4,55 +4,47 @@
  * or (at your option) any later version.
  */
 
-#include "FlameLeviathanState.h"
-
 #include "FlameLeviathanStateWrite.h"
-#include "Player.h"
 #include "RaidInstanceState.h"
-#include "Timer.h"
-#include "Unit.h"
 
 namespace UldFlameLeviathan
 {
 namespace
 {
 constexpr uint32 ULDUAR_FL_STATE_STALE_MS = 1000;
+
+RaidInstanceState<FlameLeviathanState> states;
 }
 
-RaidInstanceState<FlameLeviathanState> flStates;
+FlameLeviathanState& WritableState(Player* bot) { return states.For(bot->GetInstanceId()); }
 
-FlameLeviathanState& FlameLeviathanStateFor(Player* bot) { return flStates.For(bot->GetInstanceId()); }
-
-FlameLeviathanState const* FlameLeviathanStateOf(Player* bot)
+FlameLeviathanState const* StateOf(Player* member)
 {
-    FlameLeviathanState const* state = bot && bot->GetInstanceId() ? flStates.Find(bot->GetInstanceId()) : nullptr;
-    if (!state || !state->scanMs || getMSTimeDiff(state->scanMs, getMSTime()) > ULDUAR_FL_STATE_STALE_MS)
-        return nullptr;
-
-    return state;
+    FlameLeviathanState const* state = member->GetInstanceId() ? states.Find(member->GetInstanceId()) : nullptr;
+    bool const fresh =
+        state && state->scanMs && getMSTimeDiff(state->scanMs, getMSTime()) <= ULDUAR_FL_STATE_STALE_MS;
+    return fresh ? state : nullptr;
 }
 
-void FlameLeviathanClaimVentChannel(Player* bot)
-{
-    if (bot)
-        FlameLeviathanStateFor(bot).ventClaimedBy = bot->GetGUID();
-}
+FlameLeviathanMine& Mine(Player* bot) { return WritableState(bot).mine[bot->GetGUID()]; }
 
-void FlameLeviathanClaimSeat(Player* bot, Unit* demolisher)
-{
-    if (!bot || !demolisher)
-        return;
+void ClaimVentChannel(Player* bot) { WritableState(bot).ventClaimedBy = bot->GetGUID(); }
 
-    FlameLeviathanState& state = FlameLeviathanStateFor(bot);
+void ClaimSeat(Player* bot, Unit* demolisher)
+{
+    FlameLeviathanState& state = WritableState(bot);
     state.seatClaims.insert(bot->GetGUID());
-    state.claimMs[bot->GetGUID()] = getMSTime();
+    state.pull.claimMs[bot->GetGUID()] = getMSTime();
     state.origin[bot->GetGUID()] = demolisher->GetGUID();
-    ++state.catapultSends[demolisher->GetGUID()];
-    state.catapultLastSend[demolisher->GetGUID()] = ++state.catapultSendSeq;
+    FlameLeviathanSends& sends = state.pull.catapultSends[demolisher->GetGUID()];
+    ++sends.count;
+    sends.last = ++state.pull.catapultSendSeq;
 }
 
-void FlameLeviathanTakeCrate(Player* bot, Unit* crate)
+void TakeCrate(Player* bot, Unit* demolisher, Unit* crate, uint32 flightMs)
 {
-    FlameLeviathanStateFor(bot).cratesTaken.insert(crate->GetGUID());
+    FlameLeviathanState& state = WritableState(bot);
+    state.cratesTaken.insert(crate->GetGUID());
+    state.pull.crateFlights[demolisher->GetGUID()] = {getMSTime(), flightMs};
 }
 }

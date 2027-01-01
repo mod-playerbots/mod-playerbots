@@ -5,14 +5,14 @@
  */
 
 #include "UldStrategy.h"
-
+#include "Algalon.h"
 #include "EncounterHelpers.h"
+#include "Mimiron.h"
 #include "Playerbots.h"
 #include "RaidBurstWindow.h"
-#include "Algalon.h"
+#include "Razorscale.h"
 #include "UldDefinitions.h"
-#include "Mimiron.h"
-#include "UldMultipliers.h"
+#include "UldSharedMultipliers.h"
 #include "YoggSaron.h"
 
 void RaidUlduarStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
@@ -22,6 +22,9 @@ void RaidUlduarStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValue
 
     AppendAlgalonTargetExclusions(botAI, exclusions);
 
+    if (type == TargetValueExclusionType::DpsTarget || type == TargetValueExclusionType::TankTarget)
+        AppendRazorscaleTargetExclusions(botAI, exclusions);
+
     if (type == TargetValueExclusionType::DpsTarget || type == TargetValueExclusionType::DebuffTarget)
         AppendYoggSaronTargetExclusions(botAI, exclusions);
 }
@@ -29,7 +32,6 @@ void RaidUlduarStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValue
 void RaidUlduarStrategy::OnTick()
 {
     EncounterHelpers::TrackTankHold(botAI);
-
     for (EncounterDefinition const* encounter : UldEncounterDefinitions())
         encounter->OnTick(botAI);
 }

@@ -5,68 +5,53 @@
  */
 
 #include "ThorimFrostAura.h"
-
-#include "Group.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
-#include "Playerbots.h"
 #include "ThorimBlizzard.h"
 #include "ThorimState.h"
-#include "Timer.h"
 
 namespace UldThorim
 {
 namespace
 {
+constexpr char const* FROST_AURA = "frost resistance aura";
 
-Player* ElectThorimFrostAuraPaladin(Group* group)
+ObjectGuid ElectPaladin(Player* bot)
 {
-    Player* best = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!memberAI || !member->IsAlive() || member->GetMapId() != ULDUAR_MAP_ID ||
-            member->getClass() != CLASS_PALADIN ||
-            !memberAI->GetAiObjectContext()->GetValue<uint32>("spell id", "frost resistance aura")->Get())
-            continue;
-
-        if (!best || member->GetGUID() < best->GetGUID())
-            best = member;
-    }
+    ObjectGuid best;
+    for (Player* member : LivingMembers(bot))
+        if (member->getClass() == CLASS_PALADIN && AiOf(member) && SpellIdOf(member, FROST_AURA) &&
+            (best.IsEmpty() || member->GetGUID() < best))
+            best = member->GetGUID();
 
     return best;
 }
-
 }
 
-void ThorimTickFrostAuraPaladin(ThorimEncounterState& state, PlayerbotAI* botAI)
+void ThorimTickFrostAuraPaladin(ThorimEncounterState& state, Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !NearThorimEncounter(bot))
+    if (!bot->GetGroup() || !ScanDue(state.frostAuraScanMs, ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS))
         return;
 
-    Group* group = bot->GetGroup();
-    if (!group)
-        return;
+    if (!state.sifJoined)
+    {
+        ScanThorimBlizzard(state, bot);
+        if (!state.blizzardSpots.empty())
+            state.sifJoined = true;
+    }
 
-    uint32 const now = getMSTime();
-    if (state.frostAuraScanMs &&
-        getMSTimeDiff(state.frostAuraScanMs, now) < ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS)
-        return;
-
-    state.frostAuraScanMs = now;
-
-    if (!state.sifJoined && !ScanThorimBlizzard(state, bot).empty())
-        state.sifJoined = true;
-
-    Player* paladin = state.sifJoined ? ElectThorimFrostAuraPaladin(group) : nullptr;
-    state.frostAuraPaladin = paladin ? paladin->GetGUID() : ObjectGuid::Empty;
+    state.frostAuraPaladin = state.sifJoined ? ElectPaladin(bot) : ObjectGuid::Empty;
 }
 
-bool IsThorimFrostAuraPaladin(Player const* bot)
+bool IsThorimFrostAuraPaladin(Player* bot)
 {
     ThorimEncounterState const* state = ThorimStateOf(bot);
-    return bot && state && state->frostAuraPaladin == bot->GetGUID();
+    return state && state->frostAuraPaladin == bot->GetGUID();
+}
+
+bool ThorimFrostAuraDue(Player* bot) { return IsThorimFrostAuraPaladin(bot) && !AiOf(bot)->HasAura(FROST_AURA, bot); }
+
+bool RaiseThorimFrostAura(Player* bot)
+{
+    return ThorimFrostAuraDue(bot) && AiOf(bot)->DoSpecificAction(FROST_AURA, Event(), true);
 }
 }

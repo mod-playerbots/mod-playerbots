@@ -7,17 +7,15 @@
 #ifndef PLAYERBOTS_ULDIRONASSEMBLYFOCUS_H
 #define PLAYERBOTS_ULDIRONASSEMBLYFOCUS_H
 
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "IronAssemblyCommon.h"
 
 namespace UldIronAssembly
 {
-Unit* IronAssemblyFocusTarget(PlayerbotAI* botAI);
-
-Player* GetIronAssemblyRedirectTank(PlayerbotAI* botAI, Player* bot);
-bool IsIronAssemblyRedirectDue(PlayerbotAI* botAI, Player* bot);
-bool IsIronAssemblyDpsPriorityDue(PlayerbotAI* botAI, Player* bot);
+Unit* FocusOf(Player* bot);
+bool AttacksFocus(Player* bot);
+bool AttackFocus(RaidTankAction& action, Player* bot);
+Player* RedirectTank(Player* bot);
+bool RedirectThreat(Player* bot);
 }
 
 #endif

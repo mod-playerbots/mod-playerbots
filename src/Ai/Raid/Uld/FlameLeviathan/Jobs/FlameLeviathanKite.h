@@ -7,16 +7,14 @@
 #ifndef PLAYERBOTS_ULDFLAMELEVIATHANKITE_H
 #define PLAYERBOTS_ULDFLAMELEVIATHANKITE_H
 
-#include <vector>
-
-#include "FlameLeviathanCommon.h"
+#include "FlameLeviathanState.h"
 
 namespace UldFlameLeviathan
 {
-std::vector<Position> const& FlameLeviathanKiteRing();
-Position PointToward(Position const& from, Position const& to, float maxDist);
-int32 KiteAwayNode(Unit* vehicle, Unit* boss, std::vector<Position> const& ring, std::vector<Unit*> const* fires,
-                   float margin);
+Position const& KiteNode(int32 node);
+int32 KiteAwayNode(Unit* hull, Unit* boss, std::vector<Unit*> const* fires = nullptr, float margin = 0.0f);
+void TakeKiteNode(FlameLeviathanMine& mine, Unit* boss, int32 node);
+void AdvanceKite(FlameLeviathanMine& mine, Unit* hull, Unit* boss);
 }
 
 #endif

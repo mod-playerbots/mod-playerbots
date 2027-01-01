@@ -7,10 +7,7 @@
 #ifndef PLAYERBOTS_ULDTHORIMHEALING_H
 #define PLAYERBOTS_ULDTHORIMHEALING_H
 
-#include "Define.h"
-
-class Player;
-class PlayerbotAI;
+#include "ThorimCommon.h"
 
 namespace UldThorim
 {
@@ -25,16 +22,17 @@ inline constexpr float ULDUAR_THORIM_INNERVATE_MANA_PCT = 40.0f;
 
 struct ThorimEncounterState;
 
-void ThorimTickUnbalancingStrike(ThorimEncounterState& state, PlayerbotAI* botAI);
-bool ThorimNextStrikeAheadMs(ThorimEncounterState const& state, int32& aheadMs);
+void ThorimTickUnbalancingStrike(ThorimEncounterState& state, Player* bot);
+std::optional<int32> ThorimNextStrikeAheadMs(ThorimEncounterState const& state);
 bool ThorimStrikeMissedSince(ThorimEncounterState const& state, uint32 sinceMs);
-Player* ThorimStrikeHealTarget(PlayerbotAI* botAI, Player* bot, uint32& untilMs);
-bool CastThorimStrikeHeal(PlayerbotAI* botAI, Player* holder, uint32 untilMs);
-Player* ThorimSlowDispelTarget(PlayerbotAI* botAI, Player* bot, char const*& spell);
-bool CastThorimSlowDispel(PlayerbotAI* botAI, Player* walker, char const* spell);
-bool ThorimInnervateSaved(PlayerbotAI* botAI);
-Player* ThorimInnervateTarget(PlayerbotAI* botAI, Player* bot);
-bool CastThorimInnervate(PlayerbotAI* botAI, Player* healer);
+bool ThorimHealHeldForChain(Player* bot);
+bool ThorimStrikeHealDue(Player* bot);
+bool CastThorimStrikeHeal(Player* bot);
+Player* ThorimSlowDispelTarget(Player* bot);
+bool CastThorimSlowDispel(Player* bot);
+bool ThorimInnervateSaved(Player* bot);
+Player* ThorimInnervateTarget(Player* bot);
+bool CastThorimInnervate(Player* bot);
 }
 
 #endif

@@ -5,48 +5,39 @@
  */
 
 #include "FreyaState.h"
-
 #include "FreyaStateWrite.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "Playerbots.h"
 #include "RaidEncounter.h"
 #include "Timer.h"
 #include "UldEncounterGate.h"
 
 namespace UldFreya
 {
+RaidInstanceState<FreyaState> freyaStates;
+
 namespace
 {
-constexpr uint32 FREYA_ARMY_STALE_MS = 1000;
-constexpr uint32 FREYA_TANK_HEAL_STALE_MS = 1000;
+constexpr uint32 STALE_MS = 1000;
+
+template <class Part>
+Part const* Fresh(Player* bot, Part FreyaState::*part)
+{
+    if (!bot->GetInstanceId() || !BossStateGateLive(GET_PLAYERBOT_AI(bot), ULD_BOSS_FREYA))
+        return nullptr;
+
+    FreyaState const* state = freyaStates.Find(bot->GetInstanceId());
+    uint32 const scanMs = state ? (state->*part).scanMs : 0;
+    return scanMs && GetMSTimeDiffToNow(scanMs) <= STALE_MS ? &(state->*part) : nullptr;
+}
 }
 
-RaidInstanceState<FreyaArmyState> freyaArmyStates;
-RaidInstanceState<FreyaTankHealState> freyaTankHealStates;
+FreyaArmyState const* ArmyStateOf(Player* bot) { return Fresh(bot, &FreyaState::army); }
+FreyaTankHealState const* TankHealStateOf(Player* bot) { return Fresh(bot, &FreyaState::heal); }
+FreyaBurnState const* BurnStateOf(Player* bot) { return Fresh(bot, &FreyaState::burn); }
 
-FreyaArmyState const* FreyaArmyStateOf(PlayerbotAI* botAI)
+FreyaScan& MemoryOf(Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !bot->GetInstanceId() || !BossStateGateLive(botAI, ULD_BOSS_FREYA))
-        return nullptr;
-
-    FreyaArmyState const* state = freyaArmyStates.Find(bot->GetInstanceId());
-    if (!state || !state->scanMs || GetMSTimeDiffToNow(state->scanMs) > FREYA_ARMY_STALE_MS)
-        return nullptr;
-
-    return state;
-}
-
-FreyaTankHealState const* FreyaTankHealStateOf(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !bot->GetInstanceId() || !BossStateGateLive(botAI, ULD_BOSS_FREYA))
-        return nullptr;
-
-    FreyaTankHealState const* state = freyaTankHealStates.Find(bot->GetInstanceId());
-    if (!state || !state->scanMs || GetMSTimeDiffToNow(state->scanMs) > FREYA_TANK_HEAL_STALE_MS)
-        return nullptr;
-
-    return state;
+    AiObjectContext* context = GET_PLAYERBOT_AI(bot)->GetAiObjectContext();
+    return *AI_VALUE(FreyaScan*, "freya scan");
 }
 }

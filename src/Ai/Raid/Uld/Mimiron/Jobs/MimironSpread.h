@@ -7,21 +7,25 @@
 #ifndef PLAYERBOTS_ULDMIMIRONSPREAD_H
 #define PLAYERBOTS_ULDMIMIRONSPREAD_H
 
-#include "MimironCommon.h"
+#include "MimironActions.h"
+#include "MimironState.h"
 
 namespace UldMimiron
 {
-struct MimironFightState;
+std::optional<MimironSlot> const& SlotOf(Player* bot);
+void UpdateSpread(MimironFightState& state, Player* bot);
 
-float GetMimironPhase1DisperseDistance(PlayerbotAI* botAI);
+bool FormationHeld(Player* bot);
+bool HasSlot(Player* bot);
+bool ReachesForFlier(Player* bot);
+bool SpreadWalkDue(Player* bot);
+bool WalkToSlot(MimironMover& mover, Player* bot);
 
-bool GetMimironSpreadSlot(PlayerbotAI* botAI, Player* bot, Position& out);
-bool GetMimironSpreadSlot(PlayerbotAI* botAI, Player* bot, Position& out, float& tolerance);
-void UpdateMimironSpread(MimironFightState& state, PlayerbotAI* botAI, Player* bot);
-
-bool IsMimironDisperseResetDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironPhase1DisperseDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironSpreadWalkDue(PlayerbotAI* botAI, Player* bot);
+bool DisperseSet(Player* bot);
+bool DisperseResetDue(Player* bot);
+bool ResetDisperse(Player* bot);
+bool DisperseDue(Player* bot);
+bool SetDisperse(RaidWalkAction& walk, Player* bot);
 }
 
 #endif

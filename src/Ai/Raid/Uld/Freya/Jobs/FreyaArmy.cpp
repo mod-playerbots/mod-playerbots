@@ -5,173 +5,139 @@
  */
 
 #include "FreyaArmy.h"
-
 #include "FreyaHazards.h"
 #include "FreyaLashers.h"
-#include "FreyaState.h"
 #include "FreyaTremor.h"
-#include "Group.h"
 #include "PetDefines.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "Unit.h"
-
-#include <cmath>
-#include <vector>
-
-using namespace EncounterHelpers;
+#include "Timer.h"
+#include <algorithm>
 
 namespace UldFreya
 {
 namespace
 {
-bool IsFreyaArmyPending(PlayerbotAI* botAI, Player* bot, FreyaWaveState& state)
+constexpr float ULDUAR_FREYA_ARMY_CAMP_REACH = 8.0f;
+constexpr float ULDUAR_FREYA_ARMY_CAMP_STOP = 5.0f;
+constexpr uint32 ULDUAR_FREYA_ARMY_WALK_LATCH_MS = 5000;
+constexpr int CAMP_TURNS = 8;
+
+bool ArmyReady(Player* player)
 {
-    if (bot->getClass() != CLASS_DEATH_KNIGHT)
-        return false;
-
-    Unit* boss = GetFreyaScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
-        return false;
-
-    GatherFreyaWaveState(botAI, state);
-    if (state.detonatingLashers.empty())
-        return false;
-
-    return IsFreyaArmyTurn(botAI) && HasUncoveredFreyaLasher(botAI, state);
+    return player->HasSpell(SPELL_ARMY_OF_THE_DEAD) && !player->GetSpellHistory()->HasCooldown(SPELL_ARMY_OF_THE_DEAD);
 }
 
-bool IsFreyaArmyWalkPending(PlayerbotAI* botAI, Player* bot, FreyaWaveState const& state)
+bool GoesBefore(Player* bot, Player* member)
 {
-    if (PlayerbotAI::IsTank(bot) || FreyaBotCannotWalk(bot) || !bot->HasSpell(SPELL_ARMY_OF_THE_DEAD) ||
-        bot->GetSpellHistory()->HasCooldown(SPELL_ARMY_OF_THE_DEAD))
+    if (member->getClass() != CLASS_DEATH_KNIGHT)
         return false;
 
-    if (!HasUncoveredFreyaLasher(botAI, state, true))
-        return false;
-
-    Position const camp = GetFreyaLasherCampSpot(botAI);
-    if (camp == Position())
-        return false;
-
-    return bot->GetExactDist2d(camp.GetPositionX(), camp.GetPositionY()) > ULDUAR_FREYA_ARMY_CAMP_REACH;
-}
-}
-
-bool IsFreyaArmyTurn(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    if (!group)
+    if (!GhoulsOf(member).empty())
         return true;
 
-    bool turn = true;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId() ||
-            member->getClass() != CLASS_DEATH_KNIGHT)
-            continue;
-
-        for (Unit* minion : member->m_Controlled)
-        {
-            if (minion && minion->IsAlive() && minion->GetEntry() == NPC_ARMY_OF_THE_DEAD)
-                turn = false;
-        }
-
-        if (member == bot)
-            continue;
-
-        if (IsFreyaArmyChanneling(member))
-            turn = false;
-
-        if (GET_PLAYERBOT_AI(member) && member->IsInCombat() && member->GetGUID() < bot->GetGUID() &&
-            member->HasSpell(SPELL_ARMY_OF_THE_DEAD) && !member->GetSpellHistory()->HasCooldown(SPELL_ARMY_OF_THE_DEAD))
-            turn = false;
-    }
-
-    return turn;
+    return member != bot && (ChannelsArmy(member) || (AiOf(member) && member->IsInCombat() &&
+                                                      member->GetGUID() < bot->GetGUID() && ArmyReady(member)));
 }
 
-bool HasUncoveredFreyaLasher(PlayerbotAI* botAI, FreyaWaveState const& state, bool submergedOnly)
+bool HasUncoveredLasher(Player* bot, bool submergedOnly)
 {
-    FreyaArmyState const* army = FreyaArmyStateOf(botAI);
-    uint32 const ghoulMark = army ? army->ghoulMark : 0;
-
-    for (Unit* lasher : state.detonatingLashers)
-    {
-        if (!lasher || !lasher->IsAlive() || lasher->GetGUID().GetCounter() <= ghoulMark)
-            continue;
-
-        if (!submergedOnly || IsFreyaLasherSubmerged(lasher))
-            return true;
-    }
-
-    return false;
+    FreyaArmyState const* army = ArmyStateOf(bot);
+    return std::ranges::any_of(Lashers(bot),
+                               [submergedOnly, mark = army ? army->ghoulMark : 0](Unit* lasher)
+                               {
+                                   return lasher->GetGUID().GetCounter() > mark &&
+                                          (!submergedOnly || Submerged(lasher));
+                               });
 }
 
-bool CanFreyaArmyCastNow(PlayerbotAI* botAI, Player* bot)
+bool ArmyPending(Player* bot)
 {
-    if (GetFreyaGroundTremorCaster(botAI))
+    return Once(ViewOf(bot).armyPending,
+                [bot]
+                {
+                    return bot->getClass() == CLASS_DEATH_KNIGHT && ViewOf(bot).freya && !Lashers(bot).empty() &&
+                           std::ranges::none_of(LivingRaiders(bot),
+                                                [bot](Player* member) { return GoesBefore(bot, member); }) &&
+                           HasUncoveredLasher(bot, false);
+                });
+}
+
+bool CanCastArmy(Player* bot) { return !TremorOf(bot) && AiOf(bot)->CanCastSpell("army of the dead", bot); }
+
+Position CampStop(Player* bot, Player* camp)
+{
+    Hazards const pools =
+        Pools(bot, bot->GetExactDist2d(camp) + ULDUAR_FREYA_ARMY_CAMP_STOP + ULDUAR_FREYA_SUN_BEAM_CLEARANCE);
+    auto const stopAt = [camp, bearing = camp->GetAngle(bot)](int turn)
+    {
+        Point const stop = Ahead(At(camp), bearing + turn * RAID_PI / CAMP_TURNS, ULDUAR_FREYA_ARMY_CAMP_STOP);
+        return Position(stop.x, stop.y, camp->GetPositionZ());
+    };
+    for (int step = 0; step <= CAMP_TURNS; ++step)
+        for (int const turn : {step, -step})
+            if (Position const stop = stopAt(turn); Clear(stop, pools))
+                return stop;
+
+    return stopAt(0);
+}
+}
+
+std::vector<Unit*> GhoulsOf(Player* owner)
+{
+    std::vector<Unit*> ghouls;
+    std::ranges::copy_if(
+        owner->m_Controlled, std::back_inserter(ghouls),
+        [](Unit* minion) { return minion && minion->IsAlive() && minion->GetEntry() == NPC_ARMY_OF_THE_DEAD; });
+    return ghouls;
+}
+
+void UpdateGhoulMark(FreyaArmyState& army, Player* bot)
+{
+    for (Player* member : LivingRaiders(bot))
+        if (member->getClass() == CLASS_DEATH_KNIGHT)
+            for (Unit* ghoul : GhoulsOf(member))
+                army.ghoulMark = std::max<uint32>(army.ghoulMark, ghoul->GetGUID().GetCounter());
+
+    army.scanMs = getMSTime();
+}
+
+bool ReservesArmyRunes(Player* bot) { return ArmyReady(bot) && ArmyPending(bot); }
+
+bool OffArmyCamp(Player* bot)
+{
+    if (!ArmyPending(bot) || ViewOf(bot).tank || CannotWalk(bot) || !ArmyReady(bot) || !HasUncoveredLasher(bot, true))
         return false;
 
-    return botAI->CanCastSpell("army of the dead", bot);
+    Player* camp = CampAnchor(bot);
+    return camp && bot->GetExactDist2d(camp) > ULDUAR_FREYA_ARMY_CAMP_REACH;
 }
 
-Position GetFreyaArmyWalkSpot(PlayerbotAI* botAI, Position const& camp)
+bool WalkToArmyCamp(RaidWalkAction& walk, Player* bot)
 {
-    Player* bot = botAI->GetBot();
+    if (!OffArmyCamp(bot))
+        return false;
 
-    float const search = bot->GetExactDist2d(camp.GetPositionX(), camp.GetPositionY()) +
-                         ULDUAR_FREYA_ARMY_CAMP_STOP + ULDUAR_FREYA_SUN_BEAM_CLEARANCE;
-    std::vector<HazardCircle> const hazards =
-        BuildFreyaEscapeHazards(GetFreyaNatureBombPositions(bot, search), GetFreyaSunBeamPositions(botAI, search));
-
-    float const bearing = camp.GetAngle(bot->GetPositionX(), bot->GetPositionY());
-    auto const spotAt = [&camp](float angle)
-    {
-        return Position(camp.GetPositionX() + std::cos(angle) * ULDUAR_FREYA_ARMY_CAMP_STOP,
-                        camp.GetPositionY() + std::sin(angle) * ULDUAR_FREYA_ARMY_CAMP_STOP, camp.GetPositionZ(),
-                        0.0f);
-    };
-
-    auto const clear = [&hazards](Position const& spot)
-    {
-        for (HazardCircle const& hazard : hazards)
-            if (hazard.first.GetExactDist2d(spot.GetPositionX(), spot.GetPositionY()) < hazard.second)
-                return false;
-
+    Player* camp = CampAnchor(bot);
+    FreyaHop& hop = MemoryOf(bot).army;
+    if (Latched(hop, ULDUAR_FREYA_ARMY_WALK_LATCH_MS) &&
+        camp->GetExactDist2d(hop.spot) < ULDUAR_FREYA_ARMY_CAMP_REACH && Booked(walk, hop) &&
+        bot->GetExactDist2d(hop.spot) > CONTACT_DISTANCE)
         return true;
-    };
 
-    int const steps = static_cast<int>(std::lround(static_cast<float>(M_PI) / ULDUAR_FREYA_SWEEP_ANGLE_STEP));
-    for (int step = 0; step <= steps; ++step)
+    Drop(hop);
+    Position const stop = CampStop(bot, camp);
+    MoveOutcome const outcome = walk.TryMoveTo(bot->GetMapId(), stop.GetPositionX(), stop.GetPositionY(),
+                                               stop.GetPositionZ(), false, false, true, false,
+                                               MovementPriority::MOVEMENT_COMBAT);
+    if (outcome == MoveOutcome::Issued)
     {
-        float const turn = static_cast<float>(step) * ULDUAR_FREYA_SWEEP_ANGLE_STEP;
-        for (float const angle : {bearing + turn, bearing - turn})
-        {
-            Position const spot = spotAt(angle);
-            if (clear(spot))
-                return spot;
-        }
+        hop.spot = stop;
+        hop.sinceMs = getMSTime();
+        return true;
     }
 
-    return spotAt(bearing);
+    return outcome == MoveOutcome::NoPath && CanCastArmy(bot) && AiOf(bot)->CastSpell("army of the dead", bot);
 }
 
-bool IsFreyaArmyWalkDue(PlayerbotAI* botAI, Player* bot)
-{
-    FreyaWaveState state;
-    return IsFreyaArmyPending(botAI, bot, state) && IsFreyaArmyWalkPending(botAI, bot, state);
-}
-
-bool IsFreyaSummonArmyDue(PlayerbotAI* botAI, Player* bot)
-{
-    FreyaWaveState state;
-    if (!IsFreyaArmyPending(botAI, bot, state) || IsFreyaArmyWalkPending(botAI, bot, state))
-        return false;
-
-    return CanFreyaArmyCastNow(botAI, bot);
-}
+Unit* ArmyToCast(Player* bot) { return ArmyPending(bot) && !OffArmyCamp(bot) && CanCastArmy(bot) ? bot : nullptr; }
 }

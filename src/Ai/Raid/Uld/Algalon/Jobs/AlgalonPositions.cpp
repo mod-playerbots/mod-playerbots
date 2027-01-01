@@ -5,16 +5,6 @@
  */
 
 #include "AlgalonPositions.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstring>
-#include <limits>
-#include <string>
-#include <vector>
-
-#include "AiObjectContext.h"
 #include "AlgalonBigBang.h"
 #include "AlgalonDodge.h"
 #include "AlgalonHealing.h"
@@ -22,14 +12,15 @@
 #include "AlgalonKiting.h"
 #include "AlgalonStars.h"
 #include "AlgalonTanks.h"
+#include "AlgalonTargets.h"
 #include "Creature.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "LastMovementValue.h"
 #include "Playerbots.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
+#include <algorithm>
+#include <cstring>
 
 using namespace EncounterHelpers;
 
@@ -37,432 +28,342 @@ namespace UldAlgalon
 {
 namespace
 {
-bool MeleeStageSpot(Player* bot, AlgalonEncounterState const& state, Position& spot)
+struct AlgalonSlot
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
+    Position spot;
+    char const* kind = "none";
+    bool found = true;
+};
 
+bool TakesRingSlot(Player* member)
+{
+    return PlayerbotAI::IsRanged(member) && !PlayerbotAI::IsMainTank(member) &&
+           !PlayerbotAI::IsAssistTankOfIndex(member, 0, true);
+}
+
+std::optional<AlgalonSlot> MeleeStageSlot(Player* bot, AlgalonEncounterState const& state)
+{
     std::vector<ObjectGuid> staged;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (IsBot(member) && member->GetMapId() == ULDUAR_MAP_ID && !PlayerbotAI::IsRanged(member) &&
+    for (Player* member : Bots(bot->GetGroup()))
+        if (member->GetMapId() == ULDUAR_MAP_ID && !PlayerbotAI::IsRanged(member) &&
             !state.swapPair.count(member->GetGUID()))
             staged.push_back(member->GetGUID());
-    }
 
     std::sort(staged.begin(), staged.end());
     auto const own = std::find(staged.begin(), staged.end(), bot->GetGUID());
     if (own == staged.end())
-        return false;
+        return std::nullopt;
 
-    spot = ULDUAR_ALGALON_MELEE_STAGE_SLOTS[static_cast<size_t>(own - staged.begin()) %
-                                            ULDUAR_ALGALON_MELEE_STAGE_SPOTS];
-    return true;
+    return AlgalonSlot{ULDUAR_ALGALON_MELEE_STAGE_SLOTS[static_cast<size_t>(own - staged.begin()) %
+                                                        ULDUAR_ALGALON_MELEE_STAGE_SPOTS],
+                       "stage"};
 }
 
-bool SpotOffFrom(Unit* boss, Position const& origin, Position const& toward, float distance, Position& spot)
+bool OffBoss(Creature* boss, Position const& spot)
 {
-    float const angle = origin.GetAngle(&toward);
-    float x = origin.GetPositionX() + std::cos(angle) * distance;
-    float y = origin.GetPositionY() + std::sin(angle) * distance;
-    ClampIntoRoom(x, y);
-    if (boss && boss->GetExactDist2d(x, y) < ULDUAR_ALGALON_FORMATION_CLEARANCE)
-        return false;
-
-    spot = Position(x, y, ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
-    return true;
+    return boss->GetExactDist2d(spot) >= ULDUAR_ALGALON_FORMATION_CLEARANCE;
 }
 
-bool MeleeLeavesForFarHole(Player* bot, AlgalonEncounterState const& state, Position const& spot)
+std::optional<Position> OwnGround(Player* bot, Creature* boss)
 {
-    if (state.bigBangCasting || PlayerbotAI::IsRanged(bot))
-        return true;
+    if (!AlgalonSpotInRoom(*bot) || !OffBoss(boss, *bot))
+        return std::nullopt;
 
-    float const speed = std::max(1.0f, bot->GetSpeed(MOVE_RUN));
-    int32 const walk = static_cast<int32>(bot->GetExactDist2d(spot) / speed * IN_MILLISECONDS);
-    return MsUntil(state.nextBigBangMs, getMSTime()) <= walk + ULDUAR_ALGALON_MELEE_FAR_HOLE_MARGIN_MS;
+    return Position(bot->GetPositionX(), bot->GetPositionY(), ULDUAR_ALGALON_FLOOR_Z);
 }
 
-bool UnderStarHoleSpot(Player* bot, Unit* boss, AlgalonEncounterState const& state, Position const& star,
-                       float standoff, Position& spot)
+std::optional<Position> SpotOffFrom(Creature* boss, Position const& origin, Position const& toward, float distance)
 {
-    float best = std::numeric_limits<float>::max();
-    bool bestInReach = false;
-    for (AlgalonScanUnit const& hole : state.holes)
-    {
-        if (IsKiteHole(state, hole))
-            continue;
-
-        for (uint8 step = 0; step < ULDUAR_ALGALON_SWEEP_BEARINGS; ++step)
-        {
-            float const angle = static_cast<float>(step) * ULDUAR_ALGALON_SWEEP_ANGLE_STEP;
-            float const x = hole.position.GetPositionX() + std::cos(angle) * standoff;
-            float const y = hole.position.GetPositionY() + std::sin(angle) * standoff;
-            if (!AlgalonSpotInRoom(x, y) ||
-                (boss && boss->GetExactDist2d(x, y) < ULDUAR_ALGALON_FORMATION_CLEARANCE))
-                continue;
-
-            float const reach = star.GetExactDist2d(x, y);
-            bool const inReach = reach >= ULDUAR_ALGALON_STAR_TEAM_HOLD_MIN && reach <= ULDUAR_ALGALON_STAR_TEAM_REACH;
-            float const score =
-                inReach ? bot->GetExactDist2d(x, y)
-                        : std::max(ULDUAR_ALGALON_STAR_TEAM_HOLD_MIN - reach, reach - ULDUAR_ALGALON_STAR_TEAM_REACH);
-            if ((inReach && !bestInReach) || (inReach == bestInReach && score < best))
-            {
-                best = score;
-                bestInReach = inReach;
-                spot = Position(x, y, ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
-            }
-        }
-    }
-
-    return best != std::numeric_limits<float>::max();
+    Position const spot = ClampIntoRoom(SpotAt(origin, origin.GetAngle(&toward), distance));
+    return OffBoss(boss, spot) ? std::optional<Position>(spot) : std::nullopt;
 }
 
-bool FarHoleSpot(Player* bot, Unit* boss, AlgalonEncounterState const& state, Position const& anchor,
-                 Position const* star, Position& spot)
+bool InTeamReach(float reach)
 {
-    if (state.holes.empty() || state.swapPair.count(bot->GetGUID()) || state.handler == bot->GetGUID() ||
-        state.disperser == bot->GetGUID())
-        return false;
+    return reach >= ULDUAR_ALGALON_STAR_TEAM_HOLD_MIN && reach <= ULDUAR_ALGALON_STAR_TEAM_REACH;
+}
 
-    if (!state.bigBangCasting && !BigBangDueWithin(state, ULDUAR_ALGALON_FAR_HOLE_SECONDS, getMSTime()))
-        return false;
-
-    if (AlgalonStaysOut(bot))
-        return false;
-
-    if (state.bigBangCasting ? state.nitroRunners.count(bot->GetGUID()) > 0 : NitroBoostsReady(bot))
-        return false;
+std::optional<Position> FarHoleSpot(Player* bot, Creature* boss, AlgalonEncounterState const& state,
+                                    Position const& anchor, Position const* star)
+{
+    ObjectGuid const guid = bot->GetGUID();
+    if (state.holes.empty() || state.swapPair.count(guid) || state.handler == guid ||
+        state.disperser == guid ||
+        (!state.bigBangCasting && !BigBangDueWithin(state, ULDUAR_ALGALON_FAR_HOLE_SECONDS, getMSTime())) ||
+        AlgalonStaysOut(bot) || (state.bigBangCasting ? state.nitroRunners.count(guid) > 0 : NitroBoostsReady(bot)))
+        return std::nullopt;
 
     bool const under = !state.underStars.empty();
     float const farYards = under ? ULDUAR_ALGALON_UNDER_HOLE_REACH : ULDUAR_ALGALON_FAR_HOLE_YARDS;
     float const standoff = under ? ULDUAR_ALGALON_UNDER_HOLE_REACH : ULDUAR_ALGALON_NEAR_HOLE_STANDOFF;
     AlgalonScanUnit const* nearest = NearestShelter(state, anchor);
     if (!nearest || nearest->position.GetExactDist2d(anchor) <= farYards)
-        return false;
+        return std::nullopt;
 
-    if (star && UnderStarHoleSpot(bot, boss, state, *star, standoff, spot))
-        return MeleeLeavesForFarHole(bot, state, spot);
-
-    if (SpotOffFrom(boss, nearest->position, anchor, standoff, spot))
-        return MeleeLeavesForFarHole(bot, state, spot);
-
-    float closest = std::numeric_limits<float>::max();
-    for (uint8 step = 0; step < ULDUAR_ALGALON_SWEEP_BEARINGS; ++step)
+    auto const open = [boss](Position const& spot) { return AlgalonSpotInRoom(spot) && OffBoss(boss, spot); };
+    std::optional<Position> spot;
+    if (star)
     {
-        float const angle = static_cast<float>(step) * ULDUAR_ALGALON_SWEEP_ANGLE_STEP;
-        float const x = nearest->position.GetPositionX() + std::cos(angle) * standoff;
-        float const y = nearest->position.GetPositionY() + std::sin(angle) * standoff;
-        float const distance = anchor.GetExactDist2d(x, y);
-        if (distance >= closest || !AlgalonSpotInRoom(x, y) ||
-            (boss && boss->GetExactDist2d(x, y) < ULDUAR_ALGALON_FORMATION_CLEARANCE))
-            continue;
+        std::vector<Position> spots;
+        for (AlgalonScanUnit const& hole : state.holes)
+            if (!IsKiteHole(state, hole))
+                for (Position const& point : RingAround(hole.position, standoff))
+                    spots.push_back(point);
 
-        closest = distance;
-        spot = Position(x, y, ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
+        auto const teamFirst = [&](Position const& point)
+        {
+            float const reach = star->GetExactDist2d(point);
+            bool const inReach = InTeamReach(reach);
+            return std::make_pair(!inReach, inReach ? bot->GetExactDist2d(point)
+                                                    : std::max(ULDUAR_ALGALON_STAR_TEAM_HOLD_MIN - reach,
+                                                               reach - ULDUAR_ALGALON_STAR_TEAM_REACH));
+        };
+        if (Position const* pick = Cheapest(spots, teamFirst, open))
+            spot = *pick;
     }
 
-    return closest != std::numeric_limits<float>::max() && MeleeLeavesForFarHole(bot, state, spot);
-}
+    if (!spot)
+        spot = SpotOffFrom(boss, nearest->position, anchor, standoff);
 
-char const* StarTeamSpot(Player* bot, Unit* boss, AlgalonEncounterState const& state, Position const& anchor,
-                         Position& spot)
-{
-    if (!IsAlgalonStarTeam(bot))
-        return nullptr;
-
-    AlgalonScanUnit const* star = FindScanned(state.stars, StarFocusOf(state, bot->GetGUID()));
-    if (!star)
-        return nullptr;
-
-    float const reach = bot->GetExactDist2d(star->position);
-    bool const inReach = reach >= ULDUAR_ALGALON_STAR_TEAM_HOLD_MIN && reach <= ULDUAR_ALGALON_STAR_TEAM_REACH;
-    if (inReach && !IsAlgalonPhased(bot) && AlgalonSpotInRoom(bot->GetPositionX(), bot->GetPositionY()) &&
-        (!boss || boss->GetExactDist2d(bot) >= ULDUAR_ALGALON_FORMATION_CLEARANCE))
+    if (!spot)
     {
-        spot = Position(bot->GetPositionX(), bot->GetPositionY(), ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
-        return "starhold";
+        Ring const ring = RingAround(nearest->position, standoff);
+        if (Position const* pick =
+                Cheapest(ring, [&anchor](Position const& point) { return anchor.GetExactDist2d(point); }, open))
+            spot = *pick;
     }
 
-    if (star->position.GetExactDist2d(anchor) > ULDUAR_ALGALON_STAR_TEAM_REACH &&
-        SpotOffFrom(boss, star->position, anchor, ULDUAR_ALGALON_STAR_TEAM_STANDOFF, spot))
-        return "star";
-
-    return nullptr;
+    bool const leaves = spot && (state.bigBangCasting || PlayerbotAI::IsRanged(bot) ||
+                                 MsUntil(state.nextBigBangMs, getMSTime()) <=
+                                     RunMs(bot, bot->GetExactDist2d(*spot)) + ULDUAR_ALGALON_MELEE_FAR_HOLE_MARGIN_MS);
+    return leaves ? spot : std::nullopt;
 }
 
-Unit* RebirthCorpse(Player* bot, AlgalonEncounterState const& state)
+std::optional<AlgalonSlot> StarTeamSlot(Player* bot, Creature* boss, AlgalonScanUnit const& star,
+                                        Position const& anchor)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (!botAI || state.bigBangCasting || IsAlgalonPhased(bot))
-        return nullptr;
+    if (InTeamReach(bot->GetExactDist2d(star.position)) && !IsAlgalonPhased(bot))
+        if (std::optional<Position> const own = OwnGround(bot, boss))
+            return AlgalonSlot{*own, "starhold"};
 
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    uint32 const spellId = context->GetValue<uint32>("spell id", "rebirth")->Get();
+    if (star.position.GetExactDist2d(anchor) > ULDUAR_ALGALON_STAR_TEAM_REACH)
+        if (std::optional<Position> const off =
+                SpotOffFrom(boss, star.position, anchor, ULDUAR_ALGALON_STAR_TEAM_STANDOFF))
+            return AlgalonSlot{*off, "star"};
+
+    return std::nullopt;
+}
+
+std::optional<Position> RebirthSpot(Player* bot, Creature* boss, AlgalonEncounterState const& state,
+                                    Position const& anchor)
+{
+    if (bot->getClass() != CLASS_DRUID || state.phase != AlgalonPhase::One || state.bigBangCasting ||
+        BigBangDueWithin(state, ULDUAR_ALGALON_REBIRTH_CLEAR_SECONDS, getMSTime()) || IsAlgalonTankHealer(bot) ||
+        IsAlgalonPhased(bot))
+        return std::nullopt;
+
+    uint32 const spellId = SpellIdOf(bot, "rebirth");
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
     if (!info || bot->GetSpellHistory()->HasCooldown(spellId) || !CanPay(bot, info))
-        return nullptr;
+        return std::nullopt;
 
-    return context->GetValue<Unit*>("party member to resurrect")->Get();
-}
-
-bool RebirthSpot(Player* bot, Unit* boss, AlgalonEncounterState const& state, Position const& anchor, Position& spot)
-{
-    if (bot->getClass() != CLASS_DRUID || state.phase != AlgalonPhase::One ||
-        BigBangDueWithin(state, ULDUAR_ALGALON_REBIRTH_CLEAR_SECONDS, getMSTime()) || IsAlgalonTankHealer(bot))
-        return false;
-
-    Unit* corpse = RebirthCorpse(bot, state);
+    Unit* corpse = AiOf(bot)->GetAiObjectContext()->GetValue<Unit*>("party member to resurrect")->Get();
     if (!corpse)
-        return false;
+        return std::nullopt;
 
-    if (bot->GetExactDist2d(corpse) > ULDUAR_ALGALON_REBIRTH_REACH)
-        return SpotOffFrom(boss, corpse->GetPosition(), anchor, ULDUAR_ALGALON_REBIRTH_STANDOFF, spot);
-
-    if (!AlgalonSpotInRoom(bot->GetPositionX(), bot->GetPositionY()) ||
-        boss->GetExactDist2d(bot) < ULDUAR_ALGALON_FORMATION_CLEARANCE)
-        return false;
-
-    spot = Position(bot->GetPositionX(), bot->GetPositionY(), ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
-    return true;
+    return bot->GetExactDist2d(corpse) > ULDUAR_ALGALON_REBIRTH_REACH
+               ? SpotOffFrom(boss, *corpse, anchor, ULDUAR_ALGALON_REBIRTH_STANDOFF)
+               : OwnGround(bot, boss);
 }
 
-bool MeleeHoleSpot(Player* bot, Unit* boss, AlgalonEncounterState const& state, Position& spot)
+std::optional<Position> MeleeHoleSpot(Player* bot, Creature* boss, AlgalonEncounterState const& state)
 {
-    if (state.holes.empty() || PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsTank(bot) || IsAlgalonPhased(bot))
-        return false;
-
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (!botAI || botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() != boss)
-        return false;
-
     float const reach = bot->GetMeleeRange(boss);
-    if (bot->GetExactDist2d(boss) <= reach)
-        return false;
+    if (state.holes.empty() || PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsTank(bot) || IsAlgalonPhased(bot) ||
+        CurrentTargetOf(bot) != boss || bot->GetExactDist2d(boss) <= reach ||
+        !AlgalonWalkEntersField(bot, SpotAt(*boss, boss->GetAngle(bot), reach)))
+        return std::nullopt;
 
-    float const bearing = boss->GetAngle(bot);
-    if (!AlgalonWalkEntersField(bot, boss->GetPositionX() + std::cos(bearing) * reach,
-                                boss->GetPositionY() + std::sin(bearing) * reach))
-        return false;
-
-    float const radius = reach - ULDUAR_ALGALON_MELEE_SPOT_INSET;
-    float closest = std::numeric_limits<float>::max();
-    bool closestClear = false;
-    for (uint8 step = 0; step < ULDUAR_ALGALON_SWEEP_BEARINGS; ++step)
-    {
-        float const angle = static_cast<float>(step) * ULDUAR_ALGALON_SWEEP_ANGLE_STEP;
-        float const x = boss->GetPositionX() + std::cos(angle) * radius;
-        float const y = boss->GetPositionY() + std::sin(angle) * radius;
-        if (!AlgalonSpotInRoom(x, y) || !ClearOfHoles(state, x, y))
-            continue;
-
-        bool const clear = !HoleAcrossPath(state, bot->GetPosition(), x, y, false);
-        float const distance = bot->GetExactDist2d(x, y);
-        if ((clear && !closestClear) || (clear == closestClear && distance < closest))
-        {
-            closest = distance;
-            closestClear = clear;
-            spot = Position(x, y, ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
-        }
-    }
-
-    return closest != std::numeric_limits<float>::max();
+    Ring const ring = RingAround(*boss, reach - ULDUAR_ALGALON_MELEE_SPOT_INSET);
+    Position const* pick = Cheapest(
+        ring, [&](Position const& spot)
+        { return std::make_pair(HoleAcrossPath(state, *bot, spot, false) != nullptr, bot->GetExactDist2d(spot)); },
+        [&state](Position const& spot) { return AlgalonSpotInRoom(spot) && ClearOfHoles(state, spot); });
+    return pick ? std::optional<Position>(*pick) : std::nullopt;
 }
 
-bool StepOutSpot(Player* bot, Unit* boss, AlgalonEncounterState const& state, Position& spot)
+std::optional<Position> StepOutSpot(Player* bot, Creature* boss, AlgalonEncounterState const& state)
 {
     float const bearing = boss->GetAngle(bot);
     for (uint8 step = 0; step < ULDUAR_ALGALON_SWEEP_BEARINGS; ++step)
     {
         float const turn = static_cast<float>((step + 1) / 2) * ULDUAR_ALGALON_SWEEP_ANGLE_STEP;
-        float const angle = bearing + (step % 2 ? turn : -turn);
-        float const x = boss->GetPositionX() + std::cos(angle) * ULDUAR_ALGALON_UNREACH_STEP;
-        float const y = boss->GetPositionY() + std::sin(angle) * ULDUAR_ALGALON_UNREACH_STEP;
-        Position const point(x, y, ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
-        if (!AlgalonSpotInRoom(x, y) || !ClearOfHoles(state, x, y) || !ClearOfMarkers(state, x, y) ||
-            DyingStarNear(state, point, ULDUAR_ALGALON_STAR_DYING_RADIUS) ||
-            HoleAcrossPath(state, bot->GetPosition(), x, y, false))
-            continue;
-
-        spot = point;
-        return true;
+        Position const spot = SpotAt(*boss, bearing + (step % 2 ? turn : -turn), ULDUAR_ALGALON_UNREACH_STEP);
+        if (AlgalonSpotInRoom(spot) && ClearOfHoles(state, spot) && ClearOfMarkers(state, spot) &&
+            !DyingStarNear(state, spot, ULDUAR_ALGALON_STAR_DYING_RADIUS) &&
+            !HoleAcrossPath(state, *bot, spot, false))
+            return spot;
     }
 
-    return false;
+    return std::nullopt;
 }
 
-char const* SwapTankSlot(Player* bot, PlayerbotAI* botAI, Position& slot)
+AlgalonSlot SwapTankSlot(Player* bot, AlgalonEncounterState const& state)
 {
-    Unit* boss = GetAlgalon(botAI);
-    bool const selectable = boss && !boss->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) && AlgalonEngaged(botAI);
-    Player* holder = selectable ? GetAlgalonBossTank(botAI) : nullptr;
+    Creature* boss = EngagedAlgalon(bot);
+    if (boss && !Selectable(boss))
+        boss = nullptr;
+
+    Player* holder = BossHolder(boss);
     bool const pairHolds = holder && IsAlgalonSwapTank(holder);
+    uint32 const now = getMSTime();
     if (pairHolds && holder == bot)
     {
-        AlgalonEncounterState const* state = FindState(bot);
-        if (state && state->firstHolder == bot->GetGUID() &&
-            getMSTimeDiff(state->firstHoldMs, getMSTime()) < ULDUAR_ALGALON_PULL_HOLD_MS)
-        {
-            slot = ULDUAR_ALGALON_PICKUP_SLOT;
-            return "pickup";
-        }
+        if (state.firstHolder == bot->GetGUID() &&
+            getMSTimeDiff(state.firstHoldMs, now) < ULDUAR_ALGALON_PULL_HOLD_MS)
+            return {ULDUAR_ALGALON_PICKUP_SLOT, "pickup"};
 
-        if (state && HolderStepsOut(*state, getMSTime()) && StepOutSpot(bot, boss, *state, slot))
-            return "stepout";
+        if (HolderStepsOut(state, now))
+            if (std::optional<Position> const out = StepOutSpot(bot, boss, state))
+                return {*out, "stepout"};
 
-        slot = ULDUAR_ALGALON_TANK_SLOT;
-        return "tank";
+        return {ULDUAR_ALGALON_TANK_SLOT, "tank"};
     }
 
-    if (!pairHolds && GetAlgalonPickupTank(botAI) == bot)
-    {
-        slot = ULDUAR_ALGALON_PICKUP_SLOT;
-        return "pickup";
-    }
+    if (!pairHolds && GetAlgalonPickupTank(bot) == bot)
+        return {ULDUAR_ALGALON_PICKUP_SLOT, "pickup"};
 
-    if (!selectable)
-        slot = ULDUAR_ALGALON_PULL_OFFTANK_SLOT;
-    else if (!pairHolds || holder->GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT) <= ULDUAR_ALGALON_HOLDER_ON_SPOT_RADIUS)
-        slot = ULDUAR_ALGALON_OFFTANK_SLOT;
-    else
-    {
-        float const angle = boss->GetAngle(&ULDUAR_ALGALON_TANK_SLOT);
-        slot = Position(boss->GetPositionX() + std::cos(angle) * ULDUAR_ALGALON_OFFTANK_STEP,
-                        boss->GetPositionY() + std::sin(angle) * ULDUAR_ALGALON_OFFTANK_STEP,
-                        ULDUAR_ALGALON_ROOM_CENTER.GetPositionZ());
-    }
+    if (!boss)
+        return {ULDUAR_ALGALON_PULL_OFFTANK_SLOT, "offtank"};
 
-    return "offtank";
+    if (!pairHolds || holder->GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT) <= ULDUAR_ALGALON_HOLDER_ON_SPOT_RADIUS)
+        return {ULDUAR_ALGALON_OFFTANK_SLOT, "offtank"};
+
+    return {SpotAt(*boss, boss->GetAngle(&ULDUAR_ALGALON_TANK_SLOT), ULDUAR_ALGALON_OFFTANK_STEP), "offtank"};
 }
 
-char const* RawSlot(Player* bot, Position& slot)
+std::optional<AlgalonSlot> RawSlot(Player* bot)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     AlgalonEncounterState const* state = FindState(bot);
-    if (!botAI || !state)
-        return nullptr;
+    if (!state)
+        return std::nullopt;
 
     if (IsAlgalonSwapTank(bot))
-        return SwapTankSlot(bot, botAI, slot);
+        return SwapTankSlot(bot, *state);
 
-    Unit* boss = GetAlgalon(botAI);
-    char const* kind = nullptr;
+    Creature* boss = FindAlgalon(bot);
+    std::optional<AlgalonSlot> own;
     if (AlgalonMeleeStaged(bot))
-        kind = MeleeStageSpot(bot, *state, slot) ? "stage" : nullptr;
-    else if (AlgalonTakesRingSlot(bot))
+        own = MeleeStageSlot(bot, *state);
+    else if (TakesRingSlot(bot))
     {
-        auto const assignment = state->slotAssignments.find(bot->GetGUID());
-        if (assignment != state->slotAssignments.end() && TryGetAlgalonSlotPosition(assignment->second, slot))
-            kind = "slot";
+        auto const assigned = state->slotAssignments.find(bot->GetGUID());
+        if (assigned != state->slotAssignments.end() && assigned->second < ULDUAR_ALGALON_TOTAL_SLOTS)
+            own = AlgalonSlot{ULDUAR_ALGALON_RING_SLOTS[assigned->second], "slot"};
     }
 
     if (!state->engaged || !boss)
-        return kind;
+        return own;
 
-    Position const anchor = kind ? slot : boss->GetPosition();
-    bool const rangedTeam = kind && PlayerbotAI::IsRanged(bot) && IsAlgalonStarTeam(bot);
-    Position teamSpot;
-    char const* const team = rangedTeam ? StarTeamSpot(bot, boss, *state, anchor, teamSpot) : nullptr;
-    AlgalonScanUnit const* worked =
-        rangedTeam ? FindScanned(state->stars, StarFocusOf(*state, bot->GetGUID())) : nullptr;
-    if (worked && !worked->under)
-        worked = nullptr;
-
-    Position spot;
-    if (FarHoleSpot(bot, boss, *state, team && worked ? teamSpot : anchor, worked ? &worked->position : nullptr,
-                    spot))
-    {
-        slot = spot;
-        return "nearhole";
-    }
+    Position const anchor = own ? own->spot : boss->GetPosition();
+    AlgalonScanUnit const* star = own && PlayerbotAI::IsRanged(bot) && IsAlgalonStarTeam(bot)
+                                      ? FindScanned(state->stars, StarFocusOf(*state, bot->GetGUID()))
+                                      : nullptr;
+    std::optional<AlgalonSlot> const team = star ? StarTeamSlot(bot, boss, *star, anchor) : std::nullopt;
+    bool const working = star && star->under;
+    if (std::optional<Position> const hole = FarHoleSpot(bot, boss, *state, team && working ? team->spot : anchor,
+                                                         working ? &star->position : nullptr))
+        return AlgalonSlot{*hole, "nearhole"};
 
     if (team)
-    {
-        slot = teamSpot;
         return team;
-    }
 
-    if (kind && RebirthSpot(bot, boss, *state, anchor, spot))
-    {
-        slot = spot;
-        return "rebirth";
-    }
+    if (std::optional<Position> const spot =
+            own ? RebirthSpot(bot, boss, *state, anchor) : MeleeHoleSpot(bot, boss, *state))
+        return AlgalonSlot{*spot, own ? "rebirth" : "melee"};
 
-    if (!kind && MeleeHoleSpot(bot, boss, *state, spot))
-    {
-        slot = spot;
-        return "melee";
-    }
-
-    return kind;
+    return own;
 }
 
-bool DisplaceFromHoles(Player* bot, AlgalonEncounterState const& state, Position const& slot, Position& position)
+float CastReach(Player* bot, Unit* target, char const* range)
+{
+    return AiOf(bot)->GetRange(range) + bot->GetCombatReach() + target->GetCombatReach();
+}
+
+std::optional<Position> SpotInCastReach(Player* bot, Position const& slot)
+{
+    Creature* boss = EngagedAlgalon(bot);
+    if (!boss || IsAlgalonPhased(bot))
+        return std::nullopt;
+
+    bool const heals = PlayerbotAI::IsHeal(bot);
+    Unit* target = heals ? AiOf(bot)->GetAiObjectContext()->GetValue<Unit*>("party member to heal")->Get()
+                         : CurrentTargetOf(bot);
+    if (!target || target == bot || !target->InSamePhase(bot) || (!heals && !AlgalonMayDamage(bot, target)))
+        return std::nullopt;
+
+    if (heals && IsAlgalonTankHealer(bot) && !(target->ToPlayer() && IsAlgalonSwapTank(target->ToPlayer())))
+        return std::nullopt;
+
+    float const reach = CastReach(bot, target, heals ? "heal" : "spell");
+    if (target->GetExactDist2d(slot) <= reach)
+        return std::nullopt;
+
+    return SpotOffFrom(boss, *target, slot, reach - ULDUAR_ALGALON_CAST_REACH_INSET);
+}
+
+bool WalkEndsNear(Player* bot, Position const& spot)
+{
+    LastMovement const& last = Booking(bot);
+    return bot->isMoving() && last.msTime && spot.GetExactDist2d(last.lastMoveShort) <= ULDUAR_ALGALON_SLOT_TOLERANCE;
+}
+
+std::optional<Position> DisplaceFromHoles(Player* bot, AlgalonEncounterState const& state, Position const& slot)
 {
     for (float radius = ULDUAR_ALGALON_SWEEP_STEP; radius <= ULDUAR_ALGALON_SLOT_DISPLACE_RADIUS;
          radius += ULDUAR_ALGALON_SWEEP_STEP)
-    {
-        for (uint8 step = 0; step < ULDUAR_ALGALON_SWEEP_BEARINGS; ++step)
-        {
-            float const angle = static_cast<float>(step) * ULDUAR_ALGALON_SWEEP_ANGLE_STEP;
-            float const x = slot.GetPositionX() + std::cos(angle) * radius;
-            float const y = slot.GetPositionY() + std::sin(angle) * radius;
-            if (!ClearOfHoles(state, x, y) || !ClearOfMarkers(state, x, y) || !AlgalonSpotInRoom(x, y) ||
-                DyingStarNear(state, Position(x, y, slot.GetPositionZ()), ULDUAR_ALGALON_STAR_DYING_RADIUS))
-                continue;
+        for (Position const& spot : RingAround(slot, radius, slot.GetPositionZ()))
+            if (ClearOfHoles(state, spot) && ClearOfMarkers(state, spot) && AlgalonSpotInRoom(spot) &&
+                !DyingStarNear(state, spot, ULDUAR_ALGALON_STAR_DYING_RADIUS))
+                return ValidateFloorPoint(bot, spot);
 
-            position = ValidateFloorPoint(bot, Position(x, y, slot.GetPositionZ()));
-            return true;
-        }
-    }
-
-    return false;
+    return std::nullopt;
 }
 
-char const* DeriveSlot(Player* bot, Position& position, bool& found)
+AlgalonSlot WalkableSlot(Player* bot)
 {
-    found = false;
-    Position slot;
-    char const* const kind = RawSlot(bot, slot);
-    if (!kind)
-        return "none";
-
+    AlgalonSlot const none{Position(), "none", false};
     AlgalonEncounterState const* state = FindState(bot);
-    if (!state)
-        return "none";
+    std::optional<AlgalonSlot> slot = RawSlot(bot);
+    if (!state || !slot)
+        return none;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (AlgalonCosmicSmashMarkerNear(botAI, slot, ULDUAR_ALGALON_COSMIC_SMASH_CLEARANCE) ||
-        DyingStarNear(*state, slot, ULDUAR_ALGALON_STAR_DYING_RADIUS))
-        return "smash";
+    if (!std::strcmp(slot->kind, "slot"))
+        if (std::optional<Position> const nearer = SpotInCastReach(bot, slot->spot))
+            slot = AlgalonSlot{*nearer, "reach"};
 
-    char const* branch = kind;
-    position = slot;
-    if (!ClearOfHoles(*state, slot.GetPositionX(), slot.GetPositionY()))
+    if (AlgalonCosmicSmashMarkerNear(bot, slot->spot, ULDUAR_ALGALON_COSMIC_SMASH_CLEARANCE) ||
+        DyingStarNear(*state, slot->spot, ULDUAR_ALGALON_STAR_DYING_RADIUS))
+        return {Position(), "smash", false};
+
+    if (!ClearOfHoles(*state, slot->spot))
     {
-        if (!DisplaceFromHoles(bot, *state, slot, position))
-            return "none";
+        std::optional<Position> const beside = DisplaceFromHoles(bot, *state, slot->spot);
+        if (!beside)
+            return none;
 
-        branch = "buried";
+        slot = AlgalonSlot{*beside, "buried"};
     }
 
-    if (bot->GetExactDist2d(position) > ULDUAR_ALGALON_SLOT_TOLERANCE)
-    {
-        if (AlgalonScanUnit const* hole = HoleAcrossPath(*state, bot->GetPosition(), position.GetPositionX(),
-                                                         position.GetPositionY(), IsAlgalonPhased(bot)))
-        {
-            Position waypoint;
-            found = FindHoleDetour(bot, *state, *hole, position, waypoint);
-            position = waypoint;
-            return "blocked";
-        }
-    }
+    AlgalonScanUnit const* hole = bot->GetExactDist2d(slot->spot) > ULDUAR_ALGALON_SLOT_TOLERANCE
+                                      ? HoleAcrossPath(*state, *bot, slot->spot, IsAlgalonPhased(bot))
+                                      : nullptr;
+    if (!hole)
+        return *slot;
 
-    found = true;
-    return branch;
+    Position waypoint;
+    bool const found = FindHoleDetour(bot, *state, *hole, slot->spot, waypoint);
+    return {waypoint, "blocked", found};
 }
 }
 
@@ -474,11 +375,10 @@ void ReleaseMelee(Creature* boss, AlgalonEncounterState& state, uint32 now)
     uint32 const sinceIntro = getMSTimeDiff(state.introEndMs, now);
     Player* holder = BossHolder(boss);
     bool const held = holder && state.swapPair.count(holder->GetGUID());
-    bool const onSpot =
-        held && holder->GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT) <= ULDUAR_ALGALON_HOLDER_ON_SPOT_RADIUS;
-    if (onSpot || (held && sinceIntro >= ULDUAR_ALGALON_MELEE_RELEASE_MS) ||
-        sinceIntro >= ULDUAR_ALGALON_MELEE_RELEASE_ANYWAY_MS)
-        state.meleeReleased = true;
+    state.meleeReleased =
+        sinceIntro >= ULDUAR_ALGALON_MELEE_RELEASE_ANYWAY_MS ||
+        (held && (sinceIntro >= ULDUAR_ALGALON_MELEE_RELEASE_MS ||
+                  holder->GetExactDist2d(ULDUAR_ALGALON_TANK_SLOT) <= ULDUAR_ALGALON_HOLDER_ON_SPOT_RADIUS));
 }
 
 void EnsureAlgalonSlotAssignments(Player* bot, AlgalonEncounterState& state)
@@ -487,13 +387,18 @@ void EnsureAlgalonSlotAssignments(Player* bot, AlgalonEncounterState& state)
     if (!group)
         return;
 
+    ObjectGuid const mainTank = PlayerbotAI::GetMainTankGuid(group);
+    std::vector<Player*> takers;
+    for (Player* member : Members(group))
+        if (member->GetMapId() == ULDUAR_MAP_ID && PlayerbotAI::IsRanged(member) && member->GetGUID() != mainTank &&
+            !PlayerbotAI::IsAssistTankOfIndex(member, 0, true))
+            takers.push_back(member);
+
     for (auto it = state.slotAssignments.begin(); it != state.slotAssignments.end();)
     {
-        Player* holder = FindGroupMember(group, it->first);
-        if (!holder || holder->GetMapId() != ULDUAR_MAP_ID || !AlgalonTakesRingSlot(holder))
-            it = state.slotAssignments.erase(it);
-        else
-            ++it;
+        bool const taken = std::any_of(takers.begin(), takers.end(), [&it](Player* member)
+                                       { return member->GetGUID() == it->first; });
+        it = taken ? std::next(it) : state.slotAssignments.erase(it);
     }
 
     std::array<bool, ULDUAR_ALGALON_TOTAL_SLOTS> used = {};
@@ -501,125 +406,101 @@ void EnsureAlgalonSlotAssignments(Player* bot, AlgalonEncounterState& state)
         if (assignment.second < ULDUAR_ALGALON_TOTAL_SLOTS)
             used[assignment.second] = true;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    auto const place = [&](Player* member, bool ownKind)
     {
-        Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != ULDUAR_MAP_ID || !AlgalonTakesRingSlot(member) ||
-            state.slotAssignments.count(member->GetGUID()))
-            continue;
-
-        bool const wantsHealerSlot = PlayerbotAI::IsHeal(member);
-        bool placed = false;
-        for (uint8 pass = 0; pass < 2 && !placed; ++pass)
+        for (uint8 slot = 0; slot < ULDUAR_ALGALON_TOTAL_SLOTS; ++slot)
         {
-            for (uint8 slotIndex = 0; slotIndex < ULDUAR_ALGALON_TOTAL_SLOTS; ++slotIndex)
-            {
-                bool const healerSlot = slotIndex < ULDUAR_ALGALON_HEALER_SLOTS;
-                if (used[slotIndex] || (pass == 0 && healerSlot != wantsHealerSlot))
-                    continue;
+            if (used[slot] || (ownKind && (slot < ULDUAR_ALGALON_HEALER_SLOTS) != PlayerbotAI::IsHeal(member)))
+                continue;
 
-                state.slotAssignments[member->GetGUID()] = slotIndex;
-                used[slotIndex] = true;
-                placed = true;
-                break;
-            }
+            state.slotAssignments[member->GetGUID()] = slot;
+            used[slot] = true;
+            return true;
         }
-    }
-}
 
-bool IsAlgalonRebirthFormDue(PlayerbotAI* botAI, Player* bot)
-{
-    if (bot->getClass() != CLASS_DRUID || !bot->HasAura(SPELL_ALGALON_MOONKIN_FORM) || bot->isMoving() ||
-        !AlgalonEngaged(botAI))
         return false;
-
-    AlgalonEncounterState const* state = FindState(bot);
-    Unit* corpse = state ? RebirthCorpse(bot, *state) : nullptr;
-    return corpse && bot->GetExactDist2d(corpse) <= sPlayerbotAIConfig.SpellDistance &&
-           bot->IsWithinLOSInMap(corpse);
+    };
+    for (Player* member : takers)
+        if (!state.slotAssignments.count(member->GetGUID()) && !place(member, true))
+            place(member, false);
 }
 
 bool AlgalonHeadsForFarHole(Player* bot)
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state || !state->engaged || state->holes.empty() ||
+    AlgalonEncounterState const* state = EngagedState(bot);
+    if (!state || state->holes.empty() ||
         (!state->bigBangCasting && !BigBangDueWithin(*state, ULDUAR_ALGALON_FAR_HOLE_SECONDS, getMSTime())))
         return false;
 
-    Position spot;
-    char const* kind = RawSlot(bot, spot);
-    return kind && std::strcmp(kind, "nearhole") == 0;
-}
-
-bool AlgalonTakesRingSlot(Player* bot)
-{
-    return bot && PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsMainTank(bot) &&
-           !PlayerbotAI::IsAssistTankOfIndex(bot, 0, true);
+    std::optional<AlgalonSlot> const slot = RawSlot(bot);
+    return slot && !std::strcmp(slot->kind, "nearhole");
 }
 
 bool AlgalonMeleeStaged(Player* bot)
 {
-    PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
     AlgalonEncounterState const* state = FindState(bot);
-    return botAI && state && !state->meleeReleased && !PlayerbotAI::IsRanged(bot) && !IsAlgalonSwapTank(bot) &&
-           AlgalonPresent(botAI);
+    return state && !state->meleeReleased && !PlayerbotAI::IsRanged(bot) && !IsAlgalonSwapTank(bot) &&
+           AlgalonPresent(bot);
 }
 
-bool TryGetAlgalonSlotPosition(uint8 slotIndex, Position& position)
+bool AlgalonFormationHolds(Player* bot)
 {
-    if (slotIndex >= ULDUAR_ALGALON_TOTAL_SLOTS)
-        return false;
-
-    position = ULDUAR_ALGALON_RING_SLOTS[slotIndex];
-    return true;
+    return AlgalonPresent(bot) &&
+           (TakesRingSlot(bot) ||
+            (IsAlgalonSwapTank(bot) && (!AlgalonEngaged(bot) || !AlgalonOffTankWorking(bot))));
 }
 
-bool TryGetAlgalonSlot(Player* bot, Position& position, bool* waypoint)
+bool AlgalonWalkEndsInReach(Player* bot)
 {
-    if (!bot)
+    if (!AlgalonEngaged(bot))
         return false;
 
-    bool found = false;
-    char const* branch = DeriveSlot(bot, position, found);
+    if (IsAlgalonPhased(bot))
+        return true;
 
-    if (waypoint)
-        *waypoint = std::strcmp(branch, "blocked") == 0;
-
-    return found;
+    Unit* target = CurrentTargetOf(bot);
+    LastMovement const& last = Booking(bot);
+    return target && bot->isMoving() && last.msTime &&
+           target->GetExactDist2d(last.lastMoveShort) <= CastReach(bot, target, "spell");
 }
 
-bool GetAlgalonSlotAnchor(Player* bot, Position& slot) { return bot && RawSlot(bot, slot); }
-
-bool GetAlgalonDodgeAnchor(Player* bot, Position& anchor)
+std::optional<Position> GetAlgalonSlotAnchor(Player* bot)
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    if (state && state->engaged && !IsAlgalonPhased(bot) && !AlgalonStaysOut(bot) &&
-        SmashLandsInCast(*state, getMSTime()))
-    {
-        AlgalonScanUnit const* hole =
-            state->bigBangCasting ? ShelterHole(bot, *state) : NearestShelter(*state, bot->GetPosition());
-        if (hole)
-        {
-            anchor = hole->position;
-            return true;
-        }
-    }
-
-    return GetAlgalonSlotAnchor(bot, anchor);
+    std::optional<AlgalonSlot> const slot = RawSlot(bot);
+    return slot ? std::optional<Position>(slot->spot) : std::nullopt;
 }
 
-bool IsAlgalonRaidPositionDue(PlayerbotAI* botAI, Player* bot)
+std::optional<Position> GetAlgalonDodgeAnchor(Player* bot)
 {
-    if (!AlgalonPresent(botAI))
+    AlgalonEncounterState const* state = EngagedState(bot);
+    if (state && !IsAlgalonPhased(bot) && !AlgalonStaysOut(bot) && SmashLandsInCast(*state, getMSTime()))
+        if (AlgalonScanUnit const* hole =
+                state->bigBangCasting ? ShelterHole(bot, *state) : NearestShelter(*state, *bot))
+            return hole->position;
+
+    return GetAlgalonSlotAnchor(bot);
+}
+
+bool IsAlgalonRaidPositionDue(Player* bot)
+{
+    if (!AlgalonPresent(bot) || AlgalonShouldRunForShelter(bot) || AlgalonOffTankWorking(bot))
         return false;
 
-    if (AlgalonShouldRunForShelter(bot))
-        return false;
-
-    if (AlgalonOffTankWorking(bot))
-        return false;
-
-    Unit* constellation = GetAlgalonHandlerConstellation(bot);
+    Creature* constellation = GetAlgalonHandlerConstellation(bot);
     return !constellation || constellation->GetVictim() != bot || AlgalonTakesBossNow(bot);
+}
+
+bool HoldSlot(RaidWalkAction& self, Player* bot, bool& reached)
+{
+    AlgalonSlot const slot = WalkableSlot(bot);
+    bool const waypoint = !std::strcmp(slot.kind, "blocked");
+    float const distance = bot->GetExactDist2d(slot.spot);
+    bool const there = distance <= ULDUAR_ALGALON_SLOT_TOLERANCE;
+    reached = slot.found && !waypoint && (there || (reached && distance <= ULDUAR_ALGALON_SLOT_TOLERANCE * 2.0f));
+    if (!slot.found || reached || there || WalkEndsNear(bot, slot.spot))
+        return false;
+
+    return self.MoveTo(bot->GetMapId(), slot.spot.GetPositionX(), slot.spot.GetPositionY(), slot.spot.GetPositionZ(),
+                       false, false, false, true, MovementPriority::MOVEMENT_COMBAT, true);
 }
 }

@@ -7,21 +7,21 @@
 #ifndef PLAYERBOTS_ULDHODIRCOMMON_H
 #define PLAYERBOTS_ULDHODIRCOMMON_H
 
+#include "EncounterHelpers.h"
+#include "RaidFight.h"
+#include "RaidRows.h"
+#include "UldData.h"
+#include <functional>
+#include <optional>
 #include <vector>
 
-#include "EncounterHelpers.h"
-#include "ObjectGuid.h"
-#include "Position.h"
-#include "UldData.h"
-
 class Aura;
-class Creature;
-class Player;
-class PlayerbotAI;
-class Unit;
 
 namespace UldHodir
 {
+using namespace RaidRows;
+using EncounterHelpers::HazardCircle;
+
 enum UlduarHodirIds
 {
     NPC_HODIR_ICICLE_SMALL = 33169,
@@ -105,6 +105,8 @@ inline constexpr float ULDUAR_HODIR_SWEEP_STEP = 2.0f;
 inline constexpr float ULDUAR_HODIR_SWEEP_ANGLE_STEP = static_cast<float>(M_PI) / 8.0f;
 
 inline constexpr float ULDUAR_HODIR_DODGE_TRIGGER_MARGIN = 0.5f;
+
+inline constexpr float ULDUAR_HODIR_SET_BEHIND_ANGLE = RAID_PI * 3.0f / 5.0f;
 
 inline constexpr float ULDUAR_HODIR_DODGE_ARRIVE = 0.8f;
 inline constexpr float ULDUAR_HODIR_DODGE_SLIP = 1.0f;
@@ -198,6 +200,8 @@ static_assert(ULDUAR_HODIR_MAGE_BLOCK_BREAKERS + ULDUAR_HODIR_SHAMAN_BLOCK_BREAK
                   ULDUAR_HODIR_HELPER_BLOCK_BREAKERS,
               "with the first mage free, the second mage block keeps all its breakers beside the first shaman's");
 
+inline constexpr uint32 ULDUAR_HODIR_OPENING_DRUID_BREAKERS = 3;
+
 inline constexpr uint32 ULDUAR_HODIR_LATE_BLOCK_BREAKERS = 2;
 static_assert(ULDUAR_HODIR_LATE_BLOCK_BREAKERS <= ULDUAR_HODIR_HELPER_BLOCK_BREAKERS,
               "the wave standing down cannot pull in more bots than it had while a mage or shaman was iced");
@@ -229,24 +233,80 @@ inline constexpr float ULDUAR_HODIR_ROOM_SEARCH_RADIUS = 100.0f;
 
 extern const Position ULDUAR_HODIR_CENTRE;
 
-Unit* GetHodir(PlayerbotAI* botAI);
+struct IcicleBerth
+{
+    float small;
+    float big;
+};
 
-bool IsHodirEngaged(PlayerbotAI* botAI);
+inline constexpr IcicleBerth CLEAR_OF_ICICLES = {ULDUAR_HODIR_ICE_SHARDS_CLEAR, ULDUAR_HODIR_BIG_SHARDS_CLEAR};
+inline constexpr IcicleBerth OUT_OF_ICICLES = {ULDUAR_HODIR_ICE_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN,
+                                               ULDUAR_HODIR_BIG_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN};
 
-bool IsHodirFlashFreezeIncoming(PlayerbotAI* botAI);
+enum class TankSeat : uint8
+{
+    None,
+    Main,
+    Off
+};
 
-Aura const* HodirFrozenBlowsAura(PlayerbotAI* botAI, Player* bot);
+struct HodirAnchor
+{
+    Position at;
+    float tolerance = 0.0f;
+};
 
-bool HodirFrozenBlowsActive(PlayerbotAI* botAI, Player* bot);
+struct HodirStormGather
+{
+    ObjectGuid carrier;
+    Position rally;
+    float dist = 0.0f;
+    int32 msToPulse = 0;
+    int32 msToWalk = 0;
+};
 
-bool IsHodirIcicleLethal(Creature* icicle);
+struct HodirBlockWave
+{
+    std::vector<Player*> breakers;
+    std::vector<Creature*> blocks;
+};
 
-bool IsHodirWalkThroughLiveIcicle(Player* bot, Position const& dest, float smallRadius, float bigRadius);
+struct HodirView
+{
+    Unit* hodir = nullptr;
+    bool engaged = false;
+    bool freezing = false;
+    Aura const* frozenBlows = nullptr;
+    bool tank = false;
+    bool heal = false;
+    bool ranged = false;
 
-std::vector<EncounterHelpers::HazardCircle> CollectHodirIcicleHazards(Player* bot, float radius, float smallClear,
-                                                                     float bigClear);
+    std::optional<TankSeat> seat;
+    std::optional<std::vector<Creature*>> creatures;
+    std::optional<std::vector<Player*>> allies;
+    std::optional<std::vector<Position>> starlight;
+    std::optional<Creature*> shelter;
+    std::optional<bool> threatHot;
+    std::optional<std::optional<HodirAnchor>> anchor;
+    std::optional<std::optional<HodirStormGather>> gather;
+    std::optional<std::optional<HodirBlockWave>> lateWave;
+};
+
+HodirView& ViewOf(Player* bot);
+void ForgetView(Player* bot);
+TankSeat TankSeatOf(Player* bot);
+
+std::vector<Creature*> const& CreaturesNear(Player* bot);
+std::vector<Creature*> IceBlocks(Player* bot, uint32 entry);
+Creature* NearestCreature(Player* bot, WorldObject const* from, uint32 entry, float range);
+std::vector<Player*> const& AlliesNear(Player* bot);
+std::vector<Position> const& StarlightZones(Player* bot);
 
 bool IsEmptyPosition(Position const& position);
+float BearingTo(Position const& from, Position const& to);
+Position FloorAhead(Player* bot, Position const& from, float bearing, float yards);
+Position ClearSpot(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius, float step,
+                   std::optional<Position> const& preferNear, std::function<bool(float, float)> const& accept = {});
 }
 
 #endif

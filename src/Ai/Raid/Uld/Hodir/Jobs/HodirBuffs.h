@@ -8,15 +8,13 @@
 #define PLAYERBOTS_ULDHODIRBUFFS_H
 
 class Player;
-class PlayerbotAI;
 
 namespace UldHodir
 {
-bool IsHodirLustHeld(PlayerbotAI* botAI);
-
-Player* GetHodirResistancePaladin(PlayerbotAI* botAI, Player* bot);
-
-bool IsHodirFrostResistanceDue(PlayerbotAI* botAI, Player* bot);
+bool LustHeld(Player* bot);
+bool HoldsFrostResistance(Player* bot);
+bool FrostResistanceDue(Player* bot);
+bool RaiseFrostResistance(Player* bot);
 }
 
 #endif

@@ -9,6 +9,8 @@
 
 #include "Define.h"
 #include "ObjectGuid.h"
+#include "RaidGeometry.h"
+#include <unordered_map>
 
 class Player;
 class PlayerbotAI;
@@ -29,18 +31,32 @@ struct XT002BombHealState
     GuidUnorderedSet inReach;
 };
 
+struct XT002Mine
+{
+    bool parked = false;
+    uint32 bombSeenMs = 0;
+    uint32 homePullRefusedMs = 0;
+    RaidRows::Point leg;
+    uint32 legBookedMs = 0;
+    uint32 clearBookedMs = 0;
+};
+
 struct XT002State
 {
     XT002BuffTankState buffTank;
     GuidUnorderedSet braked;
     GuidUnorderedSet homeWalk;
     XT002BombHealState bombHeal;
+    std::unordered_map<ObjectGuid, XT002Mine> mine;
     uint32 refreshMs = 0;
 };
 
-XT002State const* XT002StateOf(Player* bot);
-void SetXT002Braked(Player* bot, bool braked);
-void SetXT002HomeWalk(Player* bot, bool walking);
+using XT002Latch = GuidUnorderedSet XT002State::*;
+
+XT002State const* StateOf(Player* bot);
+XT002Mine& MineOf(Player* bot);
+bool Latched(Player* bot, XT002Latch latch);
+bool Relatch(Player* bot, XT002Latch latch, bool on);
 void TickXT002(PlayerbotAI* botAI);
 }
 

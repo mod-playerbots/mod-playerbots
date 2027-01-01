@@ -5,15 +5,6 @@
  */
 
 #include "AlgalonScan.h"
-
-#include <algorithm>
-#include <limits>
-#include <list>
-#include <string>
-#include <unordered_map>
-#include <utility>
-#include <vector>
-
 #include "CellImpl.h"
 #include "Creature.h"
 #include "CreatureAI.h"
@@ -26,6 +17,11 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
+#include <algorithm>
+#include <list>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace UldAlgalon
 {
@@ -50,15 +46,14 @@ struct AlgalonRoomCreatureCheck
         }
 
         return creature->IsAlive() &&
-               creature->GetExactDist2d(ULDUAR_ALGALON_ROOM_CENTER.GetPositionX(),
-                                        ULDUAR_ALGALON_ROOM_CENTER.GetPositionY()) <= ULDUAR_ALGALON_SCAN_RADIUS;
+               creature->GetExactDist2d(ULDUAR_ALGALON_ROOM_CENTER) <= ULDUAR_ALGALON_SCAN_RADIUS;
     }
 };
 
 void LogStarHealth(AlgalonEncounterState const& state, AlgalonScanUnit& star, uint32 now,
                    std::unordered_map<ObjectGuid, std::vector<std::pair<uint32, float>>>& logs)
 {
-    std::vector<std::pair<uint32, float>> log;
+    std::vector<std::pair<uint32, float>>& log = logs[star.guid];
     auto const previous = state.starHealthLog.find(star.guid);
     if (previous != state.starHealthLog.end())
         log = previous->second;
@@ -75,8 +70,6 @@ void LogStarHealth(AlgalonEncounterState const& state, AlgalonScanUnit& star, ui
         star.lossPctPerSec =
             std::max(ULDUAR_ALGALON_STAR_DRAIN_PCT_PER_SEC,
                      (log.front().second - star.healthPct) * IN_MILLISECONDS / static_cast<float>(span));
-
-    logs[star.guid] = std::move(log);
 }
 
 uint32 PendingPeriodicHp(Creature* star)
@@ -144,17 +137,15 @@ void ScanRoom(Creature* boss, AlgalonEncounterState& state, uint32 now)
         AlgalonScanUnit unit;
         unit.guid = creature->GetGUID();
         unit.position = creature->GetPosition();
-        Unit* victim = creature->GetVictim();
-        unit.victim = victim ? victim->GetGUID() : ObjectGuid::Empty;
+        unit.victim = GuidOf(creature->GetVictim());
         unit.healthPct = creature->GetHealthPct();
-        unit.active = !creature->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE);
+        unit.active = Selectable(creature);
 
         switch (creature->GetEntry())
         {
             case PB_NPC_COLLAPSING_STAR:
             {
-                auto const seen = state.starSeenMs.find(unit.guid);
-                unit.firstSeenMs = seen != state.starSeenMs.end() ? seen->second : now;
+                unit.firstSeenMs = state.starSeenMs.try_emplace(unit.guid, now).first->second;
                 starSeenMs[unit.guid] = unit.firstSeenMs;
                 unit.health = creature->GetHealth();
                 unit.pendingHp = PendingPeriodicHp(creature);
@@ -181,14 +172,13 @@ void ScanRoom(Creature* boss, AlgalonEncounterState& state, uint32 now)
                 break;
             default:
             {
-                auto const seen = state.markerSeenMs.find(unit.guid);
-                if (seen == state.markerSeenMs.end())
+                auto const [seen, fresh] = state.markerSeenMs.try_emplace(unit.guid, now);
+                if (fresh)
                     state.nextSmashImpactMs =
                         now + ULDUAR_ALGALON_COSMIC_SMASH_IMPACT_MS + ULDUAR_ALGALON_COSMIC_SMASH_INTERVAL_MS;
 
-                uint32 const seenMs = seen != state.markerSeenMs.end() ? seen->second : now;
-                markerSeenMs[unit.guid] = seenMs;
-                if (getMSTimeDiff(seenMs, now) <= ULDUAR_ALGALON_MARKER_LIFETIME_MS)
+                markerSeenMs[unit.guid] = seen->second;
+                if (getMSTimeDiff(seen->second, now) <= ULDUAR_ALGALON_MARKER_LIFETIME_MS)
                     state.markers.push_back(unit);
                 break;
             }
@@ -208,7 +198,7 @@ void ScanRoom(Creature* boss, AlgalonEncounterState& state, uint32 now)
 
 AlgalonPhase ReadPhase(Creature* boss, AlgalonEncounterState const& state)
 {
-    if (state.engagedSeen && boss->GetFaction() == FACTION_FRIENDLY)
+    if (state.engagedMs && boss->GetFaction() == FACTION_FRIENDLY)
         return AlgalonPhase::Won;
 
     if (!boss->IsInCombat())

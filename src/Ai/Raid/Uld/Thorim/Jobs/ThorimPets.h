@@ -7,27 +7,12 @@
 #ifndef PLAYERBOTS_ULDTHORIMPETS_H
 #define PLAYERBOTS_ULDTHORIMPETS_H
 
-#include <vector>
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "ThorimCommon.h"
 
 namespace UldThorim
 {
-bool ThorimStrayPets(PlayerbotAI* botAI, Player* bot, std::vector<Unit*>& out);
-
-void ThorimRecallPet(Player* bot, Unit* pet);
-
-Unit* ThorimPetUnreachableBy(Unit* pet);
-
-bool ThorimUnreachablePets(PlayerbotAI* botAI, Player* bot, std::vector<Unit*>& out);
-
-void ThorimRecallUnreachablePet(Player* bot, Unit* pet);
-
-bool ThorimPetsOffRingSlot(PlayerbotAI* botAI, Player* bot, std::vector<Unit*>& out);
-
-void ThorimSendPetToRingSlot(PlayerbotAI* botAI, Player* bot, Unit* pet);
+bool ThorimPetLeashDue(Player* bot);
+bool LeashThorimPets(Player* bot);
 }
 
 #endif

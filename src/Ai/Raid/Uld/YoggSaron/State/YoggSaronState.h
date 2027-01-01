@@ -7,16 +7,17 @@
 #ifndef PLAYERBOTS_YOGGSARONSTATE_H
 #define PLAYERBOTS_YOGGSARONSTATE_H
 
+#include "ObjectGuid.h"
+#include "Position.h"
+#include "RaidPredictiveHealing.h"
+#include "YoggSaronCommon.h"
+#include "YoggSaronShoutTurn.h"
 #include <array>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
-
-#include "ObjectGuid.h"
-#include "Position.h"
-#include "YoggSaronCommon.h"
 
 class Player;
 class PlayerbotAI;
@@ -43,9 +44,25 @@ struct YoggSaronBrainLinkPair
 
 struct YoggSaronMine
 {
+    struct DodgeSpot
+    {
+        Position spot;
+        uint32 ms = 0;
+    };
+
+    DodgeSpot phase1Dodge;
+    DodgeSpot phase2Dodge;
+    DodgeSpot skullDodge;
+    bool parked = false;
+    bool returning = false;
+    std::unordered_map<ObjectGuid, uint8> hushed;
+    ObjectGuid petToggled;
+    uint32 petToggledMs = 0;
+
     std::optional<uint32> leavingUntilMs;
     std::optional<uint32> exitLeadMs;
     YoggSaronRoom lastIllusionRoom = YOGG_SARON_ROOM_NONE;
+    YoggSaronRoom floor = YOGG_SARON_ROOM_ARENA;
     std::unordered_map<std::string, std::vector<YoggSaronWalkLatch>> walks;
     uint32 spreadWave = 0;
     uint32 spreadUntilMs = 0;
@@ -61,7 +78,6 @@ struct YoggSaronMine
 
 struct YoggSaronEncounterState
 {
-    uint32 wave{};
     std::unordered_map<ObjectGuid, uint8> portalSlot;
     GuidUnorderedSet reprisalHold;
 
@@ -69,6 +85,8 @@ struct YoggSaronEncounterState
     uint32 lastWaveMs = 0;
     uint32 nextWaveMs = 0;
     uint32 waveOrdinal = 0;
+    uint32 pullWaves = 0;
+    bool brainLust = false;
     uint32 slotWave = 0;
     bool slotPortalsUp = false;
 
@@ -205,30 +223,65 @@ struct YoggSaronEncounterState
 
     uint32 phase3StartMs = 0;
 
+    struct GazeClock
+    {
+        uint32 phaseMs = 0;
+        uint32 lastMs = 0;
+        bool up = false;
+    };
+    GazeClock gazeClock;
+
+    struct AreaTaunt
+    {
+        ObjectGuid taunter;
+        ObjectGuid protector;
+        YoggSaronShoutTurn::Step step = YoggSaronShoutTurn::Step::None;
+        uint32 coverMs = 0;
+        ObjectGuid holder;
+        uint32 shoutMs = 0;
+    };
+    AreaTaunt areaTaunt;
+    std::unordered_map<ObjectGuid, uint32> areaCoverPassed;
+    uint32 areaScanMs = 0;
+
+    struct Army
+    {
+        ObjectGuid knight;
+        uint32 dueMs = 0;
+    };
+    Army army;
+
     std::vector<YoggSaronBrainLinkPair> brainLinkPairs;
 
     uint32 tickMs = 0;
+
+    PredictiveHealing::Prediction prediction;
 };
 
 YoggSaronEncounterState const* YoggSaronStateOf(WorldObject const* object);
 YoggSaronMine& Mine(Player* self);
 YoggSaronMine const* MineOf(Player* self);
+YoggSaronRoom YoggSaronFloorOf(Player* bot);
 
 void YoggSaronNoteBrainLinkPair(Unit* owner, Unit* partner);
 void YoggSaronNoteGuardianDeath(Unit* guardian);
 void NoteYoggSaronBeaconTaunt(Player* bot);
 void ClaimYoggSaronBeaconDrag(Player* bot, ObjectGuid guardian, uint8 lane);
-bool ClaimYoggSaronBeaconExternal(PlayerbotAI* botAI, Player* victim);
-void ClaimYoggSaronTankSwap(PlayerbotAI* botAI, Player* holder);
-bool ClaimYoggSaronTankLayOnHands(PlayerbotAI* botAI, Player* tank);
-bool ClaimYoggSaronRoar(PlayerbotAI* botAI);
+bool ClaimYoggSaronBeaconExternal(Player* bot, Player* victim);
+void ClaimYoggSaronTankSwap(Player* bot, Player* holder);
+bool ClaimYoggSaronTankLayOnHands(Player* bot, Player* tank);
+bool ClaimYoggSaronRoar(Player* bot);
 void NoteYoggSaronTankRebirth(Player* bot);
 void ClaimYoggSaronInterrupt(Player* bot, Unit* caster);
-bool ClaimYoggSaronNovaExternal(PlayerbotAI* botAI);
+bool ClaimYoggSaronNovaExternal(Player* bot);
 bool ClaimYoggSaronNovaWindow(Player* bot);
-bool ClaimYoggSaronSqueezeRescue(PlayerbotAI* botAI, Player* victim);
+bool ClaimYoggSaronSqueezeRescue(Player* bot, Player* victim);
+void NoteYoggSaronAreaShout(Player* bot);
+void NoteYoggSaronHealAhead(Player* healer, PredictiveHealing::HealAhead const& plan);
+void NoteYoggSaronSpikeHeal(Player* healer);
 
 void YoggSaronTick(PlayerbotAI* botAI);
+void YoggSaronForgetPull(PlayerbotAI* botAI);
 }
 
 #endif

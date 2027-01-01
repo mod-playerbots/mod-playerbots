@@ -8,7 +8,9 @@
 #define PLAYERBOTS_ULDRAZORSCALE_H
 
 #include "RazorscaleCommon.h"
+#include "RazorscaleTargets.h"
 
+using UldRazorscale::AppendRazorscaleTargetExclusions;
 using UldRazorscale::RazorscaleBossHelper;
 using UldRazorscale::RazorscaleScan;
 

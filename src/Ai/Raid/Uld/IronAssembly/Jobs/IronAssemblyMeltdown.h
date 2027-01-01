@@ -11,29 +11,19 @@
 
 namespace UldIronAssembly
 {
-enum class IronAssemblyMeltdownRole : uint8
-{
-    None,
-    Hold,
-    NoPartner,
-    Taunt,
-    Run,
-    Parked,
-    Late,
-};
+struct IronAssemblyEncounterState;
 
-IronAssemblyMeltdownRole IronAssemblyMeltdownRoleFor(PlayerbotAI* botAI, Player* bot);
-Position IronAssemblyMeltdownPoint();
+MeltdownRole MeltdownRoleOf(Player* bot);
+bool MeltdownRunner(Player* member, Unit* steelbreaker);
+void UpdateMeltdownRunner(IronAssemblyEncounterState& state, Player* bot);
 
-bool IronAssemblyMeltdownMeleeWindow(PlayerbotAI* botAI);
+bool RunsOut(Player* bot);
+bool RunOut(RaidWalkAction& walker, Player* bot);
+bool MeltdownMeleeWindow(Player* bot);
+std::optional<Position> MeltdownStepOut(Player* bot);
+bool StepOut(RaidWalkAction& walker, Player* bot);
 
-bool TryGetIronAssemblyMeltdownStepOut(PlayerbotAI* botAI, Player* bot, Position& spot);
-
-bool IronAssemblyUseNitroBoosts(Player* bot, float walk);
-
-bool IronAssemblyMeltdownRunner(Player* member, Unit* steelbreaker);
-void UpdateIronAssemblyMeltdownRunner(IronAssemblyEncounterState& state, PlayerbotAI* botAI, Player* bot,
-                                      IronAssemblyTargets const& targets);
+void BoostWalk(Player* bot, float walk);
 }
 
 #endif

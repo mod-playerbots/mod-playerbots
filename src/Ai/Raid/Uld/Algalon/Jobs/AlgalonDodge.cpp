@@ -5,17 +5,14 @@
  */
 
 #include "AlgalonDodge.h"
-
-#include <algorithm>
-#include <functional>
-#include <vector>
-
-#include "AiObjectContext.h"
+#include "AlgalonHide.h"
 #include "AlgalonPositions.h"
 #include "AlgalonState.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "Creature.h"
+#include "LastMovementValue.h"
 #include "Playerbots.h"
+#include <algorithm>
+#include <functional>
 
 using namespace EncounterHelpers;
 
@@ -23,87 +20,26 @@ namespace UldAlgalon
 {
 namespace
 {
-enum class AlgalonPathRule
+struct DodgeRule
 {
-    Clear,
-    Field,
-    Any,
+    float markerClearance;
+    float pathClearance;
 };
 
-Position FindAlgalonClearSpot(Player* bot, float markerClearance, AlgalonPathRule rule, Position const* prefer,
-                              HazardSweepCache& sweep, std::function<bool(float, float)> const& also = {})
+constexpr DodgeRule DODGE_RULES[] = {
+    {ULDUAR_ALGALON_COSMIC_SMASH_CLEARANCE, ULDUAR_ALGALON_HOLE_PATH_CLEARANCE},
+    {ULDUAR_ALGALON_COSMIC_SMASH_MIN_CLEARANCE, ULDUAR_ALGALON_HOLE_PATH_CLEARANCE},
+    {ULDUAR_ALGALON_COSMIC_SMASH_MIN_CLEARANCE, ULDUAR_ALGALON_FIELD_PATH_CLEARANCE},
+    {ULDUAR_ALGALON_COSMIC_SMASH_MIN_CLEARANCE, 0.0f},
+};
+
+bool PathCrossesHole(Player* bot, Position const& to, float clearance)
 {
-    auto const reachable = [bot, rule, &also](float x, float y)
-    {
-        if (!AlgalonSpotInRoom(x, y) || (also && !also(x, y)))
-            return false;
-
-        switch (rule)
-        {
-            case AlgalonPathRule::Clear:
-                return !AlgalonPathCrossesHole(bot, x, y);
-            case AlgalonPathRule::Field:
-                return !AlgalonPathCrossesHole(bot, x, y, ULDUAR_ALGALON_FIELD_PATH_CLEARANCE);
-            default:
-                return true;
-        }
-    };
-    return FindNearestPositionClearOfHazards(bot, GetAlgalonDodgeHazards(bot, markerClearance),
-                                             ULDUAR_ALGALON_DODGE_SEARCH_RADIUS, ULDUAR_ALGALON_SWEEP_STEP,
-                                             ULDUAR_ALGALON_SWEEP_ANGLE_STEP, prefer, reachable, &sweep);
+    AlgalonEncounterState const* state = clearance > 0.0f ? FindState(bot) : nullptr;
+    return state && HoleAcrossPath(*state, *bot, to, IsAlgalonPhased(bot), clearance);
 }
 
-Unit* MeleeDodgeTarget(Player* bot)
-{
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (!botAI || PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsTank(bot) || IsAlgalonPhased(bot))
-        return nullptr;
-
-    Unit* boss = GetAlgalon(botAI);
-    if (!boss || !boss->IsAlive() || botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() != boss)
-        return nullptr;
-
-    return boss;
-}
-}
-
-bool AlgalonCosmicSmashThreatens(Player* bot)
-{
-    PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
-    return botAI && !IsAlgalonPhased(bot) &&
-           AlgalonCosmicSmashMarkerNear(botAI, bot->GetPosition(), ULDUAR_ALGALON_COSMIC_SMASH_TRIGGER_RADIUS);
-}
-
-bool AlgalonDyingStarThreatens(Player* bot)
-{
-    AlgalonEncounterState const* state = FindState(bot);
-    return state && state->engaged && !IsAlgalonPhased(bot) &&
-           DyingStarNear(*state, bot->GetPosition(), ULDUAR_ALGALON_STAR_DYING_RADIUS);
-}
-
-bool AlgalonCosmicSmashMarkerNear(PlayerbotAI* botAI, Position const& spot, float radius)
-{
-    AlgalonEncounterState const* state = FindState(botAI ? botAI->GetBot() : nullptr);
-    if (!state)
-        return false;
-
-    for (AlgalonScanUnit const& marker : state->markers)
-        if (spot.GetExactDist2d(marker.position.GetPositionX(), marker.position.GetPositionY()) <= radius)
-            return true;
-
-    return false;
-}
-
-bool AlgalonSmashHoldsGround(Player* bot)
-{
-    PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
-    AlgalonEncounterState const* state = FindState(bot);
-    return botAI && state && !IsAlgalonPhased(bot) &&
-           (AlgalonCosmicSmashMarkerNear(botAI, bot->GetPosition(), ULDUAR_ALGALON_COSMIC_SMASH_HOLD_RADIUS) ||
-            DyingStarNear(*state, bot->GetPosition(), ULDUAR_ALGALON_STAR_DYING_HOLD_RADIUS));
-}
-
-std::vector<HazardCircle> GetAlgalonDodgeHazards(Player* bot, float markerClearance)
+std::vector<HazardCircle> DodgeHazards(Player* bot, float markerClearance)
 {
     std::vector<HazardCircle> hazards;
     AlgalonEncounterState const* state = FindState(bot);
@@ -124,120 +60,239 @@ std::vector<HazardCircle> GetAlgalonDodgeHazards(Player* bot, float markerCleara
     return hazards;
 }
 
-bool AlgalonUnderStarNear(Player* bot, float radius)
+Position ClearSpot(Player* bot, float markerClearance, float pathClearance, Position const* prefer,
+                   HazardSweepCache& sweep, std::function<bool(Position const&)> const& also = {})
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state)
+    auto const reachable = [&](float x, float y)
+    {
+        Position const spot(x, y);
+        return AlgalonSpotInRoom(spot) && (!also || also(spot)) && !PathCrossesHole(bot, spot, pathClearance);
+    };
+    return FindNearestPositionClearOfHazards(bot, DodgeHazards(bot, markerClearance),
+                                             ULDUAR_ALGALON_DODGE_SEARCH_RADIUS, ULDUAR_ALGALON_SWEEP_STEP,
+                                             ULDUAR_ALGALON_SWEEP_ANGLE_STEP, prefer, reachable, &sweep);
+}
+
+Creature* MeleeDodgeTarget(Player* bot)
+{
+    if (PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsTank(bot) || IsAlgalonPhased(bot))
+        return nullptr;
+
+    Creature* boss = FindAlgalon(bot);
+    return CurrentTargetOf(bot) == boss ? boss : nullptr;
+}
+
+bool DodgeGoalHolds(Player* bot, AlgalonDodgeGoal const& goal)
+{
+    if (bot->GetExactDist2d(goal.spot) > ULDUAR_ALGALON_DODGE_SEARCH_RADIUS ||
+        PathCrossesHole(bot, goal.spot, goal.pathClearance))
         return false;
 
-    return std::any_of(state->stars.begin(), state->stars.end(), [bot, radius](AlgalonScanUnit const& star)
-                       { return star.underDying && bot->GetExactDist2d(star.position) < radius; });
+    std::vector<HazardCircle> const hazards = DodgeHazards(bot, goal.markerClearance);
+    return std::none_of(hazards.begin(), hazards.end(), [&goal](HazardCircle const& hazard)
+                        { return hazard.first.GetExactDist2d(goal.spot) < hazard.second; });
 }
 
-bool AlgalonPathCrossesHole(Player* bot, float x, float y, float clearance)
+Position SmashDodge(Player* bot)
 {
     AlgalonEncounterState const* state = FindState(bot);
-    return state && HoleAcrossPath(*state, bot->GetPosition(), x, y, IsAlgalonPhased(bot), clearance);
-}
+    bool const keeps = state && !state->bigBangCasting;
+    if (keeps)
+    {
+        auto const kept = state->dodgeGoals.find(bot->GetGUID());
+        if (kept != state->dodgeGoals.end() && DodgeGoalHolds(bot, kept->second))
+            return kept->second.spot;
+    }
 
-bool AlgalonWalkEntersField(Player* bot, float x, float y, float standClearance)
-{
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state || state->holes.empty())
-        return false;
+    DropAlgalonDodge(bot);
 
-    for (AlgalonScanUnit const& hole : state->holes)
-        if (hole.position.GetExactDist2d(x, y) < standClearance)
-            return true;
-
-    return HoleAcrossPath(*state, bot->GetPosition(), x, y, false, ULDUAR_ALGALON_FIELD_PATH_CLEARANCE) != nullptr;
-}
-
-bool AlgalonWalkAround(Player* bot, Position const& to, Position& next)
-{
-    next = to;
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state)
-        return true;
-
-    AlgalonScanUnit const* hole =
-        HoleAcrossPath(*state, bot->GetPosition(), to.GetPositionX(), to.GetPositionY(), IsAlgalonPhased(bot));
-    return !hole || FindHoleDetour(bot, *state, *hole, to, next);
-}
-
-bool AlgalonPhasedInField(Player* bot)
-{
-    return IsAlgalonPhased(bot) && AlgalonHoleNear(bot, ULDUAR_ALGALON_HOLE_EXIT_RADIUS);
-}
-
-Position FindAlgalonSmashDodge(Player* bot)
-{
+    AlgalonDodgeGoal goal{Position(), ULDUAR_ALGALON_COSMIC_SMASH_CLEARANCE, ULDUAR_ALGALON_HOLE_PATH_CLEARANCE};
     HazardSweepCache sweep;
-    Position anchor;
-    Position const* prefer = GetAlgalonDodgeAnchor(bot, anchor) ? &anchor : nullptr;
-    Position clear;
-    if (Unit* boss = prefer ? nullptr : MeleeDodgeTarget(bot))
+    std::optional<Position> const anchor = GetAlgalonDodgeAnchor(bot);
+    Position const* prefer = anchor ? &*anchor : nullptr;
+    if (Creature* boss = prefer ? nullptr : MeleeDodgeTarget(bot))
     {
         Position const at = boss->GetPosition();
         float const reach = bot->GetMeleeRange(boss) - ULDUAR_ALGALON_MELEE_SPOT_INSET;
-        clear = FindAlgalonClearSpot(bot, ULDUAR_ALGALON_COSMIC_SMASH_CLEARANCE, AlgalonPathRule::Clear, &at, sweep,
-                                     [&at, reach](float x, float y) { return at.GetExactDist2d(x, y) <= reach; });
+        goal.spot = ClearSpot(bot, goal.markerClearance, goal.pathClearance, &at, sweep,
+                              [&at, reach](Position const& spot) { return at.GetExactDist2d(spot) <= reach; });
     }
 
-    if (clear == Position())
-        clear = FindAlgalonClearSpot(bot, ULDUAR_ALGALON_COSMIC_SMASH_CLEARANCE, AlgalonPathRule::Clear, prefer, sweep);
-
-    if (clear == Position())
-        clear =
-            FindAlgalonClearSpot(bot, ULDUAR_ALGALON_COSMIC_SMASH_MIN_CLEARANCE, AlgalonPathRule::Clear, prefer, sweep);
-
-    if (clear == Position())
-        clear =
-            FindAlgalonClearSpot(bot, ULDUAR_ALGALON_COSMIC_SMASH_MIN_CLEARANCE, AlgalonPathRule::Field, prefer, sweep);
-
-    if (clear == Position())
-        clear =
-            FindAlgalonClearSpot(bot, ULDUAR_ALGALON_COSMIC_SMASH_MIN_CLEARANCE, AlgalonPathRule::Any, prefer, sweep);
-
-    return clear;
-}
-
-Position FindAlgalonFieldExit(Player* bot)
-{
-    Position clear;
-    HazardSweepCache sweep;
-    Position anchor;
-    Position const* prefer = GetAlgalonSlotAnchor(bot, anchor) ? &anchor : nullptr;
-    for (AlgalonPathRule rule : {AlgalonPathRule::Clear, AlgalonPathRule::Field, AlgalonPathRule::Any})
+    for (DodgeRule const& rule : DODGE_RULES)
     {
-        clear = FindAlgalonClearSpot(bot, ULDUAR_ALGALON_COSMIC_SMASH_TRIGGER_RADIUS, rule, prefer, sweep);
-        if (clear != Position())
+        if (goal.spot != Position())
             break;
+
+        goal.spot = ClearSpot(bot, rule.markerClearance, rule.pathClearance, prefer, sweep);
+        goal.markerClearance = rule.markerClearance;
+        goal.pathClearance = std::max(rule.pathClearance, ULDUAR_ALGALON_FIELD_PATH_CLEARANCE);
     }
 
-    return clear;
+    if (keeps && goal.spot != Position())
+        KeepAlgalonDodge(bot, goal);
+
+    return goal.spot;
 }
 
-bool IsAlgalonCosmicSmashDue(PlayerbotAI* botAI, Player* bot)
+Position FieldExit(Player* bot)
 {
-    if (!AlgalonEngaged(botAI))
+    HazardSweepCache sweep;
+    std::optional<Position> const anchor = GetAlgalonSlotAnchor(bot);
+    Position const* prefer = anchor ? &*anchor : nullptr;
+    for (float const pathClearance : {ULDUAR_ALGALON_HOLE_PATH_CLEARANCE, ULDUAR_ALGALON_FIELD_PATH_CLEARANCE, 0.0f})
+    {
+        Position const clear =
+            ClearSpot(bot, ULDUAR_ALGALON_COSMIC_SMASH_TRIGGER_RADIUS, pathClearance, prefer, sweep);
+        if (clear != Position())
+            return clear;
+    }
+
+    return Position();
+}
+
+bool UnderStarNear(Player* bot, float radius)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    return state && std::any_of(state->stars.begin(), state->stars.end(), [bot, radius](AlgalonScanUnit const& star)
+                                { return star.underDying && bot->GetExactDist2d(star.position) < radius; });
+}
+}
+
+bool AlgalonCosmicSmashThreatens(Player* bot)
+{
+    return !IsAlgalonPhased(bot) &&
+           AlgalonCosmicSmashMarkerNear(bot, *bot, ULDUAR_ALGALON_COSMIC_SMASH_TRIGGER_RADIUS);
+}
+
+bool AlgalonDyingStarThreatens(Player* bot)
+{
+    AlgalonEncounterState const* state = EngagedState(bot);
+    return state && !IsAlgalonPhased(bot) && DyingStarNear(*state, *bot, ULDUAR_ALGALON_STAR_DYING_RADIUS);
+}
+
+bool AlgalonCosmicSmashMarkerNear(Player* bot, Position const& spot, float radius)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    return state && std::any_of(state->markers.begin(), state->markers.end(), [&](AlgalonScanUnit const& marker)
+                                { return spot.GetExactDist2d(marker.position) <= radius; });
+}
+
+bool AlgalonSmashHoldsGround(Player* bot)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    return state && !IsAlgalonPhased(bot) &&
+           (AlgalonCosmicSmashMarkerNear(bot, *bot, ULDUAR_ALGALON_COSMIC_SMASH_HOLD_RADIUS) ||
+            DyingStarNear(*state, *bot, ULDUAR_ALGALON_STAR_DYING_HOLD_RADIUS));
+}
+
+bool AlgalonWalkMeetsDodge(Player* bot, Position const& to)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    if (!state || IsAlgalonPhased(bot))
+        return false;
+
+    auto const enters = [&](AlgalonScanUnit const& unit, float threatens, float beside)
+    {
+        float const from = bot->GetExactDist2d(unit.position);
+        return from > threatens && from <= beside && SegmentDistance(*bot, to, unit.position) <= threatens;
+    };
+    return std::any_of(state->markers.begin(), state->markers.end(), [&](AlgalonScanUnit const& marker)
+                       { return enters(marker, ULDUAR_ALGALON_COSMIC_SMASH_TRIGGER_RADIUS,
+                                       ULDUAR_ALGALON_COSMIC_SMASH_HOLD_RADIUS); }) ||
+           std::any_of(state->stars.begin(), state->stars.end(), [&](AlgalonScanUnit const& star)
+                       { return StarDying(star) && enters(star, ULDUAR_ALGALON_STAR_DYING_RADIUS,
+                                                          ULDUAR_ALGALON_STAR_DYING_HOLD_RADIUS); });
+}
+
+bool AlgalonWalkEntersField(Player* bot, Position const& to, float standClearance)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    if (!state)
+        return false;
+
+    bool const phased = IsAlgalonPhased(bot);
+    auto const enters = [&](AlgalonScanUnit const& hole)
+    {
+        return hole.position.GetExactDist2d(to) < standClearance ||
+               (phased && bot->GetExactDist2d(hole.position) >= ULDUAR_ALGALON_HOLE_EXIT_RADIUS &&
+                SegmentDistance(*bot, to, hole.position) < ULDUAR_ALGALON_HOLE_EXIT_RADIUS);
+    };
+    return std::any_of(state->holes.begin(), state->holes.end(), enters) ||
+           HoleAcrossPath(*state, *bot, to, false, ULDUAR_ALGALON_FIELD_PATH_CLEARANCE);
+}
+
+std::optional<Position> AlgalonWalkAround(Player* bot, Position const& to)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    AlgalonScanUnit const* hole = state ? HoleAcrossPath(*state, *bot, to, IsAlgalonPhased(bot)) : nullptr;
+    Position next = to;
+    if (hole && !FindHoleDetour(bot, *state, *hole, to, next))
+        return std::nullopt;
+
+    return next;
+}
+
+bool IsAlgalonCosmicSmashDue(Player* bot)
+{
+    if (!AlgalonEngaged(bot))
         return false;
 
     bool const smash = AlgalonCosmicSmashThreatens(bot);
     bool const star = !smash && AlgalonDyingStarThreatens(bot);
+    if (smash || star)
+        return true;
 
-    return smash || star;
+    DropAlgalonDodge(bot);
+    return false;
 }
 
-bool IsAlgalonLeaveBlackHoleDue(PlayerbotAI* botAI, Player* bot)
+bool DodgeSmash(RaidWalkAction& self, Player* bot, Position& walk)
 {
-    if (!AlgalonEngaged(botAI))
+    if (ReleaseStalledWalk(bot))
+        DropAlgalonDodge(bot);
+
+    Position const clear = SmashDodge(bot);
+    if (clear == Position())
+        return false;
+
+    self.BreakPinningCast();
+    LastMovement const& last = Booking(bot);
+    if (last.msTime && AlgalonHiderInCast(bot) && !AlgalonShouldRunForShelter(bot) &&
+        AlgalonWalkMeetsSmash(bot, last.lastMoveShort))
+        DropForeignBooking(bot, walk, MovementPriority::MOVEMENT_FORCED);
+
+    if (!self.WalkTo(clear, MovementPriority::MOVEMENT_FORCED, true))
+        return clear == walk && bot->isMoving();
+
+    walk = clear;
+    return true;
+}
+
+bool IsAlgalonLeaveBlackHoleDue(Player* bot)
+{
+    if (!AlgalonEngaged(bot))
         return false;
 
     if (IsAlgalonPhased(bot))
         return AlgalonHoleNear(bot, ULDUAR_ALGALON_HOLE_EXIT_RADIUS) ||
-               AlgalonUnderStarNear(bot, ULDUAR_ALGALON_STAR_DYING_RADIUS);
+               UnderStarNear(bot, ULDUAR_ALGALON_STAR_DYING_RADIUS);
 
-    return !AlgalonBigBangCasting(botAI) && AlgalonHoleNear(bot, ULDUAR_ALGALON_SHELTER_RADIUS);
+    return !AlgalonBigBangCasting(bot) && AlgalonHoleNear(bot, ULDUAR_ALGALON_SHELTER_RADIUS);
+}
+
+bool LeaveBlackHole(RaidWalkAction& self, Player* bot, Position& walk)
+{
+    Position const clear = FieldExit(bot);
+    if (clear == Position())
+        return false;
+
+    self.BreakPinningCast();
+    ReleaseStalledWalk(bot);
+    DropForeignBooking(bot, walk, MovementPriority::MOVEMENT_FORCED);
+    if (!self.WalkTo(clear, MovementPriority::MOVEMENT_FORCED, true))
+        return bot->isMoving();
+
+    walk = clear;
+    return true;
 }
 }

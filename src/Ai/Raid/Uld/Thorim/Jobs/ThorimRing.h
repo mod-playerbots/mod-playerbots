@@ -7,34 +7,24 @@
 #ifndef PLAYERBOTS_ULDTHORIMRING_H
 #define PLAYERBOTS_ULDTHORIMRING_H
 
-#include "Define.h"
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "ThorimCommon.h"
 
 namespace UldThorim
 {
 struct ThorimEncounterState;
-
-void EnsureMeleeSlot(ThorimEncounterState& state, Player* bot);
-void UpdateThorimRing(ThorimEncounterState& state, PlayerbotAI* botAI, Player* bot);
-bool MeleeSlotOf(Player* bot, uint8& slot);
-bool RingPoint(Player* bot, Unit* boss, float bearing, Position& out);
-float RingSlotBearing(Player* bot, Unit* boss, uint8 slot);
-bool StaticMeleeSpot(Unit* boss, uint8 slot, Position& out);
-
-bool ThorimRingWantsMove(PlayerbotAI* botAI, Player* bot, Position const& spot);
-bool ThorimMeleeRingSettled(PlayerbotAI* botAI, Player* bot);
-bool ThorimRingMeleeOnFloor(PlayerbotAI* botAI, Player* bot);
+void UpdateThorimRing(ThorimEncounterState& state, Player* bot);
+void ThorimTickChainLightning(ThorimEncounterState& state, Player* bot);
+uint8 const* MeleeSlotOf(Player* bot);
+Spot ThorimRingSpot(Player* bot, Unit* boss);
+bool ThorimRingWantsMove(Player* bot, Position const& spot);
+bool ThorimMeleeRingSettled(Player* bot);
+bool ThorimRingMeleeOnFloor(Player* bot);
 bool ThorimRingBlizzardCovered(Player* bot, Position const& ringPoint);
-bool ThorimRingBlizzardStep(PlayerbotAI* botAI, Player* bot, Position& out);
-bool ThorimRingSteppedOut(PlayerbotAI* botAI, Player* bot);
-void ThorimTickChainLightning(ThorimEncounterState& state, PlayerbotAI* botAI);
-bool ThorimRingChainWait(PlayerbotAI* botAI, Player* bot, Position const& destination);
-bool ThorimRingWaitingOnChain(PlayerbotAI* botAI, Player* bot);
-bool ThorimKillingSpreeHeld(PlayerbotAI* botAI, Player* bot);
+Spot ThorimRingBlizzardStep(Player* bot);
+bool ThorimRingSteppedOut(Player* bot);
+bool ThorimRingChainWait(Player* bot, Position const& destination);
+bool ThorimRingWaitingOnChain(Player* bot);
+bool ThorimKillingSpreeHeld(Player* bot);
 }
 
 #endif

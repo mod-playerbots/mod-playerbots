@@ -7,40 +7,39 @@
 #ifndef PLAYERBOTS_YOGGSARONBRAIN_H
 #define PLAYERBOTS_YOGGSARONBRAIN_H
 
-#include <string>
-
-#include "YoggSaronCommon.h"
 #include "YoggSaronState.h"
-
-class Creature;
-class GameObject;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
+#include "YoggSaronWalk.h"
 
 namespace UldYoggSaron
 {
-bool YoggSaronShouldLeaveBrainLevel(PlayerbotAI* botAI);
-
+bool YoggSaronShouldLeaveBrainLevel(Player* bot);
 bool YoggSaronLeavingBrainLevel(Player* bot);
 
-uint32 YoggSaronInduceMadnessLeftMs(PlayerbotAI* botAI);
+uint32 YoggSaronInduceMadnessLeftMs(Player* bot);
+bool YoggSaronInduceMadnessWithin(Player* bot, uint32 ms);
 
 uint32 YoggSaronExitLeadMs(Player* bot);
+bool YoggSaronExitHoldsCast(Player* bot, std::string const& spell);
+bool YoggSaronExitPoisonHeld(Player* bot);
 
-bool YoggSaronExitHoldsCast(PlayerbotAI* botAI, std::string const& spell);
-bool YoggSaronExitPoisonHeld(PlayerbotAI* botAI);
-
-Position YoggSaronBrainSpot(Player* bot);
+Position const& YoggSaronBrainSpot(Player* bot);
 void ScanYoggSaronBrainSpotSight(YoggSaronEncounterState& state, Player* bot);
 
-bool YoggSaronBrainHeld(PlayerbotAI* botAI);
-bool YoggSaronBrainDotHeld(PlayerbotAI* botAI);
-
-bool YoggSaronInduceMadnessWithin(PlayerbotAI* botAI, uint32 ms);
+bool YoggSaronBrainHeld(Player* bot);
+bool YoggSaronBrainDotHeld(Player* bot);
 bool YoggSaronBrainHoldInForce(Player* bot);
-void YoggSaronTickBrainHold(YoggSaronEncounterState& state, PlayerbotAI* botAI);
+void YoggSaronTickBrainHold(YoggSaronEncounterState& state, Player* bot);
+
+bool OffBrainSpot(Player* bot);
+bool WalkToBrainSpot(YoggSaronWalker& legs, Player* bot);
+bool NitroToBrainDue(Player* bot);
+bool NitroToBrain(Player* bot);
+bool DashToBrainDue(Player* bot);
+bool DashToBrain(Player* bot);
+bool ChargeBrainDue(Player* bot);
+bool ChargeBrain(Player* bot);
+bool ExitDue(Player* bot);
+bool TakeExitPortal(YoggSaronWalker& legs, Player* bot);
 }
 
 #endif

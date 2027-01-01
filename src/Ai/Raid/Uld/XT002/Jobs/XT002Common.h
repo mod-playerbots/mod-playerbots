@@ -7,17 +7,19 @@
 #ifndef PLAYERBOTS_ULDXT002COMMON_H
 #define PLAYERBOTS_ULDXT002COMMON_H
 
-#include <vector>
-
 #include "Position.h"
+#include "RaidFight.h"
+#include "RaidRows.h"
 #include "UldData.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include <algorithm>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace UldXT002
 {
+using namespace RaidRows;
+
 enum UlduarXT002Ids
 {
     PB_NPC_XT002_PUMMELLER = 33344,
@@ -45,7 +47,6 @@ inline constexpr float ULDUAR_XT002_RANGED_SPOT_TOLERANCE = 5.0f;
 inline constexpr float ULDUAR_XT002_HOME_DRIFT_DEG = 30.0f;
 inline constexpr float ULDUAR_XT002_HOME_SETTLED_DEG = 10.0f;
 inline constexpr float ULDUAR_XT002_HOME_PULL_BEARING_STEP_DEG = 15.0f;
-inline constexpr int ULDUAR_XT002_HOME_PULL_BEARING_STEPS = 2;
 inline constexpr uint32 ULDUAR_XT002_HOME_PULL_RETRY_MS = 2000;
 
 inline constexpr float ULDUAR_XT002_RANGED_RING_OFFSET_Y = 6.0f;
@@ -67,6 +68,7 @@ inline constexpr int ULDUAR_XT002_BOMB_GRID_X_CELLS = 5;
 inline constexpr int ULDUAR_XT002_BOMB_GRID_Y_CELLS = 4;
 
 inline constexpr int ULDUAR_XT002_BOMB_GRID_X_CELLS_MELEE = 7;
+inline constexpr float ULDUAR_XT002_EAST_WALL_X = 916.0f;
 
 inline constexpr float ULDUAR_XT002_BOMB_CELL_ARRIVED = 2.0f;
 inline constexpr float ULDUAR_XT002_BOMB_CELL_REENGAGE = 5.0f;
@@ -123,31 +125,70 @@ extern const Position ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_MELEE;
 extern const Position ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_RANGED_SOUTH;
 extern const Position ULDUAR_XT002_GRAVITY_BOMB_ORIGIN_RANGED_NORTH;
 
-struct XT002BombLot
+struct XT002TankRoles
 {
-    Position origin;
-    float yDirection;
-    int xCells = ULDUAR_XT002_BOMB_GRID_X_CELLS;
-    int yCells = ULDUAR_XT002_BOMB_GRID_Y_CELLS;
+    Player* holder = nullptr;
+    Player* pummeller = nullptr;
 };
 
-Unit* GetXT002(PlayerbotAI* botAI);
+struct XT002View
+{
+    std::vector<Unit*> npcs;
+    Unit* xt002 = nullptr;
+    Unit* heart = nullptr;
+    bool engaged = false;
+    bool heartbreak = false;
+    bool bomb = false;
+    bool light = false;
+    bool tank = false;
+    bool heal = false;
+    bool melee = false;
+    bool rangedDps = false;
+    bool dps = false;
+    std::optional<XT002TankRoles> roles;
+    std::optional<std::vector<Player*>> bombCarriers;
+    std::optional<std::optional<Position>> slot;
+    std::optional<bool> homeWalk;
+    std::optional<bool> braked;
+    std::optional<bool> sparkUp;
 
-Unit* GetXT002ExposedHeart(PlayerbotAI* botAI);
+    bool Carrying() const { return bomb || light; }
+};
 
-bool IsXT002Submerged(Unit* xt002);
+XT002View& ViewOf(Player* bot);
+void ForgetView(Player* bot);
 
-uint32 GetXT002SearingLightSpellId(Player* bot);
-uint32 GetXT002GravityBombSpellId(Player* bot);
 uint32 GetXT002HeartbreakSpellId(Player* bot);
+uint32 LightSpell(Player* bot);
+uint32 BombSpell(Player* bot);
 
-bool IsXT002AddEngageable(Unit* xt002, Unit* unit);
+bool Submerged(Unit* xt002);
+bool Evading(Unit* unit);
+bool LeftItsPile(Unit* xt002, Unit* add);
+Unit* NearestAdd(Player* bot, uint32 entry, float reach);
+std::vector<Creature*> InYard(Player* bot, std::vector<uint32> const& entries);
+bool CreatureWithin(Player* bot, uint32 entry, float range);
+std::vector<Player*> const& BombCarriers(Player* bot);
 
-Unit* GetXT002EngageableAdd(PlayerbotAI* botAI, Player* bot, uint32 entry, float botReach);
+std::vector<Point> Puddles(Player* bot, WorldObject const* from);
+std::vector<Point> HeartbreakPuddles(Player* bot, WorldObject const* from);
+std::vector<Point> OtherRaiders(Player* bot);
+Point HeadingOf(RaidWalkAction& walker);
+float Room(std::vector<Point> const& taken, Point at);
+float DistanceToLane(Point puddle, Point from, Point to);
+float LaneRoom(std::vector<Point> const& puddles, Point from, Point to, float most);
+inline Point PointOf(Position const& at) { return {at.GetPositionX(), at.GetPositionY()}; }
 
-bool IsXT002AddEvading(Unit* unit);
+template <class Rank>
+std::vector<Position> BestFirst(std::vector<std::pair<Rank, Position>> options)
+{
+    std::ranges::stable_sort(options, {}, &std::pair<Rank, Position>::first);
+    std::vector<Position> stands;
+    for (auto const& [rank, stand] : options)
+        stands.push_back(stand);
 
-std::vector<XT002BombLot> GetXT002BombLots(Player* bot);
+    return stands;
+}
 }
 
 #endif

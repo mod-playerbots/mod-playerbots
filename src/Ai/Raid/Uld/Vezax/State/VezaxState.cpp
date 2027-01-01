@@ -5,129 +5,100 @@
  */
 
 #include "VezaxState.h"
-
 #include "Creature.h"
 #include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Timer.h"
-#include "Unit.h"
+#include "VezaxCommon.h"
 #include "VezaxStateWrite.h"
-
-#include <unordered_map>
 
 namespace UldVezax
 {
-RaidInstanceState<VezaxEncounterState> vezaxEncounterStates;
-
-VezaxEncounterState const* VezaxStateOf(PlayerbotAI* botAI)
-{
-    return VezaxEncounterActive(botAI) ? vezaxEncounterStates.Find(botAI->GetBot()->GetInstanceId()) : nullptr;
-}
-
-struct VezaxHushedPets
-{
-    std::unordered_map<ObjectGuid, ReactStates> stances;
-};
-
-static RaidInstanceState<VezaxHushedPets> vezaxHushedPets;
+RaidInstanceState<VezaxState> vezaxStates;
 
 namespace
 {
-ObjectGuid VezaxMarkedCamper(Unit* vezax, VezaxEncounterState const& state)
+using PetStances = std::unordered_map<ObjectGuid, ReactStates>;
+RaidInstanceState<PetStances> hushedPets;
+
+ObjectGuid MarkedCamper(Unit* vezax, VezaxState const& state)
 {
     if (!vezax->HasAura(SPELL_VEZAX_SARONITE_BARRIER))
         return ObjectGuid::Empty;
 
-    Map::PlayerList const& players = vezax->GetMap()->GetPlayers();
-    for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
-    {
-        Player* player = itr->GetSource();
-        if (!player || !player->IsAlive() || !player->HasAura(SPELL_MARK_OF_THE_FACELESS) ||
-            vezax->GetVictim() == player)
-            continue;
-
-        if (state.slotAssignments.find(player->GetGUID()) != state.slotAssignments.end())
+    for (auto const& ref : vezax->GetMap()->GetPlayers())
+        if (Player* player = ref.GetSource();
+            player && player->IsAlive() && player->HasAura(SPELL_MARK_OF_THE_FACELESS) &&
+            vezax->GetVictim() != player && state.slotAssignments.count(player->GetGUID()))
             return player->GetGUID();
-    }
 
     return ObjectGuid::Empty;
 }
 }
 
-void VezaxNoteShadowCrash(Unit* vezax, Position const& impact, uint32 flightMs)
+VezaxState const& StateOf(Player* bot)
 {
-    if (!vezax)
-        return;
-
-    VezaxEncounterState& state = vezaxEncounterStates.For(vezax->GetInstanceId());
-    state.crashImpact = impact;
-    state.crashCastMs = getMSTime();
-    state.crashWindowMs = flightMs + ULDUAR_VEZAX_SHADOW_CRASH_LAND_SLACK_MS;
-    state.crashMarked = VezaxMarkedCamper(vezax, state);
+    static VezaxState const none{};
+    VezaxState const* state = ViewOf(bot).engaged ? vezaxStates.Find(bot->GetInstanceId()) : nullptr;
+    return state ? *state : none;
 }
 
-void VezaxHushPet(Creature* pet)
+VezaxMine& Mine(Player* bot) { return vezaxStates.For(bot->GetInstanceId()).mine[bot->GetGUID()]; }
+
+void ResetVezax(PlayerbotAI* botAI) { vezaxStates.Reset(botAI->GetBot()->GetInstanceId()); }
+
+void Hush(Creature* pet)
 {
     // emplace, not assign: a second hush would save passive as the stance to give back.
-    vezaxHushedPets.For(pet->GetInstanceId()).stances.emplace(pet->GetGUID(), pet->GetReactState());
+    hushedPets.For(pet->GetInstanceId()).emplace(pet->GetGUID(), pet->GetReactState());
     pet->SetReactState(REACT_PASSIVE);
 }
 
-void VezaxUnhushPet(Creature* pet)
+void Unhush(Creature* pet)
 {
-    VezaxHushedPets* hushed = vezaxHushedPets.Find(pet->GetInstanceId());
-    if (!hushed)
+    if (!IsHushed(pet))
         return;
 
-    auto const it = hushed->stances.find(pet->GetGUID());
-    if (it == hushed->stances.end())
-        return;
-
-    pet->SetReactState(it->second);
-    hushed->stances.erase(it);
+    PetStances& stances = hushedPets.For(pet->GetInstanceId());
+    pet->SetReactState(stances.at(pet->GetGUID()));
+    stances.erase(pet->GetGUID());
 }
 
-bool VezaxIsHushedPet(Creature* pet)
+bool IsHushed(Creature* pet)
 {
-    VezaxHushedPets const* hushed = vezaxHushedPets.Find(pet->GetInstanceId());
-    return hushed && hushed->stances.count(pet->GetGUID());
+    PetStances const* stances = hushedPets.Find(pet->GetInstanceId());
+    return stances && stances->count(pet->GetGUID());
 }
 
-void VezaxNoteVaporKilled(Unit* vapor)
+void VezaxNoteShadowCrash(Unit* vezax, Position const& impact, uint32 flightMs)
 {
-    if (vapor)
-        vezaxEncounterStates.For(vapor->GetInstanceId()).vaporKilled = true;
+    VezaxState& state = vezaxStates.For(vezax->GetInstanceId());
+    state.crashImpact = impact;
+    state.crashCastMs = getMSTime();
+    state.crashWindowMs = flightMs + ULDUAR_VEZAX_SHADOW_CRASH_LAND_SLACK_MS;
+    state.crashMarked = MarkedCamper(vezax, state);
 }
+
+void VezaxNoteVaporKilled(Unit* vapor) { vezaxStates.For(vapor->GetInstanceId()).vaporKilled = true; }
 
 void VezaxNoteAnimusSummoned(Unit* vapor)
 {
-    if (!vapor)
-        return;
-
-    VezaxEncounterState& state = vezaxEncounterStates.For(vapor->GetInstanceId());
+    VezaxState& state = vezaxStates.For(vapor->GetInstanceId());
     state.animusSummoned = true;
     state.animusSummonMs = getMSTime();
 }
 
 void VezaxNoteVaporSummon(Unit* vezax)
 {
-    if (!vezax)
-        return;
-
-    VezaxEncounterState& state = vezaxEncounterStates.For(vezax->GetInstanceId());
+    VezaxState& state = vezaxStates.For(vezax->GetInstanceId());
     ++state.vaporSummons;
     state.vaporSummonMs = getMSTime();
 }
 
-void ResetVezaxEncounter(PlayerbotAI* botAI) { vezaxEncounterStates.Reset(botAI->GetBot()->GetInstanceId()); }
-
 void VezaxNoteSurge(Unit* vezax)
 {
-    if (!vezax)
-        return;
-
-    VezaxEncounterState& state = vezaxEncounterStates.For(vezax->GetInstanceId());
+    VezaxState& state = vezaxStates.For(vezax->GetInstanceId());
     if (state.animusSummoned)
         ++state.animusSurges;
 }

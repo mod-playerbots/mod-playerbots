@@ -5,80 +5,86 @@
  */
 
 #include "XT002Threat.h"
-
-#include <unordered_set>
-
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "RaidCombatHelpers.h"
-#include "ThreatManager.h"
-#include "Timer.h"
-#include "Unit.h"
+#include "EncounterHelpers.h"
+#include "GenericSpellActions.h"
+#include "UldScripts.h"
+#include "WarlockActions.h"
 #include "XT002State.h"
 #include "XT002Tanks.h"
 
 namespace UldXT002
 {
-bool IsXT002ThreatBraked(Player* bot, Unit* xt002)
+bool ThreatBraked(Player* bot, Unit* xt002)
 {
-    if (!bot || !bot->GetInstanceId() || !IsRaidDpsBot(bot))
+    XT002View& view = ViewOf(bot);
+    if (!view.dps)
         return false;
 
-    XT002State const* state = XT002StateOf(bot);
-    ObjectGuid const guid = bot->GetGUID();
-    bool const held = state && state->braked.count(guid) != 0;
-
-    uint32 const now = getMSTime();
-    thread_local uint32 readInstance = 0;
-    thread_local uint32 readMs = 0;
-    thread_local std::unordered_set<ObjectGuid> read;
-    if (readInstance != bot->GetInstanceId() || readMs != now)
-    {
-        readInstance = bot->GetInstanceId();
-        readMs = now;
-        read.clear();
-    }
-
-    if (!read.insert(guid).second)
-        return held;
-
-    bool brake = false;
-    if (bot->IsAlive() && xt002 && xt002->IsAlive() && xt002->IsInCombat() && xt002->CanHaveThreatList())
-    {
-        if (Player* holder = GetXT002TankRoles(bot, xt002).holder)
-        {
-            ThreatManager& threat = xt002->GetThreatMgr();
-            float const share = held ? ULDUAR_XT002_THREAT_RELEASE : ULDUAR_XT002_THREAT_CAP;
-            brake = threat.GetThreat(bot) >= share * threat.GetThreat(holder);
-        }
-    }
-
-    if (brake != held)
-        SetXT002Braked(bot, brake);
-
-    return brake;
+    return Once(view.braked,
+                [&]
+                {
+                    bool brake = false;
+                    Player* holder = view.xt002 ? TankRolesOf(bot).holder : TankRolesFor(bot, xt002).holder;
+                    if (holder && bot->IsAlive() && xt002->IsAlive() && xt002->IsInCombat() &&
+                        xt002->CanHaveThreatList())
+                    {
+                        float const share = Latched(bot, &XT002State::braked) ? ULDUAR_XT002_THREAT_RELEASE
+                                                                              : ULDUAR_XT002_THREAT_CAP;
+                        ThreatManager& threat = xt002->GetThreatMgr();
+                        brake = threat.GetThreat(bot) >= share * threat.GetThreat(holder);
+                    }
+                    return Relatch(bot, &XT002State::braked, brake);
+                });
 }
 
-Player* GetXT002RedirectTank(PlayerbotAI* botAI, Player* bot, Unit* xt002)
+bool VetoPastHolder(Player* bot, Action* action, RaidSplashCache& splash)
 {
-    XT002TankRoles const roles = GetXT002TankRoles(bot, xt002);
+    XT002View const& view = ViewOf(bot);
+    if (!action || !view.dps || EncounterHelpers::GetDpsHoldValue(bot, action) > 0.0f ||
+        dynamic_cast<CastHealingSpellAction*>(action) || dynamic_cast<CastSoulshatterAction*>(action))
+        return false;
 
-    if (GetXT002EngageableAdd(botAI, bot, PB_NPC_XT002_PUMMELLER, ULDUAR_XT002_ADD_LEASH_RADIUS))
-        return roles.pummeller;
+    Unit* target = action->GetTarget();
+    Unit* aimed = target ? target : CurrentTargetOf(bot);
+    if (aimed && aimed->GetEntry() == NPC_XT002)
+        return ThreatBraked(bot, aimed);
 
-    return roles.holder;
+    if (!IsRaidAreaDamage(AiOf(bot), action, splash))
+        return false;
+
+    Unit* xt002 = view.xt002;
+    if (!xt002 || Submerged(xt002) || !ThreatBraked(bot, xt002))
+        return false;
+
+    return xt002->GetExactDist2d(bot) <= ULDUAR_XT002_AREA_THREAT_REACH ||
+           (aimed && xt002->GetExactDist2d(aimed) <= ULDUAR_XT002_AREA_THREAT_REACH);
 }
 
-bool IsXT002RedirectDue(PlayerbotAI* botAI, Player* bot)
+Player* RedirectTank(Player* bot)
 {
-    if (bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_ROGUE)
+    Unit* xt002 = ViewOf(bot).xt002;
+    if ((bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_ROGUE) || !xt002 || Submerged(xt002))
+        return nullptr;
+
+    XT002TankRoles const& roles = TankRolesOf(bot);
+    Player* tank =
+        NearestAdd(bot, PB_NPC_XT002_PUMMELLER, ULDUAR_XT002_ADD_LEASH_RADIUS) ? roles.pummeller : roles.holder;
+    return tank != bot ? tank : nullptr;
+}
+
+bool RedirectThreat(Player* bot)
+{
+    Player* tank = RedirectTank(bot);
+    if (!tank)
         return false;
 
-    Unit* xt002 = GetXT002(botAI);
-    if (!xt002 || !xt002->IsAlive())
-        return false;
+    PlayerbotAI* botAI = AiOf(bot);
+    char const* redirect = bot->getClass() == CLASS_ROGUE ? "tricks of the trade" : "misdirection";
+    if (botAI->CanCastSpell(redirect, tank))
+        return botAI->CastSpell(redirect, tank);
 
-    return !IsXT002Submerged(xt002);
+    Unit* xt002 = ViewOf(bot).xt002;
+    return bot->HasAura(SPELL_MISDIRECTION) && botAI->CanCastSpell("steady shot", xt002) &&
+           botAI->CastSpell("steady shot", xt002);
 }
 }

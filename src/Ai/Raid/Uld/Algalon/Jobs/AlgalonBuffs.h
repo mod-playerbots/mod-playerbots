@@ -7,25 +7,28 @@
 #ifndef PLAYERBOTS_ULDALGALONBUFFS_H
 #define PLAYERBOTS_ULDALGALONBUFFS_H
 
-#include "ObjectGuid.h"
-
-class Creature;
-class Group;
-class Player;
-class PlayerbotAI;
+#include "AlgalonState.h"
 
 namespace UldAlgalon
 {
+struct AlgalonRebuff
+{
+    Player* target = nullptr;
+    uint32 spellId = 0;
+    explicit operator bool() const { return target && spellId; }
+};
+
+void TrackRevived(Group* group, AlgalonEncounterState& state);
+AlgalonRebuff GetAlgalonRebuff(Player* bot);
+bool CastRebuff(Player* bot);
 Player* ElectShadowAuraPaladin(Group* group, ObjectGuid const& current);
 Player* ElectFireTotemShaman(Group* group, ObjectGuid const& current);
 Player* ElectLightJudge(Group* group, Creature* boss, ObjectGuid const& current);
-bool IsAlgalonShadowAuraDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonFireTotemDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonLightJudgeDue(PlayerbotAI* botAI, Player* bot);
-
-bool IsAlgalonShadowAuraPaladin(Player* bot);
-bool IsAlgalonFireTotemShaman(Player* bot);
-bool IsAlgalonLightJudge(Player* bot);
+bool HoldsShadowAura(Player* bot);
+bool IsAlgalonShadowAuraDue(Player* bot);
+bool IsAlgalonFireTotemDue(Player* bot);
+bool RaiseFireTotem(Player* bot);
+bool IsAlgalonLightJudgeDue(Player* bot);
 }
 
 #endif

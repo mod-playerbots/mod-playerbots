@@ -7,25 +7,14 @@
 #ifndef PLAYERBOTS_ULDHODIRSHED_H
 #define PLAYERBOTS_ULDHODIRSHED_H
 
-#include "Define.h"
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
+#include "HodirWalk.h"
 
 namespace UldHodir
 {
-bool GetHodirStarlightZoneAt(PlayerbotAI* botAI, Player* bot, Position& out);
-
-bool GetHodirShuttleLeg(PlayerbotAI* botAI, Player* bot, Position& out);
-
-bool GetHodirShedHop(PlayerbotAI* botAI, Player* bot, Position& out, uint32& flightMs);
-
-bool IsHodirShedHopInFlight(Player* bot);
-
-bool IsHodirBitingColdShedArmed(PlayerbotAI* botAI, Player* bot);
-
-bool IsHodirBitingColdUp(PlayerbotAI* botAI, Player* bot);
+bool BitingColdUp(Player* bot);
+bool BitingColdShedArmed(Player* bot);
+void CutShedHop(Player* bot);
+bool ShedBitingCold(RaidWalkAction& act, Player* bot);
 }
 
 #endif

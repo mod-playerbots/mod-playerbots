@@ -5,7 +5,6 @@
  */
 
 #include "UldTargets.h"
-
 #include "AiObjectContext.h"
 #include "PlayerbotAI.h"
 #include "RaidEncounter.h"

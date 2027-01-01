@@ -4,14 +4,6 @@
  * or (at your option) any later version.
  */
 
-#include "AlgalonState.h"
-
-#include <algorithm>
-#include <cstring>
-#include <iterator>
-#include <limits>
-#include <vector>
-
 #include "AlgalonBerserk.h"
 #include "AlgalonBigBang.h"
 #include "AlgalonBuffs.h"
@@ -21,18 +13,20 @@
 #include "AlgalonHide.h"
 #include "AlgalonKiting.h"
 #include "AlgalonPositions.h"
+#include "AlgalonPredict.h"
 #include "AlgalonScan.h"
 #include "AlgalonStars.h"
+#include "AlgalonState.h"
 #include "AlgalonStateWrite.h"
 #include "AlgalonTanks.h"
 #include "AlgalonUnder.h"
 #include "Creature.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Spell.h"
 #include "Timer.h"
+#include <algorithm>
+#include <iterator>
+#include <limits>
 
 using namespace EncounterHelpers;
 
@@ -40,12 +34,12 @@ namespace UldAlgalon
 {
 void AlgalonTickEncounterState(PlayerbotAI* botAI)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || bot->GetMapId() != ULDUAR_MAP_ID)
+    Player* bot = botAI->GetBot();
+    if (bot->GetMapId() != ULDUAR_MAP_ID)
         return;
 
-    uint32 const instanceId = bot->GetInstanceId();
-    AlgalonEncounterState* state = &algalonEncounterStates.For(instanceId);
+    AlgalonEncounterState* state = &algalonEncounterStates.For(bot->GetInstanceId());
+    AlgalonTickPrediction(*state, bot);
     uint32 const now = getMSTime();
     if (state->lastTickMs && getMSTimeDiff(state->lastTickMs, now) < ULDUAR_ALGALON_STATE_TICK_MS)
         return;
@@ -57,8 +51,9 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
         return;
 
     state->boss = boss->GetGUID();
-    if (boss->IsInCombat())
-        state->engagedSeen = true;
+    bool const fighting = boss->IsInCombat();
+    if (fighting && !state->engagedMs)
+        state->engagedMs = now;
 
     Group* group = bot->GetGroup();
     if (!group)
@@ -68,7 +63,7 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
     EnsureSwapPair(bot, boss, *state, tanks);
     EnsureTankHealers(bot, boss, *state);
 
-    if (!state->introEndMs && boss->IsInCombat() && !boss->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
+    if (!state->introEndMs && fighting && Selectable(boss))
     {
         state->introEndMs = now;
         state->nextBigBangMs = now + ULDUAR_ALGALON_FIRST_BIG_BANG_MS;
@@ -77,7 +72,7 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
 
     EnsureAlgalonSlotAssignments(bot, *state);
 
-    if (boss->IsInCombat())
+    if (fighting)
         ScanRoom(boss, *state, now);
 
     AlgalonPhase const phase = ReadPhase(boss, *state);
@@ -89,50 +84,42 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
 
     ReleaseMelee(boss, *state, now);
 
-    if (!state->firstHoldMs && state->introEndMs)
+    ObjectGuid const holder = GuidOf(BossHolder(boss));
+    if (!state->firstHoldMs && state->introEndMs && state->swapPair.count(holder))
     {
-        Player* holder = BossHolder(boss);
-        if (holder && state->swapPair.count(holder->GetGUID()))
-        {
-            state->firstHoldMs = now;
-            if (getMSTimeDiff(state->introEndMs, now) <= ULDUAR_ALGALON_PULL_HOLD_MS)
-                state->firstHolder = holder->GetGUID();
-        }
+        state->firstHoldMs = now;
+        if (getMSTimeDiff(state->introEndMs, now) <= ULDUAR_ALGALON_PULL_HOLD_MS)
+            state->firstHolder = holder;
     }
 
-    while (state->nextSmashImpactMs && MsUntil(state->nextSmashImpactMs, now) +
-                                               static_cast<int32>(ULDUAR_ALGALON_STAR_IMPACT_TAIL_MS) < 0)
+    while (state->nextSmashImpactMs &&
+           MsUntil(state->nextSmashImpactMs, now) + ULDUAR_ALGALON_STAR_IMPACT_TAIL_MS < 0)
         state->nextSmashImpactMs += ULDUAR_ALGALON_COSMIC_SMASH_INTERVAL_MS;
 
-    bool const casting = CurrentBigBang(boss) != nullptr;
+    Spell* const bang = CurrentBigBang(boss);
+    bool const casting = bang != nullptr;
     if (casting && !state->bigBangCasting)
     {
         ++state->bigBangCount;
         state->nextBigBangMs = now + ULDUAR_ALGALON_BIG_BANG_INTERVAL_MS;
         state->shelterAssignments.clear();
         state->ownHoles.clear();
-        if (Spell* bang = CurrentBigBang(boss))
-        {
-            uint32 const hit = now + static_cast<uint32>(std::max(0, bang->GetCastTimeRemaining()));
-            state->underFromMs = hit - ULDUAR_ALGALON_UNDER_LEAD_MS;
-            state->underToMs = hit + ULDUAR_ALGALON_UNDER_TAIL_MS;
-            state->bigBangHitMs = hit;
-        }
-
+        uint32 const hit = now + static_cast<uint32>(std::max(0, bang->GetCastTimeRemaining()));
+        state->underFromMs = hit - ULDUAR_ALGALON_UNDER_LEAD_MS;
+        state->underToMs = hit + ULDUAR_ALGALON_UNDER_TAIL_MS;
+        state->bigBangHitMs = hit;
         state->nitroRunners.clear();
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (IsBot(member) && NitroBoostsReady(member))
+        for (Player* member : Bots(group))
+            if (NitroBoostsReady(member))
                 state->nitroRunners.insert(member->GetGUID());
-        }
+
         ElectBigBangSoakers(bot, boss, *state);
         CallBigBang(group, boss, *state, true);
         state->humanSoakCalled = false;
     }
     else if (casting)
     {
-        KeepBigBangSoaker(bot, *state);
+        KeepBigBangSoaker(group, *state);
         CallBigBang(group, boss, *state, false);
         CallHumanSoak(group, boss, *state);
     }
@@ -151,12 +138,11 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
 
     if (!casting)
     {
-        int32 const castBy = state->nextBigBangMs ? MsUntil(state->nextBigBangMs, now) +
-                                                        static_cast<int32>(ULDUAR_ALGALON_BIG_BANG_CAST_MS) -
-                                                        ULDUAR_ALGALON_SOAK_DISPERSION_MS
-                                                  : std::numeric_limits<int32>::max();
-        Player* disperser = ElectDisperser(group, castBy, nullptr);
-        state->disperser = disperser ? disperser->GetGUID() : ObjectGuid::Empty;
+        int32 const castBy = state->nextBigBangMs
+                                 ? MsUntil(state->nextBigBangMs, now) + ULDUAR_ALGALON_BIG_BANG_CAST_MS -
+                                       ULDUAR_ALGALON_SOAK_DISPERSION_MS
+                                 : std::numeric_limits<int32>::max();
+        state->disperser = GuidOf(ElectDisperser(group, castBy, nullptr));
     }
 
     for (auto const& [marker, seenMs] : state->markerSeenMs)
@@ -166,13 +152,11 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
             state->lastSmashImpactMs = impact;
     }
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (IsBot(member) && member->HasAura(SPELL_ALGALON_DIVINE_SACRIFICE, member->GetGUID()))
+    for (Player* member : Bots(group))
+        if (member->HasAura(SPELL_ALGALON_DIVINE_SACRIFICE, member->GetGUID()))
             member->RemoveOwnedAura(SPELL_ALGALON_DIVINE_SACRIFICE);
-    }
 
+    TrackRevived(group, *state);
     BreakSpentIceBlocks(group, *state);
     BreakPersonalCasts(group, *state);
 
@@ -180,22 +164,18 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
                     (casting || BigBangDueWithin(*state, ULDUAR_ALGALON_SHELTER_WINDOW_SECONDS, now));
 
     Player* handler = ElectHandler(bot, *state, tanks);
-    state->handler = handler ? handler->GetGUID() : ObjectGuid::Empty;
+    state->handler = GuidOf(handler);
     ReleaseKiteHoles(*state, handler, now);
 
-    Player* fireTotem = ElectFireTotemShaman(group, state->fireTotemShaman);
-    state->fireTotemShaman = fireTotem ? fireTotem->GetGUID() : ObjectGuid::Empty;
-
-    Player* lightJudge = ElectLightJudge(group, boss, state->lightJudge);
-    state->lightJudge = lightJudge ? lightJudge->GetGUID() : ObjectGuid::Empty;
-
+    state->fireTotemShaman = GuidOf(ElectFireTotemShaman(group, state->fireTotemShaman));
+    state->lightJudge = GuidOf(ElectLightJudge(group, boss, state->lightJudge));
     TrackBerserk(group, boss, *state, now);
 
     if (phase != AlgalonPhase::Intro)
     {
         TrackUnreachable(group, boss, *state, now);
-        CallHumanTank(group, botAI, boss, *state, now);
-        CallHumanTankCut(group, botAI, boss, *state, now);
+        CallHumanTank(bot, boss, *state, now);
+        CallHumanTankCut(bot, boss, *state, now);
     }
 
     if (phase != AlgalonPhase::One)
@@ -209,35 +189,37 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
         return;
     }
 
-    Player* auraPaladin = ElectShadowAuraPaladin(group, state->shadowAuraPaladin);
-    state->shadowAuraPaladin = auraPaladin ? auraPaladin->GetGUID() : ObjectGuid::Empty;
+    state->shadowAuraPaladin = GuidOf(ElectShadowAuraPaladin(group, state->shadowAuraPaladin));
 
-    if (AlgalonScanUnit const* focus = FindScanned(state->stars, state->focusStar))
-        if (focus->lossMeasured && focus->lossPctPerSec >= ULDUAR_ALGALON_STAR_KILL_MEASURED_PCT_PER_SEC)
-        {
-            state->teamKillPctPerSec = std::min(focus->lossPctPerSec, ULDUAR_ALGALON_STAR_KILL_PEAK_PCT_PER_SEC);
-            state->teamKillTeam = static_cast<uint32>(state->starTeam.size());
-        }
+    AlgalonScanUnit const* focus = FindScanned(state->stars, state->focusStar);
+    if (focus && focus->lossMeasured && focus->lossPctPerSec >= ULDUAR_ALGALON_STAR_KILL_MEASURED_PCT_PER_SEC)
+    {
+        state->teamKillPctPerSec = std::min(focus->lossPctPerSec, ULDUAR_ALGALON_STAR_KILL_PEAK_PCT_PER_SEC);
+        state->teamKillTeam = static_cast<uint32>(state->starTeam.size());
+    }
 
     ElectStarTeam(bot, *state);
     PlanUnderStars(*state, now);
 
     AlgalonScanUnit const* star = nullptr;
-    char const* window = StarWindow(bot, boss, *state, now, star);
+    StarPick pick = PickStar(bot, boss, *state, now, star);
     AlgalonScanUnit const* finish = nullptr;
     if (!star && !state->bigBangCasting)
     {
         if (AlgalonScanUnit const* bulk = UnderBulkStar(group, *state, now))
         {
             star = bulk;
-            window = "under";
+            pick = StarPick::Under;
         }
 
         finish = FindScanned(state->stars, state->finishLatch);
         ElectFinishHelp(group, *state, !star, now);
     }
+    else if (star && !state->bigBangCasting)
+        finish = FinishThroughPacedKill(group, *state, *star, now);
+
     ObjectGuid const previous = state->focusStar;
-    ObjectGuid const next = star ? star->guid : ObjectGuid::Empty;
+    ObjectGuid const next = GuidOf(star);
     for (auto left = state->starLeft.begin(); left != state->starLeft.end();)
         left = getMSTimeDiff(left->second.first, now) > ULDUAR_ALGALON_STAR_LOG_MS ? state->starLeft.erase(left)
                                                                                     : std::next(left);
@@ -255,20 +237,16 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
         state->starLeft.erase(next);
     }
 
-    if (star && !std::strcmp(window, "deadline"))
-        state->focusByDeadline = true;
-    else if (star && !std::strcmp(window, "pair"))
-        state->focusByPair = true;
-    else if (star && !std::strcmp(window, "leftover"))
-        state->focusByLeftover = true;
-
+    auto const by = [&](StarPick why) { return star && pick == why; };
+    state->focusByDeadline = state->focusByDeadline || by(StarPick::Deadline);
+    state->focusByPair = state->focusByPair || by(StarPick::Pair);
+    state->focusByLeftover = state->focusByLeftover || by(StarPick::Leftover);
     state->focusStar = next;
     ShareFinish(*state, finish);
-    AlgalonScanUnit const* healerFirst = HealerFirstStar(*state, group, now);
-    state->healerFirst = healerFirst ? healerFirst->guid : ObjectGuid::Empty;
-    StopCastsAtLine(bot, group, *state, window);
+    state->healerFirst = GuidOf(HealerFirstStar(*state, group, now));
+    StopCastsAtLine(bot, group, *state, pick);
 
-    if (star && !std::strcmp(window, "under") && state->bulkFrom.IsEmpty() &&
+    if (by(StarPick::Under) && state->bulkFrom.IsEmpty() &&
         getMSTimeDiff(state->focusSinceMs, now) >= static_cast<uint32>(ULDUAR_ALGALON_UNDER_SWITCH_MS))
     {
         state->bulkFrom = star->guid;
@@ -282,10 +260,9 @@ void AlgalonTickEncounterState(PlayerbotAI* botAI)
 void AlgalonResetEncounterState(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    uint32 const instanceId = bot->GetInstanceId();
-    if (AlgalonEncounterState* state = algalonEncounterStates.Find(instanceId))
+    if (AlgalonEncounterState* state = algalonEncounterStates.Find(bot->GetInstanceId()))
         HoldPetSplash(bot->GetGroup(), *state, false);
 
-    algalonEncounterStates.Reset(instanceId);
+    algalonEncounterStates.Reset(bot->GetInstanceId());
 }
 }

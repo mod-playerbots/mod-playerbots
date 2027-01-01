@@ -11,9 +11,8 @@
 
 namespace UldFlameLeviathan
 {
-void OrderFlameLeviathanSiegeEngines(FlameLeviathanState& state, Player* bot, Unit* boss);
-int8 FlameLeviathanCornerPost(PlayerbotAI* botAI, Player* bot);
-int8 FlameLeviathanHullCornerPost(PlayerbotAI* botAI, Player* bot, Unit* hull);
+void OrderSiegeEngines(FlameLeviathanState& state, Player* bot, Unit* boss);
+std::optional<uint8> CornerPost(Player* driver);
 }
 
 #endif

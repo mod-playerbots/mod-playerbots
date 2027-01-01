@@ -7,25 +7,14 @@
 #ifndef PLAYERBOTS_ULDRAZORSCALEPOSITIONS_H
 #define PLAYERBOTS_ULDRAZORSCALEPOSITIONS_H
 
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "RazorscaleCommon.h"
 
 namespace UldRazorscale
 {
-bool IsRazorscaleAtFirstLanding(Unit* boss);
-
-bool GetRazorscaleRangedStackSpot(Player* bot, float x, float y, float radius, Position& spot);
-
-bool IsRazorscaleFlyingAlone(PlayerbotAI* botAI);
-
-bool IsRazorscaleLanded(PlayerbotAI* botAI);
-
-bool IsRazorscaleArenaHoldDue(PlayerbotAI* botAI, Player* bot);
-
-bool IsRazorscaleGroundedMoveDue(PlayerbotAI* botAI, Player* bot);
+bool ArenaHoldDue(Player* bot);
+bool HoldArena(RazorscaleHold& act, Player* bot);
+bool GroundedMoveDue(Player* bot);
+bool TakeGround(RazorscaleHold& act, Player* bot);
 }
 
 #endif

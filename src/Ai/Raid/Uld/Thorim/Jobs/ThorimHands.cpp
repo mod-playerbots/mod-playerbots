@@ -5,15 +5,8 @@
  */
 
 #include "ThorimHands.h"
-
-#include <tuple>
-
-#include "Group.h"
 #include "ObjectAccessor.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "SharedDefines.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -21,6 +14,7 @@
 #include "ThorimLateHolds.h"
 #include "ThorimState.h"
 #include "Timer.h"
+#include <tuple>
 
 namespace UldThorim
 {
@@ -41,16 +35,10 @@ enum class HandRank : uint8
     None
 };
 
-int32 HandCost(Player* paladin, uint32 spellId)
+int32 CostOf(Player* paladin, uint32 spellId)
 {
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
     return info ? info->CalcPowerCost(paladin, info->GetSchoolMask()) : 0;
-}
-
-bool HandCandidate(Player* member, uint32 instanceId)
-{
-    return MemberCounts(member, instanceId) && member->getClass() == CLASS_PALADIN && IsBotPlayer(member) &&
-           GET_PLAYERBOT_AI(member) && !PlayerbotAI::IsHeal(member);
 }
 
 bool OffCooldown(Player* paladin, uint32 spellId)
@@ -71,8 +59,8 @@ bool ShieldRunning(Player* paladin)
 
 bool StrikeWithin(ThorimEncounterState const& state, int32 leadMs)
 {
-    int32 aheadMs = 0;
-    return ThorimNextStrikeAheadMs(state, aheadMs) && aheadMs < leadMs;
+    std::optional<int32> const aheadMs = ThorimNextStrikeAheadMs(state);
+    return aheadMs && *aheadMs < leadMs;
 }
 
 bool FreshlyStruck(Player* holder)
@@ -83,26 +71,23 @@ bool FreshlyStruck(Player* holder)
 
 bool HandDue(ThorimEncounterState const& state, Unit* boss, Player* holder)
 {
-    return holder && holder->IsAlive() && holder->getClass() != CLASS_PALADIN && boss && boss->IsAlive() &&
+    return holder && holder->IsAlive() && holder->getClass() != CLASS_PALADIN && boss->IsAlive() &&
            boss->GetVictim() == holder && !boss->HasAura(SPELL_THORIM_BERSERK) &&
            state.holdStacks >= ULDUAR_THORIM_LATE_HOLD_STACKS && state.handAgainDone != state.holdSerial &&
            ThorimHoldBare(state, holder) && !holder->HasAura(SPELL_HAND_OF_SACRIFICE) &&
            !holder->HasAura(SPELL_DIVINE_SACRIFICE) && !FreshlyStruck(holder);
 }
 
-HandRank RankFor(ThorimEncounterState const& state, Player* member, Player* holder, uint32 instanceId)
+HandRank RankFor(ThorimEncounterState const& state, Player* member, Player* holder)
 {
-    if (member == holder || !HandCandidate(member, instanceId) || member->HasUnitState(UNIT_STATE_LOST_CONTROL) ||
-        !OffCooldown(member, SPELL_HAND_OF_SACRIFICE))
-        return HandRank::None;
-
     SpellInfo const* info = sSpellMgr->GetSpellInfo(SPELL_HAND_OF_SACRIFICE);
-    if (!info || !member->IsWithinCombatRange(holder, info->GetMaxRange(true, member)) ||
-        !member->IsWithinLOSInMap(holder))
+    if (member == holder || member->HasUnitState(UNIT_STATE_LOST_CONTROL) ||
+        !OffCooldown(member, SPELL_HAND_OF_SACRIFICE) || !info ||
+        !member->IsWithinCombatRange(holder, info->GetMaxRange(true, member)) || !member->IsWithinLOSInMap(holder))
         return HandRank::None;
 
     int32 const mana = static_cast<int32>(member->GetPower(POWER_MANA));
-    int32 const cost = HandCost(member, SPELL_HAND_OF_SACRIFICE);
+    int32 const cost = CostOf(member, SPELL_HAND_OF_SACRIFICE);
     if (mana < cost)
         return HandRank::None;
 
@@ -116,30 +101,27 @@ HandRank RankFor(ThorimEncounterState const& state, Player* member, Player* hold
         return HandRank::Shielded;
 
     return ShieldLeft(member) && !member->HasAura(SPELL_AVENGING_WRATH_MARKER) &&
-                   mana >= cost + HandCost(member, SPELL_DIVINE_SHIELD) &&
+                   mana >= cost + CostOf(member, SPELL_DIVINE_SHIELD) &&
                    !StrikeWithin(state, ULDUAR_THORIM_HAND_SHIELD_STRIKE_LEAD_MS)
                ? HandRank::Damage
                : HandRank::None;
 }
 
-ObjectGuid ElectHandCaster(ThorimEncounterState const& state, Group* group, Player* holder, uint32 instanceId)
+template <class KeyOf>
+ObjectGuid ElectPaladin(Player* bot, KeyOf const& keyOf)
 {
     ObjectGuid best;
-    auto bestKey = std::make_tuple(HandRank::None, true, ObjectGuid::Empty);
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    decltype(keyOf(bot)) bestKey;
+    for (Player* member : LivingMembers(bot))
     {
-        Player* member = ref->GetSource();
-        HandRank const rank = member ? RankFor(state, member, holder, instanceId) : HandRank::None;
-        if (rank == HandRank::None)
+        if (member->getClass() != CLASS_PALADIN || !IsBotPlayer(member) || !AiOf(member) ||
+            PlayerbotAI::IsHeal(member))
             continue;
 
-        ObjectGuid const guid = member->GetGUID();
-        bool const other = guid != state.handCaster && guid != state.handReserve &&
-                           guid != state.handReserveNext;
-        auto const key = std::make_tuple(rank, other, guid);
-        if (best.IsEmpty() || key < bestKey)
+        auto const key = keyOf(member);
+        if (key && (!bestKey || *key < *bestKey))
         {
-            best = guid;
+            best = member->GetGUID();
             bestKey = key;
         }
     }
@@ -147,54 +129,48 @@ ObjectGuid ElectHandCaster(ThorimEncounterState const& state, Group* group, Play
     return best;
 }
 
-bool BareTankAhead(Group* group, uint32 instanceId)
+ObjectGuid ElectCaster(ThorimEncounterState const& state, Player* bot, Player* holder)
 {
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (MemberCounts(member, instanceId) && PlayerbotAI::IsTank(member) && member->getClass() != CLASS_PALADIN &&
-            !ThorimLateHoldOpenerFor(member))
+    using Key = std::optional<std::tuple<HandRank, bool, ObjectGuid>>;
+    return ElectPaladin(bot,
+                        [&](Player* member) -> Key
+                        {
+                            HandRank const rank = RankFor(state, member, holder);
+                            ObjectGuid const guid = member->GetGUID();
+                            bool const other = guid != state.handCaster && guid != state.handReserve &&
+                                               guid != state.handReserveNext;
+                            return rank != HandRank::None ? Key({rank, other, guid}) : std::nullopt;
+                        });
+}
+
+ObjectGuid ElectReserve(Player* bot, ObjectGuid kept, ObjectGuid taken)
+{
+    using Key = std::optional<std::tuple<bool, bool, ObjectGuid>>;
+    return ElectPaladin(bot,
+                        [&](Player* member) -> Key
+                        {
+                            ObjectGuid const guid = member->GetGUID();
+                            if (guid == taken || PlayerbotAI::IsTank(member) ||
+                                !OffCooldown(member, SPELL_HAND_OF_SACRIFICE) || !ShieldLeft(member))
+                                return std::nullopt;
+
+                            return Key({member->HasAura(SPELL_AVENGING_WRATH_MARKER), guid != kept, guid});
+                        });
+}
+
+bool BareTankAhead(Player* bot)
+{
+    for (Player* member : LivingMembers(bot))
+        if (PlayerbotAI::IsTank(member) && member->getClass() != CLASS_PALADIN && !ThorimLateHoldOpenerFor(member))
             return true;
-    }
 
     return false;
 }
-
-bool HandReserveDue(ThorimEncounterState const& state, Group* group, Unit* boss, uint32 instanceId)
-{
-    return state.holdPair &&
-           boss->GetAuraCount(SPELL_THORIM_LIGHTNING_CHARGE_BUFF) >= ULDUAR_THORIM_LATE_HOLD_FALLBACK_STACKS &&
-           BareTankAhead(group, instanceId);
 }
 
-ObjectGuid ElectHandReserve(Group* group, uint32 instanceId, ObjectGuid kept, ObjectGuid taken)
+void ThorimTickHands(ThorimEncounterState& state, Player* bot)
 {
-    ObjectGuid best;
-    auto bestKey = std::make_tuple(true, true, ObjectGuid::Empty);
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member->GetGUID() == taken || !HandCandidate(member, instanceId) ||
-            PlayerbotAI::IsTank(member) || !OffCooldown(member, SPELL_HAND_OF_SACRIFICE) || !ShieldLeft(member))
-            continue;
-
-        ObjectGuid const guid = member->GetGUID();
-        auto const key = std::make_tuple(member->HasAura(SPELL_AVENGING_WRATH_MARKER), guid != kept, guid);
-        if (best.IsEmpty() || key < bestKey)
-        {
-            best = guid;
-            bestKey = key;
-        }
-    }
-
-    return best;
-}
-}
-
-void ThorimTickHands(ThorimEncounterState& state, PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!ThorimPhase2Active(botAI))
+    if (!ThorimPhase2Active(bot))
     {
         state.handCaster = ObjectGuid::Empty;
         state.handElectedMs = 0;
@@ -204,33 +180,25 @@ void ThorimTickHands(ThorimEncounterState& state, PlayerbotAI* botAI)
         return;
     }
 
-    uint32 const now = getMSTime();
-    if (state.handScanMs && getMSTimeDiff(state.handScanMs, now) < ULDUAR_THORIM_HAND_SCAN_INTERVAL_MS)
+    if (!ScanDue(state.handScanMs, ULDUAR_THORIM_HAND_SCAN_INTERVAL_MS))
         return;
 
-    state.handScanMs = now;
-
-    Group* group = bot->GetGroup();
-    Unit* boss = GetThorim(botAI);
-    if (!group || !boss)
-        return;
-
-    uint32 const instanceId = bot->GetInstanceId();
+    Unit* boss = GetThorim(bot);
     Player* holder = ObjectAccessor::GetPlayer(*bot, state.holdTank);
-    ObjectGuid const caster =
-        HandDue(state, boss, holder) ? ElectHandCaster(state, group, holder, instanceId) : ObjectGuid::Empty;
+    ObjectGuid const caster = HandDue(state, boss, holder) ? ElectCaster(state, bot, holder) : ObjectGuid::Empty;
     if (state.handCaster.IsEmpty() && !caster.IsEmpty())
-        state.handElectedMs = now;
+        state.handElectedMs = state.handScanMs;
 
     state.handCaster = caster;
 
-    bool const reserve = HandReserveDue(state, group, boss, instanceId);
-    state.handReserve = reserve ? ElectHandReserve(group, instanceId, state.handReserve, ObjectGuid::Empty)
-                                : ObjectGuid::Empty;
-    state.handReserveNext =
-        state.handReserve.IsEmpty()
-            ? ObjectGuid::Empty
-            : ElectHandReserve(group, instanceId, state.handReserveNext, state.handReserve);
+    bool const reserve =
+        state.holdPair &&
+        boss->GetAuraCount(SPELL_THORIM_LIGHTNING_CHARGE_BUFF) >= ULDUAR_THORIM_LATE_HOLD_FALLBACK_STACKS &&
+        BareTankAhead(bot);
+    state.handReserve = reserve ? ElectReserve(bot, state.handReserve, ObjectGuid::Empty) : ObjectGuid::Empty;
+    state.handReserveNext = state.handReserve.IsEmpty()
+                                ? ObjectGuid::Empty
+                                : ElectReserve(bot, state.handReserveNext, state.handReserve);
 }
 
 bool ThorimHandOnHolder(ThorimEncounterState const& state, Player* holder)
@@ -240,38 +208,38 @@ bool ThorimHandOnHolder(ThorimEncounterState const& state, Player* holder)
             GetMSTimeDiffToNow(state.handElectedMs) < ULDUAR_THORIM_HAND_ON_WAY_MS);
 }
 
-bool ThorimHandReserved(PlayerbotAI* botAI)
+bool ThorimHandReserved(Player* bot)
 {
-    Player* bot = botAI->GetBot();
     ThorimEncounterState const* state = ThorimStateOf(bot);
     return state && (state->handReserve == bot->GetGUID() || state->handReserveNext == bot->GetGUID()) &&
-           ThorimPhase2Active(botAI);
+           ThorimPhase2Active(bot);
 }
 
-Player* ThorimHandTarget(PlayerbotAI* botAI, Player* bot, uint32& spellId)
+Player* ThorimHandTarget(Player* bot)
 {
-    spellId = 0;
-    ThorimEncounterState const* state = bot && bot->IsAlive() ? ThorimStateOf(bot) : nullptr;
-    if (!state || state->handCaster != bot->GetGUID() || !ThorimPhase2Active(botAI))
+    ThorimEncounterState const* state = bot->IsAlive() ? ThorimStateOf(bot) : nullptr;
+    if (!state || state->handCaster != bot->GetGUID() || !ThorimPhase2Active(bot))
         return nullptr;
 
     Player* holder = ObjectAccessor::GetPlayer(*bot, state->holdTank);
-    if (!HandDue(*state, GetThorim(botAI), holder))
+    if (!HandDue(*state, GetThorim(bot), holder))
         return nullptr;
 
     bool const shield = !PlayerbotAI::IsTank(bot) && !ShieldRunning(bot);
-    spellId = shield ? SPELL_DIVINE_SHIELD : SPELL_HAND_OF_SACRIFICE;
     Player* target = shield ? bot : holder;
-    return botAI->CanCastSpell(spellId, target) ? target : nullptr;
+    return AiOf(bot)->CanCastSpell(shield ? SPELL_DIVINE_SHIELD : SPELL_HAND_OF_SACRIFICE, target) ? target : nullptr;
 }
 
-bool CastThorimHand(PlayerbotAI* botAI, Player* target, uint32 spellId)
+bool CastThorimHand(Player* bot)
 {
-    if (!botAI->CastSpell(spellId, target))
+    Player* target = ThorimHandTarget(bot);
+    bool const shield = target == bot;
+    if (!target || !AiOf(bot)->CastSpell(shield ? SPELL_DIVINE_SHIELD : SPELL_HAND_OF_SACRIFICE, target))
         return false;
 
-    if (spellId == SPELL_HAND_OF_SACRIFICE)
-        ThorimNoteHandGiven(botAI->GetBot());
+    ThorimEncounterState& state = WriteThorimState(bot);
+    if (!shield)
+        (state.handDone == state.holdSerial ? state.handAgainDone : state.handDone) = state.holdSerial;
 
     return true;
 }

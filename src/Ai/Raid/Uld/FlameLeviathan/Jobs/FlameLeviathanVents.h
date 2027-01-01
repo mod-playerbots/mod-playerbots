@@ -12,11 +12,11 @@
 namespace UldFlameLeviathan
 {
 void ElectVentReserve(FlameLeviathanState& state, Player* bot, Unit* boss);
-bool FlameLeviathanIsVentInterrupter(PlayerbotAI* botAI, Player* bot);
-uint32 FlameLeviathanMsToNextVent(Player* bot, Unit* boss);
-bool FlameLeviathanVentWindowOpen(Player* bot, Unit* boss);
-bool FlameLeviathanIsVentReserve(Player* bot);
-bool FlameLeviathanVentShotDue(PlayerbotAI* botAI, Player* bot);
+bool IsVentReserve(Player* member);
+bool IsVentInterrupter(Player* bot);
+uint32 MsToNextVent(Player* bot, Unit* boss);
+bool VentShotDue(Player* bot);
+bool ShockVents(Player* bot);
 }
 
 #endif

@@ -7,28 +7,24 @@
 #ifndef PLAYERBOTS_ULDTHORIMCAMP_H
 #define PLAYERBOTS_ULDTHORIMCAMP_H
 
-#include "Define.h"
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "ThorimCommon.h"
 
 namespace UldThorim
 {
 struct ThorimEncounterState;
 
-void EnsureRangedSlot(ThorimEncounterState& state, Player* bot);
-void UpdateThorimCamp(ThorimEncounterState& state, PlayerbotAI* botAI, Player* bot);
-bool RangedSlotOf(Player* bot, uint8& slot);
+void UpdateThorimCamp(ThorimEncounterState& state, Player* bot);
+void ThorimTickCampCastBreaks(ThorimEncounterState& state, Player* bot);
+uint8 const* RangedSlotOf(Player* bot);
 Position const& RangedSpot(uint8 slot);
-bool ThorimRangedSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, uint8 slot, Position& out);
-
+Position ThorimRangedSpot(Player* bot, Unit* boss, uint8 slot);
 bool ThorimCampWalkBridgesChain(Player* bot, uint8 slot, Position const& shelter);
-bool ThorimCampSpotInLitCone(PlayerbotAI* botAI, Position const& spot);
-bool ThorimCampBlizzardEscape(PlayerbotAI* botAI, Player* bot, Position& out);
-bool ThorimCampWaitingOnChain(PlayerbotAI* botAI, Player* bot);
-void ThorimTickCampCastBreaks(ThorimEncounterState& state, PlayerbotAI* botAI);
+bool ThorimCampSpotInLitCone(Player* bot, Position const& spot);
+bool ThorimCampUnderLitOrb(Player* bot);
+bool ThorimCampInLitCone(Player* bot);
+bool ThorimCampWalkEntersLitCone(Player* bot, Position const& spot);
+bool ThorimCampWaitingOnChain(Player* bot);
+Spot ThorimCampBlizzardEscape(Player* bot);
 }
 
 #endif

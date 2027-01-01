@@ -7,27 +7,27 @@
 #ifndef PLAYERBOTS_ULDHODIRTANKS_H
 #define PLAYERBOTS_ULDHODIRTANKS_H
 
-#include "Define.h"
-#include "Position.h"
+#include "HodirCommon.h"
 #include "HodirState.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
 
 namespace UldHodir
 {
-bool HodirTauntWouldBeSuicide(PlayerbotAI* botAI, Player* bot);
+void UpdateHold(HodirState& state, Player* bot);
+HodirHoldLatch const* HoldOf(Player* bot);
+Position TankSpot(Player* bot, HodirHoldLatch const& hold);
 
-uint32 GetHodirTankDefensive(PlayerbotAI* botAI, Player* bot);
+bool KeepsTankSpot(Player* bot);
+bool TauntWouldBeSuicide(Player* bot);
+bool FrozenBlowsSwapDue(Player* bot);
+bool TauntOffPartner(RaidTankAction& act, Player* bot);
 
-bool IsHodirTankDefensiveHeld(PlayerbotAI* botAI);
+bool TankDefensiveHeld(Player* bot);
+uint32 TankDefensive(Player* bot);
+bool PressTankDefensive(Player* bot);
 
-void UpdateHodirHold(HodirState& state, PlayerbotAI* botAI, Player* bot);
-HodirHoldLatch const* HodirHoldOf(PlayerbotAI* botAI, Player* bot);
-Position HodirTankSpot(Player* bot, Unit* hodir, HodirHoldLatch const& hold, bool offTank);
-bool IsHodirFrozenBlowsSwapDue(PlayerbotAI* botAI, Player* bot);
-bool IsHodirRedirectDue(PlayerbotAI* botAI, Player* bot);
+bool RedirectDue(Player* bot);
+Player* RedirectTank(Player* bot);
+Unit* RedirectDump(Player* bot);
 }
 
 #endif

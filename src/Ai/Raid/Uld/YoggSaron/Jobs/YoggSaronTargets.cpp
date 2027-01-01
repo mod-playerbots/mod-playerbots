@@ -5,108 +5,91 @@
  */
 
 #include "YoggSaronTargets.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdio>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <string>
-#include <tuple>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "CellImpl.h"
-#include "Creature.h"
-#include "DBCEnums.h"
-#include "EncounterHelpers.h"
-#include "GameObject.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Group.h"
-#include "InstanceScript.h"
-#include "Item.h"
-#include "LastMovementValue.h"
-#include "Map.h"
-#include "ObjectAccessor.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "RaidDifficulty.h"
-#include "RaidHumanTankCall.h"
-#include "RaidInstanceState.h"
-#include "RaidTankDefensive.h"
 #include "Spell.h"
-#include "SpellAuraEffects.h"
-#include "SpellAuras.h"
 #include "SpellInfo.h"
-#include "SpellMgr.h"
-#include "ThreatManager.h"
-#include "Timer.h"
-#include "UldEncounterGate.h"
 #include "UldHardMode.h"
-#include "Unit.h"
-#include "Vehicle.h"
-#include "WorldSession.h"
-#include "YoggSaronCommon.h"
+#include "YoggSaronAreaTaunt.h"
+#include "YoggSaronBeacon.h"
+#include "YoggSaronBrain.h"
+#include "YoggSaronGaze.h"
+#include "YoggSaronIllusions.h"
+#include "YoggSaronNova.h"
+#include "YoggSaronPhase3.h"
 #include "YoggSaronPile.h"
 #include "YoggSaronSara.h"
-#include "YoggSaronIllusions.h"
-#include "YoggSaronBrain.h"
-#include "YoggSaronTentacles.h"
-#include "YoggSaronBeacon.h"
+#include "YoggSaronShare.h"
 #include "YoggSaronTanks.h"
-#include "YoggSaronPhase3.h"
+#include "YoggSaronTentacles.h"
+#include <algorithm>
+#include <limits>
+#include <tuple>
+#include <unordered_map>
 
 namespace UldYoggSaron
 {
 namespace
 {
-struct AnyUnitOfEntriesInRangeCheck
-{
-    Acore::AnyUnitInObjectRangeCheck inRange;
-    uint32 const* entries;
-    size_t count;
+constexpr std::size_t NO_TIER = std::numeric_limits<std::size_t>::max();
+constexpr std::size_t TIERS = 8;
 
-    bool operator()(Unit* unit)
+bool IsFocused(Unit* unit) { return unit->GetEntry() == NPC_GUARDIAN_OF_YS || IsImmortalGuardian(unit); }
+
+struct Judge
+{
+    explicit Judge(Player* bot) : bot(bot), melee(PlayerbotAI::IsMelee(bot)) {}
+
+    bool Thorim()
     {
-        return std::find(entries, entries + count, unit->GetEntry()) != entries + count && inRange(unit);
+        return Once(_thorim, [this] { return YoggThorimKeeperActive(AiOf(bot)); });
     }
+
+    bool Gazing()
+    {
+        return Once(_gazing, [this] { return YoggSaronTurnedFromGaze(bot); });
+    }
+
+    bool Phase3Melee()
+    {
+        return Once(phase3Melee, [this] { return !below && melee && YoggSaronInPhase3(bot); });
+    }
+
+    std::size_t TierOf(Unit* unit);
+    bool Allows(Unit* unit);
+    bool AllowsNow(Unit* unit);
+
+    Player* const bot;
+    bool const melee;
+    bool below = false;
+    bool ranged = false;
+    bool burn = false;
+    std::optional<bool> phase3Melee;
+
+private:
+    bool StationReaches(Unit* tentacle);
+    bool AllowsTentacle(Unit* tentacle);
+    bool AllowsGuardian(Unit* guardian);
+    bool AllowsEntry(Unit* unit);
+
+    std::optional<bool> _thorim;
+    std::optional<bool> _gazing;
+    std::optional<bool> _approachable;
+    std::optional<bool> _underBurnLine;
+    std::optional<Position> _station;
+    uint32 _knownMs = 0;
+    std::vector<std::pair<Unit*, bool>> _known;
 };
 
-bool IsYoggSaronFocusedGuardian(Unit* unit)
+std::size_t Judge::TierOf(Unit* unit)
 {
     uint32 const entry = unit->GetEntry();
-
-    return entry == NPC_GUARDIAN_OF_YS || entry == NPC_IMMORTAL_GUARDIAN || entry == NPC_MARKED_IMMORTAL_GUARDIAN;
-}
-}
-
-size_t TierOf(Unit* unit, bool brainLevel, bool phaseThreeRanged, bool beaconHealFirst)
-{
-    constexpr size_t none = std::numeric_limits<size_t>::max();
-
-    if (!unit)
-        return none;
-
-    uint32 const entry = unit->GetEntry();
-
-    if (brainLevel)
+    if (below)
     {
-        if (entry == NPC_INFLUENCE_TENTACLE)
-            return 0;
+        if (IsIllusionMob(unit))
+            return entry == NPC_INFLUENCE_TENTACLE ? 0 : 1;
 
-        if (std::find(ULDUAR_YOGG_SARON_ILLUSION_MOBS.begin(), ULDUAR_YOGG_SARON_ILLUSION_MOBS.end(), entry) !=
-            ULDUAR_YOGG_SARON_ILLUSION_MOBS.end())
-            return 1;
-
-        return entry == NPC_BRAIN ? 2 : none;
+        return entry == NPC_BRAIN ? 2 : NO_TIER;
     }
 
     switch (entry)
@@ -118,10 +101,10 @@ size_t TierOf(Unit* unit, bool brainLevel, bool phaseThreeRanged, bool beaconHea
         case NPC_IMMORTAL_GUARDIAN:
             return 2;
         case NPC_CRUSHER_TENTACLE:
-            return phaseThreeRanged ? 0 : 4;
+            return ranged ? 0 : 4;
         case NPC_CONSTRICTOR_TENTACLE:
         case NPC_CORRUPTOR_TENTACLE:
-            if (beaconHealFirst && YoggSaronBeaconHealReaches(unit))
+            if (ranged && !Thorim() && YoggSaronBeaconHealReaches(unit))
                 return 0;
 
             if (entry == NPC_CORRUPTOR_TENTACLE)
@@ -131,340 +114,388 @@ size_t TierOf(Unit* unit, bool brainLevel, bool phaseThreeRanged, bool beaconHea
         case NPC_YOGG_SARON:
             return 7;
         default:
-            return none;
+            return NO_TIER;
     }
 }
 
-bool IsAllowedTarget(PlayerbotAI* botAI, Player* bot, Unit* candidate, BrainApproach& brain)
+bool Judge::StationReaches(Unit* tentacle)
 {
-    if (!candidate || !candidate->IsAlive())
+    return YoggSaronStationReaches(bot, Once(_station, [this] { return YoggSaronPhaseThreeSpot(bot); }), tentacle);
+}
+
+bool Judge::AllowsTentacle(Unit* tentacle)
+{
+    return !Phase3Melee() && (!ranged || YoggSaronConstrictorHolding(tentacle) || StationReaches(tentacle)) &&
+           (tentacle->GetEntry() != NPC_CONSTRICTOR_TENTACLE || !melee ||
+            bot->GetDistance(tentacle) <= ULDUAR_YOGG_SARON_CONSTRICTOR_MELEE_WALK);
+}
+
+bool Judge::AllowsGuardian(Unit* guardian)
+{
+    if (guardian->GetEntry() == NPC_MARKED_IMMORTAL_GUARDIAN && !Thorim())
         return false;
 
-    if (brain.brainLevel && TierOf(candidate, true) <= 1 && !YoggSaronIllusionTentacleAllowed(botAI, candidate))
-        return false;
-
-    auto const phaseThreeMelee = [botAI, bot, &brain]()
+    bool const strong = guardian->GetHealthPct() > ULDUAR_YOGG_SARON_GUARDIAN_WEAKENED_PCT;
+    bool const overFloor = guardian->GetHealthPct() > ULDUAR_YOGG_SARON_PHASE_3_GUARDIAN_FLOOR_PCT;
+    auto const besideGaze = [&]
     {
-        if (!brain.phaseThreeMelee)
-            brain.phaseThreeMelee = !brain.brainLevel && PlayerbotAI::IsMelee(bot) && YoggSaronInPhase3(botAI);
-
-        return *brain.phaseThreeMelee;
+        return strong && Gazing() &&
+               YoggSaronOutsideGaze(bot, YoggSaronNearestCreature(bot, NPC_YOGG_SARON), guardian);
+    };
+    auto const staysOnYogg = [this]
+    {
+        return Once(_underBurnLine, [this] { return YoggSaronPhase3UnderBurnLine(bot); }) && !Gazing();
+    };
+    auto const healedOnTank = [guardian]
+    {
+        Player* victim = HeldBy(guardian);
+        return YoggSaronBeaconHealOn(guardian) && victim && PlayerbotAI::IsTank(victim);
     };
 
-    bool allowed = true;
-    switch (candidate->GetEntry())
+    bool allowed;
+    if (burn)
+        allowed = besideGaze();
+    else if (Thorim())
+        allowed = strong;
+    else if (Phase3Melee())
+        allowed = (overFloor && healedOnTank() && !staysOnYogg()) || besideGaze();
+    else
+        allowed = overFloor || besideGaze();
+
+    if (!allowed)
+        return false;
+
+    if (Phase3Melee() && (guardian->GetExactDist2d(ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT) >
+                              ULDUAR_YOGG_SARON_PHASE_3_MELEE_GUARDIAN_RANGE ||
+                          (YoggSaronAreaTauntElected(bot) && !bot->IsWithinMeleeRange(guardian))))
+        return false;
+
+    return YoggSaronGuardianThreatAllows(bot, guardian, guardian->GetGUID() == bot->GetTarget());
+}
+
+bool Judge::AllowsEntry(Unit* unit)
+{
+    switch (unit->GetEntry())
     {
         case NPC_GUARDIAN_OF_YS:
-            allowed = YoggSaronLeftoverGuardianKillable(botAI, candidate);
-            break;
+            return YoggSaronLeftoverGuardianKillable(bot, unit);
         case NPC_BRAIN:
-            if (!brain.approachable)
-                brain.approachable = brain.brainLevel && YoggSaronBrainRoomApproachable(botAI);
-
-            allowed = *brain.approachable && !YoggSaronBrainHeld(botAI);
-            break;
+            return Once(_approachable, [this] { return below && YoggSaronBrainRoomApproachable(bot); }) &&
+                   !YoggSaronBrainHeld(bot);
         case NPC_CRUSHER_TENTACLE:
-            allowed = !PlayerbotAI::IsMelee(bot) || YoggSaronCrusherStunHolds(botAI, candidate);
-            break;
+            return !melee || YoggSaronCrusherStunHolds(bot, unit);
         case NPC_CONSTRICTOR_TENTACLE:
         case NPC_CORRUPTOR_TENTACLE:
-            allowed = !phaseThreeMelee() &&
-                      (!brain.phaseThreeRanged || YoggSaronConstrictorHolding(candidate) ||
-                       YoggSaronPhaseThreeStationReaches(bot, candidate)) &&
-                      (candidate->GetEntry() != NPC_CONSTRICTOR_TENTACLE || !PlayerbotAI::IsMelee(bot) ||
-                       bot->GetDistance(candidate) <= ULDUAR_YOGG_SARON_CONSTRICTOR_MELEE_WALK);
-            break;
+            return AllowsTentacle(unit);
         case NPC_MARKED_IMMORTAL_GUARDIAN:
-            if (!YoggThorimKeeperActive(botAI))
-            {
-                allowed = false;
-                break;
-            }
-            [[fallthrough]];
         case NPC_IMMORTAL_GUARDIAN:
-        {
-            float const health = candidate->GetHealthPct();
-            if (!brain.thorim)
-                brain.thorim = YoggThorimKeeperActive(botAI);
-
-            auto const gazing = [botAI, &brain]()
-            {
-                if (!brain.gaze)
-                    brain.gaze = YoggSaronGazeActive(botAI);
-
-                return *brain.gaze;
-            };
-
-            auto const gazeTarget = [&]()
-            {
-                return gazing() && health > ULDUAR_YOGG_SARON_GUARDIAN_WEAKENED_PCT &&
-                       YoggSaronOutsideGaze(bot, YoggSaronNearestCreature(botAI, NPC_YOGG_SARON), candidate);
-            };
-
-            auto const staysOnYogg = [botAI, &brain, &gazing]()
-            {
-                if (!brain.underBurnLine)
-                    brain.underBurnLine = YoggSaronPhase3UnderBurnLine(botAI);
-
-                return *brain.underBurnLine && !gazing();
-            };
-
-            if (brain.burn)
-                allowed = gazeTarget();
-            else if (*brain.thorim)
-                allowed = health > ULDUAR_YOGG_SARON_GUARDIAN_WEAKENED_PCT;
-            else if (phaseThreeMelee())
-            {
-                Unit* victim = candidate->GetVictim();
-                bool const healed = candidate->HasAura(SPELL_EMPOWERING_SHADOWS_25) ||
-                                    candidate->HasAura(SPELL_EMPOWERING_SHADOWS_10);
-                allowed = (healed && health > ULDUAR_YOGG_SARON_PHASE_3_GUARDIAN_FLOOR_PCT && victim &&
-                           victim->IsPlayer() && PlayerbotAI::IsTank(victim->ToPlayer()) && !staysOnYogg()) ||
-                          gazeTarget();
-            }
-            else
-                allowed = health > ULDUAR_YOGG_SARON_PHASE_3_GUARDIAN_FLOOR_PCT || gazeTarget();
-
-            allowed = allowed &&
-                      (!phaseThreeMelee() ||
-                       candidate->GetExactDist2d(ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT) <=
-                           ULDUAR_YOGG_SARON_PHASE_3_MELEE_GUARDIAN_RANGE) &&
-                      YoggSaronGuardianThreatAllows(bot, candidate, candidate->GetGUID() == bot->GetTarget());
-            break;
-        }
+            return AllowsGuardian(unit);
         case NPC_YOGG_SARON:
-            allowed = !candidate->HasAura(SPELL_SHADOW_BARRIER);
-            break;
+            return !unit->HasAura(SPELL_SHADOW_BARRIER);
         default:
-            break;
+            return true;
     }
-
-    return allowed && bot->IsWithinLOSInMap(candidate);
 }
 
-namespace
+bool Judge::AllowsNow(Unit* unit)
 {
-bool IsAllowedTargetOnce(PlayerbotAI* botAI, Player* bot, Unit* candidate, BrainApproach& brain)
+    return unit->IsAlive() && !(below && IsIllusionMob(unit) && !YoggSaronIllusionTentacleAllowed(bot, unit)) &&
+           AllowsEntry(unit) && bot->IsWithinLOSInMap(unit);
+}
+
+// keyed on the ms too: the nova gap and brain hold windows read the clock
+bool Judge::Allows(Unit* unit)
 {
-    // keyed on the ms too: the nova gap and brain hold windows read the clock
-    uint32 const now = getMSTime();
-    if (brain.allowedMs != now)
+    if (uint32 const now = getMSTime(); _knownMs != now)
     {
-        brain.allowed.clear();
-        brain.allowedMs = now;
+        _known.clear();
+        _knownMs = now;
     }
 
-    for (auto const& [unit, allowed] : brain.allowed)
-        if (unit == candidate)
-            return allowed;
+    auto const known = std::ranges::find(_known, unit, &std::pair<Unit*, bool>::first);
+    if (known != _known.end())
+        return known->second;
 
-    bool const allowed = IsAllowedTarget(botAI, bot, candidate, brain);
-    brain.allowed.emplace_back(candidate, allowed);
-
+    bool const allowed = AllowsNow(unit);
+    _known.emplace_back(unit, allowed);
     return allowed;
 }
+
+std::vector<Creature*> CandidatesOf(Player* bot, bool below)
+{
+    float const range = below ? ULDUAR_YOGG_SARON_SEARCH_RANGE : sPlayerbotAIConfig.SightDistance;
+    std::vector<Creature*> found =
+        LivingAround(bot, below ? YOGG_SARON_BRAIN_LEVEL_TARGETS : YOGG_SARON_PLATFORM_TARGETS, range);
+    std::erase_if(found, [&](Creature* unit) { return !bot->IsWithinDistInMap(unit, range); });
+    return found;
 }
 
-Unit* ResolveTarget(PlayerbotAI* botAI, Player* bot, Unit* currentTarget)
+Unit* SpreadTarget(Judge& judge, std::vector<Creature*> const& candidates, Unit* current)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    constexpr size_t none = std::numeric_limits<size_t>::max();
-    constexpr float targetSwitchDistance = 10.0f;
+    Player* const bot = judge.bot;
+    YoggSaronRoom const room = YoggSaronRoomOf(bot);
+    std::vector<std::pair<ObjectGuid, ObjectGuid>> held;
+    for (Player* member : LivingRaiders(bot))
+        if (member != bot && !PlayerbotAI::IsHeal(member) && YoggSaronRoomOf(member) == room && member->GetTarget())
+            held.emplace_back(member->GetGUID(), member->GetTarget());
 
-    bool const brainLevel = YoggSaronOnBrainLevel(bot);
-    bool const phaseThreeRanged =
-        !brainLevel && PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsHeal(bot) && YoggSaronInPhase3(botAI);
-    bool const rangedWithoutThorim = phaseThreeRanged && !YoggThorimKeeperActive(botAI);
+    auto const heldBy = [&held](Unit* unit)
+    { return std::ranges::count(held, unit->GetGUID(), &std::pair<ObjectGuid, ObjectGuid>::second); };
 
-    std::vector<uint32> entries;
-    size_t tierCount = 0;
-    if (brainLevel)
+    using Ranked = std::tuple<std::ptrdiff_t, float, Unit*>;
+    std::vector<Ranked> ranked;
+    for (Creature* unit : candidates)
+        if (IsIllusionMob(unit))
+            ranked.emplace_back(heldBy(unit), unit->GetExactDist2d(bot), unit);
+
+    std::ranges::sort(ranked, {},
+                      [](Ranked const& one) { return std::make_pair(std::get<0>(one), std::get<1>(one)); });
+    auto const first = std::ranges::find_if(ranked, [&](Ranked const& one) { return judge.Allows(std::get<2>(one)); });
+    if (first == ranked.end())
+        return nullptr;
+
+    auto const& [bestHeld, distance, best] = *first;
+    if (current && IsIllusionMob(current) && judge.Allows(current) &&
+        (current == best || heldBy(current) <= bestHeld ||
+         std::ranges::none_of(held, [&](auto const& entry)
+                              { return entry.second == current->GetGUID() && entry.first < bot->GetGUID(); })))
+        return current;
+
+    return best;
+}
+
+struct Pick
+{
+    Unit* target = nullptr;
+    std::size_t tier = NO_TIER;
+};
+
+Pick BestOf(Judge& judge, std::vector<Creature*> const& candidates, Unit* current, bool byPile)
+{
+    std::vector<std::size_t> tiers;
+    for (Creature* unit : candidates)
+        tiers.push_back(judge.TierOf(unit));
+
+    std::unordered_map<Player*, uint32> weights;
+    auto const pileWeightOf = [&weights](Unit* guardian) -> uint32
     {
-        entries = ULDUAR_YOGG_SARON_ILLUSION_MOBS;
-        entries.push_back(NPC_BRAIN);
-        tierCount = 3;
-    }
-    else
-    {
-        entries = {NPC_GUARDIAN_OF_YS,     NPC_CRUSHER_TENTACLE,  NPC_CONSTRICTOR_TENTACLE,
-                   NPC_CORRUPTOR_TENTACLE, NPC_IMMORTAL_GUARDIAN, NPC_MARKED_IMMORTAL_GUARDIAN,
-                   NPC_YOGG_SARON};
-        tierCount = 8;
-    }
-
-    float const range = brainLevel ? ULDUAR_YOGG_SARON_SEARCH_RANGE : sPlayerbotAIConfig.SightDistance;
-
-    BrainApproach brain;
-    brain.brainLevel = brainLevel;
-    brain.phaseThreeRanged = phaseThreeRanged;
-    brain.burn = phaseThreeRanged && YoggSaronPhase3Burn(botAI);
-
-    std::vector<Unit*> candidates;
-    AnyUnitOfEntriesInRangeCheck check{Acore::AnyUnitInObjectRangeCheck(bot, range), entries.data(), entries.size()};
-    Acore::UnitListSearcher<AnyUnitOfEntriesInRangeCheck> searcher(bot, candidates, check);
-    Cell::VisitObjects(bot, searcher, range);
-
-    Position roomMiddle;
-    if (brainLevel && YoggSaronRoomMiddle(bot, roomMiddle))
-        if (Unit* spread = SpreadTarget(botAI, bot, candidates, currentTarget, brain))
-            return spread;
-
-    std::vector<size_t> tiers;
-    tiers.reserve(candidates.size());
-    for (Unit* unit : candidates)
-        tiers.push_back(TierOf(unit, brainLevel, phaseThreeRanged, rangedWithoutThorim));
-
-    std::vector<std::pair<Player*, uint32>> pileWeights;
-    auto const pileWeightOf = [&pileWeights](Unit* guardian) -> uint32
-    {
-        Player* tank = guardian->GetVictim() ? guardian->GetVictim()->ToPlayer() : nullptr;
+        Player* tank = HeldBy(guardian);
         if (!tank || !PlayerbotAI::IsTank(tank))
             return 0;
 
-        auto const known = std::find_if(pileWeights.begin(), pileWeights.end(),
-                                        [tank](auto const& entry) { return entry.first == tank; });
-        if (known != pileWeights.end())
-            return known->second;
+        auto const [known, missing] = weights.try_emplace(tank, 0);
+        if (missing)
+            known->second = YoggSaronPileWeight(tank);
 
-        uint32 const weight = YoggSaronPileWeight(tank);
-        pileWeights.emplace_back(tank, weight);
-        return weight;
+        return known->second;
     };
 
-    Unit* target = nullptr;
-    Unit* lowest = nullptr;
-    size_t desiredTier = none;
-    for (size_t tier = 0; tier < tierCount && !target; ++tier)
+    Player* const bot = judge.bot;
+    Pick pick;
+    auto const better = [&](Unit* unit)
     {
-        for (size_t i = 0; i < candidates.size(); ++i)
+        if (byPile && unit->GetEntry() == NPC_IMMORTAL_GUARDIAN)
+            return YoggSaronPile::HitsFirst(pileWeightOf(unit), unit->GetHealth(), pileWeightOf(pick.target),
+                                            pick.target->GetHealth());
+
+        return IsFocused(unit) ? unit->GetHealth() < pick.target->GetHealth()
+                               : unit->GetExactDist2d(bot) < pick.target->GetExactDist2d(bot);
+    };
+
+    std::size_t const heldTier =
+        current && IsImmortalGuardian(current) && judge.Allows(current) ? judge.TierOf(current) : NO_TIER;
+    for (std::size_t tier = 0; tier < TIERS && !pick.target; ++tier)
+    {
+        if (tier == heldTier)
+            return {current, tier};
+
+        for (std::size_t index = 0; index < candidates.size(); ++index)
         {
-            Unit* unit = candidates[i];
-            if (tiers[i] != tier || !IsAllowedTargetOnce(botAI, bot, unit, brain))
-                continue;
-
-            if (!target)
-            {
-                target = lowest = unit;
-                continue;
-            }
-
-            bool better;
-            if (rangedWithoutThorim && unit->GetEntry() == NPC_IMMORTAL_GUARDIAN)
-            {
-                if (unit->GetHealth() < lowest->GetHealth())
-                    lowest = unit;
-
-                better = YoggSaronPile::HitsFirst(pileWeightOf(unit), unit->GetHealth(), pileWeightOf(target),
-                                                  target->GetHealth());
-            }
-            else if (IsYoggSaronFocusedGuardian(unit))
-                better = unit->GetHealth() < target->GetHealth();
-            else
-                better = unit->GetExactDist2d(bot) < target->GetExactDist2d(bot);
-
-            if (better)
-                target = unit;
+            Unit* unit = candidates[index];
+            if (tiers[index] == tier && (!pick.target || better(unit)) && judge.Allows(unit))
+                pick = {unit, tier};
         }
-
-        if (target)
-            desiredTier = tier;
     }
 
-    size_t currentTier = none;
-    if (currentTarget && IsAllowedTargetOnce(botAI, bot, currentTarget, brain))
-        currentTier = TierOf(currentTarget, brainLevel, phaseThreeRanged, rangedWithoutThorim);
-
-    if (currentTier != none && currentTier <= desiredTier)
-    {
-        bool const comeBack = currentTier == desiredTier && target &&
-                              target->GetEntry() == NPC_GUARDIAN_OF_YS &&
-                              currentTarget->GetEntry() == NPC_GUARDIAN_OF_YS &&
-                              YoggSaronLowGuardianTakesOver(target, currentTarget);
-        if (!comeBack && (currentTier < desiredTier || !target || IsYoggSaronFocusedGuardian(currentTarget) ||
-                          target->GetExactDist2d(bot) + targetSwitchDistance >= currentTarget->GetExactDist2d(bot)))
-            target = currentTarget;
-    }
-
-    if (target)
-        return target;
-
-    Unit* fallback = AI_VALUE(Unit*, "dps target");
-    if (fallback && brainLevel && TierOf(fallback, true) <= 1 && !YoggSaronIllusionTentacleAllowed(botAI, fallback))
-        return nullptr;
-
-    if (fallback &&
-        (fallback->GetEntry() == NPC_CRUSHER_TENTACLE || fallback->GetEntry() == NPC_CONSTRICTOR_TENTACLE ||
-         fallback->GetEntry() == NPC_BRAIN || IsYoggSaronFocusedGuardian(fallback)) &&
-        !IsAllowedTarget(botAI, bot, fallback, brain))
-        return nullptr;
-
-    return fallback;
+    return pick;
 }
 
-Unit* SpreadTarget(PlayerbotAI* botAI, Player* bot, std::vector<Unit*> const& candidates, Unit* currentTarget,
-                   BrainApproach& brain)
+bool StaysOn(Judge& judge, Pick const& pick, Unit* current)
 {
-    YoggSaronRoom const room = YoggSaronRoomOf(bot);
-    std::vector<std::pair<ObjectGuid, ObjectGuid>> held;
-    if (Group* group = bot->GetGroup())
-    {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (!member || member == bot || !member->IsAlive() || PlayerbotAI::IsHeal(member) ||
-                YoggSaronRoomOf(member) != room || !member->GetTarget())
-                continue;
+    constexpr float switchDistance = 10.0f;
+    std::size_t const tier = current && judge.Allows(current) ? judge.TierOf(current) : NO_TIER;
+    if (tier == NO_TIER || tier > pick.tier)
+        return false;
 
-            held.emplace_back(member->GetGUID(), member->GetTarget());
-        }
-    }
+    if (tier < pick.tier)
+        return true;
 
-    auto const heldBy = [&held](Unit* unit)
-    {
-        auto const same = [unit](auto const& entry) { return entry.second == unit->GetGUID(); };
-        return static_cast<size_t>(std::count_if(held.begin(), held.end(), same));
-    };
+    if (pick.target->GetEntry() == NPC_GUARDIAN_OF_YS && current->GetEntry() == NPC_GUARDIAN_OF_YS &&
+        YoggSaronLowGuardianTakesOver(pick.target, current))
+        return false;
 
-    struct Ranked
-    {
-        size_t held;
-        float distance;
-        Unit* unit;
-    };
+    return IsFocused(current) ||
+           pick.target->GetExactDist2d(judge.bot) + switchDistance >= current->GetExactDist2d(judge.bot);
+}
 
-    std::vector<Ranked> ranked;
-    for (Unit* unit : candidates)
-        if (TierOf(unit, true) <= 1)
-            ranked.push_back({heldBy(unit), unit->GetExactDist2d(bot), unit});
-
-    std::sort(ranked.begin(), ranked.end(), [](Ranked const& left, Ranked const& right)
-              { return left.held != right.held ? left.held < right.held : left.distance < right.distance; });
-
-    Unit* best = nullptr;
-    size_t bestHeld = 0;
-    for (Ranked const& entry : ranked)
-    {
-        if (IsAllowedTargetOnce(botAI, bot, entry.unit, brain))
-        {
-            best = entry.unit;
-            bestHeld = entry.held;
-            break;
-        }
-    }
-
-    if (!best)
+Unit* Fallback(Judge& judge)
+{
+    Unit* target = AiOf(judge.bot)->GetAiObjectContext()->GetValue<Unit*>("dps target")->Get();
+    if (!target || YoggSaronAbovePlatform(target) ||
+        (judge.below && IsIllusionMob(target) && !YoggSaronIllusionTentacleAllowed(judge.bot, target)))
         return nullptr;
 
-    if (currentTarget && TierOf(currentTarget, true) <= 1 && IsAllowedTargetOnce(botAI, bot, currentTarget, brain))
-    {
-        auto const lowerHolder = [bot, currentTarget](auto const& entry)
-        { return entry.second == currentTarget->GetGUID() && entry.first < bot->GetGUID(); };
-        bool const senior = std::none_of(held.begin(), held.end(), lowerHolder);
+    uint32 const entry = target->GetEntry();
+    bool const judged = entry == NPC_CRUSHER_TENTACLE || entry == NPC_CONSTRICTOR_TENTACLE || entry == NPC_BRAIN ||
+                        IsFocused(target);
+    return !judged || judge.Allows(target) ? target : nullptr;
+}
 
-        if (currentTarget == best || heldBy(currentTarget) <= bestHeld || senior)
-            best = currentTarget;
+Unit* ResolveTarget(Player* bot, Unit* current)
+{
+    Judge judge(bot);
+    judge.below = YoggSaronOnBrainLevel(bot);
+    judge.ranged = !judge.below && PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsHeal(bot) && YoggSaronInPhase3(bot);
+    judge.burn = judge.ranged && YoggSaronPhase3Burn(bot);
+    std::vector<Creature*> const candidates = CandidatesOf(bot, judge.below);
+
+    if (judge.below && YoggSaronRoomMiddle(bot))
+        if (Unit* spread = SpreadTarget(judge, candidates, current))
+            return spread;
+
+    bool const byPile = judge.ranged && !judge.Thorim();
+    Pick const pick = BestOf(judge, candidates, current, byPile);
+    Unit* const target = StaysOn(judge, pick, current) ? current : pick.target;
+
+    return target ? target : Fallback(judge);
+}
+
+bool CastingAt(Player* bot, Unit* target)
+{
+    return std::ranges::any_of(std::array{CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL},
+                               [&](CurrentSpellTypes type)
+                               {
+                                   Spell* spell = bot->GetCurrentSpell(type);
+                                   return spell && spell->m_targets.GetUnitTarget() == target;
+                               });
+}
+
+void DropTarget(Player* bot, Unit* target, bool cutCast)
+{
+    bot->AttackStop();
+    if (cutCast)
+        bot->InterruptNonMeleeSpells(true);
+
+    ClearTarget(bot);
+    StopMinionsOn(bot, target);
+}
+
+bool LosesGuardian(Player* bot, Unit* guardian, bool phaseOne)
+{
+    if (phaseOne)
+        return !YoggSaronPhase1GuardianKillable(bot, guardian);
+
+    if (!guardian->IsAlive() || YoggSaronLeftoverGuardianKillable(bot, guardian))
+        return false;
+
+    return true;
+}
+}
+
+Unit* YoggSaronGazeSideTarget(Player* bot)
+{
+    Creature* yogg = YoggSaronNearestCreature(bot, NPC_YOGG_SARON);
+    if (!yogg || YoggSaronOnBrainLevel(bot))
+        return nullptr;
+
+    bool const melee = PlayerbotAI::IsMelee(bot);
+    float const range = sPlayerbotAIConfig.SpellDistance;
+    Judge judge(bot);
+    judge.ranged = !melee;
+    judge.burn = !melee && YoggSaronPhase3Burn(bot);
+    return Lowest(
+        LivingAround(bot, {NPC_IMMORTAL_GUARDIAN, NPC_MARKED_IMMORTAL_GUARDIAN},
+                     range + 2.0f * ULDUAR_YOGG_SARON_GUARDIAN_COMBAT_REACH),
+        [&](Creature* guardian)
+        {
+            bool const reached = melee ? bot->IsWithinMeleeRange(guardian) : bot->IsWithinCombatRange(guardian, range);
+            return reached && YoggSaronOutsideGaze(bot, yogg, guardian) && judge.Allows(guardian);
+        },
+        [](Creature* guardian)
+        {
+            return std::make_tuple(guardian->GetHealthPct() <= ULDUAR_YOGG_SARON_PHASE_3_GUARDIAN_FLOOR_PCT,
+                                   guardian->GetHealth(), guardian->GetGUID());
+        });
+}
+
+bool TargetPriorityDue(Player* bot)
+{
+    return (!PlayerbotAI::IsTank(bot) || YoggSaronInPhase2(bot)) && YoggSaronEncounterActive(bot);
+}
+
+bool SetTargetPriority(YoggSaronFighter& hands, Player* bot)
+{
+    YoggSaronReadOnce const reads(bot);
+    Unit* current = CurrentTargetOf(bot);
+    bool const below = YoggSaronOnBrainLevel(bot);
+    bool const phaseOne = !below && YoggSaronInPhase1(bot);
+    auto const drop = [&](bool cutCast)
+    {
+        DropTarget(bot, current, cutCast);
+        current = nullptr;
+    };
+
+    if (!below)
+    {
+        if (current && current->GetEntry() == NPC_GUARDIAN_OF_YS && LosesGuardian(bot, current, phaseOne))
+            drop(true);
+
+        Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+        if (channel && channel->GetSpellInfo()->IsAffectingArea() &&
+            (phaseOne ? YoggSaronPhase1AoeHold(bot) : YoggSaronLeftoverAoeHold(bot)))
+            bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     }
 
-    return best;
+    if (YoggSaronReprisalHold(bot))
+    {
+        if (current)
+            drop(CastingAt(bot, current));
+
+        return false;
+    }
+
+    if (current && below && current->IsAlive() && IsIllusionMob(current) &&
+        !YoggSaronIllusionTentacleAllowed(bot, current))
+        drop(CastingAt(bot, current));
+
+    if (PlayerbotAI::IsHeal(bot) && (YoggSaronRoomMiddle(bot) || (!below && YoggSaronInPhase3(bot))))
+    {
+        if (current)
+            drop(false);
+
+        return false;
+    }
+
+    if (current && current->GetEntry() == NPC_BRAIN && YoggSaronBrainHeld(bot))
+        drop(true);
+
+    if (current && YoggSaronAbovePlatform(current))
+        drop(CastingAt(bot, current));
+
+    Unit* target = phaseOne ? YoggSaronPhase1Focus(bot) : ResolveTarget(bot, current);
+    if (!target)
+    {
+        if (current && current->GetEntry() == NPC_CRUSHER_TENTACLE && PlayerbotAI::IsMelee(bot) &&
+            !YoggSaronCrusherStunHolds(bot, current))
+            drop(false);
+
+        return false;
+    }
+
+    if (current && target != current && current->GetEntry() == NPC_IMMORTAL_GUARDIAN)
+        StopMinionsOn(bot, current);
+
+    return (current != target || (PlayerbotAI::IsMelee(bot) && !bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING))) &&
+           hands.Attack(target);
 }
 }

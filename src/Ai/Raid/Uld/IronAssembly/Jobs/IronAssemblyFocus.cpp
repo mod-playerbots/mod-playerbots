@@ -5,93 +5,73 @@
  */
 
 #include "IronAssemblyFocus.h"
-
 #include "EncounterHelpers.h"
 #include "Group.h"
-#include "IronAssemblyCommon.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
+#include "IronAssemblyTanks.h"
 #include "RtiTargetValue.h"
 #include "UldHardMode.h"
-#include "UldScripts.h"
-#include "Unit.h"
-
-using namespace EncounterHelpers;
 
 namespace UldIronAssembly
 {
-static Unit* DeriveIronAssemblyFocusTarget(PlayerbotAI* botAI, Player* bot)
+Unit* FocusOf(Player* bot)
 {
-    if (Group* group = bot->GetGroup())
-    {
-        ObjectGuid const skull = group->GetTargetIcon(RtiTargetValue::skullIndex);
-        if (skull)
-        {
-            Unit* marked = botAI->GetUnit(skull);
-            if (marked && marked->IsAlive() &&
-                (marked->GetEntry() == NPC_STEELBREAKER || marked->GetEntry() == NPC_MOLGEIM ||
-                 marked->GetEntry() == NPC_BRUNDIR))
-            {
-                return marked;
-            }
-        }
-    }
-
-    return GetIronAssemblyNextKillTarget(botAI);
+    return Once(ViewOf(bot).focus,
+                [bot]
+                {
+                    PlayerbotAI* botAI = AiOf(bot);
+                    Group* group = bot->GetGroup();
+                    Unit* marked =
+                        group ? botAI->GetUnit(group->GetTargetIcon(RtiTargetValue::skullIndex)) : nullptr;
+                    bool const skull = marked && marked->IsAlive() && DesignOf(marked);
+                    return skull ? marked : GetIronAssemblyNextKillTarget(botAI);
+                });
 }
 
-Unit* IronAssemblyFocusTarget(PlayerbotAI* botAI)
+bool AttacksFocus(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (!bot)
-        return nullptr;
-
-    return DeriveIronAssemblyFocusTarget(botAI, bot);
+    CouncilView const& view = ViewOf(bot);
+    return !view.tank && view.active && FocusOf(bot);
 }
 
-Player* GetIronAssemblyRedirectTank(PlayerbotAI* botAI, Player* bot)
+bool AttackFocus(RaidTankAction& action, Player* bot)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
+    Unit* focus = FocusOf(bot);
+    if (!focus)
+        return false;
 
-    Unit* focus = IronAssemblyFocusTarget(botAI);
-    if (focus)
-    {
-        if (Unit* victim = focus->GetVictim())
-        {
-            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-            {
-                Player* member = ref->GetSource();
-                if (!member || !member->IsAlive() || member == bot)
-                    continue;
-
-                if (PlayerbotAI::IsTank(member) && member == victim)
-                    return member;
-            }
-        }
-    }
-
-    return GetGroupMainTank(bot);
+    EncounterHelpers::CommandPetAttack(AiOf(bot), focus);
+    return CurrentTargetOf(bot) != focus && action.Attack(focus);
 }
 
-bool IsIronAssemblyRedirectDue(PlayerbotAI* botAI, Player* bot)
+Player* RedirectTank(Player* bot)
 {
     if (bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_ROGUE)
-        return false;
+        return nullptr;
 
-    return IronAssemblyFocusTarget(botAI) != nullptr;
+    Unit* focus = FocusOf(bot);
+    if (!focus)
+        return nullptr;
+
+    if (Player* holder = OtherTankOn(focus, bot))
+        return holder;
+
+    Player* mainTank = EncounterHelpers::GetGroupMainTank(bot);
+    return mainTank != bot ? mainTank : nullptr;
 }
 
-bool IsIronAssemblyDpsPriorityDue(PlayerbotAI* botAI, Player* bot)
+bool RedirectThreat(Player* bot)
 {
-    if (PlayerbotAI::IsTank(bot))
+    Player* tank = RedirectTank(bot);
+    if (!tank)
         return false;
 
-    if (!IronAssemblyFormationActive(botAI))
-        return false;
+    PlayerbotAI* botAI = AiOf(bot);
+    char const* redirect = bot->getClass() == CLASS_ROGUE ? "tricks of the trade" : "misdirection";
+    if (botAI->CanCastSpell(redirect, tank))
+        return botAI->CastSpell(redirect, tank);
 
-    return IronAssemblyFocusTarget(botAI) != nullptr;
+    Unit* focus = FocusOf(bot);
+    return bot->HasAura(SPELL_MISDIRECTION) && botAI->CanCastSpell("steady shot", focus) &&
+           botAI->CastSpell("steady shot", focus);
 }
 }

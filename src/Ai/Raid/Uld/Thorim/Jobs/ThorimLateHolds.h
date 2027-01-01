@@ -7,13 +7,9 @@
 #ifndef PLAYERBOTS_ULDTHORIMLATEHOLDS_H
 #define PLAYERBOTS_ULDTHORIMLATEHOLDS_H
 
+#include "ThorimCommon.h"
 #include <string>
 #include <vector>
-
-#include "Define.h"
-
-class Player;
-class PlayerbotAI;
 
 namespace UldThorim
 {
@@ -28,24 +24,24 @@ inline constexpr float ULDUAR_THORIM_LATE_HOLD_LAY_ON_HANDS_PCT = 20.0f;
 
 struct ThorimEncounterState;
 
-void ThorimTickLateHolds(ThorimEncounterState& state, PlayerbotAI* botAI);
+void ThorimTickLateHolds(ThorimEncounterState& state, Player* bot);
 
-bool ThorimLateHoldsAhead(PlayerbotAI* botAI);
-bool ThorimLateHoldsNear(PlayerbotAI* botAI);
-bool ThorimLateHoldWrathHeld(PlayerbotAI* botAI);
-bool ThorimOverdrawsExternal(PlayerbotAI* botAI, uint32 spellId);
+bool ThorimLateHoldsAhead(Player* bot);
+bool ThorimLateHoldsNear(Player* bot);
+bool ThorimLateHoldWrathHeld(Player* bot);
+bool ThorimOverdrawsExternal(Player* bot, uint32 spellId);
 std::vector<std::string> ThorimLateHoldCooldownNames();
 std::vector<std::string> ThorimLateHoldExternalNames();
 
-std::vector<uint32> ThorimLateHoldCooldowns(PlayerbotAI* botAI, Player* bot);
-bool CastThorimLateHoldCooldown(PlayerbotAI* botAI, std::vector<uint32> const& spellIds);
 uint32 ThorimLateHoldOpenerFor(Player* tank);
 uint32 ThorimLateHoldCallFor(Player* tank);
 uint32 ThorimLateHoldOpenStacks(Player const* tank);
 bool ThorimHoldBare(ThorimEncounterState const& state, Player* holder);
 
-Player* ThorimLateHoldExternalTarget(PlayerbotAI* botAI, Player* bot, char const*& spell);
-bool CastThorimLateHoldExternal(PlayerbotAI* botAI, Player* holder, char const* spell);
+bool ThorimLateHoldCooldownDue(Player* bot);
+bool CastThorimLateHoldCooldown(Player* bot);
+Player* ThorimLateHoldExternalTarget(Player* bot);
+bool CastThorimLateHoldExternal(Player* bot);
 }
 
 #endif

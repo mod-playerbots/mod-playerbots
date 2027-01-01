@@ -5,90 +5,128 @@
  */
 
 #include "ThorimPets.h"
-
-#include <vector>
-
 #include "CharmInfo.h"
 #include "Creature.h"
 #include "MotionMaster.h"
 #include "PetDefines.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "ThorimBalcony.h"
 #include "ThorimRing.h"
 #include "ThorimSquads.h"
 #include "ThorimStands.h"
 #include "ThorimState.h"
 #include "Timer.h"
-#include "Unit.h"
+#include <vector>
 
 namespace UldThorim
 {
 namespace
 {
-
 constexpr uint32 ULDUAR_THORIM_PET_RECALL_INTERVAL_MS = 2000;
 
-}
-
-bool ThorimStrayPets(PlayerbotAI* botAI, Player* bot, std::vector<Unit*>& out)
+template <class Strays>
+std::vector<Unit*> PetsToCall(ThorimEncounterState const& state, Player* bot, Strays const& strays)
 {
-    out.clear();
-
-    if (!botAI || !bot || !ThorimSplitActive(botAI))
-        return false;
-
-    ThorimSquad const squad = GetThorimSquad(botAI, bot);
-    if (squad == ThorimSquad::None)
-        return false;
-
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!state)
-        return false;
-
-    Position const& centre = ULDUAR_THORIM_NEAR_ARENA_CENTER;
-
+    std::vector<Unit*> pets;
     for (Unit* pet : bot->m_Controlled)
     {
-        if (!pet || !pet->IsAlive() || pet->IsTotem())
+        if (!pet || pet->IsTotem() || (!pet->IsPet() && !pet->IsGuardian()) || !pet->IsInWorld() ||
+            pet->GetMapId() != bot->GetMapId() || !strays(pet))
             continue;
 
-        if (!pet->IsPet() && !pet->IsGuardian())
-            continue;
-
-        if (!pet->IsInWorld() || pet->GetMapId() != bot->GetMapId())
-            continue;
-
-        bool home;
-        if (squad == ThorimSquad::Arena)
-            home = ThorimInArenaBox(pet) && pet->GetExactDist2d(centre.GetPositionX(), centre.GetPositionY()) <=
-                                                ULDUAR_THORIM_ARENA_LEASH_RADIUS;
-        else
-            home = pet->GetExactDist2d(bot->GetPositionX(), bot->GetPositionY()) <=
-                   ULDUAR_THORIM_PET_OWNER_LEASH_RADIUS;
-
-        if (home)
-            continue;
-
-        auto const sent = state->petRecallMs.find(pet->GetGUID());
-        if (sent != state->petRecallMs.end() &&
-            GetMSTimeDiffToNow(sent->second) < ULDUAR_THORIM_PET_RECALL_INTERVAL_MS)
-            continue;
-
-        out.push_back(pet);
+        uint32 const* sentMs = Known(state.petRecallMs, pet->GetGUID());
+        if (!sentMs || GetMSTimeDiffToNow(*sentMs) >= ULDUAR_THORIM_PET_RECALL_INTERVAL_MS)
+            pets.push_back(pet);
     }
 
-    return !out.empty();
+    return pets;
 }
 
-void ThorimRecallPet(Player* bot, Unit* pet)
+bool AttackerCannotReach(Unit* pet)
 {
-    if (!bot || !pet)
-        return;
+    return pet->IsAlive() &&
+           std::ranges::any_of(pet->getAttackers(),
+                               [pet](Unit* attacker)
+                               {
+                                   Creature* mob = attacker ? attacker->ToCreature() : nullptr;
+                                   return mob && mob->IsAlive() && mob->IsInCombat() && mob->GetVictim() == pet &&
+                                          mob->GetCannotReachTarget();
+                               });
+}
 
-    if (!ThorimStateOf(bot))
-        return;
+std::vector<Unit*> UnreachablePets(Player* bot)
+{
+    if (!ThorimSplitActive(bot) || !ThorimStateOf(bot))
+        return {};
 
-    ThorimNotePetRecall(bot, pet);
+    ThorimEncounterState& state = WriteThorimState(bot);
+    return PetsToCall(state, bot,
+                      [&state](Unit* pet)
+                      {
+                          if (!AttackerCannotReach(pet))
+                          {
+                              state.petUnreachSinceMs.erase(pet->GetGUID());
+                              return false;
+                          }
+
+                          uint32 const sinceMs =
+                              state.petUnreachSinceMs.try_emplace(pet->GetGUID(), getMSTime()).first->second;
+                          return GetMSTimeDiffToNow(sinceMs) >= ULDUAR_THORIM_UNREACH_GRACE_MS;
+                      });
+}
+
+std::vector<Unit*> StrayPets(Player* bot)
+{
+    ThorimEncounterState const* state = ThorimSplitActive(bot) ? ThorimStateOf(bot) : nullptr;
+    ThorimSquad const squad = state ? GetThorimSquad(bot) : ThorimSquad::None;
+    if (squad == ThorimSquad::None)
+        return {};
+
+    if (squad == ThorimSquad::Arena)
+        return PetsToCall(*state, bot,
+                          [](Unit* pet)
+                          {
+                              return pet->IsAlive() &&
+                                     (!ThorimInArenaBox(pet) || pet->GetExactDist2d(ULDUAR_THORIM_NEAR_ARENA_CENTER) >
+                                                                    ULDUAR_THORIM_ARENA_LEASH_RADIUS);
+                          });
+
+    Unit* const spared = ThorimBalconyHeld(bot) ? GetThorim(bot) : nullptr;
+    return PetsToCall(*state, bot,
+                      [bot, spared](Unit* pet)
+                      {
+                          return pet->IsAlive() &&
+                                 (pet->GetExactDist2d(bot) > ULDUAR_THORIM_PET_OWNER_LEASH_RADIUS ||
+                                  (spared && pet->GetVictim() == spared));
+                      });
+}
+
+float RingBearingFor(ThorimEncounterState const& state, Player* bot)
+{
+    uint8 const* slot = GetThorimPhase2Role(bot) == ThorimPhase2Role::MeleeRing ? MeleeSlotOf(bot) : nullptr;
+    return state.ringSlots[slot ? *slot : bot->GetGUID().GetCounter() % ULDUAR_THORIM_MELEE_SLOTS].composed;
+}
+
+std::vector<Unit*> PetsOffRingSlot(Player* bot)
+{
+    ThorimEncounterState const* state = ThorimPhase2Active(bot) ? ThorimStateOf(bot) : nullptr;
+    if (!state || !state->ringLatched)
+        return {};
+
+    Unit* boss = GetThorim(bot);
+    float const bearing = RingBearingFor(*state, bot);
+    return PetsToCall(*state, bot,
+                      [boss, bearing](Unit* pet)
+                      {
+                          return pet->IsAlive() && pet->GetVictim() == boss &&
+                                 AbsAngleDelta(BearingTo(*boss, *pet), bearing) > ULDUAR_THORIM_PET_SLOT_TOLERANCE;
+                      });
+}
+
+void Recall(Player* bot, Unit* pet)
+{
+    ThorimEncounterState& state = WriteThorimState(bot);
+    state.petRecallMs[pet->GetGUID()] = getMSTime();
+    state.petRecalls[bot->GetGUID()] = pet->GetGUID();
 
     pet->AttackStop();
     pet->CastStop();
@@ -106,131 +144,36 @@ void ThorimRecallPet(Player* bot, Unit* pet)
     charmInfo->SetIsFollowing(false);
     charmInfo->RemoveStayPosition();
 }
+}
 
-Unit* ThorimPetUnreachableBy(Unit* pet)
+bool ThorimPetLeashDue(Player* bot)
 {
-    if (!pet || !pet->IsAlive())
-        return nullptr;
+    return !bot->m_Controlled.empty() &&
+           (!UnreachablePets(bot).empty() || !StrayPets(bot).empty() || !PetsOffRingSlot(bot).empty());
+}
 
-    for (Unit* attacker : pet->getAttackers())
+bool LeashThorimPets(Player* bot)
+{
+    if (!ThorimPetLeashDue(bot))
+        return false;
+
+    for (Unit* pet : UnreachablePets(bot))
+        Recall(bot, pet);
+
+    for (Unit* pet : StrayPets(bot))
+        Recall(bot, pet);
+
+    for (Unit* pet : PetsOffRingSlot(bot))
     {
-        Creature* mob = attacker ? attacker->ToCreature() : nullptr;
-        if (mob && mob->IsAlive() && mob->IsInCombat() && mob->GetVictim() == pet && mob->GetCannotReachTarget())
-            return mob;
+        ThorimEncounterState& state = WriteThorimState(bot);
+        state.petRecallMs[pet->GetGUID()] = getMSTime();
+
+        Unit* boss = GetThorim(bot);
+        float const relative = Position::NormalizeOrientation(RingBearingFor(state, bot) - boss->GetOrientation());
+        pet->GetMotionMaster()->MoveChase(boss, ChaseRange(0.0f, 0.0f),
+                                          ChaseAngle(relative, ULDUAR_THORIM_PET_SLOT_TOLERANCE));
     }
 
-    return nullptr;
-}
-
-bool ThorimUnreachablePets(PlayerbotAI* botAI, Player* bot, std::vector<Unit*>& out)
-{
-    out.clear();
-
-    if (!botAI || !bot || !ThorimSplitActive(botAI))
-        return false;
-
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!state)
-        return false;
-
-    for (Unit* pet : bot->m_Controlled)
-    {
-        if (!pet || pet->IsTotem() || (!pet->IsPet() && !pet->IsGuardian()))
-            continue;
-
-        if (!pet->IsInWorld() || pet->GetMapId() != bot->GetMapId())
-            continue;
-
-        bool const flagged = ThorimPetUnreachableBy(pet) != nullptr;
-        if (ThorimTrackPetUnreachable(bot, pet, flagged) < ULDUAR_THORIM_UNREACH_GRACE_MS)
-            continue;
-
-        auto const sent = state->petRecallMs.find(pet->GetGUID());
-        if (sent != state->petRecallMs.end() &&
-            GetMSTimeDiffToNow(sent->second) < ULDUAR_THORIM_PET_RECALL_INTERVAL_MS)
-            continue;
-
-        out.push_back(pet);
-    }
-
-    return !out.empty();
-}
-
-void ThorimRecallUnreachablePet(Player* bot, Unit* pet)
-{
-    ThorimRecallPet(bot, pet);
-}
-
-namespace
-{
-
-uint8 ThorimPetRingSlot(PlayerbotAI* botAI, Player* bot)
-{
-    uint8 slot = 0;
-    if (GetThorimPhase2Role(botAI, bot) == ThorimPhase2Role::MeleeRing && MeleeSlotOf(bot, slot))
-        return slot;
-
-    return static_cast<uint8>(bot->GetGUID().GetCounter() % ULDUAR_THORIM_MELEE_SLOTS);
-}
-
-}
-
-bool ThorimPetsOffRingSlot(PlayerbotAI* botAI, Player* bot, std::vector<Unit*>& out)
-{
-    out.clear();
-
-    if (!botAI || !bot || !ThorimPhase2Active(botAI))
-        return false;
-
-    Unit* boss = GetThorim(botAI);
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!boss || !state || !state->ringLatched)
-        return false;
-
-    float const bearing = state->ringSlots[ThorimPetRingSlot(botAI, bot)].composed;
-
-    for (Unit* pet : bot->m_Controlled)
-    {
-        if (!pet || !pet->IsAlive() || pet->IsTotem())
-            continue;
-
-        if (!pet->IsPet() && !pet->IsGuardian())
-            continue;
-
-        if (pet->GetVictim() != boss)
-            continue;
-
-        if (AbsAngleDelta(BearingFromBoss(boss, pet->GetPositionX(), pet->GetPositionY()), bearing) <=
-            ULDUAR_THORIM_PET_SLOT_TOLERANCE)
-            continue;
-
-        auto const sent = state->petRecallMs.find(pet->GetGUID());
-        if (sent != state->petRecallMs.end() &&
-            GetMSTimeDiffToNow(sent->second) < ULDUAR_THORIM_PET_RECALL_INTERVAL_MS)
-            continue;
-
-        out.push_back(pet);
-    }
-
-    return !out.empty();
-}
-
-void ThorimSendPetToRingSlot(PlayerbotAI* botAI, Player* bot, Unit* pet)
-{
-    if (!botAI || !bot || !pet)
-        return;
-
-    Unit* boss = GetThorim(botAI);
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!boss || !state || !state->ringLatched)
-        return;
-
-    ThorimNotePetOrder(bot, pet);
-
-    float const relative = Position::NormalizeOrientation(
-        state->ringSlots[ThorimPetRingSlot(botAI, bot)].composed - boss->GetOrientation());
-
-    pet->GetMotionMaster()->MoveChase(boss, ChaseRange(0.0f, 0.0f),
-                                      ChaseAngle(relative, ULDUAR_THORIM_PET_SLOT_TOLERANCE));
+    return false;
 }
 }

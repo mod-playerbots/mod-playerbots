@@ -7,17 +7,18 @@
 #ifndef PLAYERBOTS_ULDIGNISTARGETS_H
 #define PLAYERBOTS_ULDIGNISTARGETS_H
 
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "IgnisCommon.h"
 
 namespace UldIgnis
 {
-Unit* GetIgnisBrittleConstruct(PlayerbotAI* botAI);
+Unit* BrittlePick(Player* bot);
+bool ShatterBrittle(RaidTankAction& act, Player* bot);
 
-bool IsIgnisBrittleAttackDue(PlayerbotAI* botAI, Player* bot);
+Unit* BossPick(Player* bot);
+bool AttackBoss(RaidTankAction& act, Player* bot);
 
-bool IsIgnisBossAttackDue(PlayerbotAI* botAI, Player* bot);
+Player* SlagPotPatient(Player* bot);
+bool HealSlagPot(Player* bot);
 }
 
 #endif

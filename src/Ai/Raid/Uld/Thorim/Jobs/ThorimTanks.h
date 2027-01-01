@@ -7,40 +7,40 @@
 #ifndef PLAYERBOTS_ULDTHORIMTANKS_H
 #define PLAYERBOTS_ULDTHORIMTANKS_H
 
-#include "Position.h"
 #include "ThorimCommon.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
 
 namespace UldThorim
 {
 inline constexpr float ULDUAR_THORIM_HUMAN_CALL_LOW_PCT = 50.0f;
 inline constexpr float ULDUAR_THORIM_STRIKE_SWAP_TAKER_MIN_PCT = 50.0f;
+inline constexpr uint32 ULDUAR_THORIM_REDIRECT_WINDOW_MS = 40000;
+inline constexpr float ULDUAR_THORIM_TRICKS_RANGE = 20.0f;
+inline constexpr float ULDUAR_THORIM_MISDIRECTION_RANGE = 100.0f;
 
 struct ThorimEncounterState;
 
-void ThorimTickHumanTankCalls(ThorimEncounterState& state, PlayerbotAI* botAI);
-
-void ThorimTickAnchorTank(ThorimEncounterState& state, PlayerbotAI* botAI);
-void TrackThorimUnreachable(ThorimEncounterState& state, PlayerbotAI* botAI);
+void ThorimTickHumanTankCalls(ThorimEncounterState& state, Player* bot);
+void ThorimTickAnchorTank(ThorimEncounterState& state, Player* bot);
+void TrackThorimUnreachable(ThorimEncounterState& state, Player* bot);
 
 bool IsThorimAnchorTank(Player const* bot);
+bool ThorimTankSpotNeedsMove(Player* bot, Position const& spot);
+bool ThorimTauntWouldSteal(Player* bot);
+bool ThorimTankOnAnchor(Player* bot);
+bool ThorimTankTowing(Player* bot);
+bool ThorimTankBoundForOffTankSpot(Player* bot);
+bool ThorimTankWaitingOnHolder(Player* bot);
+bool ThorimWaitingTankSwings(Player* bot);
+Spot ThorimUnreachableStep(Player* bot);
+bool IsThorimStrikeSwapDue(Player* bot);
+bool IsThorimTankPickupDue(Player* bot);
+bool ThorimRedirectWindow(Player* bot);
+Player* ThorimRedirectTank(Player* bot);
+bool IsThorimRedirectDue(Player* bot);
 
-bool ThorimTankSpotNeedsMove(PlayerbotAI* botAI, Player* bot, Position const& spot);
-bool ThorimAtTankSpots(Player const* bot);
-
-bool ThorimTankOnAnchor(PlayerbotAI* botAI, Player* bot);
-bool ThorimTankBoundForOffTankSpot(PlayerbotAI* botAI, Player* bot);
-bool ThorimTankWaitingOnHolder(PlayerbotAI* botAI, Player* bot);
-
-Unit* ThorimUnreachableBy(PlayerbotAI* botAI, Player* bot);
-
-bool ThorimUnreachableStep(Player* bot, Unit* boss, Position& out);
-
-bool IsThorimStrikeSwapDue(PlayerbotAI* botAI, Player* bot);
-bool IsThorimTankPickupDue(PlayerbotAI* botAI, Player* bot);
+bool StepBackIntoReach(RaidWalkAction& self, Player* bot);
+bool TakeThorimOnStrike(RaidTankAction& self, Player* bot);
+bool PickThorimUp(RaidTankAction& self, Player* bot);
 }
 
 #endif

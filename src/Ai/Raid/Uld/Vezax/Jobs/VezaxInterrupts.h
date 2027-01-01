@@ -8,15 +8,11 @@
 #define PLAYERBOTS_ULDVEZAXINTERRUPTS_H
 
 class Player;
-class PlayerbotAI;
-class Unit;
 
 namespace UldVezax
 {
-char const* VezaxReadyInterrupt(Player* bot, Unit* target);
-bool VezaxIsSearingFlamesInterrupter(Player* bot, Unit* boss);
-
-bool IsVezaxSearingFlamesInterruptDue(PlayerbotAI* botAI, Player* bot);
+bool SearingFlamesInterruptDue(Player* bot);
+bool InterruptSearingFlames(Player* bot);
 }
 
 #endif

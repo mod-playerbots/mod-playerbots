@@ -5,119 +5,100 @@
  */
 
 #include "HodirThreat.h"
-
+#include "HodirIcicles.h"
+#include "HodirShed.h"
 #include <algorithm>
-#include <string>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "SpellAuras.h"
-#include "HodirCommon.h"
-
-using namespace EncounterHelpers;
 
 namespace UldHodir
 {
-float GetHodirThreatShare(Unit* hodir, Player* bot)
+namespace
 {
-    Group* group = bot ? bot->GetGroup() : nullptr;
-    if (!hodir || !group)
-        return 0.0f;
-
+float ThreatShare(Player* bot)
+{
+    Unit* hodir = ViewOf(bot).hodir;
     float const own = hodir->GetThreatMgr().GetThreat(bot);
     if (own <= 0.0f)
         return 0.0f;
 
     float top = 0.0f;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member && member != bot && member->IsAlive() && member->GetMapId() == bot->GetMapId() &&
-            PlayerbotAI::IsTank(member))
+    for (Player* member : LivingRaiders(bot))
+        if (member != bot && PlayerbotAI::IsTank(member))
             top = std::max(top, hodir->GetThreatMgr().GetThreat(member));
-    }
 
     return top > 0.0f ? own / top : 0.0f;
 }
 
-static float HodirThreatRing(Unit* hodir, Player* bot)
+bool IsThreatHot(Player* bot)
 {
-    return hodir->GetMeleeRange(bot) + ULDUAR_HODIR_THREAT_STEP_OUT_MARGIN;
+    HodirView& view = ViewOf(bot);
+    return Once(view.threatHot,
+                [&]
+                {
+                    return view.ranged && !view.tank && view.hodir->GetVictim() != bot &&
+                           ThreatShare(bot) >= ULDUAR_HODIR_THREAT_STEP_OUT_SHARE;
+                });
 }
 
-static bool IsHodirThreatHot(Unit* hodir, Player* bot)
-{
-    return PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsTank(bot) && hodir->GetVictim() != bot &&
-           GetHodirThreatShare(hodir, bot) >= ULDUAR_HODIR_THREAT_STEP_OUT_SHARE;
-}
+float ThreatRing(Player* bot, float margin) { return ViewOf(bot).hodir->GetMeleeRange(bot) + margin; }
 
-bool IsHodirThreatKeptOut(PlayerbotAI* botAI, Player* bot, Position const& spot)
+bool Reaches(Player* bot, Unit* target, Position const& spot)
 {
-    Unit* hodir = bot ? GetHodir(botAI) : nullptr;
-    return hodir && hodir->GetExactDist2d(&spot) < HodirThreatRing(hodir, bot) && IsHodirThreatHot(hodir, bot);
-}
-
-bool IsHodirThreatStepOutDue(PlayerbotAI* botAI, Player* bot)
-{
-    if (!IsHodirEngaged(botAI) || IsHodirFlashFreezeIncoming(botAI) ||
-        bot->HasAura(SPELL_HODIR_FLASH_FREEZE_TRAPPED))
-        return false;
-
-    return IsHodirThreatKeptOut(botAI, bot, bot->GetPosition());
-}
-
-static Unit* HodirStepOutTarget(PlayerbotAI* botAI)
-{
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* target = AI_VALUE(Unit*, "current target");
-    return target && target->IsAlive() ? target : nullptr;
-}
-
-static bool HodirStepOutReaches(PlayerbotAI* botAI, Player* bot, Unit* target, float x, float y)
-{
-    return !target || target->GetExactDist2d(x, y) <= botAI->GetRange("spell") + CONTACT_DISTANCE +
+    return !target || target->GetExactDist2d(&spot) <= AiOf(bot)->GetRange("spell") + CONTACT_DISTANCE +
                                                            bot->GetCombatReach() + target->GetCombatReach();
 }
 
-static bool IsClearOfIcicles(Player* bot, Position const& spot)
+Position FindStepOut(Player* bot, Unit* target)
 {
-    for (HazardCircle const& icicle : CollectHodirIcicleHazards(bot, ULDUAR_HODIR_ROOM_SEARCH_RADIUS,
-                                                               ULDUAR_HODIR_ICE_SHARDS_CLEAR,
-                                                               ULDUAR_HODIR_BIG_SHARDS_CLEAR))
-        if (icicle.first.GetExactDist2d(&spot) < icicle.second)
-            return false;
-
-    return true;
-}
-
-bool IsHodirThreatStepOutClear(PlayerbotAI* botAI, Player* bot, Position const& dest)
-{
-    Unit* hodir = GetHodir(botAI);
-    return hodir && hodir->GetExactDist2d(&dest) >= HodirThreatRing(hodir, bot) && IsClearOfIcicles(bot, dest) &&
-           HodirStepOutReaches(botAI, bot, HodirStepOutTarget(botAI), dest.GetPositionX(), dest.GetPositionY());
-}
-
-Position FindHodirThreatStepOut(PlayerbotAI* botAI, Player* bot)
-{
-    Unit* hodir = GetHodir(botAI);
-    if (!hodir)
-        return Position();
-
-    float const clear = hodir->GetMeleeRange(bot) + ULDUAR_HODIR_THREAT_STEP_OUT_CLEAR;
-    std::vector<HazardCircle> hazards = CollectHodirIcicleHazards(
-        bot, ULDUAR_HODIR_ROOM_SEARCH_RADIUS, ULDUAR_HODIR_ICE_SHARDS_CLEAR, ULDUAR_HODIR_BIG_SHARDS_CLEAR);
+    Unit* hodir = ViewOf(bot).hodir;
+    float const clear = ThreatRing(bot, ULDUAR_HODIR_THREAT_STEP_OUT_CLEAR);
+    std::vector<HazardCircle> hazards = IcicleHazards(bot, CLEAR_OF_ICICLES);
     hazards.emplace_back(hodir->GetPosition(), clear);
+    return ClearSpot(bot, hazards, clear + ULDUAR_HODIR_SWEEP_STEP, ULDUAR_HODIR_SWEEP_STEP,
+                     (target ? target : hodir)->GetPosition(),
+                     [&](float x, float y) { return Reaches(bot, target, Position(x, y)); });
+}
+}
 
-    Unit* target = HodirStepOutTarget(botAI);
-    Position const prefer = target ? target->GetPosition() : hodir->GetPosition();
+bool ThreatKeptOut(Player* bot, Position const& spot)
+{
+    Unit* hodir = ViewOf(bot).hodir;
+    return hodir && hodir->GetExactDist2d(&spot) < ThreatRing(bot, ULDUAR_HODIR_THREAT_STEP_OUT_MARGIN) &&
+           IsThreatHot(bot);
+}
 
-    return FindNearestPositionClearOfHazards(bot, hazards, clear + ULDUAR_HODIR_SWEEP_STEP, ULDUAR_HODIR_SWEEP_STEP,
-                                             ULDUAR_HODIR_SWEEP_ANGLE_STEP, &prefer,
-                                             [&](float x, float y)
-                                             { return HodirStepOutReaches(botAI, bot, target, x, y); });
+bool ThreatStepOutDue(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    return view.engaged && !view.freezing && !bot->HasAura(SPELL_HODIR_FLASH_FREEZE_TRAPPED) &&
+           ThreatKeptOut(bot, bot->GetPosition());
+}
+
+bool StepOutOfThreat(RaidWalkAction& act, Player* bot)
+{
+    if (bot->IsMovementPreventedByCasting())
+    {
+        if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            act.BreakPinningCast();
+
+        return false;
+    }
+
+    CutShedHop(bot);
+
+    Unit* hodir = ViewOf(bot).hodir;
+    HodirLeg& leg = Mine(bot).stepOut;
+    Unit* current = CurrentTargetOf(bot);
+    Unit* target = current && current->IsAlive() ? current : nullptr;
+    if (!hodir || !KeepsLeg(bot, leg) ||
+        hodir->GetExactDist2d(&leg.dest) < ThreatRing(bot, ULDUAR_HODIR_THREAT_STEP_OUT_MARGIN) ||
+        !ClearOf(leg.dest, IcicleHazards(bot, CLEAR_OF_ICICLES)) || !Reaches(bot, target, leg.dest))
+        leg = LegTo(bot, hodir ? FindStepOut(bot, target) : Position());
+
+    if (IsEmptyPosition(leg.dest))
+        return false;
+
+    act.ReleaseStalledWalk(ULDUAR_HODIR_STALL_MS);
+    ReleaseWalkElsewhere(act, leg.dest);
+    return act.WalkTo(leg.dest);
 }
 }

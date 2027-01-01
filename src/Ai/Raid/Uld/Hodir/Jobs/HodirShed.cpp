@@ -5,305 +5,219 @@
  */
 
 #include "HodirShed.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <optional>
-#include <utility>
-#include <vector>
-
-#include "AiObjectContext.h"
 #include "Creature.h"
+#include "HodirIcicles.h"
+#include "HodirStands.h"
+#include "HodirTanks.h"
+#include "LastMovementValue.h"
 #include "MotionMaster.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
-#include "HodirCommon.h"
-#include "HodirIcicles.h"
-#include "HodirStands.h"
-#include "HodirState.h"
-#include "HodirTanks.h"
-
-using namespace EncounterHelpers;
+#include <algorithm>
+#include <array>
+#include <utility>
 
 namespace UldHodir
 {
-bool GetHodirStarlightZoneAt(PlayerbotAI* /*botAI*/, Player* bot, Position& out)
+namespace
 {
-    if (!bot)
-        return false;
+constexpr float QUARTER_TURN = RAID_PI / 2.0f;
 
-    std::vector<Position> const zones =
-        GetDynamicObjectPositions(bot, ULDUAR_HODIR_STARLIGHT_SEARCH_RADIUS, SPELL_HODIR_STARLIGHT);
-
-    bool found = false;
-    float bestDist = 0.0f;
-    for (Position const& zone : zones)
+Position const* StarlightUnder(Player* bot)
+{
+    Position const* nearest = nullptr;
+    for (Position const& zone : StarlightZones(bot))
     {
         float const dist = bot->GetExactDist2d(&zone);
-        if (dist > ULDUAR_HODIR_STARLIGHT_RADIUS)
-            continue;
-
-        if (!found || dist < bestDist)
-        {
-            out = zone;
-            bestDist = dist;
-            found = true;
-        }
+        if (dist <= ULDUAR_HODIR_STARLIGHT_RADIUS && (!nearest || dist < bot->GetExactDist2d(nearest)))
+            nearest = &zone;
     }
-
-    return found;
+    return nearest;
 }
 
-static bool DeriveHodirShuttleLeg(PlayerbotAI* botAI, Player* bot, Position& out)
+Position FarEnd(Player* bot, Position const& centre, float bearing, float yards)
 {
-    if (!bot)
-        return false;
+    Position const ahead = FloorAhead(bot, centre, bearing, yards);
+    Position const back = FloorAhead(bot, centre, bearing, -yards);
+    return bot->GetExactDist2d(&ahead) > bot->GetExactDist2d(&back) ? ahead : back;
+}
 
-    bool const mainTank = PlayerbotAI::IsMainTank(bot);
-    if (mainTank || PlayerbotAI::IsAssistTankOfIndex(bot, 0, true))
-    {
-        HodirHoldLatch const* hold = HodirHoldOf(botAI, bot);
-        if (!hold)
-            return false;
-
-        Position const spot = HodirTankSpot(bot, GetHodir(botAI), *hold, !mainTank);
-
-        float const axis = mainTank ? hold->bearing + static_cast<float>(M_PI) / 2.0f : hold->bearing;
-        float const dx = std::cos(axis) * ULDUAR_HODIR_SHUTTLE_HALF_LEG;
-        float const dy = std::sin(axis) * ULDUAR_HODIR_SHUTTLE_HALF_LEG;
-
-        Position const legA = ValidateStaticFloorPoint(
-            bot, Position(spot.GetPositionX() + dx, spot.GetPositionY() + dy, spot.GetPositionZ()));
-        Position const legB = ValidateStaticFloorPoint(
-            bot, Position(spot.GetPositionX() - dx, spot.GetPositionY() - dy, spot.GetPositionZ()));
-
-        out = bot->GetExactDist2d(&legA) > bot->GetExactDist2d(&legB) ? legA : legB;
-        return true;
-    }
-
-    if (IsHodirFlashFreezeIncoming(botAI) && IsHodirInLandedShelter(botAI, bot))
-    {
-        Creature* shelter = GetHodirShelter(botAI, bot);
-        float const bearing = std::atan2(bot->GetPositionY() - shelter->GetPositionY(),
-                                         bot->GetPositionX() - shelter->GetPositionX());
-        float const dx = std::cos(bearing) * ULDUAR_HODIR_SHELTER_SHED_RADIUS;
-        float const dy = std::sin(bearing) * ULDUAR_HODIR_SHELTER_SHED_RADIUS;
-
-        Position const legA = ValidateStaticFloorPoint(
-            bot, Position(shelter->GetPositionX() + dx, shelter->GetPositionY() + dy, shelter->GetPositionZ()));
-        Position const legB = ValidateStaticFloorPoint(
-            bot, Position(shelter->GetPositionX() - dx, shelter->GetPositionY() - dy, shelter->GetPositionZ()));
-
-        out = bot->GetExactDist2d(&legA) > bot->GetExactDist2d(&legB) ? legA : legB;
-        return true;
-    }
-
-    Position zone;
-    if (GetHodirStarlightZoneAt(botAI, bot, zone))
-    {
-        float const bearing = std::atan2(bot->GetPositionY() - zone.GetPositionY(),
-                                         bot->GetPositionX() - zone.GetPositionX());
-        float const dx = std::cos(bearing) * ULDUAR_HODIR_STARLIGHT_SHED_RADIUS;
-        float const dy = std::sin(bearing) * ULDUAR_HODIR_STARLIGHT_SHED_RADIUS;
-
-        Position const legA = ValidateStaticFloorPoint(
-            bot, Position(zone.GetPositionX() + dx, zone.GetPositionY() + dy, zone.GetPositionZ()));
-        Position const legB = ValidateStaticFloorPoint(
-            bot, Position(zone.GetPositionX() - dx, zone.GetPositionY() - dy, zone.GetPositionZ()));
-
-        out = bot->GetExactDist2d(&legA) > bot->GetExactDist2d(&legB) ? legA : legB;
-        return true;
-    }
-
-    bool crowded = false;
-    auto sweepFor = [&](float declump, float smallClear, float bigClear)
-    {
-        std::vector<HazardCircle> hazards;
-
-        for (ObjectGuid const& guid :
-             botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest friendly players")->Get())
-        {
-            Unit* ally = botAI->GetUnit(guid);
-            if (ally && ally->IsAlive() && ally != bot && bot->GetExactDist2d(ally) <= ULDUAR_HODIR_DODGE_LEASH)
-            {
-                hazards.emplace_back(ally->GetPosition(), declump);
-                crowded = true;
-            }
-        }
-
-        for (HazardCircle const& icicle :
-             CollectHodirIcicleHazards(bot, ULDUAR_HODIR_ROOM_SEARCH_RADIUS, smallClear, bigClear))
-            hazards.push_back(icicle);
-
-        if (!PlayerbotAI::IsMelee(bot))
-            if (Unit* hodir = GetHodir(botAI))
-                hazards.emplace_back(hodir->GetPosition(), ULDUAR_HODIR_RANGED_MIN_BOSS_GAP);
-
-        return hazards;
-    };
-
-    Position preference;
-    Position const* preferNear = GetHodirDodgePreference(botAI, bot, preference) ? &preference : nullptr;
-
+Position OpenLeg(Player* bot)
+{
+    std::optional<Position> const preference = DodgePreference(bot);
+    float const step = 2.0f * ULDUAR_HODIR_SHUTTLE_HALF_LEG;
     auto const goesSomewhere = [bot](float x, float y)
     { return bot->GetExactDist2d(x, y) >= ULDUAR_HODIR_SHUTTLE_HALF_LEG; };
 
-    Position leg = FindNearestPositionClearOfHazards(
-        bot, sweepFor(ULDUAR_HODIR_DECLUMP_RADIUS, ULDUAR_HODIR_ICE_SHARDS_CLEAR, ULDUAR_HODIR_BIG_SHARDS_CLEAR),
-        ULDUAR_HODIR_DODGE_LEASH, 2.0f * ULDUAR_HODIR_SHUTTLE_HALF_LEG, ULDUAR_HODIR_SWEEP_ANGLE_STEP, preferNear,
-        goesSomewhere);
-
-    if (!leg.GetPositionX() && !leg.GetPositionY())
-        leg = FindNearestPositionClearOfHazards(
-            bot,
-            sweepFor(ULDUAR_HODIR_SHUTTLE_HALF_LEG, ULDUAR_HODIR_ICE_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN,
-                     ULDUAR_HODIR_BIG_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN),
-            2.0f * ULDUAR_HODIR_DODGE_LEASH, 2.0f * ULDUAR_HODIR_SHUTTLE_HALF_LEG, ULDUAR_HODIR_SWEEP_ANGLE_STEP,
-            preferNear, goesSomewhere);
-
-    if (!leg.GetPositionX() && !leg.GetPositionY())
-        return false;
-
-    out = leg;
-    return true;
+    Position const leg = ClearSpot(bot, StandHazards(bot, false, ULDUAR_HODIR_DECLUMP_RADIUS, CLEAR_OF_ICICLES),
+                                   ULDUAR_HODIR_DODGE_LEASH, step, preference, goesSomewhere);
+    return !IsEmptyPosition(leg)
+               ? leg
+               : ClearSpot(bot, StandHazards(bot, false, ULDUAR_HODIR_SHUTTLE_HALF_LEG, OUT_OF_ICICLES),
+                           2.0f * ULDUAR_HODIR_DODGE_LEASH, step, preference, goesSomewhere);
 }
 
-bool GetHodirShuttleLeg(PlayerbotAI* botAI, Player* bot, Position& out)
+Position ShuttleLeg(Player* bot)
 {
-    return DeriveHodirShuttleLeg(botAI, bot, out);
-}
-
-static float HodirShedHopAxis(PlayerbotAI* botAI, Player* bot)
-{
-    auto const bearingFrom = [bot](Position const& from)
+    if (TankSeat const seat = TankSeatOf(bot); seat != TankSeat::None)
     {
-        return std::atan2(bot->GetPositionY() - from.GetPositionY(), bot->GetPositionX() - from.GetPositionX());
-    };
-    float const square = static_cast<float>(M_PI) / 2.0f;
-
-    Unit* hodir = GetHodir(botAI);
-    bool const offHodir = hodir && bot->GetExactDist2d(hodir) >= ULDUAR_HODIR_SHED_HOP_MIN_TRAVEL;
-    bool const tank = PlayerbotAI::IsTank(bot);
-    if (offHodir && PlayerbotAI::IsMelee(bot) && !tank)
-        return bearingFrom(hodir->GetPosition());
-
-    Position zone;
-    if (!tank && GetHodirStarlightZoneAt(botAI, bot, zone) &&
-        bot->GetExactDist2d(&zone) >= ULDUAR_HODIR_SHED_HOP_MIN_TRAVEL)
-        return bearingFrom(zone) + square;
-
-    if (offHodir)
-        return bearingFrom(hodir->GetPosition()) + square;
-
-    return bot->GetOrientation() + square;
-}
-
-bool GetHodirShedHop(PlayerbotAI* botAI, Player* bot, Position& out, uint32& flightMs)
-{
-    Aura* cold = bot ? bot->GetAura(SPELL_BITING_COLD_PLAYER_AURA) : nullptr;
-    if (!cold)
-        return false;
-
-    std::optional<HodirShedHopLatch>& latched = Mine(bot).shedHop;
-    if (!latched || bot->GetExactDist2d(&latched->home) > ULDUAR_HODIR_SHED_HOP_HOME_SLIP)
-    {
-        Position const to = latched ? latched->to : Position();
-        latched = HodirShedHopLatch{bot->GetPosition(), HodirShedHopAxis(botAI, bot), to};
+        HodirHoldLatch const* hold = HoldOf(bot);
+        return hold ? FarEnd(bot, TankSpot(bot, *hold),
+                             hold->bearing + (seat == TankSeat::Main ? QUARTER_TURN : 0.0f),
+                             ULDUAR_HODIR_SHUTTLE_HALF_LEG)
+                    : Position();
     }
 
-    Position const& home = latched->home;
+    if (ViewOf(bot).freezing && InLandedShelter(bot))
+    {
+        Creature* shelter = ShelterOf(bot);
+        return FarEnd(bot, *shelter, BearingTo(*shelter, *bot), ULDUAR_HODIR_SHELTER_SHED_RADIUS);
+    }
 
-    if (PlayerbotAI::IsMelee(bot) && !PlayerbotAI::IsTank(bot))
-        if (Unit* victim = bot->GetVictim())
-            if (victim->GetExactDist2d(&home) > bot->GetMeleeRange(victim))
-                return false;
+    if (Position const* zone = StarlightUnder(bot))
+        return FarEnd(bot, *zone, BearingTo(*zone, *bot), ULDUAR_HODIR_STARLIGHT_SHED_RADIUS);
 
-    float const dx = std::cos(latched->axis) * ULDUAR_HODIR_SHED_HOP_HALF;
-    float const dy = std::sin(latched->axis) * ULDUAR_HODIR_SHED_HOP_HALF;
-    std::array<Position, 2> ends = {
-        ValidateStaticFloorPoint(bot,
-                                 Position(home.GetPositionX() + dx, home.GetPositionY() + dy, home.GetPositionZ())),
-        ValidateStaticFloorPoint(bot,
-                                 Position(home.GetPositionX() - dx, home.GetPositionY() - dy, home.GetPositionZ()))};
+    return OpenLeg(bot);
+}
 
+float HopAxis(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    bool const offHodir = view.hodir && bot->GetExactDist2d(view.hodir) >= ULDUAR_HODIR_SHED_HOP_MIN_TRAVEL;
+    if (offHodir && !view.ranged && !view.tank)
+        return BearingTo(*view.hodir, *bot);
+
+    Position const* zone = view.tank ? nullptr : StarlightUnder(bot);
+    if (zone && bot->GetExactDist2d(zone) >= ULDUAR_HODIR_SHED_HOP_MIN_TRAVEL)
+        return BearingTo(*zone, *bot) + QUARTER_TURN;
+
+    return (offHodir ? BearingTo(*view.hodir, *bot) : bot->GetOrientation()) + QUARTER_TURN;
+}
+
+Position NextHop(Player* bot)
+{
+    std::optional<HodirShedHopLatch>& latch = Mine(bot).shedHop;
+    if (!latch || bot->GetExactDist2d(&latch->home) > ULDUAR_HODIR_SHED_HOP_HOME_SLIP)
+        latch = HodirShedHopLatch{bot->GetPosition(), HopAxis(bot), latch ? latch->to : Position()};
+
+    HodirView const& view = ViewOf(bot);
+    Unit* victim = view.ranged || view.tank ? nullptr : bot->GetVictim();
+    if (victim && victim->GetExactDist2d(&latch->home) > bot->GetMeleeRange(victim))
+        return Position();
+
+    std::array<Position, 2> ends = {FloorAhead(bot, latch->home, latch->axis, ULDUAR_HODIR_SHED_HOP_HALF),
+                                    FloorAhead(bot, latch->home, latch->axis, -ULDUAR_HODIR_SHED_HOP_HALF)};
     if (bot->GetExactDist2d(&ends[1]) > bot->GetExactDist2d(&ends[0]))
         std::swap(ends[0], ends[1]);
 
-    bool picked = false;
     for (Position const& end : ends)
-    {
-        if (bot->GetExactDist2d(&end) < ULDUAR_HODIR_SHED_HOP_MIN_TRAVEL)
-            continue;
+        if (bot->GetExactDist2d(&end) >= ULDUAR_HODIR_SHED_HOP_MIN_TRAVEL &&
+            (view.tank || !WalkCrossesIcicle(bot, end, OUT_OF_ICICLES)))
+            return end;
 
-        if (!PlayerbotAI::IsTank(bot) &&
-            IsHodirWalkThroughLiveIcicle(bot, end, ULDUAR_HODIR_ICE_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN,
-                                         ULDUAR_HODIR_BIG_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN))
-            continue;
+    return Position();
+}
 
-        out = end;
-        picked = true;
-        break;
-    }
-
-    if (!picked)
-        return false;
-
+uint32 HopFlightMs(Aura const* cold)
+{
     AuraEffect const* tick = cold->GetEffect(EFFECT_0);
     int32 const period = tick && tick->GetAmplitude() > 0 ? tick->GetAmplitude()
                                                           : static_cast<int32>(ULDUAR_HODIR_BITING_COLD_TICK_MS);
     int32 const next = tick ? std::clamp(tick->GetPeriodicTimer(), 0, period) : period;
-    flightMs = static_cast<uint32>(next + period) + ULDUAR_HODIR_SHED_HOP_TICK_MARGIN_MS;
-    return true;
+    return static_cast<uint32>(next + period) + ULDUAR_HODIR_SHED_HOP_TICK_MARGIN_MS;
 }
 
-bool IsHodirShedHopInFlight(Player* bot)
+bool HopInFlight(Player* bot)
 {
-    if (!bot || bot->GetMotionMaster()->GetMotionSlotType(MOTION_SLOT_CONTROLLED) != EFFECT_MOTION_TYPE)
-        return false;
-
-    HodirMine const* mine = MineOf(bot);
+    std::optional<HodirShedHopLatch> const& latch = Mine(bot).shedHop;
     float x = 0.0f;
     float y = 0.0f;
     float z = 0.0f;
-    return mine && mine->shedHop && bot->GetMotionMaster()->GetDestination(x, y, z) &&
-           mine->shedHop->to.GetExactDist2d(x, y) < 0.1f;
+    return latch && bot->GetMotionMaster()->GetMotionSlotType(MOTION_SLOT_CONTROLLED) == EFFECT_MOTION_TYPE &&
+           bot->GetMotionMaster()->GetDestination(x, y, z) && latch->to.GetExactDist2d(x, y) < 0.1f;
+}
 }
 
-bool IsHodirBitingColdShedArmed(PlayerbotAI* botAI, Player* bot)
+bool BitingColdUp(Player* bot)
 {
-    if (!bot)
-        return false;
+    return ViewOf(bot).engaged && !bot->HasAura(SPELL_HODIR_FLASH_FREEZE_TRAPPED) &&
+           !bot->HasAura(SPELL_HODIR_TOASTY_FIRE_AURA) && bot->HasAura(SPELL_BITING_COLD_PLAYER_AURA);
+}
 
-    if (bot->HasAura(SPELL_HODIR_TOASTY_FIRE_AURA))
-        return false;
-
-    Aura* cold = bot->GetAura(SPELL_BITING_COLD_PLAYER_AURA);
+bool BitingColdShedArmed(Player* bot)
+{
+    Aura* cold = bot->HasAura(SPELL_HODIR_TOASTY_FIRE_AURA) ? nullptr : bot->GetAura(SPELL_BITING_COLD_PLAYER_AURA);
     if (!cold)
         return false;
 
     uint32 arm = bot->HasAura(SPELL_HODIR_STARLIGHT) ? ULDUAR_HODIR_BITING_COLD_SHED_STACKS_IN_STARLIGHT
                                                      : ULDUAR_HODIR_BITING_COLD_SHED_STACKS;
-    if (HodirFrozenBlowsActive(botAI, bot))
+    if (ViewOf(bot).frozenBlows)
         arm -= ULDUAR_HODIR_BITING_COLD_SHED_STACKS_FROZEN_BLOWS_DROP;
 
     return cold->GetStackAmount() >= arm;
 }
 
-bool IsHodirBitingColdUp(PlayerbotAI* botAI, Player* bot)
+void CutShedHop(Player* bot)
 {
-    if (!IsHodirEngaged(botAI))
+    if (!HopInFlight(bot))
+        return;
+
+    // Clear(false) on purpose, a reset stops the bot mid-air if nothing moves it next.
+    bot->GetMotionMaster()->Clear(false);
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    AI_VALUE(LastMovement&, "last movement").clear();
+}
+
+bool ShedBitingCold(RaidWalkAction& act, Player* bot)
+{
+    HodirMine& mine = Mine(bot);
+    Aura* cold = bot->GetAura(SPELL_BITING_COLD_PLAYER_AURA);
+    if (!cold || (mine.shedding && cold->GetStackAmount() <= ULDUAR_HODIR_BITING_COLD_SHED_FLOOR))
+    {
+        mine.shedding = false;
+        mine.shedLeg = {};
+        if (mine.shedHop)
+            mine.shedHop->home = Position();
+
+        return act.LetGo();
+    }
+
+    mine.shedding = mine.shedding || BitingColdShedArmed(bot);
+    if (!mine.shedding || HopInFlight(bot))
         return false;
 
-    if (bot->HasAura(SPELL_HODIR_FLASH_FREEZE_TRAPPED))
-        return false;
+    if (bot->IsMovementPreventedByCasting())
+    {
+        if (!bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            return false;
 
-    if (bot->HasAura(SPELL_HODIR_TOASTY_FIRE_AURA))
-        return false;
+        act.BreakPinningCast();
+    }
 
-    return bot->HasAura(SPELL_BITING_COLD_PLAYER_AURA);
+    Position const hop = NextHop(bot);
+    if (!IsEmptyPosition(hop))
+    {
+        mine.shedLeg = {};
+        act.ReleaseStalledWalk(ULDUAR_HODIR_STALL_MS);
+        float const speed = bot->GetExactDist(&hop) * IN_MILLISECONDS / HopFlightMs(cold);
+        if (!act.JumpTo(bot->GetMapId(), hop.GetPositionX(), hop.GetPositionY(), hop.GetPositionZ(),
+                        MovementPriority::MOVEMENT_COMBAT, speed, ULDUAR_HODIR_SHED_HOP_SPEED_Z))
+            return false;
+
+        mine.shedHop->to = hop;
+        return true;
+    }
+
+    if (bot->GetExactDist2d(&mine.shedLeg.dest) > ULDUAR_HODIR_DODGE_ARRIVE && KeepsLeg(bot, mine.shedLeg) &&
+        ClearOf(mine.shedLeg.dest, IcicleHazards(bot, CLEAR_OF_ICICLES)))
+    {
+        act.ReleaseStalledWalk(ULDUAR_HODIR_STALL_MS);
+        return act.WalkTo(mine.shedLeg.dest);
+    }
+
+    mine.shedLeg = LegTo(bot, ShuttleLeg(bot));
+    return !IsEmptyPosition(mine.shedLeg.dest) && act.WalkTo(mine.shedLeg.dest);
 }
 }

@@ -7,22 +7,16 @@
 #ifndef PLAYERBOTS_YOGGSARONBRAINLINK_H
 #define PLAYERBOTS_YOGGSARONBRAINLINK_H
 
-#include "YoggSaronCommon.h"
 #include "YoggSaronState.h"
-
-class Creature;
-class GameObject;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
+#include "YoggSaronWalk.h"
 
 namespace UldYoggSaron
 {
 Player* YoggSaronBrainLinkPartner(Player* bot);
-Player* YoggSaronBrainLinkTarget(PlayerbotAI* botAI);
-
 void PruneYoggSaronBrainLinks(YoggSaronEncounterState& state);
+
+bool BrainLinkTooFar(Player* bot);
+bool CloseBrainLink(YoggSaronWalker& legs, Player* bot);
 }
 
 #endif

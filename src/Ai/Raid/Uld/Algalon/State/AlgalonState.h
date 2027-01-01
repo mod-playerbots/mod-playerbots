@@ -7,29 +7,27 @@
 #ifndef PLAYERBOTS_ULDALGALONSTATE_H
 #define PLAYERBOTS_ULDALGALONSTATE_H
 
-#include <string>
+#include "AlgalonCommon.h"
+#include "ObjectGuid.h"
+#include "Position.h"
+#include "RaidPredictiveHealing.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
-
-#include "AlgalonCommon.h"
-#include "ObjectGuid.h"
-#include "Position.h"
 
 class Player;
 class PlayerbotAI;
 
 namespace UldAlgalon
 {
-// algalon.phase writes these numbers and algalon.py's PHASE_NAMES maps them back, renumber both together.
-enum class AlgalonPhase : uint32
+enum class AlgalonPhase : uint8
 {
-    Idle = 0,
-    Intro = 1,
-    One = 2,
-    Two = 3,
-    Won = 4,
+    Idle,
+    Intro,
+    One,
+    Two,
+    Won,
 };
 
 enum class AlgalonKiteStage : uint8
@@ -47,6 +45,13 @@ struct AlgalonKite
     Position spot;
     bool hasSpot = false;
     ObjectGuid looseTarget;
+};
+
+struct AlgalonDodgeGoal
+{
+    Position spot;
+    float markerClearance = 0.0f;
+    float pathClearance = 0.0f;
 };
 
 struct AlgalonScanUnit
@@ -98,7 +103,7 @@ struct AlgalonEncounterState
 
     ObjectGuid boss;
     bool engaged = false;
-    bool engagedSeen = false;
+    uint32 engagedMs = 0;
     bool meleeReleased = false;
     uint32 introEndMs = 0;
     ObjectGuid firstHolder;
@@ -124,8 +129,9 @@ struct AlgalonEncounterState
     uint32 coverClaimMs = 0;
     std::unordered_map<ObjectGuid, ObjectGuid> personalStars;
     std::unordered_map<ObjectGuid, ObjectGuid> personalBlocks;
-    std::unordered_map<ObjectGuid, ObjectGuid> personalBreaks;
     std::unordered_set<ObjectGuid> nitroRunners;
+    std::unordered_set<ObjectGuid> fallen;
+    std::unordered_set<ObjectGuid> revived;
     std::unordered_set<ObjectGuid> underStars;
     uint32 underFromMs = 0;
     uint32 underToMs = 0;
@@ -170,12 +176,15 @@ struct AlgalonEncounterState
     bool focusByPair = false;
     bool focusByLeftover = false;
     std::unordered_map<ObjectGuid, AlgalonKite> kites;
+    std::unordered_map<ObjectGuid, AlgalonDodgeGoal> dodgeGoals;
     std::unordered_set<ObjectGuid> kiteRefusedHoles;
     std::unordered_map<ObjectGuid, std::vector<uint32>> petSplashHeld;
     bool wormHolesSeen = false;
 
     uint32 lastStarDeathMs = 0;
     uint32 lastTickMs = 0;
+
+    PredictiveHealing::Prediction prediction;
 };
 
 struct AlgalonTankCut;
@@ -183,6 +192,27 @@ struct AlgalonExplosionCover;
 struct AlgalonPersonalPick;
 
 AlgalonEncounterState const* FindState(Player* bot);
+AlgalonEncounterState const* EngagedState(Player* bot);
+
+template <class Gone>
+void DropFrom(GuidUnorderedSet& guids, Gone const& gone)
+{
+    std::vector<ObjectGuid> leaving;
+    for (ObjectGuid const& guid : guids)
+        if (gone(guid))
+            leaving.push_back(guid);
+
+    for (ObjectGuid const& guid : leaving)
+        guids.erase(guid);
+}
+
+template <ObjectGuid AlgalonEncounterState::* Job>
+bool HasJob(Player* bot)
+{
+    AlgalonEncounterState const* state = EngagedState(bot);
+    return state && (state->*Job) == bot->GetGUID();
+}
+
 void AlgalonTickEncounterState(PlayerbotAI* botAI);
 void AlgalonResetEncounterState(PlayerbotAI* botAI);
 
@@ -194,7 +224,11 @@ void LatchAlgalonShelter(Player* bot);
 void StartAlgalonKite(Player* bot, ObjectGuid const& hole, AlgalonKite const& kite);
 void NoteAlgalonKite(Player* bot, AlgalonKite const& kite);
 void DropAlgalonKite(Player* bot);
+void KeepAlgalonDodge(Player* bot, AlgalonDodgeGoal const& goal);
+void DropAlgalonDodge(Player* bot);
 void RefuseAlgalonKiteHole(Player* bot, ObjectGuid const& hole);
+void AlgalonNoteHealAhead(Player* healer, PredictiveHealing::HealAhead const& plan);
+void AlgalonNoteSpikeHeal(Player* healer);
 }
 
 #endif

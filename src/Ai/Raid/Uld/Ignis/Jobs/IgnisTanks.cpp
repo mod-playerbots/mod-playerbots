@@ -5,81 +5,67 @@
  */
 
 #include "IgnisTanks.h"
-
-#include <cmath>
-
-#include "IgnisState.h"
+#include "Creature.h"
 #include "Map.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "Unit.h"
 
 namespace UldIgnis
 {
-void UpdateIgnisTankArc(IgnisTankArcState& state, Unit* boss)
+namespace
 {
-    bool const scorchUp = IsIgnisScorchWindow(boss);
-    if (scorchUp && !state.scorchUp)
-        state.slot = (state.slot + 1) % ULDUAR_IGNIS_TANK_ARC_SLOTS;
+bool IsScorching(Unit* boss) { return HasEither(boss, SPELL_IGNIS_SCORCH, SPELL_IGNIS_SCORCH_25); }
 
-    state.scorchUp = scorchUp;
+Position MainTankSpot(Player* bot)
+{
+    IgnisState const* state = StateOf(bot);
+    int const slot = state ? state->arc.slot : 0;
+    float const anchorZ = ULDUAR_IGNIS_BOSS_ANCHOR.GetPositionZ();
+    Position spot = OnFloor(bot,
+                            Ahead({ULDUAR_IGNIS_BOSS_ANCHOR.GetPositionX(), ULDUAR_IGNIS_BOSS_ANCHOR.GetPositionY()},
+                                  ULDUAR_IGNIS_TANK_BEARING + (slot - 1) * ULDUAR_IGNIS_TANK_ARC_STEP,
+                                  ULDUAR_IGNIS_TANK_RADIUS),
+                            anchorZ, anchorZ);
+    bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                                                   spot.m_positionX, spot.m_positionY, spot.m_positionZ, false);
+    return spot;
 }
 
-Position GetIgnisMainTankPosition(Player* bot)
+Position LegTo(Player* bot, Unit* boss, Position const& spot)
 {
-    IgnisState const* state = IgnisStateOf(bot);
-    uint8 const slot = state ? state->arc.slot : 0;
-
-    float const angle = Position::NormalizeOrientation(
-        ULDUAR_IGNIS_TANK_BEARING + (static_cast<float>(slot) - 1.0f) * ULDUAR_IGNIS_TANK_ARC_STEP);
-
-    float x = ULDUAR_IGNIS_BOSS_ANCHOR.GetPositionX() + std::cos(angle) * ULDUAR_IGNIS_TANK_RADIUS;
-    float y = ULDUAR_IGNIS_BOSS_ANCHOR.GetPositionY() + std::sin(angle) * ULDUAR_IGNIS_TANK_RADIUS;
-
-    float z = bot->GetMapWaterOrGroundLevel(x, y, ULDUAR_IGNIS_BOSS_ANCHOR.GetPositionZ());
-    if (z <= INVALID_HEIGHT)
-        z = ULDUAR_IGNIS_BOSS_ANCHOR.GetPositionZ();
-
-    bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                   bot->GetPositionZ(), x, y, z, false);
-
-    return Position(x, y, z);
-}
-
-Position GetIgnisMainTankLeg(Player* bot, Unit* boss, Position const& spot)
-{
-    float const distance = bot->GetExactDist2d(&spot);
-    if (distance <= ULDUAR_IGNIS_TANK_DRAG_LEG || boss->GetExactDist(&spot) < bot->GetMeleeRange(boss))
+    if (bot->GetExactDist2d(&spot) <= ULDUAR_IGNIS_TANK_DRAG_LEG ||
+        boss->GetExactDist(&spot) < bot->GetMeleeRange(boss))
         return spot;
 
-    float const ratio = ULDUAR_IGNIS_TANK_DRAG_LEG / distance;
-    float const x = bot->GetPositionX() + (spot.GetPositionX() - bot->GetPositionX()) * ratio;
-    float const y = bot->GetPositionY() + (spot.GetPositionY() - bot->GetPositionY()) * ratio;
-
-    float z = bot->GetMapWaterOrGroundLevel(x, y, bot->GetPositionZ());
-    if (z <= INVALID_HEIGHT)
-        z = spot.GetPositionZ();
-
-    return Position(x, y, z);
+    float const bearing = Bearing(At(bot), {spot.GetPositionX(), spot.GetPositionY()});
+    return OnFloor(bot, Ahead(At(bot), bearing, ULDUAR_IGNIS_TANK_DRAG_LEG), bot->GetPositionZ(), spot.GetPositionZ());
+}
 }
 
-bool IsIgnisScorchWindow(Unit const* boss)
+void StepArc(IgnisArc& arc, Unit* boss)
 {
-    return boss && (boss->HasAura(SPELL_IGNIS_SCORCH) || boss->HasAura(SPELL_IGNIS_SCORCH_25));
+    bool const scorchUp = IsScorching(boss);
+    if (scorchUp && !arc.scorchUp)
+        arc.slot = (arc.slot + 1) % ULDUAR_IGNIS_TANK_ARC_SLOTS;
+
+    arc.scorchUp = scorchUp;
 }
 
-bool IsIgnisMainTankMoveDue(PlayerbotAI* botAI, Player* bot)
+bool MainTankOffSpot(Player* bot)
 {
-    if (!PlayerbotAI::IsMainTank(bot))
+    if (!PlayerbotAI::IsMainTank(bot) || !Engaged(bot) || ViewOf(bot).boss->GetVictim() != bot)
         return false;
 
-    Unit* boss = GetEngagedIgnis(botAI);
-    if (!boss || boss->GetVictim() != bot)
-        return false;
-
-    Position const spot = GetIgnisMainTankPosition(bot);
-
+    Position const spot = MainTankSpot(bot);
     return bot->GetExactDist2d(&spot) > ULDUAR_IGNIS_TANK_SPOT_TOLERANCE;
+}
+
+bool DragToSpot(RaidWalkAction& act, Player* bot)
+{
+    Unit* boss = ViewOf(bot).boss;
+    if (!MainTankOffSpot(bot) || (!bot->IsWithinMeleeRange(boss) && !IsScorching(boss)))
+        return false;
+
+    Position const leg = LegTo(bot, boss, MainTankSpot(bot));
+    return act.MoveTo(bot->GetMapId(), leg.GetPositionX(), leg.GetPositionY(), leg.GetPositionZ(), false, false, false,
+                      true, MovementPriority::MOVEMENT_COMBAT);
 }
 }

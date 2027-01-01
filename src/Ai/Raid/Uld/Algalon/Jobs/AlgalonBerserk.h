@@ -9,12 +9,6 @@
 
 #include "AlgalonState.h"
 
-class Creature;
-class Group;
-class Player;
-class PlayerbotAI;
-class Unit;
-
 namespace UldAlgalon
 {
 struct AlgalonBerserkTurn
@@ -26,15 +20,15 @@ struct AlgalonBerserkTurn
     bool shielded = false;
     bool waitsForPunch = false;
 
-    bool ShieldDue() const;
-    bool StandsBy() const;
-    bool TauntDue() const;
+    bool ShieldDue() const { return paladin && !shielded; }
+    bool StandsBy() const { return paladin && shielded && untilMs <= ULDUAR_ALGALON_BERSERK_STAND_BY_MS; }
+    bool TauntDue() const { return paladin && untilMs <= ULDUAR_ALGALON_BERSERK_TAUNT_LEAD_MS && !waitsForPunch; }
 };
 
 void TrackBerserk(Group* group, Creature* boss, AlgalonEncounterState& state, uint32 now);
 
-AlgalonBerserkTurn GetAlgalonBerserkTurn(Player* bot);
 bool IsAlgalonBerserkHoldDue(Player* bot);
+bool HoldThroughBerserk(Player* bot);
 bool AlgalonTauntsHeld(Player* bot);
 bool AlgalonKeepsFromWrath(Player* bot);
 bool AlgalonKeepsFromForbearance(Player* bot);

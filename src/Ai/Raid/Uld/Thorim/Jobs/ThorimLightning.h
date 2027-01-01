@@ -7,26 +7,23 @@
 #ifndef PLAYERBOTS_ULDTHORIMLIGHTNING_H
 #define PLAYERBOTS_ULDTHORIMLIGHTNING_H
 
-#include "Position.h"
-#include "RaidDefensive.h"
-#include "ThorimState.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include "ThorimCommon.h"
 
 namespace UldThorim
 {
-Unit* ThorimChargedThunderOrb(PlayerbotAI* botAI, uint32 markerSpell);
-void ScanThorimOrb(ThorimEncounterState& state, Player* bot, uint32 markerSpell);
-bool GetThorimLightningChargeHit(PlayerbotAI* botAI, RaidPredictedHit& hit);
-
+struct ThorimEncounterState;
+Unit* ThorimLitOrb(Player* bot);
+Unit* ThorimChargedOrb(Player* bot);
+void ScanThorimLitOrb(ThorimEncounterState& state, Player* bot);
+void ScanThorimChargedOrb(ThorimEncounterState& state, Player* bot);
 float ThorimConeReach(Player* bot, uint32 setOffMs);
 bool ThorimWalkBeatsCone(Player* bot, Position const& spot, uint32 setOffMs);
-bool ThorimNoteChainLightning(ThorimEncounterState& state, Unit* boss);
+void ThorimNoteChainLightning(ThorimEncounterState& state, Unit* boss);
 bool ThorimChainWaitDue(ThorimEncounterState const& state, Unit* boss);
 uint32 ThorimChainWaitSetOff(ThorimEncounterState const& state, Unit* boss);
 bool ThorimChainLightningLandsWithin(ThorimEncounterState const& state, Unit* boss, uint32 withinMs);
+RaidPersonalPick ThorimPersonalDefensive(Player* bot);
+bool CastThorimPersonalDefensive(Player* bot);
 }
 
 #endif

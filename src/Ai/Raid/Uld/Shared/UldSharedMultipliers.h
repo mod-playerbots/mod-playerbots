@@ -16,6 +16,9 @@ class UldThreatRedirectMultiplier : public Multiplier
 public:
     UldThreatRedirectMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "uld threat redirect") {}
     float GetValue(Action* action) override;
+
+private:
+    RaidActionCache<bool> _redirects;
 };
 
 class UlduarBurstWindowMultiplier : public Multiplier
@@ -41,10 +44,10 @@ private:
 
     static constexpr float FREYA_LUST_FALLBACK_PCT = 25.0f;
 
-    uint32 cachedAtMs = 0;
-    BurstWindow cachedValue;
+    uint32 _cachedAtMs = 0;
+    BurstWindow _cachedValue;
 
-    uint32 mimironPhase4LiveMs = 0;
+    uint32 _mimironPhase4LiveMs = 0;
 
     RaidActionCache<ActionFacts> _actionFacts;
 };

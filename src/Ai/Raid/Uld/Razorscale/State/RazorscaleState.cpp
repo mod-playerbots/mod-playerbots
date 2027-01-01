@@ -5,32 +5,36 @@
  */
 
 #include "RazorscaleState.h"
-
 #include "Player.h"
-#include "PlayerbotAI.h"
+#include "Playerbots.h"
 #include "RazorscaleStateWrite.h"
 #include "UldData.h"
 #include "UldEncounterGate.h"
 
 namespace UldRazorscale
 {
-RaidInstanceState<RazorscaleInstanceState> razorscaleStates;
-
-RazorscaleInstanceState const* RazorscaleStateOf(PlayerbotAI* botAI)
+namespace
 {
-    Player* bot = botAI->GetBot();
-    if (bot->GetMapId() != ULDUAR_MAP_ID || !BossStateGateLive(botAI, ULD_BOSS_RAZORSCALE))
-        return nullptr;
-
-    return razorscaleStates.Find(bot->GetInstanceId());
+constexpr std::time_t MAIN_TANK_PICK_COOLDOWN = 10;
 }
 
-void NoteRazorscaleRoleSwap(Player* bot)
-{
-    ObjectGuid botGuid = bot->GetGUID();
-    if (!botGuid)
-        return;
+RaidInstanceState<RazorscaleState> razorscaleStates;
 
-    razorscaleStates.For(bot->GetInstanceId()).lastRoleSwapTime[botGuid] = std::time(nullptr);
+bool MayPickMainTank(Player* bot)
+{
+    if (bot->GetMapId() != ULDUAR_MAP_ID || !BossStateGateLive(GET_PLAYERBOT_AI(bot), ULD_BOSS_RAZORSCALE))
+        return true;
+
+    RazorscaleState const* state = razorscaleStates.Find(bot->GetInstanceId());
+    if (!state)
+        return true;
+
+    auto const last = state->lastPick.find(bot->GetGUID());
+    return last == state->lastPick.end() || std::time(nullptr) - last->second >= MAIN_TANK_PICK_COOLDOWN;
+}
+
+void NoteMainTankPick(Player* bot)
+{
+    razorscaleStates.For(bot->GetInstanceId()).lastPick[bot->GetGUID()] = std::time(nullptr);
 }
 }

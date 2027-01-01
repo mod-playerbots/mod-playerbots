@@ -11,14 +11,32 @@
 
 namespace UldKologarn
 {
-uint8 GetKologarnCrunchArmorStacks(Unit const* unit);
+class KologarnCloseInAction : public AttackAction
+{
+public:
+    using Due = bool (*)(Player*);
 
-Unit* GetKologarnOffTankTarget(PlayerbotAI* botAI, Player* bot);
+    KologarnCloseInAction(PlayerbotAI* botAI, std::string const& name, Due due) : AttackAction(botAI, name), _due(due)
+    {
+    }
+    bool Execute(Event event) override;
 
-bool IsKologarnBodyTankDue(PlayerbotAI* botAI, Player* bot);
-bool IsKologarnOffTankDue(PlayerbotAI* botAI, Player* bot);
-bool IsKologarnSmashSwapDue(PlayerbotAI* botAI, Player* bot);
-bool IsKologarnBodyUncoveredDue(PlayerbotAI* botAI, Player* bot);
+private:
+    Due _due;
+};
+
+inline RowAction CloseIn(KologarnCloseInAction::Due due) { return MakeRow<KologarnCloseInAction>(due); }
+
+bool BodyTankDue(Player* bot);
+bool BodyUncovered(Player* bot);
+
+Unit* OffTankPick(Player* bot);
+Unit* RubbleToHold(Player* bot);
+bool HoldRubble(RaidTankAction& act, Player* bot);
+bool WaitsForLooseRubble(Player* bot);
+
+bool SmashSwapDue(Player* bot);
+bool SwapOntoBody(RaidTankAction& act, Player* bot);
 }
 
 #endif

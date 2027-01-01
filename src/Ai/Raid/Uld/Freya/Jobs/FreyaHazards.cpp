@@ -5,277 +5,220 @@
  */
 
 #include "FreyaHazards.h"
-
-#include "FreyaLashers.h"
 #include "GameObject.h"
-#include "Map.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "Spell.h"
-#include "SpellInfo.h"
-#include "Unit.h"
-
+#include "Timer.h"
+#include <algorithm>
 #include <cmath>
-#include <functional>
-#include <list>
-#include <vector>
-
-using namespace EncounterHelpers;
 
 namespace UldFreya
 {
-std::vector<Position> GetFreyaNatureBombPositions(Player* bot, float searchRadius)
+namespace
 {
-    std::list<GameObject*> bombs;
-    bot->GetGameObjectListWithEntryInGrid(bombs, GOBJECT_NATURE_BOMB, searchRadius);
-
-    std::vector<Position> positions;
-    positions.reserve(bombs.size());
-    for (GameObject* bomb : bombs)
-    {
-        if (bomb)
-            positions.push_back(bomb->GetPosition());
-    }
-
-    return positions;
+constexpr uint32 WALK_RETRY_MS = 1000;
+constexpr float SWEEP_STEP = 2.0f;
+constexpr float SWEEP_ANGLE_STEP = static_cast<float>(M_PI) / 8.0f;
 }
 
-bool FreyaWalkCrossesNatureBomb(Position const& from, Position const& to, std::vector<Position> const& bombs,
-                                float clearance)
+Hazards Join(Hazards hazards, Hazards const& more)
 {
-    for (Position const& bomb : bombs)
-        if (bomb.GetExactDist2d(from.GetPositionX(), from.GetPositionY()) >= clearance &&
-            SegmentCrossesCircle(from, to, HazardCircle(bomb, clearance)))
-            return true;
-
-    return false;
+    hazards.insert(hazards.end(), more.begin(), more.end());
+    return hazards;
 }
 
-std::vector<Position> GetFreyaSunBeamPositions(PlayerbotAI* botAI, float searchRadius)
+Hazards Bombs(Player* bot, float range, float keep, WorldObject const* from)
 {
-    Player* bot = botAI->GetBot();
+    Hazards bombs;
+    for (GameObject* bomb : NatureBombs(bot))
+        if ((from ? from : bot)->IsWithinDist(bomb, range, false))
+            bombs.emplace_back(bomb->GetPosition(), keep);
 
-    std::vector<Position> beams;
-    for (ObjectGuid const& guid : GetFreyaScan(botAI).Stalkers())
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
+    return bombs;
+}
 
-        if (unit->GetEntry() != NPC_FREYA_SUN_BEAM && unit->GetEntry() != NPC_FREYA_UNSTABLE_SUN_BEAM)
-            continue;
-
-        if (bot->GetExactDist2d(unit) < searchRadius)
-            beams.push_back(unit->GetPosition());
-    }
+Hazards Beams(Player* bot, float range, float keep)
+{
+    Hazards beams;
+    for (Creature* beam : SunBeams(bot))
+        if (bot->GetExactDist2d(beam) < range)
+            beams.emplace_back(beam->GetPosition(), keep);
 
     return beams;
 }
 
-std::vector<EncounterHelpers::HazardCircle> BuildFreyaEscapeHazards(std::vector<Position> const& bombs,
-                                                                    std::vector<Position> const& beams,
-                                                                    std::vector<Position> const& lashers)
+Hazards Pools(Player* bot, float range) { return Join(Bombs(bot, range), Beams(bot, range)); }
+
+Hazards LowLashers(Player* bot, float range, float keep, bool spareChaser)
 {
-    std::vector<EncounterHelpers::HazardCircle> hazards;
-    hazards.reserve(bombs.size() + beams.size() + lashers.size());
-    for (Position const& bomb : bombs)
-        hazards.emplace_back(bomb, ULDUAR_FREYA_NATURE_BOMB_CLEAR_RADIUS);
+    Hazards low;
+    for (Unit* lasher : Lashers(bot))
+        if (lasher->GetHealthPct() < ULDUAR_FREYA_LASHER_BAIL_PCT && bot->GetExactDist2d(lasher) <= range &&
+            !(spareChaser && ChasedByLow(bot, lasher)))
+            low.emplace_back(lasher->GetPosition(), keep);
 
-    for (Position const& beam : beams)
-        hazards.emplace_back(beam, ULDUAR_FREYA_SUN_BEAM_CLEARANCE);
-
-    for (Position const& lasher : lashers)
-        hazards.emplace_back(lasher, ULDUAR_FREYA_DETONATE_RADIUS);
-
-    return hazards;
+    return low;
 }
 
-std::vector<Position> GetFreyaEscapeLasherPositions(PlayerbotAI* botAI, float searchRadius)
+Hazards EscapeLashers(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-
-    if (PlayerbotAI::IsTank(bot))
-        return {};
-
-    FreyaWaveState state;
-    GatherFreyaWaveState(botAI, state);
-
-    return GetFreyaLowLasherPositions(botAI, state, ULDUAR_FREYA_LASHER_BAIL_PCT, searchRadius,
-                                      PlayerbotAI::IsMelee(bot));
+    FreyaView const& view = ViewOf(bot);
+    return view.tank ? Hazards()
+                     : LowLashers(bot, ULDUAR_FREYA_HAZARD_SEARCH_RADIUS, ULDUAR_FREYA_DETONATE_RADIUS, view.melee);
 }
 
-std::vector<EncounterHelpers::HazardCircle> GetFreyaEscapeHazards(PlayerbotAI* botAI, float searchRadius)
+Hazards EscapeHazards(Player* bot)
 {
-    return BuildFreyaEscapeHazards(GetFreyaNatureBombPositions(botAI->GetBot(), searchRadius),
-                                   GetFreyaSunBeamPositions(botAI, searchRadius),
-                                   GetFreyaEscapeLasherPositions(botAI, searchRadius));
+    return Join(Pools(bot, ULDUAR_FREYA_HAZARD_SEARCH_RADIUS), EscapeLashers(bot));
 }
 
-Position FindFreyaStaticFloorSpot(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius,
-                                  Position const* preferNear, std::function<bool(float, float)> const& accept)
+bool BombWithin(Player* bot, WorldObject const* from, float range)
 {
-    auto const clearOf = [&hazards](float x, float y)
+    return std::ranges::any_of(NatureBombs(bot),
+                               [&](GameObject* bomb) { return from->IsWithinDistInMap(bomb, range); });
+}
+
+bool ChasedByLow(Player* bot, Unit* lasher)
+{
+    return lasher->GetHealthPct() < ULDUAR_FREYA_LASHER_BAIL_PCT && lasher->GetVictim() == bot &&
+           !lasher->HasUnitState(UNIT_STATE_NOT_MOVE);
+}
+
+bool Clear(Position const& spot, Hazards const& hazards)
+{
+    return std::ranges::none_of(hazards, [&](HazardCircle const& hazard)
+                                { return hazard.first.GetExactDist2d(spot) < hazard.second; });
+}
+
+bool WalkCrosses(Position const& from, Position const& to, Hazards const& hazards)
+{
+    return std::ranges::any_of(hazards,
+                               [&](HazardCircle const& hazard)
+                               {
+                                   return hazard.first.GetExactDist2d(from) >= hazard.second &&
+                                          EncounterHelpers::SegmentCrossesCircle(from, to, hazard);
+                               });
+}
+
+bool WalkKeepsOff(Position const& from, Position const& to, Hazards const& hazards)
+{
+    return std::ranges::none_of(hazards,
+                                [&](HazardCircle const& hazard)
+                                {
+                                    float const start = hazard.first.GetExactDist2d(from);
+                                    float const keep = start < hazard.second
+                                                           ? std::max(0.0f, start - CONTACT_DISTANCE)
+                                                           : hazard.second;
+                                    return EncounterHelpers::SegmentCrossesCircle(from, to, {hazard.first, keep});
+                                });
+}
+
+bool WalkBombed(Player* bot, Position const& to, Hazards const& bombs)
+{
+    return !Clear(to, bombs) || WalkCrosses(*bot, to, bombs);
+}
+
+bool WalkBombed(Player* bot, Position const& to)
+{
+    return WalkBombed(bot, to,
+                      Bombs(bot, bot->GetExactDist2d(to) + ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS,
+                            ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS));
+}
+
+void FreyaSweep::Or(Hazards const& hazards, Position const* toward, Accept const& accept)
+{
+    if (spot == Position())
+        spot = EncounterHelpers::FindNearestPositionClearOfHazards(_bot, hazards, _reach, SWEEP_STEP, SWEEP_ANGLE_STEP,
+                                                                   toward, accept, &_cache);
+}
+
+void FreyaSweep::OrStaticFloor(Hazards const& hazards, Position const* toward, Accept const& accept)
+{
+    for (float distance = SWEEP_STEP; spot == Position() && distance <= _reach; distance += SWEEP_STEP)
     {
-        for (HazardCircle const& hazard : hazards)
-            if (hazard.first.GetExactDist2d(x, y) < hazard.second)
-                return false;
-
-        return true;
-    };
-
-    for (float distance = ULDUAR_FREYA_SWEEP_STEP; distance <= maxRadius; distance += ULDUAR_FREYA_SWEEP_STEP)
-    {
-        Position best;
-        float bestScore = 0.0f;
-        bool found = false;
-
-        for (float angle = 0.0f; angle < 2.0f * static_cast<float>(M_PI); angle += ULDUAR_FREYA_SWEEP_ANGLE_STEP)
+        for (float angle = 0.0f; angle < 2.0f * static_cast<float>(M_PI); angle += SWEEP_ANGLE_STEP)
         {
-            float const x = bot->GetPositionX() + distance * std::cos(angle);
-            float const y = bot->GetPositionY() + distance * std::sin(angle);
-            if (!clearOf(x, y))
+            Position const raw(_bot->GetPositionX() + distance * std::cos(angle),
+                               _bot->GetPositionY() + distance * std::sin(angle), _bot->GetPositionZ());
+            if (!Clear(raw, hazards))
                 continue;
 
-            Position const floor = ValidateStaticFloorPoint(bot, Position(x, y, bot->GetPositionZ(), 0.0f));
-            if (!clearOf(floor.GetPositionX(), floor.GetPositionY()) ||
-                (accept && !accept(floor.GetPositionX(), floor.GetPositionY())))
+            Position const floor = EncounterHelpers::ValidateStaticFloorPoint(_bot, raw);
+            if (!Clear(floor, hazards) || (accept && !accept(floor.GetPositionX(), floor.GetPositionY())))
                 continue;
 
-            if (!preferNear)
-                return floor;
+            if (spot == Position() || toward->GetExactDist2d(floor) < toward->GetExactDist2d(spot))
+                spot = floor;
 
-            float const score = preferNear->GetExactDist2d(floor.GetPositionX(), floor.GetPositionY());
-            if (!found || score < bestScore)
-            {
-                best = floor;
-                bestScore = score;
-                found = true;
-            }
+            if (!toward)
+                return;
         }
-
-        if (found)
-            return best;
     }
-
-    return Position();
 }
 
-Unit* GetFreyaSunbeamTarget(Unit* boss)
+bool Drop(FreyaHop& hop)
 {
-    if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
-        return nullptr;
-
-    Spell* spell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    if (!spell)
-        return nullptr;
-
-    if (spell->m_spellInfo->Id != SPELL_FREYA_SUNBEAM_10 && spell->m_spellInfo->Id != SPELL_FREYA_SUNBEAM_25)
-        return nullptr;
-
-    return spell->m_targets.GetUnitTarget();
-}
-
-Position const* GetFreyaBeamEscapeBias(PlayerbotAI* botAI)
-{
-    Unit* freya = GetFreyaScan(botAI).Boss();
-    return freya && freya->IsAlive() ? freya : nullptr;
-}
-
-Position StepOffNatureBombs(Player* bot, std::vector<Position> const& bombs)
-{
-    float sumX = 0.0f;
-    float sumY = 0.0f;
-    uint32 covering = 0;
-    for (Position const& bomb : bombs)
-    {
-        if (bomb.GetExactDist2d(bot->GetPositionX(), bot->GetPositionY()) >= ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS)
-            continue;
-
-        sumX += bomb.GetPositionX();
-        sumY += bomb.GetPositionY();
-        ++covering;
-    }
-
-    if (!covering)
-        return Position();
-
-    float const centreX = sumX / covering;
-    float const centreY = sumY / covering;
-
-    float const bearing = bot->GetExactDist2d(centreX, centreY) > CONTACT_DISTANCE
-                              ? std::atan2(bot->GetPositionY() - centreY, bot->GetPositionX() - centreX)
-                              : bot->GetOrientation();
-
-    float x = bot->GetPositionX() + std::cos(bearing) * ULDUAR_FREYA_NATURE_BOMB_CLEAR_RADIUS;
-    float y = bot->GetPositionY() + std::sin(bearing) * ULDUAR_FREYA_NATURE_BOMB_CLEAR_RADIUS;
-    float z = bot->GetPositionZ();
-    if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                        bot->GetPositionZ(), x, y, z))
-        return Position();
-
-    return Position(x, y, z, 0.0f);
-}
-
-bool IsFreyaNearNatureBombDue(PlayerbotAI* botAI, Player* bot)
-{
-    Unit* boss = GetFreyaScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
-        return false;
-
-    if (PlayerbotAI::IsTank(bot))
-        return false;
-
-    return bot->FindNearestGameObject(GOBJECT_NATURE_BOMB, ULDUAR_FREYA_HAZARD_SEARCH_RADIUS) != nullptr;
-}
-
-bool IsFreyaTankNatureBombDue(PlayerbotAI* botAI, Player* bot)
-{
-    Unit* boss = GetFreyaScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
-        return false;
-
-    if (!PlayerbotAI::IsMainTank(bot))
-        return false;
-
-    if (bot->FindNearestGameObject(GOBJECT_NATURE_BOMB, ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS))
-        return true;
-
-    return boss->GetVictim() == bot &&
-           boss->FindNearestGameObject(GOBJECT_NATURE_BOMB, ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS) != nullptr;
-}
-
-bool IsFreyaUnstableSunBeamDue(PlayerbotAI* botAI, Player* bot)
-{
-    for (ObjectGuid const& guid : GetFreyaScan(botAI).Stalkers())
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (unit->GetEntry() != NPC_FREYA_SUN_BEAM && unit->GetEntry() != NPC_FREYA_UNSTABLE_SUN_BEAM)
-            continue;
-
-        if (bot->GetExactDist2d(unit) < ULDUAR_FREYA_UNSTABLE_SUN_BEAM_RADIUS)
-            return true;
-    }
-
+    hop.sinceMs = 0;
     return false;
 }
 
-bool IsFreyaSunbeamStepDue(PlayerbotAI* botAI, Player* bot)
+bool Latched(FreyaHop const& hop, uint32 latchMs)
 {
-    Unit* boss = GetFreyaScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
+    return hop.sinceMs && GetMSTimeDiffToNow(hop.sinceMs) < latchMs;
+}
+
+bool Hopping(Player* bot, FreyaHop const& hop, uint32 latchMs)
+{
+    return Latched(hop, latchMs) && !bot->IsMovementPreventedByCasting() &&
+           bot->GetExactDist2d(hop.spot) > CONTACT_DISTANCE;
+}
+
+bool Booked(RaidWalkAction& walk, FreyaHop const& hop)
+{
+    return hop.spot.GetExactDist2d(walk.Booked().lastMoveShort) <= CONTACT_DISTANCE;
+}
+
+bool FinishHop(RaidWalkAction& walk, Player* bot, FreyaHop const& hop)
+{
+    return bot->isMoving() && Booked(walk, hop) && !Clear(hop.spot, EscapeHazards(bot)) && walk.LetGo();
+}
+
+bool StepTo(RaidWalkAction& walk, Player* bot, FreyaHop& hop, Position const& spot, MovementPriority priority)
+{
+    if (!walk.MoveTo(bot->GetMapId(), spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ(), false, false,
+                     false, true, priority, priority == MovementPriority::MOVEMENT_FORCED))
         return false;
 
-    if (PlayerbotAI::IsTank(bot) || !(PlayerbotAI::IsRangedDps(bot) || PlayerbotAI::IsHeal(bot)))
+    hop.spot = spot;
+    hop.sinceMs = getMSTime();
+    return true;
+}
+
+bool HopTo(RaidWalkAction& walk, Player* bot, FreyaHop& hop, Position const& spot, MovementPriority priority)
+{
+    Drop(hop);
+    if (spot == Position())
         return false;
 
-    Unit* target = GetFreyaSunbeamTarget(boss);
-    if (!target || target == bot)
-        return false;
+    if (priority == MovementPriority::MOVEMENT_FORCED && bot->IsMovementPreventedByCasting())
+        bot->InterruptNonMeleeSpells(true);
 
-    return bot->GetExactDist2d(target) <= ULDUAR_FREYA_SUNBEAM_AVOID_RADIUS;
+    hop.origin = bot->GetPosition();
+    return StepTo(walk, bot, hop, spot, priority);
+}
+
+bool WalkOn(RaidWalkAction& walk, Player* bot, FreyaHop& hop, bool usable, std::function<Position()> const& find)
+{
+    if (usable && Hopping(bot, hop))
+        return true;
+
+    Drop(hop);
+    if (hop.retryMs && GetMSTimeDiffToNow(hop.retryMs) < WALK_RETRY_MS)
+        return walk.LetGo();
+
+    Position const spot = find();
+    if (spot != Position())
+        return HopTo(walk, bot, hop, spot, MovementPriority::MOVEMENT_COMBAT);
+
+    hop.retryMs = getMSTime();
+    return walk.LetGo();
 }
 }

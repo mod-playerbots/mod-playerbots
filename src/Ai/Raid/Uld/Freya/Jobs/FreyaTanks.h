@@ -11,17 +11,15 @@
 
 namespace UldFreya
 {
-Unit* GetFreyaTankTarget(PlayerbotAI* botAI, FreyaWaveState const& state, Unit* currentTarget);
+bool HoldsAdds(Player* bot);
+RowAction HoldAdds();
 
-Player* GetFreyaLooseLasherVictim(Unit* lasher);
+bool WaitsForBoss(Player* bot);
+bool FreyaOffAnchor(Player* bot);
+bool BringFreyaBack(RaidWalkAction& walk, Player* bot);
 
-bool TryFreyaLasherPickup(PlayerbotAI* botAI, FreyaWaveState const& state);
-
-Player* GetFreyaRedirectTank(PlayerbotAI* botAI, Player* bot, Unit*& dumpTarget);
-
-bool IsFreyaTankAddsDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaRedirectThreatDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaTankHoldDue(PlayerbotAI* botAI, Player* bot);
+bool Redirects(Player* bot);
+bool RedirectThreat(Player* bot);
 }
 
 #endif

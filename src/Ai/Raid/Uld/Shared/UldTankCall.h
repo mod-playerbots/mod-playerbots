@@ -8,7 +8,6 @@
 #define PLAYERBOTS_ULDTANKCALL_H
 
 #include "Define.h"
-
 #include <string>
 
 std::string UldTankCallReason(std::string const& textName, std::string const& defaultText, uint32 count = 0);

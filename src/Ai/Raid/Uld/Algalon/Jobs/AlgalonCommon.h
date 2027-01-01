@@ -7,27 +7,31 @@
 #ifndef PLAYERBOTS_ULDALGALONCOMMON_H
 #define PLAYERBOTS_ULDALGALONCOMMON_H
 
+#include "Define.h"
+#include "EncounterHelpers.h"
+#include "Group.h"
+#include "ObjectGuid.h"
+#include "Player.h"
+#include "Position.h"
+#include "RaidFight.h"
+#include "RaidRows.h"
+#include "UldData.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
-#include "Define.h"
-#include "EncounterHelpers.h"
-#include "ObjectGuid.h"
-#include "Position.h"
-#include "UldData.h"
-
 class Creature;
-class Group;
-class Player;
-class PlayerbotAI;
+class LastMovement;
 class Spell;
 class SpellInfo;
-class Unit;
 
 namespace UldAlgalon
 {
+using namespace RaidRows;
+
 struct AlgalonEncounterState;
 struct AlgalonScanUnit;
 
@@ -67,7 +71,13 @@ enum UlduarAlgalonIds
     SPELL_ALGALON_EXPLOSIVE_SHOT_TICK = 53352,
     SPELL_ALGALON_JUDGEMENT_OF_LIGHT = 20185,
     SPELL_ALGALON_JUDGEMENT_OF_WISDOM = 20186,
-    SPELL_ALGALON_MOONKIN_FORM = 24858,
+    SPELL_ALGALON_DRUID_BERSERK = 50334,
+    SPELL_ALGALON_POWER_WORD_FORTITUDE = 1243,
+    SPELL_ALGALON_PRAYER_OF_FORTITUDE = 21562,
+    SPELL_ALGALON_MARK_OF_THE_WILD = 1126,
+    SPELL_ALGALON_GIFT_OF_THE_WILD = 21849,
+    SPELL_ALGALON_BLESSING_OF_KINGS = 20217,
+    SPELL_ALGALON_GREATER_BLESSING_OF_KINGS = 25898,
 };
 
 inline constexpr uint32 ULDUAR_ALGALON_EXPLOSIVE_SHOT_FAMILY_FLAG_1 = 0x80000000;
@@ -76,6 +86,7 @@ inline constexpr float ULDUAR_ALGALON_ROOM_RADIUS = 47.0f;
 inline constexpr float ULDUAR_ALGALON_MELEE_REACH = 11.83f;
 inline constexpr float ULDUAR_ALGALON_ROOM_Z_MIN = 410.0f;
 inline constexpr float ULDUAR_ALGALON_ROOM_Z_MAX = 425.0f;
+inline constexpr float ULDUAR_ALGALON_FLOOR_Z = 417.3211f;
 inline constexpr float ULDUAR_ALGALON_SCAN_RADIUS = 70.0f;
 
 inline constexpr float ULDUAR_ALGALON_SHELTER_RADIUS = 6.0f;
@@ -131,7 +142,7 @@ inline constexpr int32 ULDUAR_ALGALON_PUNCH_HOLD_MS = 2000;
 
 inline constexpr uint32 ULDUAR_ALGALON_FIRST_BIG_BANG_MS = 90000;
 inline constexpr uint32 ULDUAR_ALGALON_BIG_BANG_INTERVAL_MS = 90500;
-inline constexpr uint32 ULDUAR_ALGALON_BIG_BANG_CAST_MS = 8000;
+inline constexpr int32 ULDUAR_ALGALON_BIG_BANG_CAST_MS = 8000;
 inline constexpr uint32 ULDUAR_ALGALON_SHELTER_WINDOW_SECONDS = 30;
 inline constexpr uint32 ULDUAR_ALGALON_KITE_RESERVE_SECONDS = 60;
 inline constexpr uint8 ULDUAR_ALGALON_KITE_RESERVED_HOLES = 2;
@@ -139,6 +150,7 @@ inline constexpr uint32 ULDUAR_ALGALON_COOLDOWN_HOLD_SECONDS = 20;
 inline constexpr uint32 ULDUAR_ALGALON_GATHER_LEAD_SECONDS = 10;
 inline constexpr int32 ULDUAR_ALGALON_HIDE_MARGIN_MS = 2500;
 inline constexpr int32 ULDUAR_ALGALON_HIDE_CAST_SLACK_MS = 250;
+inline constexpr int32 ULDUAR_ALGALON_HIDE_KEEP_MS = 1250;
 inline constexpr float ULDUAR_ALGALON_NITRO_MIN_WALK = 10.0f;
 inline constexpr int32 ULDUAR_ALGALON_SOAK_DEFENSIVE_MS = 3000;
 inline constexpr int32 ULDUAR_ALGALON_SOAK_DISPERSION_MS = 5400;
@@ -189,7 +201,6 @@ inline constexpr int32 ULDUAR_ALGALON_MELEE_FAR_HOLE_MARGIN_MS = 3000;
 inline constexpr float ULDUAR_ALGALON_REBIRTH_REACH = 27.0f;
 inline constexpr float ULDUAR_ALGALON_REBIRTH_STANDOFF = 25.0f;
 inline constexpr uint32 ULDUAR_ALGALON_REBIRTH_CLEAR_SECONDS = 18;
-inline constexpr uint32 ULDUAR_ALGALON_REBIRTH_FORM_RETRY_MS = 6000;
 
 inline constexpr int32 ULDUAR_ALGALON_UNDER_LEAD_MS = 4000;
 inline constexpr int32 ULDUAR_ALGALON_UNDER_TAIL_MS = 600;
@@ -214,10 +225,10 @@ inline constexpr float ULDUAR_ALGALON_UNDER_FINISH_REACH = 31.0f;
 inline constexpr float ULDUAR_ALGALON_UNDER_FINISHER_PCT_PER_SEC = 1.0f;
 inline constexpr float ULDUAR_ALGALON_UNDER_HOLE_REACH = 22.0f;
 
-inline constexpr uint32 ULDUAR_ALGALON_STAR_PACING_GAP_MS = 8000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_PACING_GAP_MS = 8000;
 inline constexpr uint32 ULDUAR_ALGALON_STAR_EXPLOSION_MAX_10 = 16913;
 inline constexpr uint32 ULDUAR_ALGALON_STAR_EXPLOSION_MAX_25 = 21526;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_SERIAL_SECONDS = 16;
+inline constexpr int32 ULDUAR_ALGALON_STAR_SERIAL_SECONDS = 16;
 inline constexpr float ULDUAR_ALGALON_STAR_CLEAR_RADIUS = 7.0f;
 inline constexpr float ULDUAR_ALGALON_STAR_TANK_CLEARANCE = 9.0f;
 inline constexpr float ULDUAR_ALGALON_STAR_BOSS_CLEARANCE = 16.0f;
@@ -232,33 +243,34 @@ inline constexpr uint8 ULDUAR_ALGALON_STAR_TEAM_25 = 3;
 inline constexpr uint8 ULDUAR_ALGALON_STAR_TEAM_EXTRA_25 = 2;
 inline constexpr uint32 ULDUAR_ALGALON_STAR_TEAM_EXTRA_BIG_BANG = 2;
 inline constexpr uint32 ULDUAR_ALGALON_STAR_LEFTOVER_BIG_BANG = 2;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_LEFTOVER_HOLD_MS = 2000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_LEFTOVER_HOLD_MS = 2000;
 inline constexpr float ULDUAR_ALGALON_SPLASH_RADIUS = 15.0f;
 inline constexpr float ULDUAR_ALGALON_SPLASH_PAST_REACH = 11.0f;
 inline constexpr float ULDUAR_ALGALON_GROUND_SPLASH_RADIUS = 25.0f;
+inline constexpr float ULDUAR_ALGALON_BEAR_CLEAVE_RADIUS = 12.0f;
 
 inline constexpr uint32 ULDUAR_ALGALON_STAR_LOG_MS = 4000;
 inline constexpr uint32 ULDUAR_ALGALON_STAR_LOG_STEP_MS = 500;
 inline constexpr uint32 ULDUAR_ALGALON_STAR_LOG_MIN_MS = 2000;
 inline constexpr float ULDUAR_ALGALON_STAR_DRAIN_PCT_PER_SEC = 1.0f;
 inline constexpr float ULDUAR_ALGALON_STAR_DROPPED_PCT_PER_SEC = 5.0f;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_DROP_CARRY_MS = 4000;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_KILL_START_MS = 2000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_DROP_CARRY_MS = 4000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_KILL_START_MS = 2000;
 inline constexpr float ULDUAR_ALGALON_STAR_KILL_SLOW_PCT_PER_SEC = 5.5f;
 inline constexpr float ULDUAR_ALGALON_STAR_KILL_FAST_PCT_PER_SEC = 9.0f;
 inline constexpr float ULDUAR_ALGALON_STAR_KILL_MEASURED_PCT_PER_SEC = 3.5f;
 inline constexpr float ULDUAR_ALGALON_STAR_KILL_PEAK_PCT_PER_SEC = 12.0f;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_DUE_HORIZON_MS = 30000;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_KEEP_GAP_MS = 6000;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_BIG_BANG_LEAD_MS = 1000;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_BIG_BANG_TAIL_MS = 3000;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_VOID_RECOVERY_MS = 16000;
-inline constexpr uint32 ULDUAR_ALGALON_COSMIC_SMASH_IMPACT_MS = 4800;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_IMPACT_LEAD_MS = 4000;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_IMPACT_TAIL_MS = 5000;
-inline constexpr uint32 ULDUAR_ALGALON_STAR_SMASH_RECOVERY_MS = 10000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_DUE_HORIZON_MS = 30000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_KEEP_GAP_MS = 6000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_BIG_BANG_LEAD_MS = 1000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_BIG_BANG_TAIL_MS = 3000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_VOID_RECOVERY_MS = 16000;
+inline constexpr int32 ULDUAR_ALGALON_COSMIC_SMASH_IMPACT_MS = 4800;
+inline constexpr int32 ULDUAR_ALGALON_STAR_IMPACT_LEAD_MS = 4000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_IMPACT_TAIL_MS = 5000;
+inline constexpr int32 ULDUAR_ALGALON_STAR_SMASH_RECOVERY_MS = 10000;
 inline constexpr uint32 ULDUAR_ALGALON_FIRST_SMASH_IMPACT_MS = 30900;
-inline constexpr uint32 ULDUAR_ALGALON_COSMIC_SMASH_INTERVAL_MS = 25500;
+inline constexpr int32 ULDUAR_ALGALON_COSMIC_SMASH_INTERVAL_MS = 25500;
 inline constexpr uint8 ULDUAR_ALGALON_SMASH_FORECAST = 3;
 inline constexpr uint32 ULDUAR_ALGALON_STAR_DYING_MS = 4000;
 
@@ -270,7 +282,7 @@ inline constexpr float ULDUAR_ALGALON_SMASH_DETOUR_RADIUS = 12.0f;
 inline constexpr int32 ULDUAR_ALGALON_SMASH_IN_LEAD_MS = 500;
 inline constexpr float ULDUAR_ALGALON_COSMIC_SMASH_HOLD_RADIUS = 19.0f;
 inline constexpr float ULDUAR_ALGALON_DODGE_SEARCH_RADIUS = 24.0f;
-inline constexpr uint32 ULDUAR_ALGALON_MARKER_LIFETIME_MS = 5500;
+inline constexpr int32 ULDUAR_ALGALON_MARKER_LIFETIME_MS = 5500;
 inline constexpr float ULDUAR_ALGALON_SWEEP_STEP = 2.0f;
 inline constexpr float ULDUAR_ALGALON_SWEEP_ANGLE_STEP = static_cast<float>(M_PI) / 8.0f;
 inline constexpr uint8 ULDUAR_ALGALON_SWEEP_BEARINGS = 16;
@@ -282,6 +294,7 @@ inline constexpr uint8 ULDUAR_ALGALON_RANGED_OUTER_SLOTS = 8;
 inline constexpr uint8 ULDUAR_ALGALON_TOTAL_SLOTS =
     ULDUAR_ALGALON_HEALER_SLOTS + ULDUAR_ALGALON_RANGED_INNER_SLOTS + ULDUAR_ALGALON_RANGED_OUTER_SLOTS;
 inline constexpr float ULDUAR_ALGALON_SLOT_TOLERANCE = 2.0f;
+inline constexpr float ULDUAR_ALGALON_CAST_REACH_INSET = 1.0f;
 inline constexpr float ULDUAR_ALGALON_FORMATION_CLEARANCE = 13.5f;
 inline constexpr float ULDUAR_ALGALON_HOLDER_ON_SPOT_RADIUS = 3.0f;
 inline constexpr float ULDUAR_ALGALON_OFFTANK_STEP = 7.0f;
@@ -313,16 +326,95 @@ extern const Position ULDUAR_ALGALON_OFFTANK_SLOT;
 extern const std::array<Position, ULDUAR_ALGALON_TOTAL_SLOTS> ULDUAR_ALGALON_RING_SLOTS;
 extern const std::array<Position, ULDUAR_ALGALON_MELEE_STAGE_SPOTS> ULDUAR_ALGALON_MELEE_STAGE_SLOTS;
 
-Creature* FindAlgalon(Player* bot);
-Spell* CurrentBigBang(Unit* boss);
-Player* FindGroupMember(Group* group, ObjectGuid const& guid);
+inline bool AnyMember(Player* member) { return member; }
 bool InFight(Player* member);
 bool CanStayOut(Player* member);
 bool IsBot(Player* member);
+
+template <bool (*Keep)(Player*)>
+class GroupMembers
+{
+public:
+    using value_type = Player*;
+
+    class Iterator
+    {
+    public:
+        explicit Iterator(GroupReference* ref) : _ref(ref) { Skip(); }
+        Player* operator*() const { return _ref->GetSource(); }
+        bool operator!=(Iterator const& other) const { return _ref != other._ref; }
+        Iterator& operator++()
+        {
+            _ref = _ref->next();
+            Skip();
+            return *this;
+        }
+
+    private:
+        void Skip()
+        {
+            while (_ref && !Keep(_ref->GetSource()))
+                _ref = _ref->next();
+        }
+
+        GroupReference* _ref;
+    };
+
+    explicit GroupMembers(Group* group) : _first(group ? group->GetFirstMember() : nullptr) {}
+    Iterator begin() const { return Iterator(_first); }
+    Iterator end() const { return Iterator(nullptr); }
+
+private:
+    GroupReference* _first;
+};
+
+using Members = GroupMembers<&AnyMember>;
+using Fighters = GroupMembers<&InFight>;
+using Unphased = GroupMembers<&CanStayOut>;
+using Bots = GroupMembers<&IsBot>;
+
+inline constexpr auto Always = [](auto const&) { return true; };
+inline constexpr auto ByGuid = [](Unit const* unit) { return unit->GetGUID(); };
+
+template <class Units, class Price, class Allowed>
+typename Units::value_type const* Cheapest(Units const& units, Price const& price, Allowed const& allowed)
+{
+    typename Units::value_type const* pick = nullptr;
+    std::optional<decltype(price(*units.begin()))> lowest;
+    for (auto const& unit : units)
+    {
+        auto const cost = price(unit);
+        if ((lowest && !(cost < *lowest)) || !allowed(unit))
+            continue;
+
+        pick = &unit;
+        lowest = cost;
+    }
+
+    return pick;
+}
+
+template <class Units, class Key>
+void SortBy(Units& units, Key const& key)
+{
+    std::sort(units.begin(), units.end(), [&key](auto const& a, auto const& b) { return key(a) < key(b); });
+}
+
+using Ring = std::array<Position, ULDUAR_ALGALON_SWEEP_BEARINGS>;
+Position SpotAt(Position const& from, float angle, float yards, float z = ULDUAR_ALGALON_FLOOR_Z);
+Ring RingAround(Position const& center, float radius, float z = ULDUAR_ALGALON_FLOOR_Z);
+
+Creature* FindAlgalon(Player* bot);
+Spell* CurrentBigBang(Unit* boss);
+Creature* EngagedAlgalon(Player* bot);
+ObjectGuid GuidOf(Unit const* unit);
+ObjectGuid GuidOf(AlgalonScanUnit const* unit);
+Player* FindGroupMember(Group* group, ObjectGuid const& guid);
 ObjectGuid StarFocusOf(AlgalonEncounterState const& state, ObjectGuid const& member);
 float NearestRaidMember(Group* group, Position const& spot);
-float SegmentDistance(Position const& from, float toX, float toY, Position const& point);
+float SegmentDistance(Position const& from, Position const& to, Position const& point);
 bool BigBangDueWithin(AlgalonEncounterState const& state, uint32 seconds, uint32 now);
+bool BossStillAfterBigBang(AlgalonEncounterState const& state, uint32 now);
 uint8 ReservedHoles(AlgalonEncounterState const& state, uint32 now);
 AlgalonScanUnit const* FindScanned(std::vector<AlgalonScanUnit> const& units, ObjectGuid const& guid);
 Creature* Resolve(Player* bot, ObjectGuid const& guid);
@@ -333,47 +425,62 @@ bool OnlyHoleWithin(AlgalonEncounterState const& state, AlgalonScanUnit const& h
 bool IsOwnHole(AlgalonEncounterState const& state, AlgalonScanUnit const& hole,
                ObjectGuid const& except = ObjectGuid::Empty);
 AlgalonScanUnit const* NearestShelter(AlgalonEncounterState const& state, Position const& from);
+int32 RunMs(Unit* unit, float yards);
+float YardsToShelter(Position const& from, Position const& hole);
 bool ShelterInReach(Player* bot, AlgalonEncounterState const& state, AlgalonScanUnit const& hole);
 AlgalonScanUnit const* ShelterHole(Player* bot, AlgalonEncounterState const& state);
 Player* FindTracker(Group* group);
+std::vector<Player*> PairTanks(Group* group, AlgalonEncounterState const& state);
 Player* PairPartner(Group* group, AlgalonEncounterState const& state, Player* tank);
 void SendAlgalonCall(Player* sender, std::string const& text);
-Player* BossHolder(Creature* boss);
+Player* BossHolder(Unit* boss);
 AlgalonScanUnit const* UrgentStar(AlgalonEncounterState const& state);
 int32 MsUntil(uint32 when, uint32 now);
 int32 DrainDeathMs(AlgalonScanUnit const& star);
 int32 StarDeathAt(AlgalonScanUnit const& star, float lossPctPerSec);
-void ClampIntoRoom(float& x, float& y);
+uint32 ExplosionMax(Unit const* member);
+Position ClampIntoRoom(Position const& spot);
 bool StarDying(AlgalonScanUnit const& star);
 bool DyingStarNear(AlgalonEncounterState const& state, Position const& spot, float radius);
-bool ClearOfHoles(AlgalonEncounterState const& state, float x, float y);
-bool ClearOfMarkers(AlgalonEncounterState const& state, float x, float y);
-AlgalonScanUnit const* HoleAcrossPath(AlgalonEncounterState const& state, Position const& from, float x, float y,
+bool ClearOfHoles(AlgalonEncounterState const& state, Position const& spot);
+bool ClearOfMarkers(AlgalonEncounterState const& state, Position const& spot);
+AlgalonScanUnit const* HoleAcrossPath(AlgalonEncounterState const& state, Position const& from, Position const& to,
                                       bool phased, float clearance = ULDUAR_ALGALON_HOLE_PATH_CLEARANCE);
 bool FindHoleDetour(Player* bot, AlgalonEncounterState const& state, AlgalonScanUnit const& hole, Position const& to,
                     Position& waypoint);
+uint32 SpellIdOf(Player* player, char const* spell);
 bool CanPay(Player* caster, SpellInfo const* info);
 uint32 ExternalSpell(Player* provider, char const* spell, bool phasedToo = false);
 bool ExternalReaches(Player* provider, uint32 spellId, Player* target);
+bool CastOn(Player* bot, char const* spell, Unit* target);
+void StopCasting(Player* bot, bool channelsToo = false);
+LastMovement& Booking(Player* bot);
+bool ReleaseStalledWalk(Player* bot);
+void DropForeignBooking(Player* bot, Position const& own, MovementPriority upTo);
 
-Unit* GetAlgalon(PlayerbotAI* botAI);
+template <class Kept>
+RaidWalkAction::Walk Keeping(bool (*walk)(RaidWalkAction&, Player*, Kept&))
+{
+    return [walk, kept = Kept()](RaidWalkAction& self, Player* bot) mutable { return walk(self, bot, kept); };
+}
+
 bool AlgalonInRoom(Player* bot);
-bool AlgalonPresent(PlayerbotAI* botAI);
-bool AlgalonEngaged(PlayerbotAI* botAI);
-bool AlgalonInPhaseOne(PlayerbotAI* botAI);
+bool AlgalonPresent(Player* bot);
+bool AlgalonEngaged(Player* bot);
+bool AlgalonInPhaseOne(Player* bot);
 bool IsAlgalonPhased(Unit const* unit);
-bool AlgalonBigBangCasting(PlayerbotAI* botAI);
-int32 AlgalonBigBangRemainingMs(PlayerbotAI* botAI);
-bool AlgalonBigBangWithin(PlayerbotAI* botAI, uint32 seconds);
+bool AlgalonBigBangCasting(Player* bot);
+int32 AlgalonBigBangRemainingMs(Player* bot);
+bool AlgalonBigBangWithin(Player* bot, uint32 seconds);
 bool AlgalonBigBangLatched(Player* bot);
-bool AlgalonPhaseStripPending(PlayerbotAI* botAI);
-int32 AlgalonMsToBigBangHit(PlayerbotAI* botAI);
+bool AlgalonPhaseStripPending(Player* bot);
+int32 AlgalonMsToBigBangHit(Player* bot);
 bool AlgalonHoldsConstellation(Player* bot);
-bool AlgalonHoleNear(Player* bot, float radius, Position* hole = nullptr);
-Player* GetAlgalonBossTank(PlayerbotAI* botAI);
+bool AlgalonHoleNear(Player* bot, float radius);
+Player* GetAlgalonBossTank(Player* bot);
 bool IsAlgalonSwapTank(Player* player);
 uint8 GetAlgalonPhasePunchStacks(Player* player);
-bool AlgalonSpotInRoom(float x, float y);
+bool AlgalonSpotInRoom(Position const& spot);
 }
 
 #endif

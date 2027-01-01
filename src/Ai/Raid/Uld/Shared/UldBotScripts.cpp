@@ -14,11 +14,8 @@
 #include "Vezax.h"
 #include "YoggSaron.h"
 
-#include <algorithm>
-
 namespace
 {
-
 void InterruptVezaxCastersNear(Unit* reference, Position const& hazard, float radius,
                                bool (*needsToLeave)(Player*))
 {
@@ -45,7 +42,6 @@ void InterruptVezaxCastersNear(Unit* reference, Position const& hazard, float ra
         botAI->RequestSpellInterrupt();
     }
 }
-
 }
 
 class VezaxHazardListenerScript : public AllSpellScript
@@ -154,10 +150,13 @@ public:
     }
 };
 
+void AddSC_MimironBotScripts();
+
 void AddSC_UlduarBotScripts()
 {
     new VezaxHazardListenerScript();
     new VezaxVaporListenerScript();
     new YoggSaronBrainLinkListenerScript();
     new YoggSaronGuardianDeathListenerScript();
+    AddSC_MimironBotScripts();
 }

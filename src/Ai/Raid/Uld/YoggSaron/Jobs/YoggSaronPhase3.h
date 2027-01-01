@@ -7,43 +7,28 @@
 #ifndef PLAYERBOTS_YOGGSARONPHASE3_H
 #define PLAYERBOTS_YOGGSARONPHASE3_H
 
-#include "YoggSaronCommon.h"
-
-class Creature;
-class GameObject;
-class Pet;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
+#include "YoggSaronWalk.h"
 
 namespace UldYoggSaron
 {
 Position const& YoggSaronPhaseThreeSpot(Player* bot);
+bool YoggSaronStationReaches(Player* bot, Position const& spot, Unit* target);
+bool YoggSaronBesideDealer(Player* bot);
+bool YoggSaronPhase3UnderBurnLine(Player* bot);
+bool YoggSaronPhase3Burn(Player* bot);
+bool YoggSaronPhase3LustWanted(Player* bot);
 
-bool YoggSaronPhaseThreeStationReaches(Player* bot, Unit* target);
-
-Unit* YoggSaronPetFallbackTarget(PlayerbotAI* botAI, Creature* pet);
-
-Unit* YoggSaronPhase3PetLeftover(PlayerbotAI* botAI);
-Unit* YoggSaronPhase3PetYogg(PlayerbotAI* botAI, Creature* pet);
-bool YoggSaronPetLeftoverSpent(PlayerbotAI* botAI, Unit* tentacle);
-
-Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI);
-
-char const* YoggSaronWarlockSummon(PlayerbotAI* botAI);
-char const* YoggSaronPetAutocastOff(Pet* pet);
-
-char const* YoggSaronPhase3YoggDot(PlayerbotAI* botAI, Unit*& yogg);
-
-bool YoggSaronPhase3UnderBurnLine(PlayerbotAI* botAI);
-bool YoggSaronPhase3Burn(PlayerbotAI* botAI);
-
-bool YoggSaronGazeActive(PlayerbotAI* botAI);
-bool YoggSaronOutsideGaze(Player* bot, Unit* yogg, Unit* target);
-
-bool YoggSaronPhase3LustWanted(PlayerbotAI* botAI);
-bool YoggSaronPhase3LustReady(PlayerbotAI* botAI);
+bool SanityDue(Player* bot);
+bool WalkToSanityWell(YoggSaronWalker& legs, Player* bot);
+bool Phase3StationDue(Player* bot);
+bool WalkToPhase3Station(YoggSaronWalker& legs, Player* bot);
+bool Phase3LustDue(Player* bot);
+bool BrainLustDue(Player* bot);
+bool CastLust(Player* bot);
+bool YoggDotDue(Player* bot);
+bool CastYoggDot(Player* bot);
+bool MortalStrikeDue(Player* bot);
+bool StrikeMortally(Player* bot);
 }
 
 #endif

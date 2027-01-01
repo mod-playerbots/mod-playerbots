@@ -7,28 +7,23 @@
 #ifndef PLAYERBOTS_ULDHODIRICICLES_H
 #define PLAYERBOTS_ULDHODIRICICLES_H
 
-#include <vector>
-
-#include "EncounterHelpers.h"
-#include "Position.h"
-
-class Creature;
-class Player;
-class PlayerbotAI;
+#include "HodirWalk.h"
 
 namespace UldHodir
 {
-Creature* GetHodirShelter(PlayerbotAI* botAI, Player* bot);
+std::vector<HazardCircle> IcicleHazards(Player* bot, IcicleBerth berth);
+bool ClearOf(Position const& spot, std::vector<HazardCircle> const& hazards);
+bool WalkCrossesIcicle(Player* bot, Position const& dest, IcicleBerth berth);
+bool TargetBehindIcicle(Player* bot);
+bool BehindIsInIcicle(Player* bot);
 
-float GetHodirShelterPark(Creature* shelter);
-float GetHodirShelterRelease(Creature* shelter);
+Creature* ShelterOf(Player* bot);
+bool InLandedShelter(Player* bot);
+bool ShelterWalkDue(Player* bot);
+bool RunToShelter(RaidWalkAction& act, Player* bot);
 
-bool IsHodirInLandedShelter(PlayerbotAI* botAI, Player* bot);
-
-bool IsHodirShelterWalkDue(PlayerbotAI* botAI, Player* bot);
-bool IsHodirIcicleDodgeDue(PlayerbotAI* botAI, Player* bot);
-Position FindHodirDodgeSpot(PlayerbotAI* botAI, Player* bot,
-                            std::vector<EncounterHelpers::HazardCircle> const& hazards);
+bool IcicleDodgeDue(Player* bot);
+bool DodgeIcicle(RaidWalkAction& act, Player* bot);
 }
 
 #endif

@@ -5,275 +5,93 @@
  */
 
 #include "AuriayaCommon.h"
-
 #include "AttackersValue.h"
-#include "CellImpl.h"
-#include "Creature.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Map.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
-#include "Playerbots.h"
-#include "Timer.h"
 #include "UldScripts.h"
-#include "Unit.h"
-
 #include <algorithm>
-#include <cmath>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <vector>
 
 namespace UldAuriaya
 {
-namespace
-{
-struct UnfriendlyOfEntryInRangeCheck
-{
-    Acore::AnyUnfriendlyUnitInObjectRangeCheck inRange;
-    uint32 entry;
-
-    bool operator()(Unit* unit) { return unit->GetEntry() == entry && inRange(unit); }
-};
-
-struct AuriayaRoomScan
-{
-    PlayerbotAI* botAI = nullptr;
-    uint32 atMs = 0;
-    ObjectGuid boss;
-    GuidVector pools;
-
-    bool soakPicked = false;
-    bool soakFound = false;
-    Position soak;
-};
-
-thread_local AuriayaRoomScan auriayaRoomScan;
-
-AuriayaRoomScan& RefreshedAuriayaRoomScan(PlayerbotAI* botAI)
-{
-    uint32 const now = getMSTime();
-    if (auriayaRoomScan.botAI == botAI && auriayaRoomScan.atMs == now)
-        return auriayaRoomScan;
-
-    auriayaRoomScan = AuriayaRoomScan();
-    auriayaRoomScan.botAI = botAI;
-    auriayaRoomScan.atMs = now;
-
-    std::vector<Unit*> const found = CollectPossibleTargetsByEntry(botAI->GetBot(), NPC_AURIAYA);
-    if (found.empty())
-        return auriayaRoomScan;
-
-    auriayaRoomScan.boss = found.front()->GetGUID();
-    for (Unit* pool : CollectAuriayaEssencePools(found.front(), ULDUAR_AURIAYA_ROOM_SEARCH_RADIUS))
-        auriayaRoomScan.pools.push_back(pool->GetGUID());
-
-    return auriayaRoomScan;
-}
-
-float GetSoakAxis(Unit* boss)
-{
-    Unit* victim = boss->GetVictim();
-    return victim && victim != boss ? boss->GetAngle(victim) : boss->GetOrientation();
-}
-
-bool IsInSoakBand(Unit* boss, float axis, float x, float y, float halfAngle, float minDistance, float maxDistance)
-{
-    float const distance = boss->GetExactDist2d(x, y);
-    if (distance < minDistance || distance > maxDistance)
-        return false;
-
-    float const offset = Position::NormalizeOrientation(boss->GetAngle(x, y) - axis);
-    return std::min(offset, 2.0f * static_cast<float>(M_PI) - offset) <= halfAngle;
-}
-
-bool PickSoakSpot(WorldObject* floorFrom, Unit* boss, std::vector<Unit*> const& pools, Position& out)
-{
-    struct Candidate
-    {
-        float x;
-        float y;
-        bool clear;
-        int fouling;
-        float walk;
-    };
-
-    constexpr int stepsPerSide = 4;
-    constexpr float distances[] = {12.0f, 16.0f, 20.0f, 24.0f};
-    static_assert(distances[0] >= ULDUAR_AURIAYA_SOAK_TARGET_MIN &&
-                  distances[3] <= ULDUAR_AURIAYA_SOAK_TARGET_MAX);
-
-    float const axis = GetSoakAxis(boss);
-    float const angleStep = ULDUAR_AURIAYA_SOAK_TARGET_HALF_ANGLE / stepsPerSide;
-
-    std::vector<Candidate> candidates;
-    candidates.reserve((2 * stepsPerSide + 1) * std::size(distances));
-    for (int step = -stepsPerSide; step <= stepsPerSide; ++step)
-    {
-        float const angle = axis + step * angleStep;
-        for (float distance : distances)
-        {
-            float const x = boss->GetPositionX() + distance * std::cos(angle);
-            float const y = boss->GetPositionY() + distance * std::sin(angle);
-
-            int fouling = 0;
-            for (Unit* pool : pools)
-                if (pool->GetExactDist2d(x, y) < ULDUAR_AURIAYA_SEEPING_ESSENCE_RADIUS)
-                    ++fouling;
-
-            candidates.push_back({x, y, GetAuriayaPoolClearance(pools, x, y) >= ULDUAR_AURIAYA_ESSENCE_CLEARANCE,
-                                  fouling, floorFrom->GetExactDist2d(x, y)});
-        }
-    }
-
-    std::sort(candidates.begin(), candidates.end(),
-              [](Candidate const& a, Candidate const& b)
-              {
-                  if (a.clear != b.clear)
-                      return a.clear;
-
-                  if (a.fouling != b.fouling)
-                      return a.fouling < b.fouling;
-
-                  return a.walk < b.walk;
-              });
-
-    for (Candidate const& candidate : candidates)
-    {
-        float x = candidate.x;
-        float y = candidate.y;
-        float z = boss->GetPositionZ();
-        if (!floorFrom->GetMap()->CheckCollisionAndGetValidCoords(floorFrom, floorFrom->GetPositionX(),
-                                                                  floorFrom->GetPositionY(),
-                                                                  floorFrom->GetPositionZ(), x, y, z))
-            continue;
-
-        if (std::hypot(x - candidate.x, y - candidate.y) > 1.0f)
-            continue;
-
-        out = Position(x, y, z);
-        return true;
-    }
-
-    return false;
-}
-}
-
 const Position ULDUAR_AURIAYA_MAINTANK_SPOTS[ULDUAR_AURIAYA_STATION_COUNT] = {
     Position(1951.42f, 50.79f, 411.36f), Position(1941.87f, 53.75f, 411.36f),
     Position(1932.32f, 56.71f, 411.36f)};
 
-bool AuriayaFearWindowActive(PlayerbotAI* botAI) { return AuriayaEncounterActive(botAI); }
-
-Unit* GetAuriaya(PlayerbotAI* botAI)
+namespace
 {
-    ObjectGuid const& guid = RefreshedAuriayaRoomScan(botAI).boss;
-    if (!guid)
+constexpr float PATROL_LIST_RADIUS = 400.0f;
+
+RaidTickViews<AuriayaView> tickViews;
+RaidCreatureList patrolCreatures(ULDUAR_AURIAYA_MAINTANK_SPOTS[0], PATROL_LIST_RADIUS,
+                                 {NPC_AURIAYA, NPC_AURIAYA_SANCTUM_SENTRY, NPC_AURIAYA_FERAL_DEFENDER,
+                                  NPC_AURIAYA_SEEPING_FERAL_ESSENCE});
+
+bool MayAttack(Player* bot, Creature* creature)
+{
+    return bot->IsWithinDistInMap(creature, sPlayerbotAIConfig.SightDistance) && !bot->IsFriendlyTo(creature) &&
+           AttackersValue::IsPossibleTarget(creature, bot, sPlayerbotAIConfig.SightDistance);
+}
+
+Creature* FindAbove(Player* bot)
+{
+    if (bot->GetPositionZ() >= ULDUAR_AURIAYA_AXIS_Z_PATHING_ISSUE_DETECT)
         return nullptr;
 
-    Unit* boss = botAI->GetUnit(guid);
-    return boss && boss->IsAlive() ? boss : nullptr;
+    // Vezax's room is right below hers, without the combat check a raid in there gets teleported up
+    std::vector<Creature*> const found = patrolCreatures.Near(bot, {NPC_AURIAYA}, ULDUAR_AURIAYA_ROOM_SEARCH_RADIUS);
+    auto const boss = std::ranges::find_if(found, [](Creature* creature) { return creature->IsInCombat(); });
+    return boss != found.end() ? *boss : nullptr;
 }
 
-std::vector<Unit*> GetAuriayaRoomPools(PlayerbotAI* botAI)
+AuriayaView Look(Player* bot)
 {
-    std::vector<Unit*> pools;
-    for (ObjectGuid const& guid : RefreshedAuriayaRoomScan(botAI).pools)
-        if (Unit* pool = botAI->GetUnit(guid))
-            pools.push_back(pool);
+    AuriayaView view;
+    std::vector<Creature*> pools = RoomCreatures(bot, {NPC_AURIAYA, NPC_AURIAYA_SEEPING_FERAL_ESSENCE});
+    std::erase_if(pools,
+                  [&](Creature* creature)
+                  {
+                      if (creature->GetEntry() != NPC_AURIAYA)
+                          return false;
 
-    return pools;
+                      if (!view.boss && MayAttack(bot, creature))
+                          view.boss = creature;
+
+                      return true;
+                  });
+    if (!view.boss)
+        view.boss = FindAbove(bot);
+
+    if (!view.boss)
+        return view;
+
+    view.engaged = view.boss->IsInCombat();
+    std::erase_if(pools, [&](Creature* pool)
+                  { return !view.boss->IsWithinDist(pool, ULDUAR_AURIAYA_ROOM_SEARCH_RADIUS, false); });
+    view.pools = std::move(pools);
+    return view;
+}
 }
 
-bool AuriayaEncounterActive(PlayerbotAI* botAI) { return GetAuriaya(botAI) != nullptr; }
+AuriayaView& ViewOf(Player* bot) { return tickViews.Of(bot, &Look); }
 
-bool IsAuriayaEngaged(PlayerbotAI* botAI)
+bool Engaged(Player* bot) { return ViewOf(bot).engaged; }
+
+std::vector<Creature*> RoomCreatures(Player* bot, std::vector<uint32> const& entries)
 {
-    Unit* boss = GetAuriaya(botAI);
-    return boss && boss->IsInCombat();
+    return patrolCreatures.All(bot, entries);
 }
 
-std::vector<Unit*> CollectPossibleTargetsByEntry(Player* bot, uint32 entry)
+std::vector<Creature*> InSight(Player* bot, std::vector<uint32> const& entries)
 {
-    float const range = sPlayerbotAIConfig.SightDistance;
-
-    std::vector<Unit*> matches;
-    UnfriendlyOfEntryInRangeCheck check{Acore::AnyUnfriendlyUnitInObjectRangeCheck(bot, bot, range), entry};
-    Acore::UnitListSearcher<UnfriendlyOfEntryInRangeCheck> searcher(bot, matches, check);
-    Cell::VisitObjects(bot, searcher, range);
-
-    std::vector<Unit*> targets;
-    for (Unit* unit : matches)
-        if (AttackersValue::IsPossibleTarget(unit, bot, range))
-            targets.push_back(unit);
-
-    return targets;
+    std::vector<Creature*> found = patrolCreatures.All(bot, entries);
+    std::erase_if(found, [bot](Creature* creature)
+                  { return !bot->IsWithinDistInMap(creature, sPlayerbotAIConfig.SightDistance); });
+    return found;
 }
 
-std::vector<Unit*> CollectAuriayaEssencePools(WorldObject* from, float radius)
+std::vector<Creature*> Sentries(Player* bot)
 {
-    std::vector<Unit*> pools;
-    if (!from)
-        return pools;
-
-    std::list<Creature*> found;
-    from->GetCreatureListWithEntryInGrid(found, NPC_AURIAYA_SEEPING_FERAL_ESSENCE, radius);
-
-    for (Creature* creature : found)
-        if (creature && creature->IsAlive())
-            pools.push_back(creature);
-
-    return pools;
-}
-
-float GetAuriayaPoolClearance(std::vector<Unit*> const& pools, float x, float y)
-{
-    float clearance = std::numeric_limits<float>::max();
-    for (Unit* pool : pools)
-        clearance = std::min(clearance, pool->GetExactDist2d(x, y));
-
-    return clearance;
-}
-
-bool IsInAuriayaPool(Player* bot)
-{
-    return GetAuriayaPoolClearance(CollectAuriayaEssencePools(bot, ULDUAR_AURIAYA_SEEPING_ESSENCE_RADIUS),
-                                   bot->GetPositionX(), bot->GetPositionY()) < ULDUAR_AURIAYA_SEEPING_ESSENCE_RADIUS;
-}
-
-bool GetAuriayaSoakSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, std::vector<Unit*> const& pools,
-                        Position& out)
-{
-    AuriayaRoomScan& scan = RefreshedAuriayaRoomScan(botAI);
-    if (!scan.soakPicked)
-    {
-        scan.soakPicked = true;
-
-        bool const clear = GetAuriayaPoolClearance(pools, bot->GetPositionX(), bot->GetPositionY()) >=
-                           ULDUAR_AURIAYA_SEEPING_ESSENCE_RADIUS;
-
-        if (clear && (boss->isMoving() ||
-                      IsInSoakBand(boss, GetSoakAxis(boss), bot->GetPositionX(), bot->GetPositionY(),
-                                   ULDUAR_AURIAYA_SOAK_STAY_HALF_ANGLE, ULDUAR_AURIAYA_SOAK_STAY_MIN,
-                                   ULDUAR_AURIAYA_SOAK_STAY_MAX)))
-        {
-            scan.soakFound = true;
-            scan.soak = bot->GetPosition();
-        }
-        else
-            scan.soakFound = PickSoakSpot(bot, boss, pools, scan.soak);
-    }
-
-    out = scan.soak;
-    return scan.soakFound;
-}
-
-bool PickAuriayaSoakSpotFromBoss(Unit* boss, std::vector<Unit*> const& pools, Position& out)
-{
-    return boss && PickSoakSpot(boss, boss, pools, out);
+    std::vector<Creature*> sentries = patrolCreatures.All(bot, {NPC_AURIAYA_SANCTUM_SENTRY});
+    std::erase_if(sentries, [bot](Creature* sentry) { return !MayAttack(bot, sentry); });
+    return sentries;
 }
 }

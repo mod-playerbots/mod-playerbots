@@ -5,32 +5,20 @@
  */
 
 #include "AlgalonExplosions.h"
-
-#include <algorithm>
-#include <array>
-#include <cstring>
-#include <iterator>
-#include <limits>
-#include <string>
-#include <vector>
-
-#include "Action.h"
-#include "AiObjectContext.h"
 #include "AlgalonBerserk.h"
 #include "AlgalonHide.h"
 #include "AlgalonStars.h"
 #include "AlgalonUnder.h"
-#include "Group.h"
 #include "Item.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "SharedDefines.h"
 #include "Spell.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
+#include <cstring>
+#include <iterator>
+#include <limits>
 
 using namespace EncounterHelpers;
 
@@ -71,38 +59,31 @@ bool DiesAfterStrip(AlgalonEncounterState const& state, AlgalonScanUnit const& s
     return star.tickHp && state.lastTickMs && UnderFrozen(state, state.lastTickMs) &&
            DrainDeathMs(star) > MsUntil(stripMs, state.lastTickMs);
 }
+
+template <typename Due, typename Allowed>
+AlgalonScanUnit const* SoonestStar(AlgalonEncounterState const& state, uint32 leadMs, Due due, Allowed allowed)
+{
+    return Cheapest(state.stars, due, [&](AlgalonScanUnit const& star)
+                    { return due(star) <= static_cast<int32>(leadMs) && allowed(star); });
 }
 
-AlgalonScanUnit const* ExplodingStar(AlgalonEncounterState const& state, uint32 leadMs, float lowPct, Player* bot)
+AlgalonScanUnit const* ExplodingStar(AlgalonEncounterState const& state, uint32 leadMs, Player* bot = nullptr)
 {
-    AlgalonScanUnit const* soonest = nullptr;
-    int32 best = std::numeric_limits<int32>::max();
-    for (AlgalonScanUnit const& star : state.stars)
-    {
-        int32 const death = ExplosionDueMs(state, star, lowPct);
-        if (death <= static_cast<int32>(leadMs) && death < best && !DiesUnder(state, star) &&
-            (!bot || Resolve(bot, star.guid)))
-        {
-            soonest = &star;
-            best = death;
-        }
-    }
-
-    return soonest;
-}
-
-namespace
-{
-int32 StarDeathMs(AlgalonEncounterState const& state, AlgalonScanUnit const& star)
-{
-    return (star.under && star.tickHp) || DiesAfterStrip(state, star)
-               ? DrainDeathMs(star)
-               : ExplosionDueMs(state, star, ULDUAR_ALGALON_EXPLOSION_LOW_PCT);
+    return SoonestStar(
+        state, leadMs, [&](AlgalonScanUnit const& star)
+        { return ExplosionDueMs(state, star, ULDUAR_ALGALON_EXPLOSION_LOW_PCT); },
+        [&](AlgalonScanUnit const& star) { return !DiesUnder(state, star) && (!bot || Resolve(bot, star.guid)); });
 }
 
 int32 BlastDueMs(AlgalonEncounterState const& state, AlgalonScanUnit const& star, float lowPct)
 {
     return DiesAfterStrip(state, star) ? DrainDeathMs(star) : ExplosionDueMs(state, star, lowPct);
+}
+
+int32 StarDeathMs(AlgalonEncounterState const& state, AlgalonScanUnit const& star)
+{
+    return star.under && star.tickHp ? DrainDeathMs(star)
+                                     : BlastDueMs(state, star, ULDUAR_ALGALON_EXPLOSION_LOW_PCT);
 }
 
 bool StarCatches(AlgalonEncounterState const& state, Player* member, AlgalonScanUnit const& star)
@@ -120,23 +101,12 @@ template <typename Catches>
 AlgalonScanUnit const* CatchingStar(AlgalonEncounterState const& state, Player* bot, uint32 leadMs, float lowPct,
                                     Catches catches)
 {
-    AlgalonScanUnit const* soonest = nullptr;
-    int32 best = std::numeric_limits<int32>::max();
-    for (AlgalonScanUnit const& star : state.stars)
-    {
-        int32 const due = BlastDueMs(state, star, lowPct);
-        if (due > static_cast<int32>(leadMs) || due >= best || !Resolve(bot, star.guid) || !catches(star))
-            continue;
-
-        soonest = &star;
-        best = due;
-    }
-
-    return soonest;
+    return SoonestStar(
+        state, leadMs, [&](AlgalonScanUnit const& star) { return BlastDueMs(state, star, lowPct); },
+        [&](AlgalonScanUnit const& star) { return Resolve(bot, star.guid) && catches(star); });
 }
 
-float StackedHit(AlgalonEncounterState const& state, Player* bot, AlgalonScanUnit const& first, float topRoll,
-                 int32 coverMs)
+float StackedHit(AlgalonEncounterState const& state, Player* bot, AlgalonScanUnit const& first, int32 coverMs)
 {
     int32 const from = BlastDueMs(state, first, ULDUAR_ALGALON_EXPLOSION_LOW_PCT);
     std::vector<int32> deaths;
@@ -155,15 +125,16 @@ float StackedHit(AlgalonEncounterState const& state, Player* bot, AlgalonScanUni
     deaths.resize(std::min<size_t>(deaths.size(), ULDUAR_ALGALON_EXPLOSION_STACK_MAX));
     float hit = 0.0f;
     for (int32 const death : deaths)
-        hit += topRoll * (death <= coverMs ? ULDUAR_ALGALON_COVERED_EXPLOSION_FACTOR : 1.0f);
+        hit += static_cast<float>(ExplosionMax(bot)) *
+               (death <= coverMs ? ULDUAR_ALGALON_COVERED_EXPLOSION_FACTOR : 1.0f);
 
     return hit;
 }
 
-uint32 CoverReady(Player* paladin, char const* spell, bool phasedToo)
+bool CoverReady(Player* paladin, char const* spell, bool phasedToo)
 {
     uint32 const spellId = ExternalSpell(paladin, spell, phasedToo);
-    return spellId && ExternalReaches(paladin, spellId, paladin) ? spellId : 0;
+    return spellId && ExternalReaches(paladin, spellId, paladin);
 }
 
 bool HasDivineGuardian(Player* paladin)
@@ -173,17 +144,23 @@ bool HasDivineGuardian(Player* paladin)
            paladin->HasTalent(SPELL_ALGALON_DIVINE_GUARDIAN_RANK_2, spec);
 }
 
-bool ExplosionCovered(Group* group, AlgalonEncounterState const& state)
+bool ExplosionCovered(Group* group, Player* auraPaladin)
 {
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (InFight(member) && member->HasAura(SPELL_ALGALON_DIVINE_GUARDIAN))
+    for (Player* member : Fighters(group))
+        if (member->HasAura(SPELL_ALGALON_DIVINE_GUARDIAN))
             return true;
-    }
 
-    Player* auraPaladin = FindGroupMember(group, state.shadowAuraPaladin);
     return auraPaladin && auraPaladin->HasAura(SPELL_ALGALON_AURA_MASTERY);
+}
+
+int32 ExplosionCoverMs(Player* bot, Player* auraPaladin)
+{
+    Aura const* guardian = bot->GetAura(SPELL_ALGALON_DIVINE_GUARDIAN);
+    Aura const* mastery = auraPaladin ? auraPaladin->GetAura(SPELL_ALGALON_AURA_MASTERY) : nullptr;
+    int32 const left = guardian ? guardian->GetDuration() : 0;
+    return mastery && bot->IsWithinDistInMap(auraPaladin, ULDUAR_ALGALON_AURA_RANGE)
+               ? std::max(left, mastery->GetDuration())
+               : left;
 }
 
 struct PersonalButton
@@ -212,8 +189,7 @@ uint32 PersonalButtonId(Player* bot, PersonalButton const& button)
     if (button.spellId)
         return bot->HasSpell(button.spellId) ? button.spellId : 0;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    return botAI ? botAI->GetAiObjectContext()->GetValue<uint32>("spell id", button.spell)->Get() : 0;
+    return SpellIdOf(bot, button.spell);
 }
 
 bool CastHoldsGlobalCooldown(Player* bot, SpellInfo const* info)
@@ -224,50 +200,53 @@ bool CastHoldsGlobalCooldown(Player* bot, SpellInfo const* info)
            bot->GetSpellHistory()->HasGlobalCooldown(info);
 }
 
-bool ButtonCastable(PlayerbotAI* botAI, Player* bot, uint32 spellId, SpellInfo const* info)
+bool ButtonCastable(Player* bot, uint32 spellId, SpellInfo const* info)
 {
     bool const castGcd = CastHoldsGlobalCooldown(bot, info);
     if (!castGcd && !bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
-        return botAI->CanCastSpell(spellId, bot);
+        return AiOf(bot)->CanCastSpell(spellId, bot);
 
     return !bot->HasUnitState(UNIT_STATE_LOST_CONTROL) && !bot->GetSpellHistory()->HasCooldown(spellId) &&
            (castGcd || !bot->GetSpellHistory()->HasGlobalCooldown(info)) &&
            !(info->ExcludeCasterAuraSpell && bot->HasAura(info->ExcludeCasterAuraSpell));
 }
 
-int32 ExplosionCoverMs(Player* bot, Group* group, AlgalonEncounterState const& state)
+bool ButtonFree(AlgalonEncounterState const& state, Player* bot, PersonalButton const& button, uint32 spellId)
 {
-    int32 left = 0;
-    if (Aura const* guardian = bot->GetAura(SPELL_ALGALON_DIVINE_GUARDIAN))
-        left = guardian->GetDuration();
+    if (state.bigBangCasting && button.immunity)
+        return false;
 
-    Player* auraPaladin = FindGroupMember(group, state.shadowAuraPaladin);
-    Aura const* mastery = auraPaladin ? auraPaladin->GetAura(SPELL_ALGALON_AURA_MASTERY) : nullptr;
-    if (mastery && bot->IsWithinDistInMap(auraPaladin, ULDUAR_ALGALON_AURA_RANGE))
-        left = std::max(left, mastery->GetDuration());
+    SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+    if (!info || !CanPay(bot, info) || !ButtonCastable(bot, spellId, info))
+        return false;
 
-    return left;
+    if (!std::strcmp(button.spell, "dispersion"))
+    {
+        int32 const untilHit = AlgalonMsToBigBangHit(bot);
+        return state.disperser != bot->GetGUID() && untilHit != 0 &&
+               SpellCooldownMs(bot, spellId) <= untilHit - ULDUAR_ALGALON_SOAK_DISPERSION_MS;
+    }
+
+    return std::strcmp(button.spell, "divine protection") || !AlgalonKeepsFromForbearance(bot);
 }
 
 bool ItemCoolingDown(Player* bot, Item* item)
 {
-    ItemTemplate const* proto = item->GetTemplate();
-    for (uint8 i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
-        if (proto->Spells[i].SpellTrigger == ITEM_SPELLTRIGGER_ON_USE && proto->Spells[i].SpellId > 0 &&
-            bot->GetSpellHistory()->HasCooldown(static_cast<uint32>(proto->Spells[i].SpellId)))
-            return true;
-
-    return false;
+    auto const& spells = item->GetTemplate()->Spells;
+    return std::any_of(std::begin(spells), std::end(spells),
+                       [bot](_Spell const& spell)
+                       {
+                           return spell.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE && spell.SpellId > 0 &&
+                                  bot->GetSpellHistory()->HasCooldown(static_cast<uint32>(spell.SpellId));
+                       });
 }
 
-char const* ReadyConsumable(PlayerbotAI* botAI)
+char const* ReadyConsumable(Player* bot)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Player* bot = botAI->GetBot();
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
     for (char const* name : {"healthstone", "healing potion"})
     {
-        bool const blocked = !std::strcmp(name, "healthstone") ? bot->isMoving() : bot->GetLastPotionId() != 0;
-        if (blocked)
+        if (!std::strcmp(name, "healing potion") && bot->GetLastPotionId())
             continue;
 
         Action* action = context->GetAction(name);
@@ -280,6 +259,19 @@ char const* ReadyConsumable(PlayerbotAI* botAI)
     }
 
     return nullptr;
+}
+
+bool AnotherCoverBy(Group* group, Player* spender, uint32 spentId, int32 withinMs)
+{
+    for (Player* paladin : Fighters(group))
+        for (uint32 const spellId : {SPELL_ALGALON_AURA_MASTERY, SPELL_ALGALON_DIVINE_SACRIFICE})
+            if (paladin->getClass() == CLASS_PALADIN && IsBot(paladin) && paladin->HasActiveSpell(spellId) &&
+                (spellId == SPELL_ALGALON_AURA_MASTERY || HasDivineGuardian(paladin)) &&
+                (paladin != spender || spellId != spentId) &&
+                static_cast<int32>(paladin->GetSpellHistory()->GetRemainingCooldown(spellId)) <= withinMs)
+                return true;
+
+    return false;
 }
 }
 
@@ -314,17 +306,13 @@ bool RaidHitWindow(AlgalonEncounterState const& state, uint32 now)
         if (hit && getMSTimeDiff(hit, now) <= ULDUAR_ALGALON_TANK_WINDOW_TAIL_MS)
             return true;
 
-    if (ExplodingStar(state, ULDUAR_ALGALON_TANK_WINDOW_LEAD_MS))
-        return true;
-
-    for (auto const& [marker, seenMs] : state.markerSeenMs)
-    {
-        int32 const impact = MsUntil(seenMs + ULDUAR_ALGALON_COSMIC_SMASH_IMPACT_MS, now);
-        if (impact >= 0 && impact <= static_cast<int32>(ULDUAR_ALGALON_TANK_WINDOW_LEAD_MS))
-            return true;
-    }
-
-    return false;
+    return ExplodingStar(state, ULDUAR_ALGALON_TANK_WINDOW_LEAD_MS) ||
+           std::any_of(state.markerSeenMs.begin(), state.markerSeenMs.end(),
+                       [now](auto const& marker)
+                       {
+                           int32 const impact = MsUntil(marker.second + ULDUAR_ALGALON_COSMIC_SMASH_IMPACT_MS, now);
+                           return impact >= 0 && impact <= static_cast<int32>(ULDUAR_ALGALON_TANK_WINDOW_LEAD_MS);
+                       });
 }
 
 void BreakSpentIceBlocks(Group* group, AlgalonEncounterState& state)
@@ -332,193 +320,169 @@ void BreakSpentIceBlocks(Group* group, AlgalonEncounterState& state)
     for (auto pressed = state.personalBlocks.begin(); pressed != state.personalBlocks.end();)
     {
         Player* member = FindGroupMember(group, pressed->first);
-        if (!member || !member->HasAura(SPELL_ALGALON_ICE_BLOCK))
-        {
-            pressed = state.personalBlocks.erase(pressed);
-            continue;
-        }
-
-        if (state.bigBangCasting || IsAlgalonPhased(member) || FindScanned(state.stars, pressed->second) ||
-            ExplodingStar(state, ULDUAR_ALGALON_EXPLOSION_PERSONAL_LEAD_MS + ULDUAR_ALGALON_EXPLOSION_STACK_MS,
-                          ULDUAR_ALGALON_EXPLOSION_LOW_PCT, member))
+        bool const blocked = member && member->HasAura(SPELL_ALGALON_ICE_BLOCK);
+        if (blocked &&
+            (state.bigBangCasting || IsAlgalonPhased(member) || FindScanned(state.stars, pressed->second) ||
+             ExplodingStar(state, ULDUAR_ALGALON_EXPLOSION_PERSONAL_LEAD_MS + ULDUAR_ALGALON_EXPLOSION_STACK_MS,
+                           member)))
         {
             ++pressed;
             continue;
         }
 
-        member->RemoveAurasDueToSpell(SPELL_ALGALON_ICE_BLOCK);
+        if (blocked)
+            member->RemoveAurasDueToSpell(SPELL_ALGALON_ICE_BLOCK);
 
         pressed = state.personalBlocks.erase(pressed);
     }
 }
 
-void BreakPersonalCasts(Group* group, AlgalonEncounterState& state)
+void BreakPersonalCasts(Group* group, AlgalonEncounterState const& state)
 {
     if (state.phase != AlgalonPhase::One || state.stars.empty())
         return;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : Fighters(group))
     {
-        Player* member = ref->GetSource();
-        if (!IsBot(member) || !InFight(member))
-            continue;
-
         Spell const* cast = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!cast || cast->getState() != SPELL_STATE_PREPARING || !memberAI)
+        if (!cast || cast->getState() != SPELL_STATE_PREPARING || !IsBot(member))
             continue;
 
-        AlgalonPersonalPick const pick = GetAlgalonExplosionPersonal(memberAI);
-        if (!pick)
-            continue;
-
-        memberAI->RequestSpellInterrupt();
-        auto const noted = state.personalBreaks.find(member->GetGUID());
-        if (noted != state.personalBreaks.end() && noted->second == pick.star)
-            continue;
-
-        state.personalBreaks[member->GetGUID()] = pick.star;
+        if (GetAlgalonExplosionPersonal(member))
+            AiOf(member)->RequestSpellInterrupt();
     }
 }
 
-Player* ExplosionCoverProvider(PlayerbotAI* botAI, AlgalonExplosionCover& cover)
+AlgalonExplosionCover NextExplosionCover(Player* bot)
 {
-    cover = {};
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
     AlgalonEncounterState const* state = FindState(bot);
-    Group* group = bot ? bot->GetGroup() : nullptr;
+    Group* group = bot->GetGroup();
     if (!state || !group || state->phase != AlgalonPhase::One)
-        return nullptr;
+        return {};
 
     auto const catches = [&](AlgalonScanUnit const& star)
     {
         auto const hit = [&](Player* member) { return StarCatches(*state, member, star); };
-        return RaidUnderExplosionLine(bot, group, hit) >= ULDUAR_ALGALON_EXPLOSION_COVER_MIN_UNDER;
+        return RaidUnderExplosionLine(group, hit) >= ULDUAR_ALGALON_EXPLOSION_COVER_MIN_UNDER;
     };
     AlgalonScanUnit const* star = CatchingStar(*state, bot, ULDUAR_ALGALON_EXPLOSION_COVER_LEAD_MS,
                                                ULDUAR_ALGALON_EXPLOSION_COVER_HP_PCT, catches);
-    if (!star || ExplosionCovered(group, *state) ||
+    bool const spare = !star;
+    if (spare && !state->bigBangCasting)
+        star = CatchingStar(*state, bot, ULDUAR_ALGALON_EXPLOSION_COVER_LEAD_MS, ULDUAR_ALGALON_EXPLOSION_COVER_HP_PCT,
+                            [state](AlgalonScanUnit const& candidate)
+                            { return !candidate.under && candidate.guid != state->coverStar; });
+
+    Player* auraPaladin = star ? FindGroupMember(group, state->shadowAuraPaladin) : nullptr;
+    if (!star || ExplosionCovered(group, auraPaladin) ||
         (star->guid == state->coverStar &&
          getMSTimeDiff(state->coverClaimMs, getMSTime()) < ULDUAR_ALGALON_EXPLOSION_COVER_MS))
-        return nullptr;
-
-    bool const phasedToo = DiesAfterStrip(*state, *star);
-    Player* auraPaladin = FindGroupMember(group, state->shadowAuraPaladin);
-    PlayerbotAI* auraAI = auraPaladin ? GET_PLAYERBOT_AI(auraPaladin) : nullptr;
-    if (auraAI && auraAI->HasAura("shadow resistance aura", auraPaladin, false, true) &&
-        CoverReady(auraPaladin, "aura mastery", phasedToo))
-    {
-        cover = {"aura mastery", star->guid};
-        return auraPaladin;
-    }
-
-    Player* holder = GetAlgalonBossTank(botAI);
-    for (bool const holderTurn : {false, true})
-    {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* paladin = ref->GetSource();
-            if ((paladin == holder) != holderTurn || !IsBot(paladin) || paladin->getClass() != CLASS_PALADIN ||
-                !HasDivineGuardian(paladin) || paladin->GetHealthPct() < ULDUAR_ALGALON_SACRIFICE_MIN_PCT)
-                continue;
-
-            if (CoverReady(paladin, "divine sacrifice", phasedToo))
-            {
-                cover = {"divine sacrifice", star->guid};
-                return paladin;
-            }
-        }
-    }
-
-    return nullptr;
-}
-
-AlgalonExplosionCover GetAlgalonExplosionCover(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || bot->getClass() != CLASS_PALADIN)
         return {};
 
-    AlgalonExplosionCover cover;
-    return ExplosionCoverProvider(botAI, cover) == bot ? cover : AlgalonExplosionCover();
+    auto const able = [&](Player* paladin, char const* spell, uint32 spellId)
+    {
+        return CoverReady(paladin, spell, DiesAfterStrip(*state, *star)) &&
+               (!spare || AnotherCoverBy(group, paladin, spellId, AlgalonMsToBigBangHit(bot)));
+    };
+    if (IsBot(auraPaladin) && AiOf(auraPaladin)->HasAura("shadow resistance aura", auraPaladin, false, true) &&
+        able(auraPaladin, "aura mastery", SPELL_ALGALON_AURA_MASTERY))
+        return {auraPaladin, "aura mastery", star->guid};
+
+    Player* holder = GetAlgalonBossTank(bot);
+    for (bool const holderTurn : {false, true})
+        for (Player* paladin : Bots(group))
+            if ((paladin == holder) == holderTurn && paladin->getClass() == CLASS_PALADIN &&
+                HasDivineGuardian(paladin) && paladin->GetHealthPct() >= ULDUAR_ALGALON_SACRIFICE_MIN_PCT &&
+                able(paladin, "divine sacrifice", SPELL_ALGALON_DIVINE_SACRIFICE))
+                return {paladin, "divine sacrifice", star->guid};
+
+    return {};
 }
 
-AlgalonPersonalPick GetAlgalonExplosionPersonal(PlayerbotAI* botAI)
+bool IsAlgalonExplosionCoverDue(Player* bot)
 {
-    AlgalonPersonalPick pick;
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
+    return bot->getClass() == CLASS_PALADIN && NextExplosionCover(bot).paladin == bot;
+}
+
+bool UseExplosionCover(Player* bot)
+{
+    AlgalonExplosionCover const cover =
+        bot->getClass() == CLASS_PALADIN ? NextExplosionCover(bot) : AlgalonExplosionCover();
+    if (cover.paladin != bot || !CastOn(bot, cover.spell, bot))
+        return false;
+
+    ClaimAlgalonExplosionCover(bot, cover);
+    return true;
+}
+
+AlgalonPersonalPick GetAlgalonExplosionPersonal(Player* bot)
+{
     AlgalonEncounterState const* state = FindState(bot);
-    Group* group = bot ? bot->GetGroup() : nullptr;
+    Group* group = bot->GetGroup();
     if (!state || !group || state->phase != AlgalonPhase::One || state->swapPair.count(bot->GetGUID()))
-        return pick;
+        return {};
 
-    bool const casting = state->bigBangCasting;
-    auto const catches = [&](AlgalonScanUnit const& star) { return StarCatches(*state, bot, star); };
-    AlgalonScanUnit const* star = CatchingStar(*state, bot, ULDUAR_ALGALON_EXPLOSION_PERSONAL_LEAD_MS,
-                                               ULDUAR_ALGALON_EXPLOSION_LOW_PCT, catches);
-    if (!star)
-        return pick;
-
+    AlgalonScanUnit const* star =
+        CatchingStar(*state, bot, ULDUAR_ALGALON_EXPLOSION_PERSONAL_LEAD_MS, ULDUAR_ALGALON_EXPLOSION_LOW_PCT,
+                     [&](AlgalonScanUnit const& candidate) { return StarCatches(*state, bot, candidate); });
     auto const pressed = state->personalStars.find(bot->GetGUID());
-    if (pressed != state->personalStars.end() && pressed->second == star->guid)
-        return pick;
+    if (!star || (pressed != state->personalStars.end() && pressed->second == star->guid))
+        return {};
 
-    float const topRoll = static_cast<float>(
-        bot->GetMap()->Is25ManRaid() ? ULDUAR_ALGALON_STAR_EXPLOSION_MAX_25 : ULDUAR_ALGALON_STAR_EXPLOSION_MAX_10);
-    float const hit = StackedHit(*state, bot, *star, topRoll, ExplosionCoverMs(bot, group, *state));
+    float const hit =
+        StackedHit(*state, bot, *star, ExplosionCoverMs(bot, FindGroupMember(group, state->shadowAuraPaladin)));
     float const health = static_cast<float>(bot->GetHealth());
     if (health > hit)
-        return pick;
+        return {};
 
-    pick.star = star->guid;
     std::array<uint32, std::size(PERSONAL_BUTTONS)> spellIds;
     for (size_t i = 0; i < spellIds.size(); ++i)
     {
         spellIds[i] = PersonalButtonId(bot, PERSONAL_BUTTONS[i]);
         if (spellIds[i] && bot->HasAura(spellIds[i]))
-            return pick;
+            return {};
     }
 
-    int32 const untilHit = AlgalonMsToBigBangHit(botAI);
     uint32 strongest = 0;
     float strongestLeft = std::numeric_limits<float>::max();
     for (size_t i = 0; i < spellIds.size(); ++i)
     {
         PersonalButton const& button = PERSONAL_BUTTONS[i];
         float const left = hit * button.factor - button.absorb;
-        if ((left >= health && left >= strongestLeft) || (casting && button.immunity))
-            continue;
-
-        uint32 const spellId = spellIds[i];
-        SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-        if (!info || !CanPay(bot, info) || !ButtonCastable(botAI, bot, spellId, info))
-            continue;
-
-        if (!std::strcmp(button.spell, "dispersion") &&
-            (state->disperser == bot->GetGUID() || untilHit == 0 ||
-             SpellCooldownMs(bot, spellId) > untilHit - ULDUAR_ALGALON_SOAK_DISPERSION_MS))
-            continue;
-
-        if (!std::strcmp(button.spell, "divine protection") && AlgalonKeepsFromForbearance(bot))
+        if ((left >= health && left >= strongestLeft) || !ButtonFree(*state, bot, button, spellIds[i]))
             continue;
 
         if (left < health)
-        {
-            pick.spellId = spellId;
-            return pick;
-        }
+            return {spellIds[i], nullptr, star->guid};
 
-        strongest = spellId;
+        strongest = spellIds[i];
         strongestLeft = left;
     }
 
     float const heal = static_cast<float>(ULDUAR_ALGALON_EXPLOSION_CONSUMABLE_HEAL);
-    if (static_cast<float>(bot->GetMaxHealth()) - health >= heal && health + heal > hit)
-        pick.consumable = ReadyConsumable(botAI);
+    char const* consumable = static_cast<float>(bot->GetMaxHealth()) - health >= heal && health + heal > hit
+                                 ? ReadyConsumable(bot)
+                                 : nullptr;
+    return {consumable ? 0 : strongest, consumable, star->guid};
+}
 
-    if (!pick.consumable)
-        pick.spellId = strongest;
+bool UseExplosionPersonal(Player* bot)
+{
+    AlgalonPersonalPick const pick = GetAlgalonExplosionPersonal(bot);
+    if (!pick || !(pick.consumable ? AiOf(bot)->DoSpecificAction(pick.consumable, Event(), true)
+                                   : AiOf(bot)->CastSpell(pick.spellId, bot)))
+        return false;
 
-    return pick;
+    ClaimAlgalonExplosionPersonal(bot, pick);
+    return true;
+}
+
+bool StopAndUsePersonal(Player* bot)
+{
+    if (!GetAlgalonExplosionPersonal(bot))
+        return false;
+
+    StopCasting(bot, true);
+    return UseExplosionPersonal(bot);
 }
 }

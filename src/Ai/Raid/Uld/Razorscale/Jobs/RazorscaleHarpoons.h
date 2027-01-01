@@ -7,17 +7,12 @@
 #ifndef PLAYERBOTS_ULDRAZORSCALEHARPOONS_H
 #define PLAYERBOTS_ULDRAZORSCALEHARPOONS_H
 
-class GameObject;
-class Player;
-class PlayerbotAI;
+#include "RazorscaleCommon.h"
 
 namespace UldRazorscale
 {
-bool IsRazorscaleHarpoonCrew(Player* bot);
-
-GameObject* GetRazorscaleClosestReadyHarpoon(PlayerbotAI* botAI);
-
-bool IsRazorscaleHarpoonDue(PlayerbotAI* botAI, Player* bot);
+GameObject* HarpoonToFire(Player* bot);
+bool FireHarpoon(RazorscaleMove& act, Player* bot);
 }
 
 #endif

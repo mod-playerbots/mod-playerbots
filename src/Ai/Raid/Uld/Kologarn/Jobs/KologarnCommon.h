@@ -7,18 +7,17 @@
 #ifndef PLAYERBOTS_ULDKOLOGARNCOMMON_H
 #define PLAYERBOTS_ULDKOLOGARNCOMMON_H
 
+#include "RaidFight.h"
+#include "RaidRows.h"
 #include "UldData.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
-class WorldObject;
+#include <vector>
 
 namespace UldKologarn
 {
+using namespace RaidRows;
+
 enum UlduarKologarnIds
 {
-    NPC_LEFT_ARM = 32933,
     NPC_RIGHT_ARM = 32934,
     NPC_RUBBLE = 33768,
     NPC_KOLOGARN_EYEBEAM_LEFT = 33632,
@@ -27,17 +26,11 @@ enum UlduarKologarnIds
     SPELL_CRUNCH_ARMOR = 63355,
     SPELL_CRUNCH_ARMOR_ALT = 64002,
 
-    SPELL_STONE_GRIP_10 = 62166,
-    SPELL_STONE_GRIP_25 = 63981,
-
-    SPELL_FOCUSED_EYEBEAM_10_2 = 63346,
-    SPELL_FOCUSED_EYEBEAM_10 = 63347,
-    SPELL_FOCUSED_EYEBEAM_25_2 = 63976,
-    SPELL_FOCUSED_EYEBEAM_25 = 63977,
+    SPELL_STONE_GRIP_RIDE_10 = 62056,
+    SPELL_STONE_GRIP_RIDE_25 = 63985,
 };
 
 inline constexpr float ULDUAR_KOLOGARN_AXIS_Z_PATHING_ISSUE_DETECT = 420.0f;
-inline constexpr float ULDUAR_KOLOGARN_EYEBEAM_RADIUS = 3.0f;
 
 inline constexpr float ULDUAR_KOLOGARN_ROOM_SEARCH_RADIUS = 100.0f;
 
@@ -45,8 +38,11 @@ inline constexpr float ULDUAR_KOLOGARN_WALKWAY_X_MIN = 1745.0f;
 inline constexpr float ULDUAR_KOLOGARN_WALKWAY_X_MAX = 1780.0f;
 inline constexpr float ULDUAR_KOLOGARN_WALKWAY_Y_MIN = -48.0f;
 inline constexpr float ULDUAR_KOLOGARN_WALKWAY_Y_MAX = -2.0f;
+inline constexpr float ULDUAR_KOLOGARN_WALKWAY_Y_MIDDLE =
+    (ULDUAR_KOLOGARN_WALKWAY_Y_MIN + ULDUAR_KOLOGARN_WALKWAY_Y_MAX) / 2.0f;
 inline constexpr float ULDUAR_KOLOGARN_WALKWAY_Z = 448.0f;
 
+inline constexpr float ULDUAR_KOLOGARN_EYEBEAM_RADIUS = 3.0f;
 inline constexpr float ULDUAR_KOLOGARN_EYEBEAM_REACT_RADIUS = 8.0f;
 inline constexpr float ULDUAR_KOLOGARN_EYEBEAM_SAFE_DISTANCE = 12.0f;
 inline constexpr float ULDUAR_KOLOGARN_EYEBEAM_RUN_STEP = 10.0f;
@@ -57,19 +53,25 @@ inline constexpr uint8 ULDUAR_KOLOGARN_CRUNCH_ARMOR_SWAP_STACKS = 2;
 
 inline constexpr float ULDUAR_KOLOGARN_TAUNT_RANGE = 30.0f;
 
-Unit* GetKologarn(PlayerbotAI* botAI);
-Unit* GetKologarnRightArm(PlayerbotAI* botAI);
+struct KologarnView
+{
+    Unit* kologarn = nullptr;
+    Unit* rightArm = nullptr;
+    std::vector<Unit*> rubble;
+    bool engaged = false;
+};
 
-bool KologarnEncounterActive(PlayerbotAI* botAI);
-Unit* GetKologarnNearestRubble(PlayerbotAI* botAI, WorldObject const* from);
-bool KologarnHasRubble(PlayerbotAI* botAI);
+std::vector<Creature*> InRoom(Player* bot, std::vector<uint32> const& entries);
+KologarnView const& ViewOf(Player* bot);
+bool Engaged(Player* bot);
+bool RidesStoneGrip(Player* bot);
 
-bool IsKologarnStoneGripped(Unit const* unit);
-
-Player* GetKologarnBodyTank(PlayerbotAI* botAI);
-bool IsKologarnBodyTank(PlayerbotAI* botAI, Player* bot);
-
-bool IsKologarnOffTank(PlayerbotAI* botAI, Player* bot);
+template <Unit* (*Pick)(Player*)>
+bool Take(RaidTankAction& act, Player* bot)
+{
+    Unit* target = Pick(bot);
+    return target && act.Attack(target);
+}
 }
 
 #endif

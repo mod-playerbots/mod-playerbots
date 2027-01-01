@@ -11,27 +11,21 @@
 
 namespace UldFreya
 {
-bool IsFreyaLowLasherChasing(Player* bot, Unit* lasher);
+bool Submerged(Unit* lasher);
+Unit* WeakestLasher(Player* bot, std::vector<Unit*> const& lashers);
+Unit* RangedLasherAim(Player* bot);
+bool FinishingPackNear(Player* bot);
 
-Position GetFreyaLasherCampSpot(PlayerbotAI* botAI);
-
-std::vector<Position> GetFreyaLowLasherPositions(PlayerbotAI* botAI, FreyaWaveState const& state, float maxPct,
-                                                 float radius, bool spareChasers = false);
-
-bool IsFreyaLasherSubmerged(Unit* lasher);
-
-std::vector<Position> GetFreyaSubmergedLasherPositions(PlayerbotAI* botAI, FreyaWaveState const& state, float radius);
-
-bool IsFreyaLasherHeldByGhoul(PlayerbotAI* botAI, Unit* lasher);
-
-uint32 CountFreyaLashersNear(Position const& centre, FreyaWaveState const& state, float radius);
-
-bool IsFreyaLasherBlowDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaRangedCampDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaHeldPackReachDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaGiftReachDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaFrostNovaDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaLasherTrapDue(PlayerbotAI* botAI, Player* bot);
+bool LasherAboutToBlow(Player* bot);
+bool LeaveLasherBlast(RaidWalkAction& walk, Player* bot);
+bool OffRangedCamp(Player* bot);
+bool GatherAtCamp(RaidWalkAction& walk, Player* bot);
+Unit* HeldPackOutOfReach(Player* bot);
+bool WalkToHeldPack(RaidWalkAction& walk, Player* bot);
+Unit* GiftPastLashers(Player* bot);
+bool WalkToGift(RaidWalkAction& walk, Player* bot);
+Unit* LashersToNova(Player* bot);
+Unit* LashersToTrap(Player* bot);
 }
 
 #endif

@@ -7,28 +7,37 @@
 #ifndef PLAYERBOTS_ULDMIMIRONDODGES_H
 #define PLAYERBOTS_ULDMIMIRONDODGES_H
 
-#include <optional>
-
-#include "MimironCommon.h"
+#include "MimironActions.h"
 
 namespace UldMimiron
 {
-bool IsMimironFireHoldActive(Player* bot);
+bool ShockWaits(Player* bot);
+bool ShockDue(Player* bot);
+bool DodgeShock(MimironMover& mover, Player* bot);
+bool RocketDue(Player* bot);
+bool DodgeRocket(MimironMover& mover, Player* bot);
+bool MineDue(Player* bot);
+bool StepOffMine(MimironMover& mover, Player* bot);
+bool FlamesDodgeDue(Player* bot);
+bool DodgeFlames(MimironMover& mover, Player* bot);
+bool FireBotDue(Player* bot);
+bool DodgeFireBot(MimironMover& mover, Player* bot);
+bool FrostBombDue(Player* bot);
+bool DodgeFrostBomb(MimironMover& mover, Player* bot);
+bool BombBotDue(Player* bot);
+bool DodgeBombBot(MimironMover& mover, Player* bot);
+bool UnreachableDue(Player* bot);
+bool StepToUnreachable(MimironMover& mover, Player* bot);
 
-bool IsMimironNearFrostBomb(PlayerbotAI* botAI);
-bool IsMimironNearRocket(PlayerbotAI* botAI);
-bool IsMimironNearBombBotBlast(PlayerbotAI* botAI);
-bool IsMimironHeldByFire(PlayerbotAI* botAI);
+Unit* Phase4MkII(Player* bot);
 
-bool IsMimironShockBlastDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironBarrageUp(PlayerbotAI* botAI);
-bool IsMimironRocketDodgeDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironMineDodgeDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironFlamesDodgeDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironFireBotDodgeDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironFrostBombDodgeDue(PlayerbotAI* botAI);
-Unit* GetMimironPhase4MkII(PlayerbotAI* botAI, Player* bot);
-std::optional<float> GetMimironPhase4BombLean(PlayerbotAI* botAI, Player* bot, Unit* frostBomb);
+bool LethalWindow(Player* bot);
+bool NearFire(Player* bot);
+bool NearFrostBomb(Player* bot);
+bool ChargesIntoFrostBomb(Player* bot);
+bool NearRocket(Player* bot);
+bool NearBombBotBlast(Player* bot);
+bool HeldByFire(Player* bot);
 }
 
 #endif

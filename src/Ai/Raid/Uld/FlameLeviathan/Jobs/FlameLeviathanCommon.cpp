@@ -5,26 +5,66 @@
  */
 
 #include "FlameLeviathanCommon.h"
-
+#include "AttackersValue.h"
+#include "CharmInfo.h"
+#include "Creature.h"
+#include "InstanceScript.h"
+#include "PlayerbotAIConfig.h"
+#include "Playerbots.h"
+#include "RaidDifficulty.h"
+#include "Spell.h"
+#include "SpellMgr.h"
+#include "UldEncounterGate.h"
+#include "UldScripts.h"
+#include "Vehicle.h"
+#include "WorldPacket.h"
+#include "WorldSession.h"
 #include <algorithm>
 #include <cmath>
 
-#include "AiObjectContext.h"
-#include "Creature.h"
-#include "InstanceScript.h"
-#include "Map.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "Spell.h"
-#include "UldEncounterGate.h"
-#include "UldScripts.h"
-#include "UldTargets.h"
-#include "Unit.h"
-#include "Vehicle.h"
-
 namespace UldFlameLeviathan
 {
+namespace
+{
+struct Sight
+{
+    std::optional<GuidVector> npcs;
+    std::optional<GuidVector> targets;
+    std::optional<GuidVector> hazards;
+    std::optional<GuidVector> adds;
+};
+
+constexpr float ARENA_LIST_RADIUS = 290.0f;
+constexpr float ARENA_LIST_SLACK = 20.0f;
+
+RaidTickViews<Sight> tickSights;
+
+Sight& SightOf(Player* bot)
+{
+    return tickSights.Of(bot, [](Player*) { return Sight(); });
+}
+
+std::vector<Creature*> ListedInArena(Player* bot, std::vector<uint32> const& entries)
+{
+    static RaidCreatureList arena(ArenaCentre(), ARENA_LIST_RADIUS,
+                                  {NPC_FL_THORIM_HAMMER_TARGET, NPC_FL_MIMIRONS_INFERNO_TARGET,
+                                   NPC_FL_MIMIRONS_INFERNO, NPC_FL_HODIRS_FURY_TARGET, NPC_FL_PYRITE_CONTAINER,
+                                   NPC_FL_MECHANOLIFT, NPC_FL_WRITHING_LASHER, NPC_FL_WARD_OF_LIFE});
+    return arena.All(bot, entries);
+}
+
+template <class Keep>
+GuidVector Sighted(Player* bot, std::vector<uint32> const& entries, Keep const& keep)
+{
+    GuidVector sighted;
+    for (Creature* creature : InSightRange(bot, entries))
+        if (keep(creature) && bot->IsWithinLOSInMap(creature))
+            sighted.push_back(creature->GetGUID());
+
+    return sighted;
+}
+}
+
 std::vector<Position> const ULDUAR_FL_ARENA_CORNERS = {
     Position(159.4f, 64.1f, 409.8f),
     Position(382.9f, 74.0f, 411.6f),
@@ -32,268 +72,334 @@ std::vector<Position> const ULDUAR_FL_ARENA_CORNERS = {
     Position(157.7f, -140.3f, 409.8f)
 };
 
-Unit* FlameLeviathanBoss(PlayerbotAI* botAI)
+bool Has(std::vector<ObjectGuid> const& guids, ObjectGuid guid)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    InstanceScript* instance = bot ? bot->GetInstanceScript() : nullptr;
-    if (!instance)
-        return botAI ? GetUldUnitByEntry(botAI, NPC_FLAME_LEVIATHAN) : nullptr;
+    return std::ranges::find(guids, guid) != guids.end();
+}
 
+GuidVector GuidsFrom(Player* bot, char const* value)
+{
+    return AiOf(bot)->GetAiObjectContext()->GetValue<GuidVector>(value)->Get();
+}
+
+GuidVector const& NearestNpcs(Player* bot)
+{
+    return Once(SightOf(bot).npcs, [bot] { return GuidsFrom(bot, "nearest npcs"); });
+}
+
+GuidVector const& PossibleTargets(Player* bot)
+{
+    return Once(SightOf(bot).targets, [bot] { return GuidsFrom(bot, "possible targets"); });
+}
+
+bool SeesOnlyArena(Player* bot)
+{
+    return bot->GetExactDist2d(ArenaCentre()) + sPlayerbotAIConfig.SightDistance + ARENA_LIST_SLACK <=
+           ARENA_LIST_RADIUS;
+}
+
+GuidVector const& HazardsInSight(Player* bot)
+{
+    if (!SeesOnlyArena(bot))
+        return NearestNpcs(bot);
+
+    return Once(SightOf(bot).hazards,
+                [bot]
+                {
+                    return Sighted(bot,
+                                   {NPC_FL_THORIM_HAMMER_TARGET, NPC_FL_MIMIRONS_INFERNO_TARGET,
+                                    NPC_FL_MIMIRONS_INFERNO, NPC_FL_HODIRS_FURY_TARGET},
+                                   [](Creature*) { return true; });
+                });
+}
+
+GuidVector const& AddsInSight(Player* bot)
+{
+    if (!SeesOnlyArena(bot))
+        return PossibleTargets(bot);
+
+    return Once(SightOf(bot).adds,
+                [bot]
+                {
+                    return Sighted(bot, {NPC_FL_WRITHING_LASHER, NPC_FL_WARD_OF_LIFE},
+                                   [bot](Creature* add) { return AttackersValue::IsPossibleTarget(add, bot); });
+                });
+}
+
+void ForgetView(Player* bot) { tickSights.Forget(bot); }
+
+std::vector<Creature*> InSightRange(Player* bot, std::vector<uint32> const& entries)
+{
+    std::vector<Creature*> inRange = ListedInArena(bot, entries);
+    std::erase_if(inRange, [bot](Creature* creature)
+                  { return !bot->IsWithinDistInMap(creature, sPlayerbotAIConfig.SightDistance); });
+    return inRange;
+}
+
+std::vector<Creature*> ArenaCreatures(Player* bot, std::vector<uint32> const& entries)
+{
+    std::vector<Creature*> creatures = ListedInArena(bot, entries);
+    std::erase_if(creatures, [centre = ArenaCentre()](Creature* creature)
+                  { return creature->GetExactDist2d(centre) > ULDUAR_FL_ARENA_SCAN; });
+    return creatures;
+}
+
+std::vector<Unit*> Listed(Player* bot, GuidVector const& guids, std::initializer_list<uint32> entries)
+{
+    auto const wanted = [entries](uint32 entry) { return std::ranges::find(entries, entry) != entries.end(); };
+    std::vector<Unit*> units;
+    for (ObjectGuid const& guid : guids)
+        if (Unit* unit = wanted(guid.GetEntry()) ? AiOf(bot)->GetUnit(guid) : nullptr; unit && wanted(unit->GetEntry()))
+            units.push_back(unit);
+
+    return units;
+}
+
+Position SpotAt(Position const& from, float bearing, float yards)
+{
+    return Position(from.GetPositionX() + std::cos(bearing) * yards, from.GetPositionY() + std::sin(bearing) * yards,
+                    from.GetPositionZ());
+}
+
+Position Toward(Position const& from, Position const& to, float yards)
+{
+    return SpotAt(from, from.GetAngle(&to), yards);
+}
+
+float TurnBetween(float bearing, float reference)
+{
+    float const turn = Position::NormalizeOrientation(bearing - reference);
+    return turn > float(M_PI) ? 2.0f * float(M_PI) - turn : turn;
+}
+
+Position ArenaCentre()
+{
+    float x = 0.0f;
+    float y = 0.0f;
+    for (Position const& corner : ULDUAR_FL_ARENA_CORNERS)
+    {
+        x += corner.GetPositionX();
+        y += corner.GetPositionY();
+    }
+
+    float const count = static_cast<float>(ULDUAR_FL_ARENA_CORNERS.size());
+    return Position(x / count, y / count, ULDUAR_FL_ARENA_CORNERS.front().GetPositionZ());
+}
+
+Position CornerPostPoint(uint8 corner)
+{
+    return Toward(ULDUAR_FL_ARENA_CORNERS[corner], ArenaCentre(), ULDUAR_FL_CORNER_STANDOFF);
+}
+
+bool InArena(Position const& pos, float margin)
+{
+    auto const within = [&](float (Position::*along)() const)
+    {
+        auto const [low, high] = std::ranges::minmax(ULDUAR_FL_ARENA_CORNERS, {}, along);
+        return (pos.*along)() >= (low.*along)() - margin && (pos.*along)() <= (high.*along)() + margin;
+    };
+    return within(&Position::GetPositionX) && within(&Position::GetPositionY);
+}
+
+Unit* Boss(Player* bot)
+{
+    InstanceScript* instance = bot->GetInstanceScript();
+    Creature* boss = instance ? instance->GetCreature(ULD_BOSS_LEVIATHAN) : nullptr;
     // Check the entry too, index 0 is some other boss in any instance that isn't Ulduar.
-    Creature* boss = instance->GetCreature(ULD_BOSS_LEVIATHAN);
     return boss && boss->GetEntry() == NPC_FLAME_LEVIATHAN && boss->IsInWorld() && boss->IsAlive() ? boss : nullptr;
 }
 
-Player* FlameLeviathanSeatedPlayer(Unit* hull, int8 seat)
+bool Engaged(Player* bot)
+{
+    Unit* boss = bot->GetMapId() == ULDUAR_MAP_ID ? Boss(bot) : nullptr;
+    return boss && !boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) && (boss->IsInCombat() || bot->IsInCombat());
+}
+
+bool IsShutdown(Unit* boss) { return boss && boss->HasAura(SPELL_FL_SYSTEMS_SHUTDOWN); }
+
+bool IsVentChanneling(Unit* boss)
+{
+    Spell* channel = boss ? boss->GetCurrentSpell(CURRENT_CHANNELED_SPELL) : nullptr;
+    return channel && channel->m_spellInfo && channel->m_spellInfo->Id == SPELL_FL_FLAME_VENTS;
+}
+
+Unit* PassengerOf(Unit* hull, int8 seat)
 {
     Vehicle* kit = hull ? hull->GetVehicleKit() : nullptr;
-    Unit* passenger = kit ? kit->GetPassenger(seat) : nullptr;
+    return kit ? kit->GetPassenger(seat) : nullptr;
+}
+
+Player* PlayerIn(Unit* hull, int8 seat)
+{
+    Unit* passenger = PassengerOf(hull, seat);
     return passenger ? passenger->ToPlayer() : nullptr;
 }
 
-bool FlameLeviathanEngaged(PlayerbotAI* botAI)
+Unit* GunOf(Unit* demolisher)
 {
-    Player* bot = botAI->GetBot();
-    if (!bot || bot->GetMapId() != ULDUAR_MAP_ID)
-        return false;
-
-    Unit* boss = FlameLeviathanBoss(botAI);
-    if (!boss || boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE))
-        return false;
-
-    if (boss->IsInCombat())
-        return true;
-
-    return bot->IsInCombat();
+    Unit* gun = PassengerOf(demolisher, ULDUAR_FL_DEMOLISHER_GUNNER_SEAT);
+    return gun && gun->GetVehicleKit() ? gun : nullptr;
 }
 
-Unit* FlameLeviathanRiddenVehicle(Player* bot)
+Unit* GunHolder(Unit* demolisher)
 {
-    Unit* base = bot ? bot->GetVehicleBase() : nullptr;
-    if (!base || base->GetEntry() == NPC_FL_SEAT)
-        return nullptr;
-
-    if (Unit* parent = base->GetVehicleBase())
-        return parent;
-
-    return base;
+    Unit* gunner = PassengerOf(GunOf(demolisher), 0);
+    return gunner || demolisher->GetMap()->Is25ManRaid() ? gunner
+                                                         : PassengerOf(demolisher, ULDUAR_FL_DEMOLISHER_CATAPULT_SEAT);
 }
 
-bool FlameLeviathanIsDriver(Player* bot)
+Player* CatapultPassenger(Unit* demolisher)
 {
-    Vehicle* vehicle = bot ? bot->GetVehicle() : nullptr;
-    Unit* base = vehicle ? vehicle->GetBase() : nullptr;
-    if (!base)
-        return false;
-
-    uint32 const entry = base->GetEntry();
-    if (entry != NPC_SALVAGED_SIEGE_ENGINE && entry != NPC_VEHICLE_CHOPPER && entry != NPC_SALVAGED_DEMOLISHER)
-        return false;
-
-    VehicleSeatEntry const* seat = vehicle->GetSeatForPassenger(bot);
-    return seat && seat->CanControl();
+    return demolisher && demolisher->GetEntry() == NPC_SALVAGED_DEMOLISHER
+               ? PlayerIn(demolisher, ULDUAR_FL_DEMOLISHER_CATAPULT_SEAT)
+               : nullptr;
 }
 
-FlameLeviathanSeat FlameLeviathanSeatOf(Player* member)
+Player* ChopperPassenger(Unit* chopper)
+{
+    return chopper && chopper->GetEntry() == NPC_VEHICLE_CHOPPER ? PlayerIn(chopper, ULDUAR_FL_CHOPPER_REAR_SEAT)
+                                                                 : nullptr;
+}
+
+bool IsGunnerless(Unit* demolisher)
+{
+    return demolisher && demolisher->IsAlive() && demolisher->GetEntry() == NPC_SALVAGED_DEMOLISHER &&
+           PassengerOf(demolisher, 0) && GunOf(demolisher) && !GunHolder(demolisher);
+}
+
+Seat SeatOf(Player* member)
 {
     if (!member || !member->IsAlive())
-        return FlameLeviathanSeat::None;
+        return Seat::None;
 
-    Vehicle* vehicle = member->GetVehicle();
-    if (!vehicle)
-        return FlameLeviathanSeat::OnFoot;
-
-    Unit* base = vehicle->GetBase();
+    Unit* base = member->GetVehicleBase();
     if (!base)
-        return FlameLeviathanSeat::None;
+        return Seat::OnFoot;
 
     int8 const seat = member->GetTransSeat();
     switch (base->GetEntry())
     {
         case NPC_SALVAGED_SIEGE_ENGINE:
-            return seat == 0 ? FlameLeviathanSeat::SiegeDriver : FlameLeviathanSeat::None;
+            return seat == 0 ? Seat::SiegeDriver : Seat::None;
         case NPC_SALVAGED_SIEGE_ENGINE_TURRET:
-            return FlameLeviathanSeat::SiegeGunner;
+            return Seat::SiegeGunner;
         case NPC_SALVAGED_DEMOLISHER:
             if (seat == 0)
-                return FlameLeviathanSeat::DemolisherDriver;
-            return seat == ULDUAR_FL_DEMOLISHER_CATAPULT_SEAT ? FlameLeviathanSeat::Catapult : FlameLeviathanSeat::None;
+                return Seat::DemolisherDriver;
+            return seat == ULDUAR_FL_DEMOLISHER_CATAPULT_SEAT ? Seat::Catapult : Seat::None;
         case NPC_SALVAGED_DEMOLISHER_TURRET:
-            return FlameLeviathanSeat::DemolisherGunner;
+            return Seat::DemolisherGunner;
         case NPC_VEHICLE_CHOPPER:
             if (seat == 0)
-                return FlameLeviathanSeat::ChopperDriver;
-            return seat == ULDUAR_FL_CHOPPER_REAR_SEAT ? FlameLeviathanSeat::ChopperPassenger
-                                                       : FlameLeviathanSeat::None;
+                return Seat::ChopperDriver;
+            return seat == ULDUAR_FL_CHOPPER_REAR_SEAT ? Seat::ChopperPassenger : Seat::None;
         case NPC_FL_SEAT:
-            return FlameLeviathanSeat::LeviathanSeat;
+            return Seat::LeviathanSeat;
         default:
-            return FlameLeviathanSeat::None;
+            return Seat::None;
     }
 }
 
-bool FlameLeviathanIsPursued(Player* bot)
+Unit* HullOf(Player* member)
 {
-    Unit* base = bot ? bot->GetVehicleBase() : nullptr;
-    if (!base)
+    Unit* base = member->GetVehicleBase();
+    if (!base || base->GetEntry() == NPC_FL_SEAT)
+        return nullptr;
+
+    return base->GetVehicleBase() ? base->GetVehicleBase() : base;
+}
+
+bool IsDriver(Player* member)
+{
+    Unit* base = member->GetVehicleBase();
+    if (!base || (base->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE && base->GetEntry() != NPC_VEHICLE_CHOPPER &&
+                  base->GetEntry() != NPC_SALVAGED_DEMOLISHER))
         return false;
 
-    if (base->HasAura(SPELL_FL_PURSUED))
-        return true;
-
-    Unit* parent = base->GetVehicleBase();
-    return parent && parent->HasAura(SPELL_FL_PURSUED);
+    VehicleSeatEntry const* seat = member->GetVehicle()->GetSeatForPassenger(member);
+    return seat && seat->CanControl();
 }
 
-bool FlameLeviathanIsVentChanneling(Unit* boss)
+Unit* DrivenHull(Player* member, uint32 entry)
 {
-    if (!boss)
+    Unit* base = member->GetVehicleBase();
+    return base && base->GetEntry() == entry && IsDriver(member) ? base : nullptr;
+}
+
+bool IsPursued(Player* member)
+{
+    Unit* base = member->GetVehicleBase();
+    Unit* parent = base ? base->GetVehicleBase() : nullptr;
+    return (base && base->HasAura(SPELL_FL_PURSUED)) || (parent && parent->HasAura(SPELL_FL_PURSUED));
+}
+
+bool IsCrewUsable(Player* member)
+{
+    Unit* hull = member->IsAlive() ? HullOf(member) : nullptr;
+    return hull && !hull->HasUnitState(UNIT_STATE_NOT_MOVE) && !member->HasUnitState(UNIT_STATE_STUNNED);
+}
+
+bool CanRide(Player* member) { return PlayerbotAI::IsRangedDps(member, true) && member->getClass() != CLASS_HUNTER; }
+
+bool RidesAsSpare(Player* bot) { return IsRaid25Man(bot) && Boss(bot) && CanRide(bot); }
+
+bool LeaveVehicle(Player* bot)
+{
+    WorldPacket packet;
+    bot->GetSession()->HandleRequestVehicleExit(packet);
+    return !bot->GetVehicle();
+}
+
+bool InConeRange(Unit* caster, Unit* target, float radius)
+{
+    return caster->GetExactDist(target) <= radius + target->GetObjectSize();
+}
+
+bool InCone(Unit* vehicle, Unit* target, float halfAngle, float radius)
+{
+    return InConeRange(vehicle, target, radius) && vehicle->HasInArc(halfAngle * 2.0f, target);
+}
+
+bool FaceForCone(Unit* vehicle, Unit* target, float halfAngle, float radius)
+{
+    bool const aimed = InCone(vehicle, target, halfAngle, radius);
+    if (!aimed && InConeRange(vehicle, target, radius))
+        vehicle->SetFacingToObject(target);
+
+    return aimed;
+}
+
+bool OnGlobalCooldown(Unit* vehicle, uint32 spellId)
+{
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    return info && vehicle->GetCharmInfo() && vehicle->GetSpellHistory()->HasGlobalCooldown(info);
+}
+
+void StartCooldown(Unit* vehicle, uint32 spellId, uint32 cooldownMs)
+{
+    vehicle->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(cooldownMs));
+}
+
+bool Shoot(Player* bot, uint32 spellId, Unit* target, uint32 cooldownMs)
+{
+    PlayerbotAI* botAI = AiOf(bot);
+    Unit* vehicle = bot->GetVehicleBase();
+    if (!target || !botAI->CanCastVehicleSpell(spellId, target) || !botAI->CastVehicleSpell(spellId, target))
         return false;
 
-    Spell* channel = boss->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-    return channel && channel->m_spellInfo && channel->m_spellInfo->Id == SPELL_FL_FLAME_VENTS;
+    StartCooldown(vehicle, spellId, cooldownMs);
+    return true;
 }
 
-bool FlameLeviathanInConeRange(Unit* caster, Unit* target, float radius)
+bool CastOnSelf(Player* bot, uint32 spellId, uint32 cost, uint32 cooldownMs)
 {
-    return caster && target && caster->GetExactDist(target) <= radius + target->GetObjectSize();
-}
-
-bool FlameLeviathanInCone(Unit* vehicleBase, Unit* target, float halfAngle, float radius)
-{
-    return vehicleBase && target && FlameLeviathanInConeRange(vehicleBase, target, radius) &&
-           vehicleBase->HasInArc(halfAngle * 2.0f, target);
-}
-
-bool FlameLeviathanFaceForCone(Unit* vehicleBase, Unit* target, float halfAngle, float radius)
-{
-    if (!vehicleBase || !target)
+    Unit* vehicle = bot->GetVehicleBase();
+    uint32 const before = vehicle->GetPower(POWER_ENERGY);
+    if (vehicle->GetSpellHistory()->HasCooldown(spellId) || before < cost || OnGlobalCooldown(vehicle, spellId) ||
+        !AiOf(bot)->CastVehicleSpell(spellId, vehicle) || (cost && vehicle->GetPower(POWER_ENERGY) >= before))
         return false;
 
-    if (!FlameLeviathanInConeRange(vehicleBase, target, radius))
-        return false;
-
-    if (vehicleBase->HasInArc(halfAngle * 2.0f, target))
-        return true;
-
-    vehicleBase->SetFacingToObject(target);
-    return false;
-}
-
-bool FlameLeviathanCrewUsable(Player* member)
-{
-    if (!member || !member->IsAlive())
-        return false;
-
-    Unit* base = FlameLeviathanRiddenVehicle(member);
-    return base && !base->HasUnitState(UNIT_STATE_NOT_MOVE) && !member->HasUnitState(UNIT_STATE_STUNNED);
-}
-
-bool FlameLeviathanCanRide(Player* member)
-{
-    return member && PlayerbotAI::IsRangedDps(member, true) && member->getClass() != CLASS_HUNTER;
-}
-
-Position FlameLeviathanArenaCentre()
-{
-    float centreX = 0.0f;
-    float centreY = 0.0f;
-    for (Position const& each : ULDUAR_FL_ARENA_CORNERS)
-    {
-        centreX += each.GetPositionX();
-        centreY += each.GetPositionY();
-    }
-
-    float const count = static_cast<float>(ULDUAR_FL_ARENA_CORNERS.size());
-    return Position(centreX / count, centreY / count, ULDUAR_FL_ARENA_CORNERS.front().GetPositionZ());
-}
-
-Position FlameLeviathanCornerPostPoint(uint8 index)
-{
-    Position const& corner = ULDUAR_FL_ARENA_CORNERS[index % ULDUAR_FL_ARENA_CORNERS.size()];
-    Position const centre = FlameLeviathanArenaCentre();
-
-    float dx = centre.GetPositionX() - corner.GetPositionX();
-    float dy = centre.GetPositionY() - corner.GetPositionY();
-    float const len = std::sqrt(dx * dx + dy * dy);
-    if (len > 0.0f)
-    {
-        dx /= len;
-        dy /= len;
-    }
-
-    return Position(corner.GetPositionX() + dx * ULDUAR_FL_CORNER_STANDOFF,
-                    corner.GetPositionY() + dy * ULDUAR_FL_CORNER_STANDOFF, corner.GetPositionZ());
-}
-
-float FlameLeviathanDemolisherStandDist(Unit* boss)
-{
-    return std::min(ULDUAR_FL_DEMOLISHER_BAND,
-                    ULDUAR_FL_HURL_BOULDER_MAX_RANGE - boss->GetCombatReach() - 2.0f * ULDUAR_FL_ARRIVE_TOLERANCE);
-}
-
-bool FlameLeviathanInArena(Position const& pos, float margin)
-{
-    float minX = ULDUAR_FL_ARENA_CORNERS[0].GetPositionX();
-    float maxX = minX;
-    float minY = ULDUAR_FL_ARENA_CORNERS[0].GetPositionY();
-    float maxY = minY;
-
-    for (Position const& corner : ULDUAR_FL_ARENA_CORNERS)
-    {
-        minX = std::min(minX, corner.GetPositionX());
-        maxX = std::max(maxX, corner.GetPositionX());
-        minY = std::min(minY, corner.GetPositionY());
-        maxY = std::max(maxY, corner.GetPositionY());
-    }
-
-    return pos.GetPositionX() >= minX - margin && pos.GetPositionX() <= maxX + margin &&
-           pos.GetPositionY() >= minY - margin && pos.GetPositionY() <= maxY + margin;
-}
-
-bool FlameLeviathanShutdown(Unit* boss) { return boss && boss->HasAura(SPELL_FL_SYSTEMS_SHUTDOWN); }
-
-Player* FlameLeviathanCatapultPassenger(Unit* demolisher)
-{
-    return demolisher && demolisher->GetEntry() == NPC_SALVAGED_DEMOLISHER
-               ? FlameLeviathanSeatedPlayer(demolisher, ULDUAR_FL_DEMOLISHER_CATAPULT_SEAT)
-               : nullptr;
-}
-
-Player* FlameLeviathanChopperPassenger(Unit* chopper)
-{
-    return chopper && chopper->GetEntry() == NPC_VEHICLE_CHOPPER
-               ? FlameLeviathanSeatedPlayer(chopper, ULDUAR_FL_CHOPPER_REAR_SEAT)
-               : nullptr;
-}
-
-bool FlameLeviathanGunnerless(Unit* demolisher)
-{
-    if (!demolisher || !demolisher->IsAlive() || demolisher->GetEntry() != NPC_SALVAGED_DEMOLISHER)
-        return false;
-
-    Vehicle* kit = demolisher->GetVehicleKit();
-    if (!kit || !kit->GetPassenger(0) || kit->GetPassenger(ULDUAR_FL_DEMOLISHER_CATAPULT_SEAT))
-        return false;
-
-    Unit* seat = kit->GetPassenger(ULDUAR_FL_DEMOLISHER_GUNNER_SEAT);
-    Vehicle* seatKit = seat ? seat->GetVehicleKit() : nullptr;
-    return seatKit && !seatKit->GetPassenger(0);
-}
-
-GuidVector const& FlameLeviathanSight::NearestNpcs()
-{
-    if (!_nearestNpcs)
-        _nearestNpcs = _botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest npcs")->Get();
-
-    return *_nearestNpcs;
-}
-
-GuidVector const& FlameLeviathanSight::PossibleTargets()
-{
-    if (!_possibleTargets)
-        _possibleTargets = _botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets")->Get();
-
-    return *_possibleTargets;
+    StartCooldown(vehicle, spellId, cooldownMs);
+    return true;
 }
 }

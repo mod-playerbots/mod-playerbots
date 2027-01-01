@@ -5,527 +5,373 @@
  */
 
 #include "MimironSpread.h"
-
-#include <cmath>
-#include <string>
-
-#include "AiObjectContext.h"
-#include "EncounterHelpers.h"
-#include "Group.h"
 #include "MimironApproach.h"
+#include "MimironCore.h"
+#include "MimironDodges.h"
 #include "MimironHandover.h"
 #include "MimironHazards.h"
 #include "MimironState.h"
 #include "MimironTanks.h"
 #include "MimironWedge.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "Timer.h"
-#include "UldHardMode.h"
-#include "UldTargets.h"
-#include "Unit.h"
-
-using namespace EncounterHelpers;
+#include <algorithm>
 
 namespace UldMimiron
 {
 namespace
 {
-Position MimironBombTankSpot(Unit* aerialCommandUnit)
+std::vector<Player*> Phase3Members(Player* bot)
 {
-    float const bearing = Position::NormalizeOrientation(
-        ULDUAR_MIMIRON_ROOM_CENTER.GetAngle(ULDUAR_MIMIRON_PHASE3_STAGE.GetPositionX(),
-                                            ULDUAR_MIMIRON_PHASE3_STAGE.GetPositionY()) +
-        ULDUAR_MIMIRON_BOMB_TANK_BEARING);
-    return ClampMimironAnchorToRoom(
-        Position(aerialCommandUnit->GetPositionX() + ULDUAR_MIMIRON_BOMB_TANK_DISTANCE * std::cos(bearing),
-                 aerialCommandUnit->GetPositionY() + ULDUAR_MIMIRON_BOMB_TANK_DISTANCE * std::sin(bearing),
-                 ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ()));
+    std::vector<Player*> members = Raiders(bot);
+    std::erase_if(members, [](Player* member) { return !member->IsAlive() || !PlayerbotAI::IsRanged(member); });
+    return members;
 }
 
-std::vector<Position> MimironPhase3Slots(Player* bot, Group* group, uint32& index, uint32& count)
+std::optional<MimironSlot> Phase3Slot(Player* bot, Unit* acu)
 {
-    index = 0;
-    count = 0;
+    std::vector<Player*> const members = Phase3Members(bot);
+    if (members.empty())
+        return std::nullopt;
 
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || !PlayerbotAI::IsRanged(member))
-            continue;
-
-        if (member == bot)
-            index = count;
-
-        ++count;
-    }
-
-    std::vector<Position> slots;
-    if (count == 0)
-        return slots;
-
-    uint32 const rows = MimironRangedWedgeRows(count);
-
-    Position const& anchor = ULDUAR_MIMIRON_ROOM_CENTER;
-    float const centreline = ULDUAR_MIMIRON_ROOM_CENTER.GetAngle(
-        ULDUAR_MIMIRON_PHASE3_STAGE.GetPositionX(), ULDUAR_MIMIRON_PHASE3_STAGE.GetPositionY());
-
-    slots.reserve(count);
-    for (uint32 i = 0; i < count; ++i)
-    {
-        float radius = 0.0f;
-        float offset = 0.0f;
-        MimironWedgeSlot(ULDUAR_MIMIRON_PHASE3_MIN_RADIUS, rows, i, count,
-                         ULDUAR_MIMIRON_PHASE3_WEDGE_HALF_ANGLE, ULDUAR_MIMIRON_PHASE3_SPACING, radius,
-                         offset);
-
-        float const bearing = Position::NormalizeOrientation(centreline + offset);
-        slots.emplace_back(anchor.GetPositionX() + radius * std::cos(bearing),
-                           anchor.GetPositionY() + radius * std::sin(bearing),
-                           ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
-    }
-
-    return slots;
+    uint32 const count = static_cast<uint32>(members.size());
+    uint32 const index = IndexOf(bot, members);
+    std::vector<Position> const stands = RangedWedge(ULDUAR_MIMIRON_ROOM_CENTER, East(), count);
+    Point const shift = StickyShift(bot, stands, acu);
+    return MimironSlot{OnFloor({stands[index].GetPositionX() + shift.x, stands[index].GetPositionY() + shift.y})};
 }
 
-bool GetMimironPhase3Slot(Player* bot, Group* group, Unit* focus, Position& out, uint32& index,
-                          uint32& count)
+std::optional<MimironSlot> OpeningSlot(Player* bot)
 {
-    if (!PlayerbotAI::IsRanged(bot))
-        return false;
+    if (!IsWedgeMember(bot))
+        return MimironSlot{ULDUAR_MIMIRON_PHASE1_TANK_SPOT};
 
-    std::vector<Position> const slots = MimironPhase3Slots(bot, group, index, count);
-    if (slots.empty())
-        return false;
+    std::vector<Player*> const& members = WedgeMembers(bot);
+    if (members.empty())
+        return std::nullopt;
 
-    float shiftX = 0.0f;
-    float shiftY = 0.0f;
-    MimironStickyShiftIntoRange(bot, slots, focus, shiftX, shiftY);
-
-    Position const& mine = slots[std::min(index, count - 1)];
-    out = Position(mine.GetPositionX() + shiftX, mine.GetPositionY() + shiftY, mine.GetPositionZ());
-    return true;
+    uint32 const count = static_cast<uint32>(members.size());
+    uint32 const index = IndexOf(bot, members);
+    return MimironSlot{CampSlot(bot, nullptr, index, count)};
 }
 
-void UpdateMimironPhase3Shift(MimironFightState& state, Player* bot, Unit* focus)
+std::optional<MimironSlot> MeleeRingSlot(Player* bot, Unit* vx001, bool phase4)
 {
-    uint32 index = 0;
-    uint32 count = 0;
-    std::vector<Position> const slots = MimironPhase3Slots(bot, bot->GetGroup(), index, count);
-    if (!slots.empty())
-        UpdateMimironStickyShift(state, slots, focus);
+    std::vector<Player*> const& arc = MeleeArc(bot, phase4);
+    if (!std::ranges::count(arc, bot))
+        return std::nullopt;
+
+    uint32 const count = static_cast<uint32>(arc.size());
+    uint32 const index = IndexOf(bot, arc);
+    float const half = ULDUAR_MIMIRON_PHASE2_MELEE_HALF_ANGLE;
+    float const offset =
+        phase4 ? -half + 2.0f * half * (static_cast<float>(index) + 0.5f) / static_cast<float>(count)
+               : ClumpOffset(index, count);
+    return MimironSlot{Out(OnFloor(At(vx001)), WedgeCentreline(bot) + RAID_PI + offset,
+                           vx001->GetCombatReach() + ULDUAR_MIMIRON_BARRAGE_MELEE_RING_MARGIN),
+                       phase4 ? ULDUAR_MIMIRON_SPREAD_TOLERANCE : ULDUAR_MIMIRON_PHASE2_CLUMP_TOLERANCE};
 }
 
-Position GetMimironPhase4TankSpot(Player* bot)
+std::optional<MimironSlot> Phase3MeleeSlot(Player* bot, Unit* acu, bool walkIn)
+{
+    if (walkIn)
+        return MimironSlot{ULDUAR_MIMIRON_ROOM_CENTER};
+
+    if (PlayerbotAI::IsTank(bot))
+        return std::nullopt;
+
+    if (CoreLanding(bot))
+        return MimironSlot{OnFloor(At(acu))};
+
+    bool const free = ViewOf(bot).AcuAirborne() && TargetsOf(bot, NPC_ASSAULT_BOT).empty() &&
+                      TargetsOf(bot, NPC_JUNK_BOT).empty();
+    Creature* const beam = free ? AssaultBeam(bot) : nullptr;
+    return beam ? std::optional(MimironSlot{OnFloor(At(beam))}) : std::nullopt;
+}
+
+std::optional<MimironSlot> AerialUnitSlot(Player* bot, Unit* acu, bool walkIn)
+{
+    if (ViewOf(bot).mainTank)
+        return MimironSlot{ULDUAR_MIMIRON_ROOM_CENTER};
+
+    if (IsBombTank(bot))
+        return MimironSlot{OnFloor(ClampToRoom(Ahead(At(acu), East() + ULDUAR_MIMIRON_BOMB_TANK_BEARING,
+                                                     ULDUAR_MIMIRON_BOMB_TANK_DISTANCE)))};
+
+    return ViewOf(bot).ranged ? Phase3Slot(bot, acu) : Phase3MeleeSlot(bot, acu, walkIn);
+}
+
+Position Phase4TankSpot(Player* bot)
 {
     MimironState const* state = MimironStateOf(bot);
     return state && state->fight.tankSpotPickedMs ? state->fight.tankSpot : ULDUAR_MIMIRON_PHASE4_TANK_SPOT;
 }
 
-void UpdateMimironPhase4TankSpot(MimironFightState& state, PlayerbotAI* botAI)
+std::optional<MimironSlot> RangedSlot(Player* bot, Unit* focus, bool phase1)
 {
-    Position const live = state.tankSpotPickedMs ? state.tankSpot : ULDUAR_MIMIRON_PHASE4_TANK_SPOT;
+    std::vector<Player*> const& members = WedgeMembers(bot);
+    if (members.empty())
+        return std::nullopt;
 
-    if (state.tankSpotScanMs &&
-        GetMSTimeDiffToNow(state.tankSpotScanMs) < ULDUAR_MIMIRON_SCAN_INTERVAL_MS)
-        return;
+    uint32 const count = static_cast<uint32>(members.size());
+    uint32 index = IndexOf(bot, members);
+    bool const firefighter = ViewOf(bot).firefighter;
+    if (phase1 && firefighter)
+        return MimironSlot{CampSlot(bot, focus, index, count)};
 
-    state.tankSpotScanMs = getMSTime();
+    Position const anchor = OnFloor(ClampToRoom(At(focus)));
+    if (!firefighter)
+        return MimironSlot{Out(anchor, 2.0f * RAID_PI * index / count, ULDUAR_MIMIRON_SPREAD_RADIUS)};
 
-    if (state.tankSpotPickedMs &&
-        GetMSTimeDiffToNow(state.tankSpotPickedMs) < ULDUAR_MIMIRON_PHASE4_TANK_HOLD_MS)
-        return;
-
-    if (Unit* vx001 = GetUldUnitByEntry(botAI, NPC_VX001))
-    {
-        if (GetMimironSpinningUpSeconds(vx001) >= 0.0f ||
-            vx001->HasAura(SPELL_P3WX2_LASER_BARRAGE_AURA_1) ||
-            vx001->HasAura(SPELL_P3WX2_LASER_BARRAGE_AURA_2))
-            return;
-    }
-
-    MimironFirefighterHazards const hazards = GetMimironFirefighterHazards(botAI);
-    auto const fireNear = [&hazards](Position const& spot)
-    {
-        uint32 count = 0;
-        for (Position const& flame : hazards.flames)
-            if (spot.GetExactDist2d(flame.GetPositionX(), flame.GetPositionY()) <=
-                ULDUAR_MIMIRON_PHASE4_TANK_CLEAR_RADIUS)
-                ++count;
-
-        return count;
-    };
-
-    uint32 const liveFire = fireNear(live);
-    if (liveFire <= ULDUAR_MIMIRON_PHASE4_TANK_FIRE_LIMIT)
-        return;
-
-    Position best = live;
-    uint32 bestFire = liveFire;
-    auto const consider = [&](Position const& candidate)
-    {
-        uint32 const fire = fireNear(candidate);
-        if (fire < bestFire ||
-            (fire == bestFire && live.GetExactDist2d(candidate) < live.GetExactDist2d(best)))
-        {
-            best = candidate;
-            bestFire = fire;
-        }
-    };
-
-    consider(ULDUAR_MIMIRON_PHASE4_TANK_SPOT);
-    for (float ring : ULDUAR_MIMIRON_PHASE4_TANK_RINGS)
-    {
-        for (uint32 i = 0; i < ULDUAR_MIMIRON_PHASE4_TANK_BEARINGS; ++i)
-        {
-            float const bearing = 2.0f * static_cast<float>(M_PI) * static_cast<float>(i) /
-                                  static_cast<float>(ULDUAR_MIMIRON_PHASE4_TANK_BEARINGS);
-            consider(Position(ULDUAR_MIMIRON_ROOM_CENTER.GetPositionX() + ring * std::cos(bearing),
-                              ULDUAR_MIMIRON_ROOM_CENTER.GetPositionY() + ring * std::sin(bearing),
-                              ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ()));
-        }
-    }
-
-    if (bestFire + ULDUAR_MIMIRON_PHASE4_TANK_FIRE_MARGIN > liveFire)
-        return;
-
-    state.tankSpot = best;
-    state.tankSpotPickedMs = getMSTime();
+    index = FirefighterWedgeIndex(bot, members);
+    return MimironSlot{RangedWedge(anchor, WedgeCentreline(bot), count)[index]};
 }
 
-uint32 MimironWedgeMemberIndex(Group* group, Player* bot, uint32& index)
+std::optional<MimironSlot> DeriveSlot(Player* bot)
 {
-    uint32 count = 0;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!IsMimironWedgeMember(member))
-            continue;
+    MimironView const& view = ViewOf(bot);
+    if (!view.nearRoom || !bot->GetGroup())
+        return std::nullopt;
 
-        if (member == bot)
-            index = count;
-
-        ++count;
-    }
-
-    return count;
-}
-
-bool GetMimironOpeningSlot(PlayerbotAI* botAI, Player* bot, Group* group, Position& out, uint32& index,
-                           uint32& count)
-{
-    if (!IsMimironWedgeMember(bot))
-    {
-        out = ULDUAR_MIMIRON_PHASE1_TANK_SPOT;
-        return true;
-    }
-
-    count = MimironWedgeMemberIndex(group, bot, index);
-    if (count == 0)
-        return false;
-
-    out = MimironPhase1CampSlot(bot, GetMimironPhase1StackAnchor(botAI, bot), nullptr, index, count);
-    return true;
-}
-
-bool DeriveMimironSpreadSlot(PlayerbotAI* botAI, Player* bot, Position& out, float& tolerance)
-{
-    uint32 index = 0;
-    uint32 count = 0;
-    tolerance = ULDUAR_MIMIRON_SPREAD_TOLERANCE;
-
-    if (!botAI || !bot)
-        return false;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    Unit* focus = GetMimironRingFocus(botAI);
-    bool const staging = focus == nullptr;
+    Unit* focus = view.Focus();
+    bool const staging = !focus;
     bool walkIn = false;
     if (staging)
     {
-        MimironHandoverStep const step = CachedMimironHandoverStep(bot);
-        if (step == MimironHandoverStep::Hold || step == MimironHandoverStep::Late)
-            return GetMimironHoldSlot(bot, group, out, index, count);
-
-        if (step == MimironHandoverStep::Pocket)
-            return GetMimironPocketSlot(bot, group, out, index, count);
-
-        if (step == MimironHandoverStep::Opening)
-            return GetMimironOpeningSlot(botAI, bot, group, out, index, count);
-
-        walkIn = step == MimironHandoverStep::WalkIn;
-        focus = GetMimironStagingFocus(bot);
-    }
-
-    if (!focus)
-        return false;
-
-    bool const phase4 = staging ? focus->GetEntry() == NPC_VX001 && focus->GetVehicleBase() != nullptr
-                                : IsMimironPhase4(bot);
-
-    if (PlayerbotAI::IsMainTank(bot) && phase4)
-    {
-        if (!staging)
+        switch (HandoverStepOf(bot))
         {
-            Unit* leviathanMkII = GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII);
-            if (leviathanMkII && leviathanMkII->GetVictim() && leviathanMkII->GetVictim() != bot)
-                return false;
+            case MimironHandoverStep::Hold:
+            case MimironHandoverStep::Late:    return HoldSlot(bot);
+            case MimironHandoverStep::Pocket:  return PocketSlot(bot);
+            case MimironHandoverStep::Opening: return OpeningSlot(bot);
+            case MimironHandoverStep::WalkIn:  walkIn = true; break;
+            default: break;
         }
 
-        out = staging || !IsMimironHardModeActive(botAI) ? ULDUAR_MIMIRON_PHASE4_TANK_SPOT
-                                                         : GetMimironPhase4TankSpot(bot);
-        return true;
+        focus = StagingFocus(bot);
+        if (!focus)
+            return std::nullopt;
+    }
+
+    bool const phase4 = staging ? focus->GetEntry() == NPC_VX001 && focus->GetVehicleBase() : view.phase4;
+    if (view.mainTank && phase4)
+    {
+        Unit* const holder = view.mkII ? view.mkII->GetVictim() : nullptr;
+        if (holder && holder != bot)
+            return std::nullopt;
+
+        return MimironSlot{staging || !view.firefighter ? ULDUAR_MIMIRON_PHASE4_TANK_SPOT : Phase4TankSpot(bot)};
     }
 
     if (staging && !walkIn)
-        return false;
-
-    if (PlayerbotAI::IsMainTank(bot) && focus->GetEntry() == NPC_AERIAL_COMMAND_UNIT)
-    {
-        out = ULDUAR_MIMIRON_ROOM_CENTER;
-        return true;
-    }
-
-    if (focus->GetEntry() == NPC_AERIAL_COMMAND_UNIT && IsMimironBombTank(botAI, bot))
-    {
-        out = MimironBombTankSpot(focus);
-        return true;
-    }
+        return std::nullopt;
 
     if (focus->GetEntry() == NPC_AERIAL_COMMAND_UNIT)
-    {
-        if (GetMimironPhase3Slot(bot, group, focus, out, index, count))
-            return true;
-
-        return walkIn && GetMimironPocketSlot(bot, group, out, index, count);
-    }
+        return AerialUnitSlot(bot, focus, walkIn);
 
     bool const phase1 = !phase4 && focus->GetEntry() == NPC_LEVIATHAN_MKII;
-    bool const firefighter = IsMimironHardModeActive(botAI);
-
-    if (PlayerbotAI::IsMainTank(bot) && phase1)
+    if (view.mainTank && phase1)
     {
-        if (firefighter && !IsMimironTankDragReady(botAI, bot))
-            return false;
+        if (view.firefighter && !TankDragReady(bot))
+            return std::nullopt;
 
-        out = firefighter ? ULDUAR_MIMIRON_PHASE1_TANK_SPOT : ULDUAR_MIMIRON_ROOM_CENTER;
-        return true;
+        return MimironSlot{view.firefighter ? ULDUAR_MIMIRON_PHASE1_TANK_SPOT : ULDUAR_MIMIRON_ROOM_CENTER};
     }
 
-    if (firefighter && focus->GetEntry() == NPC_VX001 && (phase4 || !focus->GetVehicleBase()) &&
-        !PlayerbotAI::IsRanged(bot))
-    {
-        if (!MimironMeleeArcIndex(group, bot, phase4, index, count))
-            return false;
+    if (view.ranged)
+        return RangedSlot(bot, focus, phase1);
 
-        float const half = ULDUAR_MIMIRON_PHASE2_MELEE_HALF_ANGLE;
-        float const offset =
-            phase4 ? -half + 2.0f * half * (static_cast<float>(index) + 0.5f) / static_cast<float>(count)
-                   : MimironPhase2ClumpOffset(index, count);
-        if (!phase4)
-            tolerance = ULDUAR_MIMIRON_PHASE2_CLUMP_TOLERANCE;
-
-        float const bearing = Position::NormalizeOrientation(GetMimironWedgeCentreline(botAI, bot) +
-                                                             static_cast<float>(M_PI) + offset);
-        float const radius = focus->GetCombatReach() + ULDUAR_MIMIRON_BARRAGE_MELEE_RING_MARGIN;
-        out = Position(focus->GetPositionX() + radius * std::cos(bearing),
-                       focus->GetPositionY() + radius * std::sin(bearing),
-                       ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
-        return true;
-    }
-
-    if (!PlayerbotAI::IsRanged(bot))
-        return false;
-
-    count = MimironWedgeMemberIndex(group, bot, index);
-    if (count == 0)
-        return false;
-
-    if (phase1 && firefighter)
-    {
-        out = MimironPhase1CampSlot(bot, GetMimironPhase1StackAnchor(botAI, bot), focus, index, count);
-        return true;
-    }
-
-    Position const anchor = ClampMimironAnchorToRoom(Position(
-        focus->GetPositionX(), focus->GetPositionY(), ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ()));
-
-    if (firefighter)
-    {
-        uint32 const rows = MimironRangedWedgeRows(count);
-        index = MimironHardModeWedgeIndex(group, bot, rows, count);
-
-        float radius = 0.0f;
-        float offset = 0.0f;
-        MimironWedgeSlot(ULDUAR_MIMIRON_PHASE3_MIN_RADIUS, rows, index, count,
-                         ULDUAR_MIMIRON_PHASE3_WEDGE_HALF_ANGLE, ULDUAR_MIMIRON_PHASE3_SPACING, radius,
-                         offset);
-
-        float const bearing =
-            Position::NormalizeOrientation(GetMimironWedgeCentreline(botAI, bot) + offset);
-
-        out = Position(anchor.GetPositionX() + radius * cos(bearing),
-                       anchor.GetPositionY() + radius * sin(bearing),
-                       ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
-        return true;
-    }
-
-    float const angle = 2.0f * static_cast<float>(M_PI) * index / count;
-    out = Position(anchor.GetPositionX() + ULDUAR_MIMIRON_SPREAD_RADIUS * cos(angle),
-                   anchor.GetPositionY() + ULDUAR_MIMIRON_SPREAD_RADIUS * sin(angle),
-                   ULDUAR_MIMIRON_ROOM_CENTER.GetPositionZ());
-    return true;
-}
+    return view.firefighter && focus->GetEntry() == NPC_VX001 && (phase4 || !focus->GetVehicleBase())
+               ? MeleeRingSlot(bot, focus, phase4)
+               : std::nullopt;
 }
 
-float GetMimironPhase1DisperseDistance(PlayerbotAI* /*botAI*/)
+void UpdatePhase4TankSpot(MimironFightState& state, Player* bot)
 {
-    return ULDUAR_MIMIRON_DISPERSE_DISTANCE;
+    if (!ScanDue(state.tankSpotScanMs, ULDUAR_MIMIRON_SCAN_INTERVAL_MS))
+        return;
+
+    state.tankSpotScanMs = getMSTime();
+    if (!ScanDue(state.tankSpotPickedMs, ULDUAR_MIMIRON_PHASE4_TANK_HOLD_MS) || BarrageUp(ViewOf(bot).vx001))
+        return;
+
+    auto const fire = [&](Position const& spot)
+    { return CountNear(FloorOf(bot).flames, PointOf(spot), ULDUAR_MIMIRON_PHASE4_TANK_CLEAR_RADIUS); };
+
+    Position const live = state.tankSpotPickedMs ? state.tankSpot : ULDUAR_MIMIRON_PHASE4_TANK_SPOT;
+    uint32 const liveFire = fire(live);
+    if (liveFire <= ULDUAR_MIMIRON_PHASE4_TANK_FIRE_LIMIT)
+        return;
+
+    std::vector<Position> candidates = {ULDUAR_MIMIRON_PHASE4_TANK_SPOT};
+    for (float ring : ULDUAR_MIMIRON_PHASE4_TANK_RINGS)
+        for (uint32 i = 0; i < ULDUAR_MIMIRON_PHASE4_TANK_BEARINGS; ++i)
+            candidates.push_back(Out(ULDUAR_MIMIRON_ROOM_CENTER,
+                                     2.0f * RAID_PI * static_cast<float>(i) / ULDUAR_MIMIRON_PHASE4_TANK_BEARINGS,
+                                     ring));
+
+    Position picked = live;
+    MimironFirePick best{liveFire};
+    for (Position const& candidate : candidates)
+        if (best.Better(fire(candidate), live.GetExactDist2d(candidate)))
+            picked = candidate;
+
+    if (best.fire + ULDUAR_MIMIRON_PHASE4_TANK_FIRE_MARGIN > liveFire)
+        return;
+
+    state.tankSpot = picked;
+    state.tankSpotPickedMs = getMSTime();
 }
 
-bool GetMimironSpreadSlot(PlayerbotAI* botAI, Player* bot, Position& out)
+std::vector<uint32> MechsInSight(Player* bot)
 {
-    float tolerance = 0.0f;
-    return GetMimironSpreadSlot(botAI, bot, out, tolerance);
-}
-
-bool GetMimironSpreadSlot(PlayerbotAI* botAI, Player* bot, Position& out, float& tolerance)
-{
-    tolerance = ULDUAR_MIMIRON_SPREAD_TOLERANCE;
-    if (!IsNearMimironRoom(bot))
-        return false;
-
-    UldTargetReadScope const share(botAI);
-    return DeriveMimironSpreadSlot(botAI, bot, out, tolerance);
-}
-
-void UpdateMimironSpread(MimironFightState& state, PlayerbotAI* botAI, Player* bot)
-{
-    bool const placed = IsNearMimironRoom(bot) && bot->GetGroup();
-    bool const firefighter = IsMimironHardModeActive(botAI);
-    bool const mainTank = PlayerbotAI::IsMainTank(bot);
-    bool const ranged = PlayerbotAI::IsRanged(bot);
-    bool const phase4 = IsMimironPhase4(bot);
-    Unit* leviathanMkII = GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII);
-    Unit* vx001 = GetUldUnitByEntry(botAI, NPC_VX001);
-    Unit* aerialCommandUnit = GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT);
-
-    if (firefighter && leviathanMkII && !vx001 && !phase4)
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    std::vector<uint32> mechs;
+    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "possible targets"))
     {
-        if (mainTank && (placed || (!aerialCommandUnit && leviathanMkII->GetVictim() == bot)))
-            UpdateMimironTankDrag(state, botAI, bot);
-
-        if (placed && !mainTank && ranged)
-            UpdateMimironPhase1Camp(state, botAI, bot, leviathanMkII);
-    }
-
-    if (placed && aerialCommandUnit && !leviathanMkII && !vx001 && !mainTank && ranged &&
-        !IsMimironBombTank(botAI, bot))
-        UpdateMimironPhase3Shift(state, bot, aerialCommandUnit);
-
-    if (placed && firefighter && mainTank && phase4 && (leviathanMkII || vx001 || aerialCommandUnit) &&
-        (!leviathanMkII || !leviathanMkII->GetVictim() || leviathanMkII->GetVictim() == bot))
-        UpdateMimironPhase4TankSpot(state, botAI);
-
-    if (firefighter && vx001 && ((placed && !(mainTank && phase4)) || IsMimironPhase2(botAI)))
-        UpdateMimironWedgeAim(state, botAI, bot);
-}
-
-bool IsMimironDisperseResetDue(PlayerbotAI* botAI, Player* bot)
-{
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    if (bot->GetMapId() != ULDUAR_MAP_ID || AI_VALUE(float, "disperse distance") < 0.0f)
-        return false;
-
-    for (auto const& guid : AI_VALUE(GuidVector, "possible targets"))
-    {
-        Unit* target = botAI->GetUnit(guid);
-        if (!target || !target->IsAlive())
-            continue;
-
-        uint32 const entry = target->GetEntry();
+        Unit* unit = AiOf(bot)->GetUnit(guid);
+        uint32 const entry = unit && unit->IsAlive() ? unit->GetEntry() : 0;
         if (entry == NPC_LEVIATHAN_MKII || entry == NPC_VX001 || entry == NPC_AERIAL_COMMAND_UNIT)
-            return false;
+            mechs.push_back(entry);
     }
 
-    return true;
+    return mechs;
+}
 }
 
-bool IsMimironPhase1DisperseDue(PlayerbotAI* botAI, Player* bot)
+std::optional<MimironSlot> const& SlotOf(Player* bot)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    if (!PlayerbotAI::IsRanged(bot))
+    return Once(ViewOf(bot).slot, [bot] { return DeriveSlot(bot); });
+}
+
+void UpdateSpread(MimironFightState& state, Player* bot)
+{
+    MimironView const& view = ViewOf(bot);
+    bool const placed = view.nearRoom && bot->GetGroup();
+    Unit* const holder = view.mkII ? view.mkII->GetVictim() : nullptr;
+
+    if (view.firefighter && view.mkII && !view.vx001 && !view.phase4)
+    {
+        if (view.mainTank && (placed || (!view.acu && holder == bot)))
+            UpdateTankDrag(state, bot);
+
+        if (placed && !view.mainTank && view.ranged)
+            UpdateCamp(state, bot);
+    }
+
+    if (placed && view.Phase3() && !view.mainTank && view.ranged && !IsBombTank(bot))
+        if (uint32 const count = static_cast<uint32>(Phase3Members(bot).size()))
+            UpdateStickyShift(state, RangedWedge(ULDUAR_MIMIRON_ROOM_CENTER, East(), count), view.acu);
+
+    if (placed && view.firefighter && view.mainTank && view.phase4 && (!holder || holder == bot))
+        UpdatePhase4TankSpot(state, bot);
+
+    if (view.firefighter && view.vx001 && ((placed && !(view.mainTank && view.phase4)) || view.Phase2()))
+        UpdateWedgeAim(state, bot);
+}
+
+bool FormationHeld(Player* bot)
+{
+    if (BarrageUp(ViewOf(bot).vx001))
+        return true;
+
+    std::optional<MimironSlot> const& slot = SlotOf(bot);
+    return slot && bot->GetExactDist2d(slot->at) <= slot->tolerance;
+}
+
+bool HasSlot(Player* bot) { return SlotOf(bot).has_value(); }
+
+bool ReachesForFlier(Player* bot)
+{
+    MimironView const& view = ViewOf(bot);
+    return view.phase4 && !view.ranged && view.acu && !view.AcuGrounded() && CurrentTargetOf(bot) == view.acu &&
+           HasSlot(bot);
+}
+
+bool SpreadWalkDue(Player* bot)
+{
+    MimironView const& view = ViewOf(bot);
+    std::optional<MimironSlot> const& slot = SlotOf(bot);
+    if (!slot || bot->GetExactDist2d(slot->at) <= slot->tolerance || ShockWaits(bot))
         return false;
 
-    Unit* leviathanMkII = nullptr;
+    Point const at = PointOf(slot->at);
+    if (InBarrage(bot) || !BarrageSafe(view.vx001, BarrageOf(bot), at, TravelSeconds(bot, at)))
+        return false;
 
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets");
-    for (ObjectGuid const& guid : targets)
+    bool const anchored = TankAnchored(bot);
+    if (anchored ? !LegBombSafe(At(bot), FloorOf(bot), at) || !LegRocketSafe(At(bot), FloorOf(bot), at)
+                 : ApproachesOf(bot).empty())
+        return false;
+
+    return (!anchored && ApproachesOf(bot).front().kept) || !InSector(view.vx001, BurstOf(bot), at);
+}
+
+bool WalkToSlot(MimironMover& mover, Player* bot)
+{
+    if (!SpreadWalkDue(bot))
+        return false;
+
+    Position const slot = SlotOf(bot)->at;
+    if (TankAnchored(bot))
+        return mover.Leg(slot);
+
+    mover.UpdateMovementState();
+    bool const canIssue = !mover.IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT);
+    for (MimironApproach const& approach : ApproachesOf(bot))
     {
-        Unit* target = botAI->GetUnit(guid);
-        if (!target || !target->IsAlive())
+        if (!approach.overMines && canIssue &&
+            !mover.IsDuplicateMove(approach.dest.GetPositionX(), approach.dest.GetPositionY(),
+                                   approach.dest.GetPositionZ()) &&
+            !PathMineSafe(bot, FloorOf(bot), approach.dest))
             continue;
 
-        if (target->GetEntry() == NPC_LEVIATHAN_MKII)
-            leviathanMkII = target;
-        else if (target->GetEntry() == NPC_VX001)
+        MoveOutcome const outcome = mover.TryLeg(approach.dest);
+        if (outcome == MoveOutcome::NoPath)
+            continue;
+
+        if (outcome != MoveOutcome::Issued)
             return false;
-        else if (target->GetEntry() == NPC_AERIAL_COMMAND_UNIT)
-            return false;
+
+        NoteMimironLeg(bot, {approach, PointOf(slot), LastMoveMs(bot)});
+        return true;
     }
 
-    if (!leviathanMkII || !leviathanMkII->IsAlive())
-        return false;
-
-    return AI_VALUE(float, "disperse distance") != GetMimironPhase1DisperseDistance(botAI);
+    return false;
 }
 
-bool IsMimironSpreadWalkDue(PlayerbotAI* botAI, Player* bot)
+bool DisperseSet(Player* bot)
 {
-    Position slot;
-    float tolerance = 0.0f;
-    if (!GetMimironSpreadSlot(botAI, bot, slot, tolerance))
-        return false;
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    return AI_VALUE(float, "disperse distance") >= 0.0f;
+}
 
-    if (bot->GetExactDist2d(slot.GetPositionX(), slot.GetPositionY()) <= tolerance)
-        return false;
+bool DisperseResetDue(Player* bot)
+{
+    return bot->GetMapId() == ULDUAR_MAP_ID && DisperseSet(bot) && MechsInSight(bot).empty();
+}
 
-    if (Unit* vx001 = GetUldUnitByEntry(botAI, NPC_VX001))
-    {
-        MimironBarrageWindow const window = GetMimironBarrageWindow(bot, vx001);
-        if (window.valid)
-        {
-            float const speed = bot->GetSpeed(MOVE_RUN);
-            float const travel =
-                speed > 0.0f ? bot->GetExactDist2d(slot.GetPositionX(), slot.GetPositionY()) / speed
-                             : 0.0f;
+bool ResetDisperse(Player* bot)
+{
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    RESET_AI_VALUE(float, "disperse distance");
+    return false;
+}
 
-            if (!IsMimironSpotBarrageSafe(vx001, window, bot->GetPosition(), 0.0f) ||
-                !IsMimironSpotBarrageSafe(vx001, window, slot, travel))
-                return false;
-        }
-    }
+bool DisperseDue(Player* bot)
+{
+    MimironView const& view = ViewOf(bot);
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    return view.ranged && view.MkIIAlone() &&
+           AI_VALUE(float, "disperse distance") != ULDUAR_MIMIRON_DISPERSE_DISTANCE &&
+           MechsInSight(bot) == std::vector<uint32>{NPC_LEVIATHAN_MKII};
+}
 
-    if (IsMimironTankAnchorSlot(botAI, bot))
-    {
-        if (!IsMimironLegBombSafe(bot->GetPosition(), GetMimironFirefighterHazards(botAI), slot) ||
-            !IsMimironLegRocketSafe(bot->GetPosition(), GetMimironMarkers(botAI).rockets, slot))
-            return false;
-    }
-    else if (GetMimironSlotApproaches(botAI, bot, slot, GetMimironFirefighterHazards(botAI)).empty())
-        return false;
+bool SetDisperse(RaidWalkAction& /*walk*/, Player* bot)
+{
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    if (DisperseDue(bot))
+        SET_AI_VALUE(float, "disperse distance", ULDUAR_MIMIRON_DISPERSE_DISTANCE);
 
-    if (Unit* vx001 = GetUldUnitByEntry(botAI, NPC_VX001))
-    {
-        MimironRapidBurstWindow const burst = GetMimironRapidBurstWindow(botAI, bot, vx001);
-        if (!IsMimironSpotRapidBurstSafe(vx001, burst, slot))
-            return false;
-    }
-
-    return true;
+    return false;
 }
 }

@@ -7,50 +7,30 @@
 #ifndef PLAYERBOTS_YOGGSARONTENTACLES_H
 #define PLAYERBOTS_YOGGSARONTENTACLES_H
 
-#include <vector>
-
-#include "YoggSaronCommon.h"
-#include "YoggSaronState.h"
-
-class Creature;
-class GameObject;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
+#include "YoggSaronWalk.h"
 
 namespace UldYoggSaron
 {
-std::vector<Unit*> GetYoggSaronChannellingCrushers(PlayerbotAI* botAI);
-
-std::vector<char const*> YoggSaronJudgementSpells(Player* bot);
-
-enum YoggSaronPowerBreakStep : uint32
-{
-    YOGG_SARON_POWER_BREAK_NONE = 0,
-    YOGG_SARON_POWER_BREAK_WALK = 1,
-    YOGG_SARON_POWER_BREAK_HIT = 2,
-    YOGG_SARON_POWER_BREAK_OUT = 3,
-};
-
-YoggSaronPowerBreakStep YoggSaronPowerBreakPlan(PlayerbotAI* botAI, Unit*& crusher, Position& spot);
-void UpdateYoggSaronPowerBreak(YoggSaronEncounterState& state, PlayerbotAI* botAI);
-
-std::vector<char const*> YoggSaronPowerBreakStrikes(Player* bot);
+struct YoggSaronEncounterState;
 
 bool YoggSaronConstrictorHolding(Unit* unit);
+bool YoggSaronCrusherStunHolds(Player* bot, Unit* crusher);
 
-std::vector<Position> GetYoggSaronCrushWedges(PlayerbotAI* botAI, float searchRadius);
+std::vector<Position> GetYoggSaronCrushWedges(Player* bot, float searchRadius);
 bool InYoggSaronCrushWedge(std::vector<Position> const& wedges, float x, float y, float arcDegrees);
+std::vector<Position> GetYoggSaronCrusherReaches(Player* bot, float searchRadius);
+bool YoggSaronInCrusherReach(Player* bot, float radius);
+bool YoggSaronInSwingingCrusherReach(Player* bot, float slack);
 
-std::vector<Position> GetYoggSaronCrusherReaches(PlayerbotAI* botAI, float searchRadius);
-bool YoggSaronInCrusherReach(PlayerbotAI* botAI, float radius);
-
-bool YoggSaronCrusherStunHolds(PlayerbotAI* botAI, Unit* crusher);
-
-bool YoggSaronInSwingingCrusherReach(PlayerbotAI* botAI, float slack);
-
-Player* YoggSaronSqueezeVictim(PlayerbotAI* botAI);
+bool JudgementDue(Player* bot);
+bool JudgeCrusher(Player* bot);
+void UpdateYoggSaronPowerBreak(YoggSaronEncounterState& state, Player* bot);
+bool PowerBreakDue(Player* bot);
+bool BreakPower(YoggSaronFighter& legs, Player* bot);
+bool SqueezeEscapeDue(Player* bot);
+bool EscapeSqueeze(Player* bot);
+bool SqueezeRescueDue(Player* bot);
+bool RescueSqueezed(Player* bot);
 }
 
 #endif

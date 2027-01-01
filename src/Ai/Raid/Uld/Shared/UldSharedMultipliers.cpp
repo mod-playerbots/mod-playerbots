@@ -5,155 +5,68 @@
  */
 
 #include "UldSharedMultipliers.h"
-
-#include "AttackAction.h"
-#include "CellImpl.h"
-#include "ChooseTargetActions.h"
+#include "AttackersValue.h"
 #include "EncounterHelpers.h"
-#include "FollowActions.h"
-#include "GenericSpellActions.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
+#include "Freya.h"
 #include "HunterActions.h"
-#include "MageActions.h"
-#include "MovementActions.h"
-#include "PaladinActions.h"
-#include "PlayerbotAI.h"
+#include "InstanceScript.h"
+#include "Mimiron.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "PriestActions.h"
-#include "RaidEncounter.h"
-#include "ReachTargetActions.h"
-#include "RogueActions.h"
-#include "SharedDefines.h"
-#include "Spell.h"
-#include "SpellMgr.h"
-#include "Timer.h"
-#include "UldActions.h"
-#include "Algalon.h"
-#include "UldEncounterGate.h"
-#include "Freya.h"
-#include "UldHardMode.h"
-#include "Mimiron.h"
 #include "Razorscale.h"
-#include "UldScripts.h"
+#include "RogueActions.h"
 #include "Thorim.h"
-#include "UldTriggers.h"
+#include "Timer.h"
+#include "UldData.h"
+#include "UldEncounterGate.h"
+#include "UldScripts.h"
 #include "YoggSaron.h"
-#include "VehicleActions.h"
-
-#include <algorithm>
-#include <array>
-#include <set>
 #include <string>
-#include <string_view>
-
-using namespace EncounterHelpers;
 
 namespace
 {
-// keep in step with FindTargetValue's name match, or the "find target" read gets skipped when it would find her
-bool ThreatensRazorscaleByName(Player* bot)
+Creature* NearUnit(Player* bot, uint32 data)
 {
-    constexpr std::string_view razorscale = "razorscale";
-    for (auto const& threatened : bot->GetThreatMgr().GetThreatenedByMeList())
-    {
-        Unit* unit = threatened.second->GetOwner();
-        if (!unit)
-            continue;
-
-        std::string const& name = unit->GetName();
-        auto const sameLetter = [](char c, char lower) { return (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c) == lower; };
-        if (name.size() == razorscale.size() && std::equal(name.begin(), name.end(), razorscale.begin(), sameLetter))
-            return true;
-    }
-
-    return false;
+    InstanceScript* instance = bot->GetInstanceScript();
+    Creature* unit = instance ? instance->GetCreature(data) : nullptr;
+    bool const inSight = unit && unit->IsAlive() && bot->IsWithinDistInMap(unit, sPlayerbotAIConfig.SightDistance);
+    return inSight ? unit : nullptr;
 }
 
-using MechCheck = Acore::NearestCreatureEntryWithLiveStateInObjectRangeCheck;
-using MechSearcher = Acore::CreatureLastSearcher<MechCheck>;
-
-struct MechSweep
+Creature* NearTarget(Player* bot, uint32 data)
 {
-    std::array<MechSearcher*, 3> searchers;
+    Creature* unit = NearUnit(bot, data);
+    return unit && AttackersValue::IsPossibleTarget(unit, bot) ? unit : nullptr;
+}
 
-    void Visit(CreatureMapType& creatures)
-    {
-        for (MechSearcher* searcher : searchers)
-            if (searcher)
-                searcher->Visit(creatures);
-    }
-
-    template <class NotInterested>
-    void Visit(GridRefMgr<NotInterested>&)
-    {
-    }
-};
-
-void FindNearestMechs(Player* bot, Unit*& leviathanMkII, Unit*& vx001, Unit*& aerialCommandUnit)
+Unit* RazorscaleFor(Player* bot)
 {
-    if (leviathanMkII && vx001 && aerialCommandUnit)
-        return;
+    if (Unit* target = NearTarget(bot, ULD_BOSS_RAZORSCALE))
+        return target;
 
-    float const range = sPlayerbotAIConfig.SightDistance;
-    Creature* nearest[3] = {nullptr, nullptr, nullptr};
-    MechCheck leviathanCheck(*bot, NPC_LEVIATHAN_MKII, true, range);
-    MechCheck vx001Check(*bot, NPC_VX001, true, range);
-    MechCheck aerialCheck(*bot, NPC_AERIAL_COMMAND_UNIT, true, range);
-    MechSearcher leviathanSearcher(bot, nearest[0], leviathanCheck);
-    MechSearcher vx001Searcher(bot, nearest[1], vx001Check);
-    MechSearcher aerialSearcher(bot, nearest[2], aerialCheck);
-
-    MechSweep sweep{{leviathanMkII ? nullptr : &leviathanSearcher, vx001 ? nullptr : &vx001Searcher,
-                     aerialCommandUnit ? nullptr : &aerialSearcher}};
-    Cell::VisitObjects(bot, sweep, range);
-
-    if (!leviathanMkII)
-        leviathanMkII = nearest[0];
-    if (!vx001)
-        vx001 = nearest[1];
-    if (!aerialCommandUnit)
-        aerialCommandUnit = nearest[2];
+    InstanceScript* instance = bot->GetInstanceScript();
+    Creature* boss = instance ? instance->GetCreature(ULD_BOSS_RAZORSCALE) : nullptr;
+    return boss && bot->GetThreatMgr().GetThreatenedByMeList().contains(boss->GetGUID()) ? boss : nullptr;
 }
 }
 
 float UldThreatRedirectMultiplier::GetValue(Action* action)
 {
-    if (!dynamic_cast<CastMisdirectionOnMainTankAction*>(action) &&
-        !dynamic_cast<CastTricksOfTheTradeOnMainTankAction*>(action))
+    auto const redirects = [action]
+    {
+        return dynamic_cast<CastMisdirectionOnMainTankAction*>(action) ||
+               dynamic_cast<CastTricksOfTheTradeOnMainTankAction*>(action);
+    };
+    if (!_redirects.Get(action, redirects) || bot->GetMapId() != ULDUAR_MAP_ID)
         return 1.0f;
 
-    Unit* razorscale = nullptr;
-    GuidVector const targets = AI_VALUE(GuidVector, "possible targets no los");
-    for (ObjectGuid const& guid : targets)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
+    for (uint32 const data : {uint32(ULD_BOSS_FREYA), uint32(ULD_DATA_MIMIRON_MKII), uint32(ULD_DATA_MIMIRON_VX001),
+                              uint32(ULD_DATA_MIMIRON_ACU), uint32(ULD_BOSS_THORIM), uint32(ULD_BOSS_ALGALON)})
+        if (NearTarget(bot, data))
+            return 0.0f;
 
-        switch (unit->GetEntry())
-        {
-            case NPC_FREYA:
-            case NPC_LEVIATHAN_MKII:
-            case NPC_VX001:
-            case NPC_AERIAL_COMMAND_UNIT:
-            case NPC_THORIM:
-            case PB_NPC_ALGALON:
-                return 0.0f;
-            case NPC_RAZORSCALE:
-                if (!razorscale)
-                    razorscale = unit;
-                break;
-            default:
-                break;
-        }
-    }
-
-    if (razorscale)
-        return RazorscaleBossHelper::IsFlyingPhaseFor(razorscale) ? 0.0f : 1.0f;
-
-    return 1.0f;
+    Unit* razorscale = NearTarget(bot, ULD_BOSS_RAZORSCALE);
+    return razorscale && RazorscaleBossHelper::IsFlyingPhaseFor(razorscale) ? 0.0f : 1.0f;
 }
 
 float UlduarBurstWindowMultiplier::GetValue(Action* action)
@@ -165,7 +78,7 @@ float UlduarBurstWindowMultiplier::GetValue(Action* action)
     {
         std::string const name = action->getName();
         ActionFacts facts;
-        facts.burst = IsDpsCooldownAction(bot, action);
+        facts.burst = EncounterHelpers::IsDpsCooldownAction(bot, action);
         facts.lust = name == "bloodlust" || name == "heroism";
         return facts;
     };
@@ -177,94 +90,64 @@ float UlduarBurstWindowMultiplier::GetValue(Action* action)
     if (!bot->IsInCombat())
         return 1.0f;
 
-    uint32 now = getMSTime();
-    if (now != cachedAtMs || !cachedAtMs)
+    uint32 const now = getMSTime();
+    if (now != _cachedAtMs || !_cachedAtMs)
     {
-        cachedAtMs = now;
-        cachedValue = EvaluateWindow();
+        _cachedAtMs = now;
+        _cachedValue = EvaluateWindow();
     }
 
-    bool const allowed = facts.lust ? cachedValue.allowLust : cachedValue.allowAll;
+    bool const allowed = facts.lust ? _cachedValue.allowLust : _cachedValue.allowAll;
 
     return allowed ? 1.0f : 0.0f;
 }
 
 UlduarBurstWindowMultiplier::BurstWindow UlduarBurstWindowMultiplier::EvaluateWindow()
 {
-    Unit* razorscale = nullptr;
-    Unit* leviathanMkII = nullptr;
-    Unit* vx001 = nullptr;
-    Unit* aerialCommandUnit = nullptr;
-    Unit* steelbreaker = nullptr;
-    Unit* molgeim = nullptr;
-    Unit* brundir = nullptr;
-    Unit* freya = nullptr;
-    Unit* thorim = nullptr;
+    if (bot->GetMapId() != ULDUAR_MAP_ID)
+        return {};
 
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets no los");
-    for (ObjectGuid const& guid : targets)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        switch (unit->GetEntry())
-        {
-            case NPC_RAZORSCALE: razorscale = unit; break;
-            case NPC_LEVIATHAN_MKII: leviathanMkII = unit; break;
-            case NPC_VX001: vx001 = unit; break;
-            case NPC_AERIAL_COMMAND_UNIT: aerialCommandUnit = unit; break;
-            case NPC_STEELBREAKER: steelbreaker = unit; break;
-            case NPC_MOLGEIM: molgeim = unit; break;
-            case NPC_BRUNDIR: brundir = unit; break;
-            case NPC_FREYA: freya = unit; break;
-            case NPC_THORIM: thorim = unit; break;
-            default: break;
-        }
-    }
-
-    FindNearestMechs(bot, leviathanMkII, vx001, aerialCommandUnit);
-
-    if (!razorscale && ThreatensRazorscaleByName(bot))
-        razorscale = AI_VALUE2(Unit*, "find target", "razorscale");
-
-    if (!thorim && NearThorimEncounter(bot))
-        thorim = GetThorim(botAI);
-
-    if (razorscale)
+    if (Unit* razorscale = RazorscaleFor(bot))
     {
         bool const grounded = razorscale->GetPositionZ() <= RazorscaleBossHelper::RAZORSCALE_FLYING_Z_THRESHOLD;
 
         return {grounded, RazorscaleBossHelper::IsGroundPhaseFor(razorscale)};
     }
 
+    Unit* leviathanMkII = NearUnit(bot, ULD_DATA_MIMIRON_MKII);
+    Unit* vx001 = NearUnit(bot, ULD_DATA_MIMIRON_VX001);
+    Unit* aerialCommandUnit = NearUnit(bot, ULD_DATA_MIMIRON_ACU);
     auto const fighting = [](Unit const* mech) { return mech && !mech->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE); };
     if (leviathanMkII || vx001 || aerialCommandUnit)
     {
         bool const phase4 = fighting(leviathanMkII) && fighting(vx001) && fighting(aerialCommandUnit) &&
                             vx001->GetVehicleBase();
         if (!phase4)
-            mimironPhase4LiveMs = 0;
-        else if (!mimironPhase4LiveMs)
-            mimironPhase4LiveMs = getMSTime();
+            _mimironPhase4LiveMs = 0;
+        else if (!_mimironPhase4LiveMs)
+            _mimironPhase4LiveMs = getMSTime();
 
-        return {true, phase4 && GetMSTimeDiffToNow(mimironPhase4LiveMs) >= ULDUAR_MIMIRON_PHASE4_LUST_DELAY_MS};
+        return {true, phase4 && GetMSTimeDiffToNow(_mimironPhase4LiveMs) >= ULDUAR_MIMIRON_PHASE4_LUST_DELAY_MS};
     }
 
-    if (steelbreaker || molgeim || brundir)
+    int assembly = 0;
+    for (uint32 const data : {ULD_DATA_STEELBREAKER, ULD_DATA_MOLGEIM, ULD_DATA_BRUNDIR})
+        assembly += NearTarget(bot, data) != nullptr;
+
+    if (assembly)
+        return {true, assembly == 1};
+
+    if (Unit* freya = NearTarget(bot, ULD_BOSS_FREYA))
     {
-        uint32 const aliveCount = (steelbreaker ? 1u : 0u) + (molgeim ? 1u : 0u) + (brundir ? 1u : 0u);
+        bool const burn = !freya->HasAura(SPELL_ATTUNED_TO_NATURE) ||
+                          freya->GetHealthPct() <= FREYA_LUST_FALLBACK_PCT || IsFreyaBurn(botAI);
 
-        return {true, aliveCount == 1};
+        return {burn, burn};
     }
 
-    if (freya)
-    {
-        bool const finalPhase =
-            !freya->HasAura(SPELL_ATTUNED_TO_NATURE) || freya->GetHealthPct() <= FREYA_LUST_FALLBACK_PCT;
-
-        return {finalPhase, finalPhase};
-    }
+    Unit* thorim = NearTarget(bot, ULD_BOSS_THORIM);
+    if (!thorim && NearThorimEncounter(bot))
+        thorim = GetThorim(botAI);
 
     if (thorim)
     {
@@ -273,7 +156,7 @@ UlduarBurstWindowMultiplier::BurstWindow UlduarBurstWindowMultiplier::EvaluateWi
         return {onArenaFloor, onArenaFloor};
     }
 
-    if (bot->GetMapId() == ULDUAR_MAP_ID && BossStateGateLive(botAI, ULD_BOSS_YOGGSARON))
+    if (BossStateGateLive(botAI, ULD_BOSS_YOGGSARON))
     {
         uint32 const phase = YoggSaronPhase(botAI);
 

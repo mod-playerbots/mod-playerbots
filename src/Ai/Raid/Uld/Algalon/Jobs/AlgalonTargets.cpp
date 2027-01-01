@@ -5,24 +5,20 @@
  */
 
 #include "AlgalonTargets.h"
-
 #include "AlgalonKiting.h"
 #include "AlgalonStars.h"
-#include "AlgalonState.h"
 #include "AlgalonTanks.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "Playerbots.h"
+#include "RtiTargetValue.h"
 #include "Timer.h"
-#include <RtiTargetValue.h>
 
 namespace UldAlgalon
 {
 void AppendAlgalonTargetExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state || !state->engaged)
+    Player* bot = botAI->GetBot();
+    AlgalonEncounterState const* state = EngagedState(bot);
+    if (!state)
         return;
 
     if (AlgalonYieldsBoss(bot))
@@ -34,20 +30,21 @@ void AppendAlgalonTargetExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
         if (!starTeam || unit.guid != focus)
             exclusions.insert(unit.guid);
 
-    bool const handler = state->handler == bot->GetGUID();
-    if (!handler)
-        for (AlgalonScanUnit const& unit : state->constellations)
-            exclusions.insert(unit.guid);
+    if (state->handler == bot->GetGUID())
+        return;
 
-    if (!handler && !state->handler.IsEmpty())
+    for (AlgalonScanUnit const& unit : state->constellations)
+        exclusions.insert(unit.guid);
+
+    if (!state->handler.IsEmpty())
         for (AlgalonScanUnit const& unit : state->darkMatter)
             exclusions.insert(unit.guid);
 }
 
 bool AlgalonMayDamage(Player* bot, Unit* target)
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state || !state->engaged || !target)
+    AlgalonEncounterState const* state = target ? EngagedState(bot) : nullptr;
+    if (!state)
         return true;
 
     if (target->GetEntry() == PB_NPC_ALGALON)
@@ -64,11 +61,8 @@ bool AlgalonMayDamage(Player* bot, Unit* target)
         case PB_NPC_COLLAPSING_STAR:
             return guid == StarFocusOf(*state, bot->GetGUID()) && IsAlgalonStarTeam(bot);
         case PB_NPC_LIVING_CONSTELLATION:
-        {
-            Position side;
             return handler && (target->GetVictim() == bot ||
-                               TauntLine(*state, bot, target, getMSTime(), side) == AlgalonTauntLine::Clear);
-        }
+                               TauntLine(*state, bot, target, getMSTime()) == AlgalonTauntLine::Clear);
         case PB_NPC_UNLEASHED_DARK_MATTER:
             return handler || state->handler.IsEmpty();
         default:

@@ -11,8 +11,9 @@
 
 namespace UldFlameLeviathan
 {
-void DealFlameLeviathanSeats(FlameLeviathanState& state, PlayerbotAI* botAI, Player* bot);
-Unit* FlameLeviathanVehicleToBoard(PlayerbotAI* botAI);
+void DealSeats(FlameLeviathanState& state, Player* bot);
+Unit* VehicleToBoard(Player* bot);
+bool BoardVehicle(RaidWalkAction& act, Player* bot);
 }
 
 #endif

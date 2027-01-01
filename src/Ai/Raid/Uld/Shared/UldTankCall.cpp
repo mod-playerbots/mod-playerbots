@@ -5,7 +5,6 @@
  */
 
 #include "UldTankCall.h"
-
 #include "PlayerbotTextMgr.h"
 
 std::string UldTankCallReason(std::string const& textName, std::string const& defaultText, uint32 count)

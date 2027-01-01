@@ -7,19 +7,14 @@
 #ifndef PLAYERBOTS_ULDHODIRSTANDS_H
 #define PLAYERBOTS_ULDHODIRSTANDS_H
 
-#include "Position.h"
-
-class Player;
-class PlayerbotAI;
+#include "HodirWalk.h"
 
 namespace UldHodir
 {
-bool GetHodirAnchor(PlayerbotAI* botAI, Player* bot, Position& out, float& tolerance);
-
-bool GetHodirDodgePreference(PlayerbotAI* botAI, Player* bot, Position& out);
-
-bool IsHodirStandWalkDue(PlayerbotAI* botAI, Player* bot);
-Position FindHodirRangedSpot(PlayerbotAI* botAI, Player* bot);
+std::optional<Position> DodgePreference(Player* bot);
+std::vector<HazardCircle> StandHazards(Player* bot, bool casters, float declump, IcicleBerth berth);
+bool StandWalkDue(Player* bot);
+bool WalkToStand(RaidWalkAction& act, Player* bot);
 }
 
 #endif

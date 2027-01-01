@@ -5,288 +5,104 @@
  */
 
 #include "YoggSaronNova.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdio>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <string>
-#include <tuple>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "CellImpl.h"
-#include "Creature.h"
-#include "DBCEnums.h"
-#include "EncounterHelpers.h"
-#include "GameObject.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Group.h"
-#include "InstanceScript.h"
-#include "Item.h"
-#include "LastMovementValue.h"
-#include "Map.h"
-#include "ObjectAccessor.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "RaidDifficulty.h"
-#include "RaidHumanTankCall.h"
-#include "RaidInstanceState.h"
 #include "RaidTankDefensive.h"
-#include "Spell.h"
-#include "SpellAuraEffects.h"
-#include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
-#include "ThreatManager.h"
-#include "Timer.h"
 #include "UldEncounterGate.h"
-#include "UldHardMode.h"
-#include "Unit.h"
-#include "Vehicle.h"
-#include "WorldSession.h"
-#include "YoggSaronBeacon.h"
-#include "YoggSaronBrain.h"
-#include "YoggSaronCommon.h"
-#include "YoggSaronState.h"
 #include "YoggSaronSara.h"
+#include "YoggSaronState.h"
+#include <algorithm>
+#include <string_view>
 
 namespace UldYoggSaron
 {
 namespace
 {
-std::vector<Creature*> YoggSaronLowGuardians(Unit* from, float gate, float radius)
+using Guardians = std::vector<Creature*>;
+
+constexpr float BLAST_RADIUS = ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS;
+constexpr char const* SHADOW_AURA = "shadow resistance aura";
+
+struct Feint
 {
-    std::list<Creature*> guardians;
-    from->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, radius);
+    uint32 spellId = 0;
+    Unit* target = nullptr;
+    bool running = false;
+    bool enough = false;
+};
 
-    std::vector<Creature*> low;
-    for (Creature* guardian : guardians)
-    {
-        if (guardian->IsAlive() && guardian->GetHealthPct() <= gate)
-            low.push_back(guardian);
-    }
-
+Guardians LowGuardians(Player* from, float gate, float radius)
+{
+    Guardians low = GuardiansAround(from, radius);
+    std::erase_if(low, [gate](Creature* guardian) { return guardian->GetHealthPct() > gate; });
     return low;
 }
 
-uint32 YoggSaronNovaDamageEach(Unit* target)
+uint32 DamageEach(Unit* target)
 {
     return target->GetResistance(SPELL_SCHOOL_SHADOW) >= ULDUAR_YOGG_SARON_NOVA_RESISTED_AT
                ? ULDUAR_YOGG_SARON_NOVA_RESISTED_DAMAGE
                : ULDUAR_YOGG_SARON_NOVA_EXPECTED_DAMAGE;
 }
 
-bool YoggSaronNovaChained(Player* bot, Unit* member, uint32 expected)
+uint32 DamageFrom(Guardians const& low, Unit* target)
 {
-    if (!expected)
-        return false;
-
-    return expected >= ULDUAR_YOGG_SARON_NOVA_MAX_CHAIN * YoggSaronNovaDamageEach(member) ||
-           member->HasAura(SPELL_SARAS_BLESSING) ||
-           YoggSaronGuardianDiedWithin(bot, ULDUAR_YOGG_SARON_P1_NOVA_GAP_MS);
-}
-
-uint32 YoggSaronNovaDamageFrom(std::vector<Creature*> const& low, Unit* target)
-{
-    uint32 count = 0;
-    for (Creature* guardian : low)
-    {
-        if (target->GetExactDist2d(guardian) <= ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS)
-            ++count;
-    }
-
-    if (!count)
+    auto const reaching = std::ranges::count_if(
+        low, [target](Creature* guardian) { return target->GetExactDist2d(guardian) <= BLAST_RADIUS; });
+    if (!reaching)
         return 0;
 
-    count = std::min<uint32>(count, ULDUAR_YOGG_SARON_NOVA_MAX_CHAIN);
-
-    uint32 const expected = count * YoggSaronNovaDamageEach(target);
-
+    uint32 const expected = std::min<uint32>(reaching, ULDUAR_YOGG_SARON_NOVA_MAX_CHAIN) * DamageEach(target);
     return target->HasAura(SPELL_SARAS_FERVOR) ? expected * 2 : expected;
 }
 
-bool YoggSaronNovaLeavesNothing(uint32 expected, Unit* target)
+bool Kills(uint32 expected, Unit* target) { return expected && target->GetHealth() <= expected; }
+
+bool KillsInAChain(Player* bot, Player* member, uint32 expected)
 {
-    return expected && target->GetHealth() <= expected;
+    return Kills(expected, member) &&
+           (expected >= ULDUAR_YOGG_SARON_NOVA_MAX_CHAIN * DamageEach(member) ||
+            member->HasAura(SPELL_SARAS_BLESSING) ||
+            YoggSaronGuardianDiedWithin(bot, ULDUAR_YOGG_SARON_P1_NOVA_GAP_MS));
 }
 
-uint32 YoggSaronNovaGateMs(Creature const* guardian, uint32 now)
+uint32 BlastLeftMs(Creature const* guardian)
 {
     YoggSaronEncounterState const* state = YoggSaronStateOf(guardian);
     if (!state)
-        return now;
+        return ULDUAR_YOGG_SARON_NOVA_NOW_DUE_MS;
 
     auto const gate = state->novaGates.find(guardian->GetGUID());
-    return gate != state->novaGates.end() ? gate->second : now;
-}
-
-uint32 YoggSaronNovaLeftMs(Creature const* guardian)
-{
-    uint32 const now = getMSTime();
-    uint32 const since = getMSTimeDiff(YoggSaronNovaGateMs(guardian, now), now);
-
+    uint32 const since = gate != state->novaGates.end() ? getMSTimeDiff(gate->second, getMSTime()) : 0;
     return since < ULDUAR_YOGG_SARON_NOVA_NOW_DUE_MS ? ULDUAR_YOGG_SARON_NOVA_NOW_DUE_MS - since
                                                      : ULDUAR_YOGG_SARON_NOVA_OVERDUE_NEED_MS;
 }
 
-uint32 YoggSaronNovaNeedFrom(std::vector<Creature*> const& low, Unit* target)
+uint32 NeedFrom(Guardians const& low, Unit* target)
 {
-    uint32 needMs = 0;
-    for (Creature const* guardian : low)
-    {
-        if (guardian->GetHealthPct() > ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT ||
-            target->GetExactDist2d(guardian) > ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS)
-            continue;
+    std::optional<uint32> need;
+    for (Creature* guardian : low)
+        if (guardian->GetHealthPct() <= ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT &&
+            target->GetExactDist2d(guardian) <= BLAST_RADIUS)
+            need = std::min(need.value_or(UINT32_MAX), BlastLeftMs(guardian));
 
-        uint32 const left = YoggSaronNovaLeftMs(guardian);
-        if (!needMs || left < needMs)
-            needMs = left;
-    }
-
-    return needMs ? needMs : ULDUAR_YOGG_SARON_NOVA_SOON_WINDOW_MS;
+    return need.value_or(ULDUAR_YOGG_SARON_NOVA_SOON_WINDOW_MS);
 }
 
-uint32 YoggSaronNovaAfterOwnButton(std::vector<Creature*> const& low, Player* member, uint32 expected)
+Feint FeintFor(Player* bot, uint32 needMs)
 {
-    PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-    if (!memberAI)
-        return expected;
-
-    uint32 const needMs = YoggSaronNovaNeedFrom(low, member);
-    uint8 cut = BestMagicDefensiveCut(memberAI, member, needMs);
-    YoggSaronNovaFeint const feint = YoggSaronNovaFeintFor(memberAI, needMs);
-    if (feint.running || feint.target)
-        cut = std::max(cut, ULDUAR_YOGG_SARON_NOVA_FEINT_CUT_PCT);
-
-    return expected - expected * cut / 100;
-}
-
-bool YoggSaronNovaCandidate(Player* member)
-{
-    return member && member->IsAlive() && !PlayerbotAI::IsRanged(member) && !PlayerbotAI::IsHeal(member);
-}
-
-Player* ElectShadowAuraPaladin(Group* group)
-{
-    Player* best = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!memberAI || !member->IsAlive() || member->getClass() != CLASS_PALADIN ||
-            !member->HasActiveSpell(SPELL_AURA_MASTERY) ||
-            !memberAI->GetAiObjectContext()->GetValue<uint32>("spell id", "shadow resistance aura")->Get())
-            continue;
-
-        if (!best || member->GetGUID() < best->GetGUID())
-            best = member;
-    }
-
-    return best;
-}
-}
-
-void StampYoggSaronNovaGates(YoggSaronEncounterState& state, Player* bot)
-{
-    std::vector<Creature*> const low = YoggSaronLowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT,
-                                                             ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
-    uint32 const now = getMSTime();
-    for (Creature const* guardian : low)
-    {
-        if (guardian->GetHealthPct() <= ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT)
-            state.novaGates.emplace(guardian->GetGUID(), now);
-    }
-}
-
-std::vector<Unit*> GetYoggSaronNovaThreats(PlayerbotAI* botAI, float radius)
-{
-    Player* bot = botAI->GetBot();
-
-    bool const fervor = bot->HasAura(SPELL_SARAS_FERVOR);
-    bool const atRange =
-        PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) || YoggSaronHandoverBackLine(botAI);
-    if (!fervor && !atRange && (PlayerbotAI::IsTank(bot) || YoggSaronInPhase1(botAI)))
-        return {};
-
-    std::list<Creature*> guardians;
-    bot->GetCreatureListWithEntryInGrid(guardians, NPC_GUARDIAN_OF_YS, radius);
-
-    std::vector<Creature*> low;
-    for (Creature* guardian : guardians)
-    {
-        if (!guardian->IsAlive())
-            continue;
-
-        float const gate = fervor ? ULDUAR_YOGG_SARON_FERVOR_NOVA_HEALTH_PCT
-                                  : ULDUAR_YOGG_SARON_GUARDIAN_NOVA_HEALTH_PCT;
-        if (guardian->GetHealthPct() > gate)
-            continue;
-
-        if (atRange && !fervor && guardian->GetVictim() != bot && YoggSaronGuardianOnTheStack(guardian))
-            continue;
-
-        low.push_back(guardian);
-    }
-
-    return std::vector<Unit*>(low.begin(), low.end());
-}
-
-uint32 YoggSaronNovaDamageOn(Unit* target)
-{
-    if (!target || !target->IsAlive())
-        return 0;
-
-    std::vector<Creature*> const low = YoggSaronLowGuardians(target, ULDUAR_YOGG_SARON_NOVA_SOON_HEALTH_PCT,
-                                                             ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS);
-
-    return YoggSaronNovaDamageFrom(low, target);
-}
-
-bool YoggSaronNovaWouldHurt(Unit* target)
-{
-    return YoggSaronNovaLeavesNothing(YoggSaronNovaDamageOn(target), target);
-}
-
-uint32 YoggSaronNovaNeedMs(Unit* target, bool now)
-{
-    if (!target || !target->IsAlive())
-        return 0;
-
-    float const gate = now ? ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT
-                           : ULDUAR_YOGG_SARON_NOVA_SOON_HEALTH_PCT;
-    std::vector<Creature*> const low =
-        YoggSaronLowGuardians(target, gate, ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS);
-    if (!YoggSaronNovaLeavesNothing(YoggSaronNovaDamageFrom(low, target), target))
-        return 0;
-
-    return YoggSaronNovaNeedFrom(low, target);
-}
-
-YoggSaronNovaFeint YoggSaronNovaFeintFor(PlayerbotAI* botAI, uint32 needMs)
-{
-    YoggSaronNovaFeint feint;
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !needMs || bot->getClass() != CLASS_ROGUE || !bot->IsAlive())
+    Feint feint;
+    if (!needMs || bot->getClass() != CLASS_ROGUE || !bot->IsAlive())
         return feint;
 
-    feint.spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", "feint")->Get();
+    feint.spellId = SpellIdOf(bot, "feint");
     SpellInfo const* info = feint.spellId ? sSpellMgr->GetSpellInfo(feint.spellId) : nullptr;
     if (!info)
         return feint;
 
-    std::vector<Creature*> const low = YoggSaronLowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT,
-                                                             ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS);
-    uint32 const expected = YoggSaronNovaDamageFrom(low, bot);
+    Guardians const low = LowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT, BLAST_RADIUS);
+    uint32 const expected = DamageFrom(low, bot);
     feint.enough = bot->GetHealth() > expected - expected * ULDUAR_YOGG_SARON_NOVA_FEINT_CUT_PCT / 100;
 
     if (Aura const* aura = bot->GetAura(feint.spellId))
@@ -299,176 +115,57 @@ YoggSaronNovaFeint YoggSaronNovaFeintFor(PlayerbotAI* botAI, uint32 needMs)
         info->CalcPowerCost(bot, info->GetSchoolMask()) > static_cast<int32>(bot->GetPower(POWER_ENERGY)))
         return feint;
 
-    Unit* victim = bot->GetVictim();
-    if (victim && bot->IsWithinMeleeRange(victim) && botAI->CanCastSpell(feint.spellId, victim))
-    {
-        feint.target = victim;
-        return feint;
-    }
-
-    for (Creature* guardian : low)
-    {
-        if (bot->IsWithinMeleeRange(guardian) && botAI->CanCastSpell(feint.spellId, guardian))
-        {
-            feint.target = guardian;
-            break;
-        }
-    }
-
+    std::vector<Unit*> targets{bot->GetVictim()};
+    targets.insert(targets.end(), low.begin(), low.end());
+    auto const pick = std::ranges::find_if(targets,
+                                           [&](Unit* target)
+                                           {
+                                               return target && bot->IsWithinMeleeRange(target) &&
+                                                      AiOf(bot)->CanCastSpell(feint.spellId, target);
+                                           });
+    feint.target = pick != targets.end() ? *pick : nullptr;
     return feint;
 }
 
-bool YoggSaronNovaNearby(PlayerbotAI* botAI)
+uint32 DamageAfterOwnButton(Guardians const& low, Player* member, uint32 expected)
 {
-    return !YoggSaronLowGuardians(botAI->GetBot(), 100.0f,
-                                  ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS).empty();
+    PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
+    if (!memberAI)
+        return expected;
+
+    uint32 const needMs = NeedFrom(low, member);
+    uint8 cut = BestMagicDefensiveCut(memberAI, member, needMs);
+    Feint const feint = FeintFor(member, needMs);
+    if (feint.running || feint.target)
+        cut = std::max(cut, ULDUAR_YOGG_SARON_NOVA_FEINT_CUT_PCT);
+
+    return expected - expected * cut / 100;
 }
 
-bool YoggSaronNovaHold(PlayerbotAI* botAI)
+std::vector<Player*> BlastTakers(Player* bot)
 {
-    return YoggSaronInPhase1(botAI) ||
-           !YoggSaronLowGuardians(botAI->GetBot(), 100.0f, ULDUAR_YOGG_SARON_P1_ROOM_RADIUS).empty();
+    std::vector<Player*> takers = LivingRaiders(bot);
+    std::erase_if(takers, [](Player* member) { return PlayerbotAI::IsRanged(member) || PlayerbotAI::IsHeal(member); });
+    return takers;
 }
 
-uint32 YoggSaronNovaHurtCount(PlayerbotAI* botAI)
+Player* DyingInTheBlast(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return 0;
-
-    std::vector<Creature*> const low = YoggSaronLowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_SOON_HEALTH_PCT,
-                                                             ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
-    if (low.empty())
-        return 0;
-
-    uint32 count = 0;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!YoggSaronNovaCandidate(member))
-            continue;
-
-        uint32 const expected = YoggSaronNovaDamageFrom(low, member);
-        if (YoggSaronNovaChained(bot, member, expected) && YoggSaronNovaLeavesNothing(expected, member))
-            ++count;
-    }
-
-    return count;
-}
-
-bool IsYoggSaronShadowAuraPaladin(Player* bot)
-{
-    YoggSaronEncounterState const* state = bot ? YoggSaronStateOf(bot) : nullptr;
-    if (!bot || bot->getClass() != CLASS_PALADIN || !YoggSaronInPhase1Room(bot) || (state && state->roarExpected))
-        return false;
-
-    Group* group = bot->GetGroup();
-
-    return group && ElectShadowAuraPaladin(group) == bot;
-}
-
-bool YoggSaronShadowAuraHeld(PlayerbotAI* botAI)
-{
-    return botAI && IsYoggSaronShadowAuraPaladin(botAI->GetBot());
-}
-
-bool YoggSaronShadowAuraOtherHeld(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    YoggSaronEncounterState const* state = bot ? YoggSaronStateOf(bot) : nullptr;
-    if (!bot || bot->getClass() != CLASS_PALADIN || !YoggSaronInPhase1Room(bot) || (state && state->roarExpected))
-        return false;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    Player* const elected = ElectShadowAuraPaladin(group);
-
-    return elected && elected != bot;
-}
-
-bool YoggSaronBattleRezHeld(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !YoggSaronInPhase1Room(bot))
-        return false;
-
-    return !YoggSaronHandoverState(botAI).clearing && YoggSaronInPhase1(botAI);
-}
-
-Unit* YoggSaronFormBlockedRebirth(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    ShapeshiftForm const form = bot->GetShapeshiftForm();
-    if (bot->getClass() != CLASS_DRUID || PlayerbotAI::IsTank(bot) || (form != FORM_MOONKIN && form != FORM_CAT) ||
-        YoggSaronBattleRezHeld(botAI) || YoggSaronBeaconBearHeld(botAI) || YoggSaronExitHoldsCast(botAI, "rebirth"))
-        return nullptr;
-
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* corpse = context->GetValue<Unit*>("party member to resurrect")->Get();
-    if (!corpse || bot->GetExactDist(corpse) > sPlayerbotAIConfig.SpellDistance)
-        return nullptr;
-
-    uint32 const spellId = context->GetValue<uint32>("spell id", "rebirth")->Get();
-    SpellInfo const* spellInfo = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!spellInfo || !botAI->CanCastSpell(spellId, corpse) ||
-        int32(bot->GetPower(POWER_MANA)) < spellInfo->CalcPowerCost(bot, spellInfo->GetSchoolMask()) ||
-        !bot->IsWithinLOSInMap(corpse))
-        return nullptr;
-
-    return corpse;
-}
-
-char const* YoggSaronNovaRaidCover(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || bot->getClass() != CLASS_PALADIN)
-        return nullptr;
-
-    if (IsYoggSaronShadowAuraPaladin(bot) && botAI->HasAura("shadow resistance aura", bot, false, true) &&
-        botAI->CanCastSpell("aura mastery", bot))
-        return "aura mastery";
-
-    return botAI->CanCastSpell("divine sacrifice", bot) ? "divine sacrifice" : nullptr;
-}
-
-Player* YoggSaronNovaVictim(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    std::vector<Creature*> const low = YoggSaronLowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT,
-                                                             ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
+    Guardians const low = LowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT, ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
     if (low.empty())
         return nullptr;
 
     Player* victim = nullptr;
     int64 worst = 0;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : BlastTakers(bot))
     {
-        Player* member = ref->GetSource();
-        if (!YoggSaronNovaCandidate(member) || member == bot)
+        uint32 const expected = DamageFrom(low, member);
+        if (member == bot || bot->GetExactDist2d(member) > sPlayerbotAIConfig.SpellDistance ||
+            !KillsInAChain(bot, member, expected))
             continue;
 
-        if (bot->GetExactDist2d(member) > sPlayerbotAIConfig.SpellDistance)
-            continue;
-
-        uint32 const expected = YoggSaronNovaDamageFrom(low, member);
-        if (!YoggSaronNovaChained(bot, member, expected) || !YoggSaronNovaLeavesNothing(expected, member))
-            continue;
-
-        uint32 const after = YoggSaronNovaAfterOwnButton(low, member, expected);
-        if (member->GetHealth() > after)
-            continue;
-
-        int64 const margin = int64(member->GetHealth()) - int64(after);
-        if (!victim || margin < worst)
+        int64 const margin = int64(member->GetHealth()) - int64(DamageAfterOwnButton(low, member, expected));
+        if (margin <= 0 && (!victim || margin < worst))
         {
             victim = member;
             worst = margin;
@@ -478,32 +175,142 @@ Player* YoggSaronNovaVictim(PlayerbotAI* botAI)
     return victim;
 }
 
-bool YoggSaronSacrificeAffordable(Player* caster, Player* victim)
+bool SacrificeAffordable(Player* caster, Player* victim)
 {
-    if (!caster || !victim)
-        return false;
-
-    std::vector<Creature*> const low = YoggSaronLowGuardians(caster, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT,
-                                                             ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
-    uint32 const own = YoggSaronNovaDamageFrom(low, caster);
-    uint32 const moved = YoggSaronNovaDamageFrom(low, victim) * ULDUAR_YOGG_SARON_SACRIFICE_TRANSFER_PCT / 100;
-    if (caster->GetHealth() > own + moved)
+    Guardians const low =
+        LowGuardians(caster, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT, ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
+    uint32 const moved = DamageFrom(low, victim) * ULDUAR_YOGG_SARON_SACRIFICE_TRANSFER_PCT / 100;
+    if (caster->GetHealth() > DamageFrom(low, caster) + moved)
         return true;
 
     return false;
 }
 
+Player* ElectedShadowPaladin(Player* bot)
+{
+    if (bot->getClass() != CLASS_PALADIN || !YoggSaronInPhase1Room(bot))
+        return nullptr;
+
+    YoggSaronEncounterState const* state = YoggSaronStateOf(bot);
+    if (state && state->roarExpected)
+        return nullptr;
+
+    return Lowest(
+        Raiders(bot),
+        [](Player* member)
+        {
+            return member->getClass() == CLASS_PALADIN && member->IsAlive() && GET_PLAYERBOT_AI(member) &&
+                   member->HasActiveSpell(SPELL_AURA_MASTERY) && SpellIdOf(member, SHADOW_AURA);
+        },
+        [](Player* member) { return member->GetGUID(); });
+}
+
+char const* RaidCover(Player* bot)
+{
+    PlayerbotAI* botAI = AiOf(bot);
+    if (bot->getClass() != CLASS_PALADIN)
+        return nullptr;
+
+    if (YoggSaronShadowAuraHeld(bot) && botAI->HasAura(SHADOW_AURA, bot, false, true) &&
+        botAI->CanCastSpell("aura mastery", bot))
+        return "aura mastery";
+
+    return botAI->CanCastSpell("divine sacrifice", bot) ? "divine sacrifice" : nullptr;
+}
+
+uint32 DyingCount(Player* bot)
+{
+    Guardians const low = LowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_SOON_HEALTH_PCT, ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
+    if (low.empty())
+        return 0;
+
+    return static_cast<uint32>(std::ranges::count_if(
+        BlastTakers(bot), [&](Player* member) { return KillsInAChain(bot, member, DamageFrom(low, member)); }));
+}
+
+struct Button
+{
+    uint32 spellId = 0;
+    Unit* target = nullptr;
+};
+
+Button NovaButton(Player* bot)
+{
+    uint32 const needMs = YoggSaronNovaNeedMs(bot, true);
+    Feint const feint = FeintFor(bot, needMs);
+    if (!needMs || (feint.running && feint.enough))
+        return {};
+
+    if (!feint.target || !feint.enough)
+        if (uint32 const spellId = NextMagicDefensive(AiOf(bot), bot, needMs))
+            return {spellId, bot};
+
+    return {feint.spellId, feint.target};
+}
+}
+
+void StampYoggSaronNovaGates(YoggSaronEncounterState& state, Player* bot)
+{
+    for (Creature const* guardian :
+         LowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT, ULDUAR_YOGG_SARON_P1_ROOM_RADIUS))
+        state.novaGates.emplace(guardian->GetGUID(), getMSTime());
+}
+
+std::vector<Creature*> GetYoggSaronNovaThreats(Player* bot, float radius)
+{
+    bool const fervor = bot->HasAura(SPELL_SARAS_FERVOR);
+    bool const atRange = PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) || YoggSaronHandoverBackLine(bot) ||
+                         YoggSaronNovaFrail(bot);
+    if (!fervor && !atRange && (PlayerbotAI::IsTank(bot) || YoggSaronInPhase1(bot)))
+        return {};
+
+    Guardians low = LowGuardians(
+        bot, fervor ? ULDUAR_YOGG_SARON_FERVOR_NOVA_HEALTH_PCT : ULDUAR_YOGG_SARON_GUARDIAN_NOVA_HEALTH_PCT, radius);
+    if (atRange && !fervor)
+        std::erase_if(low, [bot](Creature* guardian)
+                      { return guardian->GetVictim() != bot && YoggSaronGuardianOnTheStack(guardian); });
+
+    return low;
+}
+
+bool YoggSaronFervorNovaNear(Player* bot)
+{
+    return bot->HasAura(SPELL_SARAS_FERVOR) &&
+           !GetYoggSaronNovaThreats(bot, ULDUAR_YOGG_SARON_FERVOR_HOLD_RADIUS).empty();
+}
+
+bool YoggSaronNovaFrail(Player* bot)
+{
+    if (bot->getClass() != CLASS_SHAMAN || PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) ||
+        bot->GetMaxHealth() > DamageEach(bot) || !YoggSaronInPhase1(bot) || YoggSaronHandoverState(bot).clearing)
+        return false;
+
+    if (Aura const* rage = bot->GetAura(SPELL_SHAMANISTIC_RAGE))
+        return rage->GetDuration() < ULDUAR_YOGG_SARON_NOVA_RAGE_LEAVE_MS;
+
+    return !bot->HasSpell(SPELL_SHAMANISTIC_RAGE) || bot->GetSpellHistory()->HasCooldown(SPELL_SHAMANISTIC_RAGE);
+}
+
+uint32 YoggSaronNovaNeedMs(Player* target, bool now)
+{
+    if (!target || !target->IsAlive())
+        return 0;
+
+    Guardians const low = LowGuardians(
+        target, now ? ULDUAR_YOGG_SARON_NOVA_NOW_HEALTH_PCT : ULDUAR_YOGG_SARON_NOVA_SOON_HEALTH_PCT, BLAST_RADIUS);
+    return Kills(DamageFrom(low, target), target) ? NeedFrom(low, target) : 0;
+}
+
+bool YoggSaronGuardianDiedWithin(Player* bot, uint32 ms)
+{
+    YoggSaronEncounterState const* state = YoggSaronStateOf(bot);
+    return state && state->lastGuardianDeathMs && getMSTimeDiff(state->lastGuardianDeathMs, getMSTime()) < ms;
+}
+
 ObjectGuid NovaGuardian(Player* bot)
 {
-    std::vector<Creature*> const low = YoggSaronLowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_SOON_HEALTH_PCT,
-                                                             ULDUAR_YOGG_SARON_SHADOW_NOVA_TRIGGER_RADIUS);
-    Creature* next = nullptr;
-    for (Creature* guardian : low)
-    {
-        if (!next || guardian->GetHealth() < next->GetHealth())
-            next = guardian;
-    }
-
+    Creature* next = Lowest(LowGuardians(bot, ULDUAR_YOGG_SARON_NOVA_SOON_HEALTH_PCT, BLAST_RADIUS),
+                            [](Creature*) { return true; }, [](Creature* guardian) { return guardian->GetHealth(); });
     return next ? next->GetGUID() : ObjectGuid::Empty;
 }
 
@@ -512,31 +319,94 @@ void AppendYoggSaronTargetExclusions(PlayerbotAI* botAI, GuidSet& exclusions)
     if (!BossStateGateLive(botAI, ULD_BOSS_YOGGSARON))
         return;
 
-    std::vector<Creature*> const low =
-        YoggSaronLowGuardians(botAI->GetBot(), ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT,
-                              ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
-
+    auto const order = [](Creature* guardian) { return std::pair(guardian->GetHealth(), guardian->GetGUID()); };
+    Guardians const low = LowGuardians(botAI->GetBot(), ULDUAR_YOGG_SARON_P1_NOVA_GAP_HEALTH_PCT,
+                                       ULDUAR_YOGG_SARON_P1_ROOM_RADIUS);
     for (Creature* guardian : low)
-    {
-        for (Creature* other : low)
-        {
-            if (other == guardian ||
-                other->GetExactDist2d(guardian) > ULDUAR_YOGG_SARON_P1_NOVA_CHAIN_RADIUS)
-                continue;
-
-            if (guardian->GetHealth() > other->GetHealth() ||
-                (guardian->GetHealth() == other->GetHealth() && other->GetGUID() < guardian->GetGUID()))
-            {
-                exclusions.insert(guardian->GetGUID());
-                break;
-            }
-        }
-    }
+        if (std::ranges::any_of(low,
+                                [&](Creature* other)
+                                {
+                                    return other->GetExactDist2d(guardian) <= ULDUAR_YOGG_SARON_P1_NOVA_CHAIN_RADIUS &&
+                                           order(other) < order(guardian);
+                                }))
+            exclusions.insert(guardian->GetGUID());
 }
 
-bool YoggSaronGuardianDiedWithin(Player* bot, uint32 ms)
+char const* ReadyExternal(Player* bot, Player* victim)
 {
-    YoggSaronEncounterState const* state = YoggSaronStateOf(bot);
-    return state && state->lastGuardianDeathMs && getMSTimeDiff(state->lastGuardianDeathMs, getMSTime()) < ms;
+    for (char const* external : {"pain suppression", "guardian spirit", "hand of sacrifice"})
+        if (AiOf(bot)->CanCastSpell(external, victim) &&
+            bot->IsWithinDistInMap(victim, sPlayerbotAIConfig.SpellDistance) &&
+            (std::string_view(external) != "hand of sacrifice" || SacrificeAffordable(bot, victim)))
+            return external;
+
+    return nullptr;
+}
+
+bool YoggSaronNovaHold(Player* bot)
+{
+    return YoggSaronInPhase1(bot) || !GuardiansAround(bot, ULDUAR_YOGG_SARON_P1_ROOM_RADIUS).empty();
+}
+
+bool YoggSaronShadowAuraHeld(Player* bot) { return ElectedShadowPaladin(bot) == bot; }
+
+bool YoggSaronShadowAuraOtherHeld(Player* bot)
+{
+    Player* const elected = ElectedShadowPaladin(bot);
+    return elected && elected != bot;
+}
+
+bool YoggSaronBattleRezHeld(Player* bot)
+{
+    return YoggSaronInPhase1Room(bot) && !YoggSaronHandoverState(bot).clearing && YoggSaronInPhase1(bot);
+}
+
+bool ShadowAuraDue(Player* bot)
+{
+    return YoggSaronShadowAuraHeld(bot) && !AiOf(bot)->HasAura(SHADOW_AURA, bot, false, true) &&
+           AiOf(bot)->CanCastSpell(SHADOW_AURA, bot);
+}
+
+bool NovaRaidCoverDue(Player* bot)
+{
+    return bot->getClass() == CLASS_PALADIN && YoggSaronInPhase1Room(bot) && RaidCover(bot) &&
+           DyingCount(bot) >= ULDUAR_YOGG_SARON_NOVA_RAID_COUNT;
+}
+
+bool CastNovaRaidCover(Player* bot)
+{
+    char const* cover = RaidCover(bot);
+    if (!cover || !ClaimYoggSaronNovaWindow(bot))
+        return false;
+
+    return std::string_view(cover) == "aura mastery" ? AiOf(bot)->CastSpell(cover, bot)
+                                                     : AiOf(bot)->DoSpecificAction(cover);
+}
+
+bool NovaButtonDue(Player* bot) { return YoggSaronInPhase1Room(bot) && NovaButton(bot).target; }
+
+bool PressNovaButton(Player* bot)
+{
+    Button const button = NovaButton(bot);
+    return button.target && AiOf(bot)->CastSpell(button.spellId, button.target);
+}
+
+bool NovaExternalDue(Player* bot)
+{
+    if ((!PlayerbotAI::IsHeal(bot) && bot->getClass() != CLASS_PALADIN) || !YoggSaronInPhase1Room(bot))
+        return false;
+
+    Player* victim = DyingInTheBlast(bot);
+    return victim && ReadyExternal(bot, victim);
+}
+
+bool CastNovaExternal(Player* bot)
+{
+    Player* victim = DyingInTheBlast(bot);
+    char const* external = victim ? ReadyExternal(bot, victim) : nullptr;
+    if (!external || !ClaimYoggSaronNovaExternal(bot))
+        return false;
+
+    return AiOf(bot)->CastSpell(external, victim);
 }
 }

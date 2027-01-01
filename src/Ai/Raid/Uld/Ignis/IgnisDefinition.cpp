@@ -4,22 +4,15 @@
  * or (at your option) any later version.
  */
 
-#include "UldDefinitions.h"
-
 #include "BossAuraActions.h"
 #include "BossAuraTriggers.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Strategy.h"
-#include "IgnisActions.h"
-#include "UldData.h"
-#include "UldEncounterGate.h"
-#include "IgnisCommon.h"
-#include "IgnisHealing.h"
+#include "IgnisHazards.h"
 #include "IgnisKite.h"
-#include "IgnisMultipliers.h"
-#include "IgnisState.h"
-#include "IgnisTriggers.h"
+#include "IgnisTanks.h"
+#include "IgnisTargets.h"
+#include "Strategy.h"
+#include "UldDefinitions.h"
+#include "UldEncounterGate.h"
 
 using namespace UldIgnis;
 
@@ -28,41 +21,26 @@ namespace Role = RaidEncounterRules::Role;
 
 namespace
 {
-bool InUlduar(PlayerbotAI* botAI) { return botAI->GetBot()->GetMapId() == ULDUAR_MAP_ID; }
-
-bool IgnisPlacedTank(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (PlayerbotAI::IsMainTank(bot))
-    {
-        Unit* boss = GetIgnis(botAI);
-        return boss && boss->GetVictim() == bot;
-    }
-
-    return GetIgnisHeldConstruct(botAI, bot) != nullptr;
-}
-
-bool IgnisSlagPotRide(PlayerbotAI* botAI)
-{
-    return InUlduar(botAI) && IsIgnisSlagPotVictim(botAI->GetBot()) && GetIgnis(botAI);
-}
-
-bool IgnisParkedTank(PlayerbotAI* botAI) { return InUlduar(botAI) && IgnisPlacedTank(botAI) && GetIgnis(botAI); }
-
-bool IgnisTankHeld(PlayerbotAI* botAI) { return InUlduar(botAI) && IgnisPlacedTank(botAI) && IsIgnisEngaged(botAI); }
-
-bool IgnisOwnsTargets(PlayerbotAI* botAI) { return InUlduar(botAI) && IsIgnisEngaged(botAI); }
-
 constexpr float ULDUAR_IGNIS_NEAR_RADIUS = 211.0f;
 
-bool NearIgnis(PlayerbotAI* botAI)
+bool NearIgnis(Player* bot) { return bot->GetExactDist(ULDUAR_IGNIS_BOSS_ANCHOR) <= ULDUAR_IGNIS_NEAR_RADIUS; }
+
+bool IsPlacedTank(Player* bot)
 {
-    return botAI->GetBot()->GetExactDist(ULDUAR_IGNIS_BOSS_ANCHOR) <= ULDUAR_IGNIS_NEAR_RADIUS;
+    Unit* boss = ViewOf(bot).boss;
+    return boss && (PlayerbotAI::IsMainTank(bot) ? boss->GetVictim() == bot : HeldConstruct(bot) != nullptr);
+}
+
+bool IsHeldTank(Player* bot) { return Engaged(bot) && IsPlacedTank(bot); }
+
+bool LeavesHisFacing(Player* bot)
+{
+    return Engaged(bot) && (ViewOf(bot).boss->GetVictim() != bot || IsPlacedTank(bot));
 }
 
 void DefineIgnis(EncounterBuilder& e)
 {
-    e.BetweenPulls(&NearIgnis,
+    e.BetweenPulls(Rule<&NearIgnis>,
                    [](EncounterBuilder& s)
                    {
                        s.Node(
@@ -74,27 +52,35 @@ void DefineIgnis(EncounterBuilder& e)
                            { return new BossFireResistanceAction(botAI, "ignis the furnace master"); },
                            ACTION_RAID);
                    });
-    e.Node<IgnisScorchedGroundTrigger, IgnisScorchedGroundAction>(ACTION_RAID + 2);
 
-    e.Node<IgnisMainTankPositionTrigger, IgnisMainTankPositionAction>(ACTION_RAID + 4);
-    e.Node<IgnisConstructTankTrigger, IgnisConstructTankAction>(ACTION_RAID + 4);
-    e.Node<IgnisAttackBrittleConstructTrigger, IgnisAttackBrittleConstructAction>(ACTION_RAID + 3);
-    e.Node<IgnisAttackBossTrigger, IgnisAttackBossAction>(ACTION_RAID + 0.5f);
-    e.Node<IgnisMoltenConstructAvoidTrigger, IgnisMoltenConstructAvoidAction>(ACTION_EMERGENCY);
-    e.Node<IgnisSlagPotHealTrigger, IgnisSlagPotHealAction>(ACTION_EMERGENCY + 1);
-    e.Node<IgnisFlameJetsTrigger, IgnisFlameJetsHoldCastAction>(ACTION_EMERGENCY + 2);
+    RaidRowBuilder rows(e);
+    rows.Node("ignis scorched ground trigger", When(&PatchToFlee), "ignis scorched ground action",
+              FleeFrom(&PatchToFlee), ACTION_RAID + 2);
+    rows.Node("ignis main tank position trigger", When(&MainTankOffSpot), "ignis main tank position action",
+              Walk(&DragToSpot), ACTION_RAID + 4);
+    rows.Node("ignis construct tank trigger", When(&ConstructToKite), "ignis construct tank action", Kite(),
+              ACTION_RAID + 4);
+    rows.Node("ignis attack brittle construct trigger", When(&BrittlePick), "ignis attack brittle construct action",
+              Tank(&ShatterBrittle), ACTION_RAID + 3);
+    rows.Node("ignis attack boss trigger", When(&BossPick), "ignis attack boss action", Tank(&AttackBoss),
+              ACTION_RAID + 0.5f);
+    rows.Node("ignis molten construct avoid trigger", When(&MoltenToFlee), "ignis molten construct avoid action",
+              FleeFrom(&MoltenToFlee), ACTION_EMERGENCY);
+    rows.Node("ignis slag pot heal trigger", When(&SlagPotPatient), "ignis slag pot heal action", Do(&HealSlagPot),
+              ACTION_EMERGENCY + 1);
+    rows.Node("ignis flame jets trigger", When(&CastsIntoJets), "ignis flame jets hold cast action",
+              Do(&StopLateCast), ACTION_EMERGENCY + 2);
 
-    e.Exclusive("ignis", Role::Any, IgnisSlagPotRide);
-
-    e.Block("ignis", Role::Any, IgnisParkedTank, Family::AvoidAoe, {IgnisScorchedGroundAction::Name});
-
-    e.Block("ignis tank movement", Role::Any, IgnisTankHeld,
+    e.Exclusive("ignis", Role::Any, Rule<&RidesSlagPot>);
+    e.Block("ignis", Role::Any, Rule<&IsPlacedTank>, Family::AvoidAoe, {"ignis scorched ground action"});
+    e.Block("ignis tank movement", Role::Any, Rule<&IsHeldTank>,
             Family::Reach | Family::ReachHeal | Family::Charge | Family::Follow | Family::Flee);
-
-    e.OwnTargeting("ignis disable default targeting", Role::Any, IgnisOwnsTargets,
+    e.Block("ignis tank face hold", Role::Tank, Rule<&LeavesHisFacing>, Family::TankFace);
+    e.Block("ignis fire behind guard", Role::Melee, Rule<&BehindMeetsFire>, Family::SetBehind);
+    e.Block("ignis melee spell walk hold", Role::Melee, [](PlayerbotAI*) { return true; }, 0, {"reach spell"});
+    e.OwnTargeting("ignis disable default targeting", Role::Any, Rule<&Engaged>,
                    Family::DpsAssist | Family::TankAssist | Family::AttackRti);
-
-    e.Multiplier<IgnisFlameJetsHoldCastMultiplier>(Family::Spell);
+    e.Multiplier<RaidVeto>(Family::Spell, "ignis flame jets hold cast", &VetoLateCast);
 
     e.Tick(&TickIgnis);
 }

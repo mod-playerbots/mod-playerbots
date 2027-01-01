@@ -11,20 +11,13 @@
 
 namespace UldFreya
 {
-Player* GetFreyaStackedSnaplasherTank(FreyaWaveState const& state);
+uint32 AddTankDefensive(Player* bot);
+bool PressAddTankDefensive(Player* bot);
+bool AddTankSavesDefensives(Player* bot);
 
-bool IsFreyaAddTankDefensiveHeld(PlayerbotAI* botAI);
-
-bool IsFreyaAddTankExternalHeld(PlayerbotAI* botAI);
-
-bool HasFreyaTankExternal(Player* tank, uint32 forMs = 0);
-
-bool IsFreyaAddTankCovered(Player* tank);
-
-char const* GetFreyaTankExternal(PlayerbotAI* botAI, Player*& tank);
-
-bool IsFreyaAddTankDefensiveDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaAddTankExternalDue(PlayerbotAI* botAI, Player* bot);
+char const* ExternalToGive(Player* bot);
+bool GiveExternal(Player* bot);
+bool HoldsExternals(Player* bot);
 }
 
 #endif

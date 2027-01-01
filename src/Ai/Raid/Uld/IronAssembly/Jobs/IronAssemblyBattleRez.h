@@ -11,24 +11,11 @@
 
 namespace UldIronAssembly
 {
-enum class IronAssemblyBattleRezStep : uint8
-{
-    None,
-    Walk,
-    Cast,
-};
+struct IronAssemblyEncounterState;
 
-struct IronAssemblyBattleRez
-{
-    Player* tank = nullptr;
-    uint32 spellId = 0;
-    IronAssemblyBattleRezStep step = IronAssemblyBattleRezStep::None;
-    Position walkTo;
-};
-
-bool IronAssemblyBattleRezDuty(PlayerbotAI* botAI, Player* bot, IronAssemblyBattleRez& duty);
-void ElectIronAssemblyRez(IronAssemblyEncounterState& state, PlayerbotAI* botAI, Player* bot,
-                          IronAssemblyTargets const& targets);
+void UpdateRez(IronAssemblyEncounterState& state, Player* bot);
+bool RezDue(Player* bot);
+bool RaiseTank(RaidWalkAction& walker, Player* bot);
 }
 
 #endif

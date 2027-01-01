@@ -5,17 +5,8 @@
  */
 
 #include "ThorimLateHolds.h"
-
-#include <algorithm>
-#include <iterator>
-
-#include "AiObjectContext.h"
-#include "Group.h"
 #include "ObjectAccessor.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "SharedDefines.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -23,6 +14,8 @@
 #include "ThorimHealing.h"
 #include "ThorimState.h"
 #include "Timer.h"
+#include <algorithm>
+#include <iterator>
 
 namespace UldThorim
 {
@@ -32,31 +25,29 @@ constexpr uint32 SPELL_LAST_STAND_AURA = 12976;
 constexpr uint32 SPELL_DIVINE_PROTECTION = 498;
 constexpr uint32 SPELL_IMMUNE_SHIELD_MARKER = 61988;
 
-struct ThorimHoldCooldown
+struct HoldCooldown
 {
     uint8 playerClass;
     char const* name;
     uint32 spellId;
     uint32 auraId;
+    bool fallback = false;
 };
 
-constexpr ThorimHoldCooldown HOLD_COOLDOWNS[] = {
+constexpr HoldCooldown HOLD_COOLDOWNS[] = {
     {CLASS_DRUID, "survival instincts", 61336, 61336},
     {CLASS_WARRIOR, "shield wall", 871, 871},
     {CLASS_WARRIOR, "last stand", 12975, SPELL_LAST_STAND_AURA},
     {CLASS_PALADIN, "divine protection", SPELL_DIVINE_PROTECTION, SPELL_DIVINE_PROTECTION},
     {CLASS_DEATH_KNIGHT, "icebound fortitude", 48792, 48792},
     {CLASS_DEATH_KNIGHT, "vampiric blood", 55233, 55233},
-};
-
-constexpr ThorimHoldCooldown HOLD_FALLBACKS[] = {
-    {CLASS_DRUID, "barkskin", 22812, 22812},
-    {CLASS_DRUID, "frenzied regeneration", 22842, 22842},
+    {CLASS_DRUID, "barkskin", 22812, 22812, true},
+    {CLASS_DRUID, "frenzied regeneration", 22842, 22842, true},
 };
 
 constexpr char const* HOLD_BLOCKED_NODES[] = {"frenzied regeneration", "divine shield"};
 
-struct ThorimHoldExternal
+struct HoldExternal
 {
     uint8 playerClass;
     char const* name;
@@ -64,67 +55,56 @@ struct ThorimHoldExternal
     bool hand;
 };
 
-constexpr ThorimHoldExternal HOLD_EXTERNALS[] = {
+constexpr HoldExternal HOLD_EXTERNALS[] = {
     {CLASS_PRIEST, "pain suppression", false, false},
     {CLASS_PRIEST, "guardian spirit", false, false},
     {CLASS_PALADIN, "hand of sacrifice", false, true},
     {CLASS_PALADIN, "lay on hands", true, false},
 };
 
-constexpr char const* HOLD_EXTERNAL_NODES[] = {"pain suppression", "pain suppression on party",
-                                               "guardian spirit on party", "lay on hands", "lay on hands on party"};
-
-bool CanPayHoldSpell(Player* caster, SpellInfo const* info)
+bool CanPay(Player* caster, SpellInfo const* info)
 {
-    if (info->PowerType >= MAX_POWERS || info->PowerType == POWER_RUNE)
-        return true;
-
-    return info->CalcPowerCost(caster, info->GetSchoolMask()) <=
-           static_cast<int32>(caster->GetPower(Powers(info->PowerType)));
+    return info->PowerType >= MAX_POWERS || info->PowerType == POWER_RUNE ||
+           info->CalcPowerCost(caster, info->GetSchoolMask()) <=
+               static_cast<int32>(caster->GetPower(Powers(info->PowerType)));
 }
 
-bool HoldCooldownReady(PlayerbotAI* botAI, Player* bot, ThorimHoldCooldown const& row)
+std::vector<HoldCooldown const*> CastableCooldowns(Player* bot, bool fallback)
 {
-    SpellInfo const* info = sSpellMgr->GetSpellInfo(row.spellId);
-    return info && row.playerClass == bot->getClass() && bot->HasSpell(row.spellId) &&
-           info->CheckShapeshift(bot->GetShapeshiftForm()) == SPELL_CAST_OK && CanPayHoldSpell(bot, info) &&
-           botAI->CanCastSpell(row.spellId, bot);
+    std::vector<HoldCooldown const*> ready;
+    for (HoldCooldown const& row : HOLD_COOLDOWNS)
+    {
+        SpellInfo const* info = row.fallback == fallback && row.playerClass == bot->getClass()
+                                    ? sSpellMgr->GetSpellInfo(row.spellId)
+                                    : nullptr;
+        if (info && bot->HasSpell(row.spellId) && info->CheckShapeshift(bot->GetShapeshiftForm()) == SPELL_CAST_OK &&
+            CanPay(bot, info) && AiOf(bot)->CanCastSpell(row.spellId, bot))
+            ready.push_back(&row);
+    }
+
+    return ready;
 }
 
-bool HoldCooldownReadyFor(Player* tank, ThorimHoldCooldown const& row)
+uint32 CooldownLeft(Player* tank, bool fallback)
 {
-    return row.playerClass == tank->getClass() && tank->HasSpell(row.spellId) &&
-           !tank->GetSpellHistory()->HasCooldown(row.spellId) &&
-           (row.spellId != SPELL_DIVINE_PROTECTION || !tank->HasAura(SPELL_IMMUNE_SHIELD_MARKER));
+    for (HoldCooldown const& row : HOLD_COOLDOWNS)
+        if (row.fallback == fallback && row.playerClass == tank->getClass() && tank->HasSpell(row.spellId) &&
+            !tank->GetSpellHistory()->HasCooldown(row.spellId) &&
+            (row.spellId != SPELL_DIVINE_PROTECTION || !tank->HasAura(SPELL_IMMUNE_SHIELD_MARKER)))
+            return row.spellId;
+
+    return 0;
 }
 
-bool HoldFallbackLeft(Player* tank)
+template <class Runs>
+bool AnyCooldownAura(Player* holder, Runs const& runs)
 {
-    return std::any_of(std::begin(HOLD_FALLBACKS), std::end(HOLD_FALLBACKS),
-                       [tank](ThorimHoldCooldown const& row) { return HoldCooldownReadyFor(tank, row); });
-}
-
-bool HoldFallback(uint32 spellId)
-{
-    return std::any_of(std::begin(HOLD_FALLBACKS), std::end(HOLD_FALLBACKS),
-                       [spellId](ThorimHoldCooldown const& row) { return row.spellId == spellId; });
-}
-
-bool HoldCooldownRunning(Player* holder)
-{
-    return std::any_of(std::begin(HOLD_COOLDOWNS), std::end(HOLD_COOLDOWNS),
-                       [holder](ThorimHoldCooldown const& row) { return holder->HasAura(row.auraId); });
-}
-
-bool HoldCooldownBegunWithin(Player* holder, uint32 withinMs)
-{
-    return std::any_of(std::begin(HOLD_COOLDOWNS), std::end(HOLD_COOLDOWNS),
-                       [holder, withinMs](ThorimHoldCooldown const& row)
-                       {
-                           Aura const* aura = holder->GetAura(row.auraId);
-                           return aura &&
-                                  aura->GetMaxDuration() - aura->GetDuration() <= static_cast<int32>(withinMs);
-                       });
+    return std::ranges::any_of(HOLD_COOLDOWNS,
+                               [&](HoldCooldown const& row)
+                               {
+                                   Aura const* aura = row.fallback ? nullptr : holder->GetAura(row.auraId);
+                                   return aura && runs(aura);
+                               });
 }
 
 bool OpensHold(ThorimEncounterState const& state, Player* tank)
@@ -132,67 +112,60 @@ bool OpensHold(ThorimEncounterState const& state, Player* tank)
     return state.holdStacks >= ThorimLateHoldOpenStacks(tank);
 }
 
-bool OpeningHold(ThorimEncounterState const& state, Player* tank)
+std::vector<HoldCooldown const*> ReadyCooldowns(Player* bot)
 {
-    return state.holdTank == tank->GetGUID() && OpensHold(state, tank) &&
-           GetMSTimeDiffToNow(state.holdSinceMs) <= ULDUAR_THORIM_LATE_HOLD_OPEN_MS;
+    ThorimEncounterState const* state = bot->IsAlive() && PartOf(bot).tank ? ThorimStateOf(bot) : nullptr;
+    if (!state || !ThorimPhase2Active(bot))
+        return {};
+
+    ThorimMine const* mine = MineOf(bot);
+    if (state->holdTank != bot->GetGUID() || !OpensHold(*state, bot) ||
+        GetMSTimeDiffToNow(state->holdSinceMs) > ULDUAR_THORIM_LATE_HOLD_OPEN_MS ||
+        (mine && mine->lateHoldOpened == state->holdSerial) || GetThorim(bot)->GetVictim() != bot)
+        return {};
+
+    std::vector<HoldCooldown const*> const ready = CastableCooldowns(bot, false);
+    return ready.empty() ? CastableCooldowns(bot, true) : ready;
 }
 
-uint32 ExternalSpellId(PlayerbotAI* casterAI, ThorimHoldExternal const& external)
+bool ExternalReady(Player* member, HoldExternal const& external, Player* holder)
 {
-    return casterAI->GetAiObjectContext()->GetValue<uint32>("spell id", external.name)->Get();
-}
-
-bool ExternalReady(Player* member, ThorimHoldExternal const& external, Player* holder, uint32 instanceId)
-{
-    PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-    if (!memberAI || member == holder || !MemberCounts(member, instanceId) ||
-        member->getClass() != external.playerClass || !PlayerbotAI::IsHeal(member))
+    if (!AiOf(member) || member == holder || member->getClass() != external.playerClass ||
+        !PlayerbotAI::IsHeal(member))
         return false;
 
-    uint32 const spellId = ExternalSpellId(memberAI, external);
+    uint32 const spellId = SpellIdOf(member, external.name);
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || !member->HasSpell(spellId) || member->GetSpellHistory()->HasCooldown(spellId) ||
-        !CanPayHoldSpell(member, info))
-        return false;
-
-    return member->IsWithinCombatRange(holder, info->GetMaxRange(true, member)) && member->IsWithinLOSInMap(holder);
+    return info && member->HasSpell(spellId) && !member->GetSpellHistory()->HasCooldown(spellId) &&
+           CanPay(member, info) && member->IsWithinCombatRange(holder, info->GetMaxRange(true, member)) &&
+           member->IsWithinLOSInMap(holder);
 }
 
-void ElectHoldExternal(ThorimEncounterState& state, Player* bot, Group* group)
+void ElectExternal(ThorimEncounterState& state, Player* bot)
 {
     bool const late = state.holdStacks >= ULDUAR_THORIM_LATE_HOLD_STACKS;
     Player* holder = late && state.holdExternalDone != state.holdSerial
                          ? ObjectAccessor::GetPlayer(*bot, state.holdTank)
                          : nullptr;
-    if (!holder || !holder->IsAlive())
-    {
-        state.holdExternalCaster = ObjectGuid::Empty;
-        return;
-    }
-
-    uint32 const instanceId = bot->GetInstanceId();
-    for (size_t index = 0; index < std::size(HOLD_EXTERNALS); ++index)
+    for (size_t index = 0; holder && holder->IsAlive() && index < std::size(HOLD_EXTERNALS); ++index)
     {
         if (HOLD_EXTERNALS[index].hand && ThorimHandOnHolder(state, holder))
             continue;
 
         ObjectGuid const kept = index == state.holdExternal ? state.holdExternalCaster : ObjectGuid::Empty;
-        Player* best = nullptr;
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        ObjectGuid best;
+        for (Player* member : LivingMembers(bot))
         {
-            Player* member = ref->GetSource();
-            if (!member || !ExternalReady(member, HOLD_EXTERNALS[index], holder, instanceId))
-                continue;
-
-            if (!best || member->GetGUID() == kept || (best->GetGUID() != kept && member->GetGUID() < best->GetGUID()))
-                best = member;
+            ObjectGuid const guid = member->GetGUID();
+            if (ExternalReady(member, HOLD_EXTERNALS[index], holder) &&
+                (best.IsEmpty() || guid == kept || (best != kept && guid < best)))
+                best = guid;
         }
 
-        if (best)
+        if (!best.IsEmpty())
         {
             state.holdExternal = static_cast<uint8>(index);
-            state.holdExternalCaster = best->GetGUID();
+            state.holdExternalCaster = best;
             return;
         }
     }
@@ -200,15 +173,14 @@ void ElectHoldExternal(ThorimEncounterState& state, Player* bot, Group* group)
     state.holdExternalCaster = ObjectGuid::Empty;
 }
 
-bool ExternalDue(ThorimEncounterState const& state, Player* holder, ThorimHoldExternal const& external)
+bool ExternalDue(ThorimEncounterState const& state, Player* holder, HoldExternal const& external)
 {
-    if (holder->GetHealthPct() <
-        (external.lowOnly ? ULDUAR_THORIM_LATE_HOLD_LAY_ON_HANDS_PCT : ULDUAR_THORIM_LATE_HOLD_EXTERNAL_LOW_PCT))
-        return true;
-
-    return !external.lowOnly &&
-           GetMSTimeDiffToNow(state.holdSinceMs) >= ULDUAR_THORIM_LATE_HOLD_EXTERNAL_GRACE_MS &&
-           ThorimHoldBare(state, holder) && !ThorimHandOnHolder(state, holder);
+    float const lowPct =
+        external.lowOnly ? ULDUAR_THORIM_LATE_HOLD_LAY_ON_HANDS_PCT : ULDUAR_THORIM_LATE_HOLD_EXTERNAL_LOW_PCT;
+    return holder->GetHealthPct() < lowPct ||
+           (!external.lowOnly &&
+            GetMSTimeDiffToNow(state.holdSinceMs) >= ULDUAR_THORIM_LATE_HOLD_EXTERNAL_GRACE_MS &&
+            ThorimHoldBare(state, holder) && !ThorimHandOnHolder(state, holder));
 }
 
 int32 ManaCost(Player* caster, uint32 spellId)
@@ -217,15 +189,13 @@ int32 ManaCost(Player* caster, uint32 spellId)
     return info && info->PowerType == POWER_MANA ? info->CalcPowerCost(caster, info->GetSchoolMask()) : 0;
 }
 
-int32 HeldExternalManaCost(PlayerbotAI* botAI, Player* bot)
+int32 HeldManaCost(Player* bot)
 {
     int32 cost = 0;
-    for (ThorimHoldExternal const& external : HOLD_EXTERNALS)
+    for (HoldExternal const& external : HOLD_EXTERNALS)
     {
-        if (external.lowOnly || external.playerClass != bot->getClass())
-            continue;
-
-        uint32 const spellId = ExternalSpellId(botAI, external);
+        uint32 const spellId =
+            !external.lowOnly && external.playerClass == bot->getClass() ? SpellIdOf(bot, external.name) : 0;
         if (spellId && bot->HasSpell(spellId) && !bot->GetSpellHistory()->HasCooldown(spellId))
             cost = std::max(cost, ManaCost(bot, spellId));
     }
@@ -234,12 +204,11 @@ int32 HeldExternalManaCost(PlayerbotAI* botAI, Player* bot)
 }
 }
 
-void ThorimTickLateHolds(ThorimEncounterState& state, PlayerbotAI* botAI)
+void ThorimTickLateHolds(ThorimEncounterState& state, Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (!ThorimPhase2Active(botAI))
+    if (!ThorimPhase2Active(bot))
     {
-        state.holdTank.Clear();
+        state.holdTank = ObjectGuid::Empty;
         state.holdStacks = 0;
         state.holdCovered = false;
         state.holdPair = false;
@@ -248,29 +217,17 @@ void ThorimTickLateHolds(ThorimEncounterState& state, PlayerbotAI* botAI)
         return;
     }
 
-    uint32 const now = getMSTime();
-    if (state.holdScanMs && getMSTimeDiff(state.holdScanMs, now) < ULDUAR_THORIM_LATE_HOLD_SCAN_INTERVAL_MS)
-        return;
-
-    state.holdScanMs = now;
-
-    Group* group = bot->GetGroup();
-    Unit* boss = GetThorim(botAI);
-    if (!group || !boss)
+    if (!ScanDue(state.holdScanMs, ULDUAR_THORIM_LATE_HOLD_SCAN_INTERVAL_MS) || !bot->GetGroup())
         return;
 
     uint32 tanks = 0;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (MemberCounts(member, bot->GetInstanceId()) && PlayerbotAI::IsTank(member))
-            ++tanks;
-    }
+    for (Player* member : LivingMembers(bot))
+        tanks += PlayerbotAI::IsTank(member);
 
     state.holdPair = tanks >= 2;
 
-    Unit* victim = boss->IsAlive() ? boss->GetVictim() : nullptr;
-    Player* taker = victim ? victim->ToPlayer() : nullptr;
+    Unit* boss = GetThorim(bot);
+    Player* taker = boss->IsAlive() ? HeldBy(boss) : nullptr;
     bool const tankHolds = taker && PlayerbotAI::IsTank(taker);
     bool const taken = tankHolds && taker->GetGUID() != state.holdTank;
     bool const extended = tankHolds && !taken && !taker->HasAura(SPELL_UNBALANCING_STRIKE) &&
@@ -279,57 +236,49 @@ void ThorimTickLateHolds(ThorimEncounterState& state, PlayerbotAI* botAI)
     {
         state.holdTank = taker->GetGUID();
         ++state.holdSerial;
-        state.holdSinceMs = now;
+        state.holdSinceMs = state.holdScanMs;
         state.holdStacks = boss->GetAuraCount(SPELL_THORIM_LIGHTNING_CHARGE_BUFF);
         state.holdCovered = false;
     }
 
+    int32 const heldMs = static_cast<int32>(GetMSTimeDiffToNow(state.holdSinceMs));
     if (tankHolds && !state.holdCovered)
-        state.holdCovered = HoldCooldownBegunWithin(taker, GetMSTimeDiffToNow(state.holdSinceMs));
+        state.holdCovered = AnyCooldownAura(
+            taker, [heldMs](Aura const* aura) { return aura->GetMaxDuration() - aura->GetDuration() <= heldMs; });
 
-    ElectHoldExternal(state, bot, group);
+    ElectExternal(state, bot);
 }
 
-bool ThorimLateHoldsAhead(PlayerbotAI* botAI)
+bool ThorimLateHoldsAhead(Player* bot)
 {
-    ThorimEncounterState const* state = ThorimStateOf(botAI->GetBot());
-    return state && state->holdPair && ThorimPhase2Active(botAI);
+    ThorimEncounterState const* state = ThorimStateOf(bot);
+    return state && state->holdPair && ThorimPhase2Active(bot);
 }
 
-bool ThorimLateHoldsNear(PlayerbotAI* botAI)
+bool ThorimLateHoldsNear(Player* bot)
 {
-    if (!ThorimLateHoldsAhead(botAI))
-        return false;
-
-    Unit* boss = GetThorim(botAI);
-    return boss && boss->GetAuraCount(SPELL_THORIM_LIGHTNING_CHARGE_BUFF) >= ULDUAR_THORIM_LATE_HOLD_FALLBACK_STACKS;
+    return ThorimLateHoldsAhead(bot) && GetThorim(bot)->GetAuraCount(SPELL_THORIM_LIGHTNING_CHARGE_BUFF) >=
+                                            ULDUAR_THORIM_LATE_HOLD_FALLBACK_STACKS;
 }
 
-bool ThorimLateHoldWrathHeld(PlayerbotAI* botAI)
+bool ThorimLateHoldWrathHeld(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    return bot->getClass() == CLASS_PALADIN && ThorimLateHoldsNear(botAI) && ThorimLateHoldOpenerFor(bot);
+    return bot->getClass() == CLASS_PALADIN && ThorimLateHoldsNear(bot) && ThorimLateHoldOpenerFor(bot);
 }
 
-bool ThorimOverdrawsExternal(PlayerbotAI* botAI, uint32 spellId)
+bool ThorimOverdrawsExternal(Player* bot, uint32 spellId)
 {
-    Player* bot = botAI->GetBot();
-    if (!PlayerbotAI::IsHeal(bot) || !ThorimLateHoldsAhead(botAI))
-        return false;
-
-    int32 const cost = ManaCost(bot, spellId);
-    if (cost <= 0)
-        return false;
-
-    int32 const held = HeldExternalManaCost(botAI, bot);
+    int32 const cost = PartOf(bot).heals && ThorimLateHoldsAhead(bot) ? ManaCost(bot, spellId) : 0;
+    int32 const held = cost > 0 ? HeldManaCost(bot) : 0;
     return held > 0 && static_cast<int32>(bot->GetPower(POWER_MANA)) < cost + held;
 }
 
 std::vector<std::string> ThorimLateHoldCooldownNames()
 {
     std::vector<std::string> names;
-    for (ThorimHoldCooldown const& row : HOLD_COOLDOWNS)
-        names.push_back(row.name);
+    for (HoldCooldown const& row : HOLD_COOLDOWNS)
+        if (!row.fallback)
+            names.push_back(row.name);
 
     names.insert(names.end(), std::begin(HOLD_BLOCKED_NODES), std::end(HOLD_BLOCKED_NODES));
     return names;
@@ -337,79 +286,16 @@ std::vector<std::string> ThorimLateHoldCooldownNames()
 
 std::vector<std::string> ThorimLateHoldExternalNames()
 {
-    return std::vector<std::string>(std::begin(HOLD_EXTERNAL_NODES), std::end(HOLD_EXTERNAL_NODES));
+    return {"pain suppression", "pain suppression on party", "guardian spirit on party", "lay on hands",
+            "lay on hands on party"};
 }
 
-std::vector<uint32> ThorimLateHoldCooldowns(PlayerbotAI* botAI, Player* bot)
-{
-    std::vector<uint32> ready;
-    ThorimEncounterState const* state =
-        bot && bot->IsAlive() && PlayerbotAI::IsTank(bot) ? ThorimStateOf(bot) : nullptr;
-    if (!state || !ThorimPhase2Active(botAI))
-        return ready;
-
-    ThorimMine const* mine = MineOf(bot);
-    Unit* boss = GetThorim(botAI);
-    if (!OpeningHold(*state, bot) || (mine && mine->lateHoldOpened == state->holdSerial) || !boss ||
-        boss->GetVictim() != bot)
-    {
-        return ready;
-    }
-
-    for (ThorimHoldCooldown const& row : HOLD_COOLDOWNS)
-        if (HoldCooldownReady(botAI, bot, row))
-            ready.push_back(row.spellId);
-
-    if (ready.empty())
-        for (ThorimHoldCooldown const& row : HOLD_FALLBACKS)
-            if (HoldCooldownReady(botAI, bot, row))
-                ready.push_back(row.spellId);
-
-    return ready;
-}
-
-bool CastThorimLateHoldCooldown(PlayerbotAI* botAI, std::vector<uint32> const& spellIds)
-{
-    Player* bot = botAI->GetBot();
-    for (uint32 const spellId : spellIds)
-    {
-        if (!botAI->CastSpell(spellId, bot))
-            continue;
-
-        if (!HoldFallback(spellId) || !HoldFallbackLeft(bot))
-            ThorimNoteLateHoldOpened(bot);
-
-        return true;
-    }
-
-    return false;
-}
-
-uint32 ThorimLateHoldOpenerFor(Player* tank)
-{
-    if (!tank)
-        return 0;
-
-    for (ThorimHoldCooldown const& row : HOLD_COOLDOWNS)
-        if (HoldCooldownReadyFor(tank, row))
-            return row.spellId;
-
-    return 0;
-}
+uint32 ThorimLateHoldOpenerFor(Player* tank) { return CooldownLeft(tank, false); }
 
 uint32 ThorimLateHoldCallFor(Player* tank)
 {
-    if (uint32 const opener = ThorimLateHoldOpenerFor(tank))
-        return opener;
-
-    if (!tank)
-        return 0;
-
-    for (ThorimHoldCooldown const& row : HOLD_FALLBACKS)
-        if (HoldCooldownReadyFor(tank, row))
-            return row.spellId;
-
-    return 0;
+    uint32 const opener = ThorimLateHoldOpenerFor(tank);
+    return opener ? opener : CooldownLeft(tank, true);
 }
 
 uint32 ThorimLateHoldOpenStacks(Player const* tank)
@@ -420,39 +306,54 @@ uint32 ThorimLateHoldOpenStacks(Player const* tank)
 
 bool ThorimHoldBare(ThorimEncounterState const& state, Player* holder)
 {
-    if (state.holdCovered || HoldCooldownRunning(holder))
-        return false;
-
-    return !ThorimLateHoldOpenerFor(holder) ||
-           (OpensHold(state, holder) &&
-            GetMSTimeDiffToNow(state.holdSinceMs) > ULDUAR_THORIM_LATE_HOLD_OPEN_MS);
+    return !state.holdCovered && !AnyCooldownAura(holder, [](Aura const*) { return true; }) &&
+           (!ThorimLateHoldOpenerFor(holder) ||
+            (OpensHold(state, holder) &&
+             GetMSTimeDiffToNow(state.holdSinceMs) > ULDUAR_THORIM_LATE_HOLD_OPEN_MS));
 }
 
-Player* ThorimLateHoldExternalTarget(PlayerbotAI* botAI, Player* bot, char const*& spell)
+bool ThorimLateHoldCooldownDue(Player* bot) { return !ReadyCooldowns(bot).empty(); }
+
+bool CastThorimLateHoldCooldown(Player* bot)
 {
-    spell = nullptr;
-    ThorimEncounterState const* state = bot && bot->IsAlive() ? ThorimStateOf(bot) : nullptr;
+    for (HoldCooldown const* row : ReadyCooldowns(bot))
+    {
+        if (!AiOf(bot)->CastSpell(row->spellId, bot))
+            continue;
+
+        if (!row->fallback || !CooldownLeft(bot, true))
+            Mine(bot).lateHoldOpened = WriteThorimState(bot).holdSerial;
+
+        return true;
+    }
+
+    return false;
+}
+
+Player* ThorimLateHoldExternalTarget(Player* bot)
+{
+    ThorimEncounterState const* state = bot->IsAlive() ? ThorimStateOf(bot) : nullptr;
     if (!state || state->holdExternalCaster != bot->GetGUID() || state->holdExternalDone == state->holdSerial ||
-        !ThorimPhase2Active(botAI))
+        !ThorimPhase2Active(bot))
         return nullptr;
 
     Player* holder = ObjectAccessor::GetPlayer(*bot, state->holdTank);
-    ThorimHoldExternal const& external = HOLD_EXTERNALS[state->holdExternal];
-    uint32 const spellId = ExternalSpellId(botAI, external);
-    if (!holder || !holder->IsAlive() || !spellId || !ExternalDue(*state, holder, external) ||
-        (external.hand && ThorimHandOnHolder(*state, holder)) || !botAI->CanCastSpell(spellId, holder))
-        return nullptr;
-
-    spell = external.name;
-    return holder;
+    HoldExternal const& external = HOLD_EXTERNALS[state->holdExternal];
+    uint32 const spellId = SpellIdOf(bot, external.name);
+    return holder && holder->IsAlive() && spellId && ExternalDue(*state, holder, external) &&
+                   !(external.hand && ThorimHandOnHolder(*state, holder)) && AiOf(bot)->CanCastSpell(spellId, holder)
+               ? holder
+               : nullptr;
 }
 
-bool CastThorimLateHoldExternal(PlayerbotAI* botAI, Player* holder, char const* spell)
+bool CastThorimLateHoldExternal(Player* bot)
 {
-    if (!botAI->CastSpell(spell, holder))
+    Player* holder = ThorimLateHoldExternalTarget(bot);
+    ThorimEncounterState& state = WriteThorimState(bot);
+    if (!holder || !AiOf(bot)->CastSpell(HOLD_EXTERNALS[state.holdExternal].name, holder))
         return false;
 
-    ThorimNoteLateHoldExternal(botAI->GetBot());
+    state.holdExternalDone = state.holdSerial;
     return true;
 }
 }

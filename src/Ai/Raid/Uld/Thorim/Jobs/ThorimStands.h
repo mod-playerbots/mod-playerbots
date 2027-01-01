@@ -7,23 +7,19 @@
 #ifndef PLAYERBOTS_ULDTHORIMSTANDS_H
 #define PLAYERBOTS_ULDTHORIMSTANDS_H
 
-#include "Position.h"
 #include "ThorimCommon.h"
-
-class Player;
-class PlayerbotAI;
 
 namespace UldThorim
 {
-ThorimPhase2Role ResolveThorimPhase2Role(PlayerbotAI* botAI, Player* bot);
-ThorimPhase2Role GetThorimPhase2Role(PlayerbotAI* botAI, Player* bot);
-bool TryGetThorimPhase2Spot(PlayerbotAI* botAI, Player* bot, ThorimPhase2Role role, Position& position);
-void ThorimReleaseStalledWalk(PlayerbotAI* botAI, Player* bot);
-void ThorimReleaseRetargetedWalk(PlayerbotAI* botAI, Position const& target);
-void ThorimReleaseRetargetedCampWalk(PlayerbotAI* botAI, Position const& target);
+ThorimPhase2Role GetThorimPhase2Role(Player* bot);
+Spot ThorimPhase2Spot(Player* bot, ThorimPhase2Role role);
+Spot ThorimPhase2Walk(Player* bot);
+bool IsThorimSifBlizzardDue(Player* bot);
+void ThorimReleaseStalledWalk(Player* bot);
+void ThorimReleaseRetargetedWalk(Player* bot, Position const& target);
 
-bool IsThorimPhase2WalkDue(PlayerbotAI* botAI, Player* bot);
-bool IsThorimSifBlizzardDue(PlayerbotAI* botAI, Player* bot);
+bool WalkToPhase2Spot(RaidWalkAction& self, Player* bot);
+RowAction LeaveThorimBlizzard();
 }
 
 #endif

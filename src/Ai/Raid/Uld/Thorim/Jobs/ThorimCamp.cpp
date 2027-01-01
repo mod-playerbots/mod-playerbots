@@ -5,47 +5,44 @@
  */
 
 #include "ThorimCamp.h"
-
-#include <algorithm>
-#include <array>
-#include <unordered_set>
-#include <vector>
-
-#include "EncounterHelpers.h"
-#include "Group.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
-#include "Playerbots.h"
 #include "Spell.h"
-#include "SpellInfo.h"
 #include "ThorimBlizzard.h"
 #include "ThorimFrostNova.h"
 #include "ThorimLightning.h"
+#include "ThorimSlots.h"
 #include "ThorimStands.h"
 #include "ThorimState.h"
 #include "Timer.h"
-#include "Unit.h"
-
-using namespace EncounterHelpers;
+#include <algorithm>
+#include <array>
+#include <vector>
 
 namespace UldThorim
 {
 namespace
 {
-std::array<Position, 7> const ULDUAR_THORIM_THUNDER_ORB_SPOTS = {
+constexpr uint8 LAST_CHAIN_WAIT_ORB = 2;
+
+std::array<Position, ULDUAR_THORIM_RANGED_SLOTS> const RANGED_SPOTS = {
+    Position(2123.00f, -282.00f, 419.528f), Position(2124.50f, -270.50f, 419.729f),
+    Position(2137.50f, -269.00f, 419.845f), Position(2132.50f, -257.50f, 419.845f),
+    Position(2142.00f, -250.50f, 419.691f), Position(2131.50f, -245.00f, 419.612f)};
+
+std::array<Position, 7> const THUNDER_ORB_SPOTS = {
     Position(2145.50f, -222.62f, 433.30f), Position(2164.20f, -233.47f, 433.30f),
     Position(2164.55f, -293.00f, 433.30f), Position(2105.04f, -292.56f, 433.30f),
     Position(2092.95f, -263.00f, 433.30f), Position(2104.94f, -233.44f, 433.30f),
     Position(2124.30f, -222.60f, 433.30f)};
 
-struct ThorimShelterSpot
+struct ShelterSpot
 {
     uint8 orbIndex;
     uint8 slot;
     Position spot;
 };
 
-std::array<ThorimShelterSpot, 13> const ULDUAR_THORIM_SHELTER_SPOTS = {{
+std::array<ShelterSpot, 13> const SHELTER_SPOTS = {{
     {0, 4, Position(2142.00f, -255.35f, 419.771f)},
     {0, 5, Position(2113.00f, -227.35f, 420.293f)},
     {1, 3, Position(2132.00f, -276.35f, 419.755f)},
@@ -61,117 +58,77 @@ std::array<ThorimShelterSpot, 13> const ULDUAR_THORIM_SHELTER_SPOTS = {{
     {6, 5, Position(2133.50f, -246.85f, 419.652f)},
 }};
 
-std::array<uint8, 3> const ULDUAR_THORIM_CHAIN_WAIT_ORBS = {0, 1, 2};
-
-bool ThorimThunderOrbIndex(Unit* orb, uint8& index)
+std::optional<uint8> ThunderOrbIndex(Unit* orb)
 {
-    for (size_t i = 0; i < ULDUAR_THORIM_THUNDER_ORB_SPOTS.size(); ++i)
-    {
-        if (ULDUAR_THORIM_THUNDER_ORB_SPOTS[i].GetExactDist2d(orb->GetPositionX(), orb->GetPositionY()) <=
-            ULDUAR_THORIM_THUNDER_ORB_MATCH_RADIUS)
-        {
-            index = static_cast<uint8>(i);
-            return true;
-        }
-    }
+    for (uint8 index = 0; index < THUNDER_ORB_SPOTS.size(); ++index)
+        if (THUNDER_ORB_SPOTS[index].GetExactDist2d(orb) <= ULDUAR_THORIM_THUNDER_ORB_MATCH_RADIUS)
+            return index;
 
-    return false;
+    return std::nullopt;
 }
 
-bool ThorimShelterFor(uint8 orbIndex, uint8 slot, Position& out)
+Position const* ShelterFor(uint8 orbIndex, uint8 slot)
 {
-    for (ThorimShelterSpot const& row : ULDUAR_THORIM_SHELTER_SPOTS)
-    {
+    for (ShelterSpot const& row : SHELTER_SPOTS)
         if (row.orbIndex == orbIndex && row.slot == slot)
-        {
-            out = row.spot;
-            return true;
-        }
-    }
+            return &row.spot;
 
-    return false;
+    return nullptr;
 }
 
-static bool ThorimCampConeSearch(Player* bot, Unit* boss, Unit* orb, Position const& shelter, float reach,
-                                 Position& out, HazardSweepCache* cache = nullptr)
+Spot SweepOutOfCone(Player* bot, Unit* boss, Unit* orb, Position const& shelter, float reach, HazardSweepCache* cache)
 {
     if (reach < ULDUAR_THORIM_SWEEP_STEP)
-        return false;
+        return std::nullopt;
 
-    std::vector<HazardCircle> circles;
+    std::vector<HazardCircle> circles = ThorimBlizzardCircles(bot);
     circles.emplace_back(boss->GetPosition(), ULDUAR_THORIM_CAMP_CONE_STEP_MIN_BOSS_RANGE);
-    for (Position const& zone : ThorimBlizzardSpots(bot))
-        circles.emplace_back(zone, ULDUAR_THORIM_RING_BLIZZARD_CLEARANCE);
 
-    float const coneBearing = BearingFromBoss(boss, orb->GetPositionX(), orb->GetPositionY());
-    float const halfWidth = ULDUAR_THORIM_LIGHTNING_CHARGE_CONE_ANGLE / 2.0f + ULDUAR_THORIM_CONE_STEP_MARGIN;
+    float const coneBearing = BearingTo(*boss, *orb);
     bool const inZone = ThorimSpotUnderBlizzard(bot, *bot);
-    auto const accept = [bot, boss, coneBearing, halfWidth, inZone](float x, float y)
+    auto const accept = [&](float x, float y)
     {
-        if (x < ULDUAR_THORIM_ARENA_BOX_MIN_X || x > ULDUAR_THORIM_ARENA_BOX_MAX_X ||
-            y < ULDUAR_THORIM_ARENA_BOX_MIN_Y || y > ULDUAR_THORIM_ARENA_BOX_MAX_Y ||
-            boss->GetExactDist2d(x, y) > ULDUAR_THORIM_CAMP_MAX_BOSS_RANGE ||
-            AbsAngleDelta(BearingFromBoss(boss, x, y), coneBearing) <= halfWidth)
-            return false;
-
-        return inZone || !ThorimWalkUnderBlizzard(bot, *bot, Position(x, y, bot->GetPositionZ()));
+        Position const at(x, y, bot->GetPositionZ());
+        return InsideArenaWalls(x, y) && boss->GetExactDist2d(x, y) <= ULDUAR_THORIM_CAMP_MAX_BOSS_RANGE &&
+               !InCone(boss, coneBearing, at, ULDUAR_THORIM_CONE_STEP_MARGIN) &&
+               (inZone || !ThorimWalkUnderBlizzard(bot, *bot, at));
     };
 
-    Position const spot = FindNearestPositionClearOfHazards(bot, circles, reach, ULDUAR_THORIM_SWEEP_STEP,
-                                                            ULDUAR_THORIM_SWEEP_ANGLE_STEP, &shelter, accept, cache);
-    if (spot == Position())
-        return false;
-
-    out = spot;
-    return true;
+    return NearestClear(bot, circles, reach, shelter, accept, cache);
 }
 
-static bool ThorimCampConeStep(Player* bot, Unit* boss, Unit* orb, Position const& shelter, Position& out,
-                               uint32 setOffMs, bool shelterInCone = false, HazardSweepCache* cache = nullptr)
+Spot ConeStep(Player* bot, Unit* boss, Unit* orb, Position const& shelter, uint32 setOffMs, bool shelterInCone = false,
+              HazardSweepCache* cache = nullptr)
 {
-    float const coneReach = ThorimConeReach(bot, setOffMs);
-    float const reach = shelterInCone ? coneReach : std::min(ULDUAR_THORIM_CAMP_CONE_STEP_RADIUS, coneReach);
-    return ThorimCampConeSearch(bot, boss, orb, shelter, reach, out, cache);
+    float const reach = ThorimConeReach(bot, setOffMs);
+    return SweepOutOfCone(bot, boss, orb, shelter,
+                          shelterInCone ? reach : std::min(ULDUAR_THORIM_CAMP_CONE_STEP_RADIUS, reach), cache);
 }
 
-static bool ThorimCampConeStepOrExit(Player* bot, Unit* boss, Unit* orb, Position const& shelter, bool shelterInCone,
-                                     Position& out)
+bool ConeStepWanted(Player* bot, Unit* boss, Unit* orb, Position const& shelter)
 {
+    return !bot->HasUnitState(UNIT_STATE_ROOT) && InCampCone(boss, orb, *bot) &&
+           (InCampCone(boss, orb, shelter) || (bot->GetExactDist2d(shelter) > ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE &&
+                                               !ThorimWalkBeatsCone(bot, shelter, getMSTime())));
+}
+
+Spot ConeStepOrExit(Player* bot, Unit* boss, Unit* orb, Position const& shelter)
+{
+    bool const shelterInCone = InCampCone(boss, orb, shelter);
     HazardSweepCache sweep;
-    if (ThorimCampConeStep(bot, boss, orb, shelter, out, getMSTime(), shelterInCone, &sweep))
-        return true;
+    if (Spot const step = ConeStep(bot, boss, orb, shelter, getMSTime(), shelterInCone, &sweep))
+        return step;
 
-    float const reach = shelterInCone ? ULDUAR_THORIM_CAMP_CONE_EXIT_RADIUS
-                                      : std::min(ULDUAR_THORIM_CAMP_CONE_STEP_RADIUS, bot->GetExactDist2d(&shelter));
-    return ThorimCampConeSearch(bot, boss, orb, shelter, reach, out, &sweep);
+    float const reach = shelterInCone
+                            ? ULDUAR_THORIM_CAMP_CONE_EXIT_RADIUS
+                            : std::min(ULDUAR_THORIM_CAMP_CONE_STEP_RADIUS, bot->GetExactDist2d(shelter));
+    return SweepOutOfCone(bot, boss, orb, shelter, reach, &sweep);
 }
 
-bool ThorimCampWalkTarget(PlayerbotAI* botAI, Player* bot, Unit* boss, Unit* orb, Position const& shelter,
-                          Position& out)
-{
-    out = shelter;
-    if (bot->HasUnitState(UNIT_STATE_ROOT) || !ThorimCampSpotInLitCone(botAI, *bot))
-        return false;
-
-    bool const shelterInCone = ThorimCampSpotInLitCone(botAI, shelter);
-    if (!shelterInCone && (bot->GetExactDist2d(&shelter) <= ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE ||
-                           ThorimWalkBeatsCone(bot, shelter, getMSTime())))
-        return false;
-
-    Position step;
-    if (!ThorimCampConeStepOrExit(bot, boss, orb, shelter, shelterInCone, step))
-        return false;
-
-    out = step;
-    return true;
-}
-
-bool ThorimCampChainWait(PlayerbotAI* botAI, Player* bot, Unit* boss, Unit* orb, uint8 slot, Position const& shelter,
-                         ThorimRangedShelter& held)
+bool CampChainWait(Player* bot, Unit* boss, Unit* orb, uint8 slot, Position const& shelter, ThorimRangedShelter& held)
 {
     ThorimEncounterState const* state = ThorimStateOf(bot);
     bool const due = state && ThorimChainWaitDue(*state, boss);
-
     if (held.chainChecked)
     {
         held.chainWait = held.chainWait && due;
@@ -179,338 +136,198 @@ bool ThorimCampChainWait(PlayerbotAI* botAI, Player* bot, Unit* boss, Unit* orb,
     }
 
     held.chainChecked = true;
-    if (!due ||
-        std::find(ULDUAR_THORIM_CHAIN_WAIT_ORBS.begin(), ULDUAR_THORIM_CHAIN_WAIT_ORBS.end(), held.orbIndex) ==
-            ULDUAR_THORIM_CHAIN_WAIT_ORBS.end())
+    if (!due || held.orbIndex > LAST_CHAIN_WAIT_ORB)
         return false;
 
-    Position walk;
-    ThorimCampWalkTarget(botAI, bot, boss, orb, shelter, walk);
-    if (bot->GetExactDist2d(&walk) <= ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE ||
-        !ThorimCampWalkBridgesChain(bot, slot, walk))
+    Spot const walk = ConeStepWanted(bot, boss, orb, shelter) ? ConeStepOrExit(bot, boss, orb, shelter) : std::nullopt;
+    Position const& target = walk ? *walk : shelter;
+    if (bot->GetExactDist2d(target) <= ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE ||
+        !ThorimCampWalkBridgesChain(bot, slot, target))
         return false;
 
     uint32 const setOffMs = ThorimChainWaitSetOff(*state, boss);
-    Position step;
-    held.chainWait = !ThorimCampSpotInLitCone(botAI, *bot) ||
-                     (!ThorimCampSpotInLitCone(botAI, shelter) && ThorimWalkBeatsCone(bot, shelter, setOffMs)) ||
-                     ThorimCampConeStep(bot, boss, orb, shelter, step, setOffMs);
+    held.chainWait = !InCampCone(boss, orb, *bot) ||
+                     (!InCampCone(boss, orb, shelter) && ThorimWalkBeatsCone(bot, shelter, setOffMs)) ||
+                     ConeStep(bot, boss, orb, shelter, setOffMs);
     return held.chainWait;
 }
 
-uint32 ThorimCampSetOffMs(ThorimEncounterState const& state, Player* member, Unit* boss, Unit* orb,
-                          float coneBearing)
+uint32 CampSetOffMs(ThorimEncounterState const& state, Player* member, Unit* boss, Unit* orb)
 {
-    auto const inCone = [boss, coneBearing](Position const& spot)
-    {
-        return InLightningChargeConeRanged(BearingFromBoss(boss, spot.GetPositionX(), spot.GetPositionY()),
-                                           coneBearing);
-    };
-
     uint32 const now = getMSTime();
-    uint8 slot = 0;
-    uint8 orbIndex = 0;
-    Position shelter;
-    if (!ThorimChainWaitDue(state, boss) || !RangedSlotOf(member, slot) || !inCone(RangedSpot(slot)) ||
-        !ThorimThunderOrbIndex(orb, orbIndex) ||
-        std::find(ULDUAR_THORIM_CHAIN_WAIT_ORBS.begin(), ULDUAR_THORIM_CHAIN_WAIT_ORBS.end(), orbIndex) ==
-            ULDUAR_THORIM_CHAIN_WAIT_ORBS.end() ||
-        !ThorimShelterFor(orbIndex, slot, shelter) || inCone(shelter) ||
-        member->GetExactDist2d(&shelter) <= ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE ||
-        !ThorimCampWalkBridgesChain(member, slot, shelter))
+    uint8 const* slot = ThorimChainWaitDue(state, boss) ? Known(state.rangedSlots, member->GetGUID()) : nullptr;
+    std::optional<uint8> const orbIndex =
+        slot && InCampCone(boss, orb, RangedSpot(*slot)) ? ThunderOrbIndex(orb) : std::nullopt;
+    Position const* shelter = orbIndex && *orbIndex <= LAST_CHAIN_WAIT_ORB ? ShelterFor(*orbIndex, *slot) : nullptr;
+    if (!shelter || InCampCone(boss, orb, *shelter) ||
+        member->GetExactDist2d(*shelter) <= ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE ||
+        !ThorimCampWalkBridgesChain(member, *slot, *shelter))
         return now;
 
     uint32 const setOffMs = ThorimChainWaitSetOff(state, boss);
-    return ThorimWalkBeatsCone(member, shelter, setOffMs) ? setOffMs : now;
+    return ThorimWalkBeatsCone(member, *shelter, setOffMs) ? setOffMs : now;
 }
 }
 
 bool ThorimCampWalkBridgesChain(Player* bot, uint8 slot, Position const& shelter)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : OthersOnFloor(bot))
     {
-        Player* member = ref->GetSource();
-        if (member == bot || !MemberCounts(member, bot->GetInstanceId()) || !member->IsInWorld() ||
-            member->GetPositionZ() > ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
-            continue;
-
-        uint8 memberSlot = 0;
-        if (RangedSlotOf(member, memberSlot) && memberSlot == slot)
-            continue;
-
+        uint8 const* memberSlot = RangedSlotOf(member);
         float const jump = ULDUAR_THORIM_CHAIN_LIGHTNING_JUMP + bot->GetCombatReach() + member->GetCombatReach();
-        if (ThorimSegmentDistance2d(*member, *bot, shelter) <= jump)
+        if ((!memberSlot || *memberSlot != slot) && ThorimSegmentDistance2d(*member, *bot, shelter) <= jump)
             return true;
     }
 
     return false;
 }
 
-void EnsureRangedSlot(ThorimEncounterState& state, Player* bot)
-{
-    Group* group = bot->GetGroup();
-    if (!group)
-    {
-        state.rangedSlots[bot->GetGUID()] = 0;
-        return;
-    }
-
-    uint32 const instanceId = bot->GetInstanceId();
-
-    std::unordered_set<ObjectGuid> present;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (HoldsFormationSlot(member, instanceId) && TakesRangedSpot(member))
-            present.insert(member->GetGUID());
-    }
-
-    for (auto itr = state.rangedSlots.begin(); itr != state.rangedSlots.end();)
-        itr = present.count(itr->first) ? std::next(itr) : state.rangedSlots.erase(itr);
-
-    if (state.rangedSlots.count(bot->GetGUID()))
-        return;
-
-    std::array<uint8, ULDUAR_THORIM_RANGED_SLOTS> load = {};
-    for (auto const& assignment : state.rangedSlots)
-        if (assignment.second < ULDUAR_THORIM_RANGED_SLOTS)
-            ++load[assignment.second];
-
-    uint8 chosen = 0;
-    for (uint8 slot = 1; slot < ULDUAR_THORIM_RANGED_SLOTS; ++slot)
-        if (load[slot] < load[chosen])
-            chosen = slot;
-
-    state.rangedSlots[bot->GetGUID()] = chosen;
-}
-
-bool RangedSlotOf(Player* bot, uint8& slot)
+uint8 const* RangedSlotOf(Player* bot)
 {
     ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!state)
-        return false;
-
-    auto const itr = state->rangedSlots.find(bot->GetGUID());
-    if (itr == state->rangedSlots.end())
-        return false;
-
-    slot = itr->second;
-    return true;
+    return state ? Known(state->rangedSlots, bot->GetGUID()) : nullptr;
 }
 
-Position const& RangedSpot(uint8 slot)
+Position const& RangedSpot(uint8 slot) { return RANGED_SPOTS[std::min<uint8>(slot, ULDUAR_THORIM_RANGED_SLOTS - 1)]; }
+
+Position ThorimRangedSpot(Player* bot, Unit* boss, uint8 slot)
 {
-    static Position const* const spots[ULDUAR_THORIM_RANGED_SLOTS] = {
-        &ULDUAR_THORIM_PHASE2_RANGE1_SPOT, &ULDUAR_THORIM_PHASE2_RANGE2_SPOT, &ULDUAR_THORIM_PHASE2_RANGE3_SPOT,
-        &ULDUAR_THORIM_PHASE2_RANGE4_SPOT, &ULDUAR_THORIM_PHASE2_RANGE5_SPOT, &ULDUAR_THORIM_PHASE2_RANGE6_SPOT};
-
-    return *spots[std::min<uint8>(slot, ULDUAR_THORIM_RANGED_SLOTS - 1)];
-}
-
-bool ThorimRangedSpot(PlayerbotAI* botAI, Player* bot, Unit* boss, uint8 slot, Position& out)
-{
-    out = RangedSpot(slot);
-
-    Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_LIGHTNING_ORB_VISUAL);
-
+    Position const& home = RangedSpot(slot);
     ThorimRangedShelter& held = Mine(bot).shelter;
-
+    Unit* orb = ThorimLitOrb(bot);
     if (!orb)
     {
         held = {};
-        return false;
+        return home;
     }
 
     if (held.orb != orb->GetGUID())
     {
-        held.orb = orb->GetGUID();
-        held.sheltered = false;
-        held.stepSoughtMs = 0;
-        held.stepped = false;
-        held.chainChecked = false;
-        held.chainWait = false;
-
-        if (!ThorimThunderOrbIndex(orb, held.orbIndex))
-            held.orb.Clear();
+        std::optional<uint8> const index = ThunderOrbIndex(orb);
+        held = {};
+        held.orb = index ? orb->GetGUID() : ObjectGuid::Empty;
+        held.orbIndex = index.value_or(0);
     }
 
-    Position shelter;
-
-    if (!held.sheltered && held.orb == orb->GetGUID())
-    {
-        float const bearing = BearingFromBoss(boss, out.GetPositionX(), out.GetPositionY());
-        float const coneBearing = BearingFromBoss(boss, orb->GetPositionX(), orb->GetPositionY());
-        if (InLightningChargeConeRanged(bearing, coneBearing) && ThorimShelterFor(held.orbIndex, slot, shelter))
-            held.sheltered = true;
-    }
-
+    Position const* shelter = held.orb ? ShelterFor(held.orbIndex, slot) : nullptr;
+    held.sheltered = shelter && (held.sheltered || InCampCone(boss, orb, home));
     if (!held.sheltered)
-        return false;
+        return home;
 
-    if (!ThorimShelterFor(held.orbIndex, slot, shelter))
-    {
-        held.sheltered = false;
-        return false;
-    }
-
-    if (ThorimCampChainWait(botAI, bot, boss, orb, slot, shelter, held))
-    {
-        out = bot->GetPosition();
-        return true;
-    }
+    if (CampChainWait(bot, boss, orb, slot, *shelter, held))
+        return bot->GetPosition();
 
     if (!held.stepped &&
         (!held.stepSoughtMs ||
          GetMSTimeDiffToNow(held.stepSoughtMs) >= ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS) &&
-        !bot->HasUnitState(UNIT_STATE_ROOT) && ThorimCampSpotInLitCone(botAI, *bot))
+        ConeStepWanted(bot, boss, orb, *shelter))
     {
-        bool const shelterInCone = ThorimCampSpotInLitCone(botAI, shelter);
-        if (shelterInCone || (bot->GetExactDist2d(&shelter) > ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE &&
-                              !ThorimWalkBeatsCone(bot, shelter, getMSTime())))
-        {
-            held.stepSoughtMs = getMSTime();
-            held.stepped = ThorimCampConeStepOrExit(bot, boss, orb, shelter, shelterInCone, held.step);
-        }
+        held.stepSoughtMs = getMSTime();
+        Spot const step = ConeStepOrExit(bot, boss, orb, *shelter);
+        held.stepped = step.has_value();
+        held.step = step.value_or(Position());
     }
 
-    out = held.stepped ? held.step : shelter;
-    return true;
+    return held.stepped ? held.step : *shelter;
 }
 
-bool ThorimCampSpotInLitCone(PlayerbotAI* botAI, Position const& spot)
+bool ThorimCampSpotInLitCone(Player* bot, Position const& spot)
 {
-    Unit* boss = GetThorim(botAI);
-    if (!boss)
-        return false;
+    Unit* boss = GetThorim(bot);
+    Unit* orb = boss ? ThorimLitOrb(bot) : nullptr;
+    return orb && InCampCone(boss, orb, spot);
+}
 
-    Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_LIGHTNING_ORB_VISUAL);
+bool ThorimCampUnderLitOrb(Player* bot)
+{
+    return PartOf(bot).OnRangedSpot() && ThorimPhase2Active(bot) &&
+           bot->GetPositionZ() <= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD && ThorimLitOrb(bot);
+}
+
+bool ThorimCampInLitCone(Player* bot) { return ThorimCampUnderLitOrb(bot) && ThorimCampSpotInLitCone(bot, *bot); }
+
+bool ThorimCampWalkEntersLitCone(Player* bot, Position const& spot)
+{
+    Unit* boss = GetThorim(bot);
+    Unit* orb = boss ? ThorimLitOrb(bot) : nullptr;
     if (!orb)
         return false;
 
-    return InLightningChargeConeRanged(BearingFromBoss(boss, spot.GetPositionX(), spot.GetPositionY()),
-                                       BearingFromBoss(boss, orb->GetPositionX(), orb->GetPositionY()));
+    auto const inCone = [boss, bearing = BearingTo(*boss, *orb)](Position const& at)
+    { return InCone(boss, bearing, at, ULDUAR_THORIM_LIGHTNING_CHARGE_RANGED_MARGIN); };
+    return !inCone(*bot) && WalkEnters(*bot, spot, inCone);
 }
 
-bool ThorimCampWaitingOnChain(PlayerbotAI* botAI, Player* bot)
+bool ThorimCampWaitingOnChain(Player* bot)
 {
-    ThorimEncounterState const* state = ThorimStateOf(bot);
     ThorimMine const* mine = MineOf(bot);
-    if (!state || !mine || !mine->shelter.chainWait)
-        return false;
-
-    Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_LIGHTNING_ORB_VISUAL);
-    return orb && orb->GetGUID() == mine->shelter.orb && ThorimChainWaitDue(*state, GetThorim(botAI));
+    Unit* orb = mine && mine->shelter.chainWait ? ThorimLitOrb(bot) : nullptr;
+    return orb && orb->GetGUID() == mine->shelter.orb && ThorimChainWaitDue(*ThorimStateOf(bot), GetThorim(bot));
 }
 
-void ThorimTickCampCastBreaks(ThorimEncounterState& state, PlayerbotAI* botAI)
+void ThorimTickCampCastBreaks(ThorimEncounterState& state, Player* bot)
 {
-    if (!state.lightningOrbLitMs || !ThorimPhase2Active(botAI) ||
+    if (!state.lightningOrbLitMs || !ThorimPhase2Active(bot) ||
         GetMSTimeDiffToNow(state.lightningOrbLitMs) >= ULDUAR_THORIM_LIGHTNING_CHARGE_WARNING_MS)
         return;
 
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    Unit* boss = GetThorim(botAI);
-    Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_LIGHTNING_ORB_VISUAL);
-    if (!group || !boss || !orb)
+    Unit* boss = GetThorim(bot);
+    Unit* orb = ThorimLitOrb(bot);
+    if (!orb)
         return;
 
-    float const coneBearing = BearingFromBoss(boss, orb->GetPositionX(), orb->GetPositionY());
+    int32 const leastMs = static_cast<int32>(ULDUAR_THORIM_CAMP_CAST_BREAK_MIN_MS);
     uint32 const now = getMSTime();
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* member : FloorMembers(bot))
     {
-        Player* member = ref->GetSource();
-        PlayerbotAI* memberAI = member ? GET_PLAYERBOT_AI(member) : nullptr;
-        if (!memberAI || !MemberCounts(member, bot->GetInstanceId()) ||
-            member->GetPositionZ() > ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD || member->HasUnitState(UNIT_STATE_ROOT))
-            continue;
-
-        Spell* cast = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-        if (!cast || cast->getState() != SPELL_STATE_PREPARING || !member->IsMovementPreventedByCasting())
+        Spell* cast = PinningCast(member);
+        if (!cast)
             continue;
 
         ThorimMine& mine = state.mine[member->GetGUID()];
-        if (mine.castBreakLitMs == state.lightningOrbLitMs ||
-            ResolveThorimPhase2Role(memberAI, member) != ThorimPhase2Role::Ranged ||
-            !InLightningChargeConeRanged(BearingFromBoss(boss, member->GetPositionX(), member->GetPositionY()),
-                                         coneBearing))
-            continue;
-
-        int32 const setOffIn =
-            std::max(static_cast<int32>(ThorimCampSetOffMs(state, member, boss, orb, coneBearing) - now), 0);
-        if (cast->GetCastTimeRemaining() <=
-            std::max(setOffIn, static_cast<int32>(ULDUAR_THORIM_CAMP_CAST_BREAK_MIN_MS)))
+        if (mine.castBreakLitMs == state.lightningOrbLitMs || !TakesRangedSpot(member) ||
+            !InCampCone(boss, orb, *member) ||
+            cast->GetCastTimeRemaining() <=
+                std::max(static_cast<int32>(CampSetOffMs(state, member, boss, orb) - now), leastMs))
             continue;
 
         mine.castBreakLitMs = state.lightningOrbLitMs;
-        memberAI->RequestSpellInterrupt();
+        AiOf(member)->RequestSpellInterrupt();
     }
 }
 
-bool ThorimCampBlizzardEscape(PlayerbotAI* botAI, Player* bot, Position& out)
+Spot ThorimCampBlizzardEscape(Player* bot)
 {
-    if (!botAI || !bot)
-        return false;
+    std::vector<HazardCircle> const circles = ThorimBlizzardCircles(bot);
+    Unit* boss = GetThorim(bot);
+    if (!boss || circles.empty())
+        return std::nullopt;
 
-    Unit* boss = GetThorim(botAI);
-    if (!boss)
-        return false;
-
-    std::vector<Position> const zones = ThorimBlizzardSpots(bot);
-    if (zones.empty())
-        return false;
-
-    std::vector<HazardCircle> circles;
-    circles.reserve(zones.size());
-    for (Position const& zone : zones)
-        circles.emplace_back(zone, ULDUAR_THORIM_RING_BLIZZARD_CLEARANCE);
-
-    Position spot;
-    if (!TryGetThorimPhase2Spot(botAI, bot, ThorimPhase2Role::Ranged, spot))
-        spot = bot->GetPosition();
-
-    Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_LIGHTNING_ORB_VISUAL);
-    float const coneBearing = orb ? BearingFromBoss(boss, orb->GetPositionX(), orb->GetPositionY()) : 0.0f;
-
-    auto const accept = [boss, orb, coneBearing](float x, float y)
+    Position const home = ThorimPhase2Spot(bot, ThorimPhase2Role::Ranged).value_or(bot->GetPosition());
+    Unit* orb = ThorimLitOrb(bot);
+    auto const accept = [boss, orb](float x, float y)
     {
-        if (boss->GetExactDist2d(x, y) > ULDUAR_THORIM_CAMP_MAX_BOSS_RANGE)
-            return false;
-
-        return !orb || !InLightningChargeConeRanged(BearingFromBoss(boss, x, y), coneBearing);
+        return boss->GetExactDist2d(x, y) <= ULDUAR_THORIM_CAMP_MAX_BOSS_RANGE &&
+               (!orb || !InCampCone(boss, orb, Position(x, y)));
     };
-
-    Position clear;
     HazardSweepCache cache;
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (state && ThorimFrostNovaPending(bot) && !bot->HasUnitState(UNIT_STATE_ROOT))
+    Spot clear;
+    if (ThorimFrostNovaPending(bot) && !bot->HasUnitState(UNIT_STATE_ROOT))
     {
         std::vector<HazardCircle> clearOfNova = circles;
-        clearOfNova.emplace_back(state->sifSpot, ULDUAR_THORIM_FROST_NOVA_STEP_RADIUS);
-        clear = FindNearestPositionClearOfHazards(bot, clearOfNova, ULDUAR_THORIM_CAMP_BLIZZARD_ESCAPE_RADIUS,
-                                                  ULDUAR_THORIM_SWEEP_STEP, ULDUAR_THORIM_SWEEP_ANGLE_STEP, &spot,
-                                                  accept, &cache);
+        clearOfNova.emplace_back(ThorimStateOf(bot)->sifSpot, ULDUAR_THORIM_FROST_NOVA_STEP_RADIUS);
+        clear = NearestClear(bot, clearOfNova, ULDUAR_THORIM_CAMP_BLIZZARD_ESCAPE_RADIUS, home, accept, &cache);
     }
 
-    if (clear == Position())
-        clear = FindNearestPositionClearOfHazards(bot, circles, ULDUAR_THORIM_CAMP_BLIZZARD_ESCAPE_RADIUS,
-                                                  ULDUAR_THORIM_SWEEP_STEP, ULDUAR_THORIM_SWEEP_ANGLE_STEP, &spot,
-                                                  accept, &cache);
-    if (clear == Position())
-        return false;
-
-    out = clear;
-    return true;
+    return clear ? clear
+                 : NearestClear(bot, circles, ULDUAR_THORIM_CAMP_BLIZZARD_ESCAPE_RADIUS, home, accept, &cache);
 }
 
-void UpdateThorimCamp(ThorimEncounterState& state, PlayerbotAI* botAI, Player* bot)
+void UpdateThorimCamp(ThorimEncounterState& state, Player* bot)
 {
-    if (bot->GetPositionZ() <= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD && ThorimPhase2Active(botAI) &&
-        ResolveThorimPhase2Role(botAI, bot) == ThorimPhase2Role::Ranged)
-        EnsureRangedSlot(state, bot);
+    if (bot->GetPositionZ() <= ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD && ThorimPhase2Active(bot) &&
+        PartOf(bot).OnRangedSpot())
+        TakeSlot<ULDUAR_THORIM_RANGED_SLOTS>(state.rangedSlots, state.rangedSlotsTick, bot, &TakesRangedSpot,
+                                             &FirstSlot);
 }
 }

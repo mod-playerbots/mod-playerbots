@@ -10,7 +10,6 @@
 #include "BossAuraTriggers.h"
 #include "NamedObjectContext.h"
 #include "UldDefinitions.h"
-#include "UldTriggers.h"
 
 class RaidUlduarTriggerContext : public NamedObjectContext<Trigger>
 {

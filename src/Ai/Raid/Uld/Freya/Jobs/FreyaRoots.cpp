@@ -5,105 +5,115 @@
  */
 
 #include "FreyaRoots.h"
-
-#include "GameObject.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "Creature.h"
+#include "FreyaHazards.h"
 #include "Playerbots.h"
-#include "Unit.h"
-
-#include <list>
-
-using namespace EncounterHelpers;
+#include "Spell.h"
 
 namespace UldFreya
 {
-bool IsFreyaRooted(Unit* unit)
+namespace
 {
-    return unit->HasAura(SPELL_IRON_ROOTS_DAMAGE_10) || unit->HasAura(SPELL_IRON_ROOTS_DAMAGE_25) ||
-           unit->HasAura(SPELL_IRON_ROOTS_FREYA_DAMAGE_10) || unit->HasAura(SPELL_IRON_ROOTS_FREYA_DAMAGE_25);
+constexpr float ULDUAR_FREYA_IRON_ROOTS_SEARCH_RADIUS = 10.0f;
+constexpr float ULDUAR_FREYA_ROOTED_BEAM_RADIUS = 6.0f;
+constexpr float ULDUAR_FREYA_HAND_OF_FREEDOM_RANGE = 30.0f;
+
+std::vector<Position> HazardsUnder(Player* bot, Player* rooted)
+{
+    std::vector<Position> under;
+    for (auto const& [bomb, keep] :
+         Bombs(bot, ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS, ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS, rooted))
+        under.push_back(bomb);
+
+    for (Creature* beam : SunBeams(bot))
+        if (rooted->GetExactDist2d(beam) < ULDUAR_FREYA_ROOTED_BEAM_RADIUS)
+            under.push_back(beam->GetPosition());
+
+    return under;
 }
 
-uint32 GetFreyaHazardsUnder(PlayerbotAI* botAI, Unit* unit, Position* centre)
+bool BlinkOut(Player* bot)
 {
-    uint32 count = 0;
-    float sumX = 0.0f;
-    float sumY = 0.0f;
-    auto const add = [&](WorldObject const* hazard)
-    {
-        ++count;
-        sumX += hazard->GetPositionX();
-        sumY += hazard->GetPositionY();
-    };
-
-    std::list<GameObject*> bombs;
-    unit->GetGameObjectListWithEntryInGrid(bombs, GOBJECT_NATURE_BOMB, ULDUAR_FREYA_NATURE_BOMB_AVOID_RADIUS);
-    for (GameObject* bomb : bombs)
-        if (bomb)
-            add(bomb);
-
-    for (ObjectGuid const& guid : GetFreyaScan(botAI).Stalkers())
-    {
-        Unit* beam = botAI->GetUnit(guid);
-        if (beam && beam->IsAlive() &&
-            (beam->GetEntry() == NPC_FREYA_SUN_BEAM || beam->GetEntry() == NPC_FREYA_UNSTABLE_SUN_BEAM) &&
-            unit->GetExactDist2d(beam) < ULDUAR_FREYA_ROOTED_BEAM_RADIUS)
-            add(beam);
-    }
-
-    if (count && centre)
-        *centre = Position(sumX / count, sumY / count, unit->GetPositionZ(), 0.0f);
-
-    return count;
-}
-
-Player* GetFreyaRootedAllyToFree(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    Player* best = nullptr;
-    bool bestInHazard = false;
-    float bestDist = 0.0f;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId() || !IsFreyaRooted(member))
-            continue;
-
-        float const dist = bot->GetExactDist2d(member);
-        if (dist > ULDUAR_FREYA_HAND_OF_FREEDOM_RANGE || !bot->IsWithinLOSInMap(member))
-            continue;
-
-        bool const inHazard = GetFreyaHazardsUnder(botAI, member) > 0;
-        if (!best || (inHazard && !bestInHazard) || (inHazard == bestInHazard && dist < bestDist))
-        {
-            best = member;
-            bestInHazard = inHazard;
-            bestDist = dist;
-        }
-    }
-
-    return best;
-}
-
-bool IsFreyaFreeRootedDue(PlayerbotAI* botAI, Player* bot)
-{
-    Unit* boss = GetFreyaScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    uint32 const blink = AI_VALUE2(uint32, "spell id", "blink");
+    if (!blink || bot->GetSpellHistory()->HasCooldown(blink))
         return false;
 
-    switch (bot->getClass())
+    bot->InterruptNonMeleeSpells(false);
+    Point middle;
+    std::vector<Position> const under = HazardsUnder(bot, bot);
+    for (Position const& hazard : under)
+        middle = {middle.x + hazard.GetPositionX() / under.size(), middle.y + hazard.GetPositionY() / under.size()};
+
+    if (Distance(middle, At(bot)) > CONTACT_DISTANCE)
+        bot->SetOrientation(Bearing(middle, At(bot)));
+
+    return AiOf(bot)->CastSpell("blink", bot);
+}
+}
+
+bool Rooted(Player* player)
+{
+    return player->HasAura(SPELL_IRON_ROOTS_DAMAGE_10) || player->HasAura(SPELL_IRON_ROOTS_DAMAGE_25) ||
+           player->HasAura(SPELL_IRON_ROOTS_FREYA_DAMAGE_10) || player->HasAura(SPELL_IRON_ROOTS_FREYA_DAMAGE_25);
+}
+
+bool BreakRoots(RaidTankAction& act, Player* bot)
+{
+    if (!Rooted(bot))
+        return false;
+
+    Creature* root = bot->FindNearestCreature(NPC_FREYA_STRENGTHENED_IRON_ROOTS, ULDUAR_FREYA_IRON_ROOTS_SEARCH_RADIUS);
+    if (!root)
+        root = bot->FindNearestCreature(NPC_FREYA_IRON_ROOTS, ULDUAR_FREYA_IRON_ROOTS_SEARCH_RADIUS);
+
+    if (!root || !root->IsAlive())
+        return false;
+
+    if (ViewOf(bot).dps && !ChannelsArmy(bot) && !HazardsUnder(bot, bot).empty())
     {
-        case CLASS_MAGE:
-            return IsFreyaRooted(bot) && GetFreyaHazardsUnder(botAI, bot) > 0;
-        case CLASS_PALADIN:
-            return GetFreyaRootedAllyToFree(botAI) != nullptr;
-        default:
-            return false;
+        Spell const* cast = nullptr;
+        for (CurrentSpellTypes slot : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL, CURRENT_AUTOREPEAT_SPELL})
+            if (!cast)
+                cast = bot->GetCurrentSpell(slot);
+
+        if (cast && cast->m_targets.GetUnitTargetGUID() != root->GetGUID())
+            bot->InterruptNonMeleeSpells(false);
     }
+
+    return act.Attack(root);
+}
+
+Player* AllyToFree(Player* bot)
+{
+    if (!ViewOf(bot).freya)
+        return nullptr;
+
+    if (bot->getClass() == CLASS_MAGE)
+        return Rooted(bot) && !HazardsUnder(bot, bot).empty() ? bot : nullptr;
+
+    if (bot->getClass() != CLASS_PALADIN)
+        return nullptr;
+
+    return Lowest(
+        LivingRaiders(bot),
+        [bot](Player* member)
+        {
+            return Rooted(member) && bot->GetExactDist2d(member) <= ULDUAR_FREYA_HAND_OF_FREEDOM_RANGE &&
+                   bot->IsWithinLOSInMap(member);
+        },
+        [bot](Player* member) { return std::pair(HazardsUnder(bot, member).empty(), bot->GetExactDist2d(member)); });
+}
+
+bool FreeAlly(Player* bot)
+{
+    Player* ally = AllyToFree(bot);
+    if (!ally)
+        return false;
+
+    if (bot->getClass() == CLASS_MAGE)
+        return BlinkOut(bot);
+
+    return AiOf(bot)->CanCastSpell("hand of freedom", ally) && AiOf(bot)->CastSpell("hand of freedom", ally);
 }
 }

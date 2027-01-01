@@ -9,33 +9,26 @@
 
 #include "AlgalonState.h"
 
-class Creature;
-class Group;
-class Player;
-class PlayerbotAI;
-
 namespace UldAlgalon
 {
 void CallBigBang(Group* group, Creature* boss, AlgalonEncounterState& state, bool castStarted);
 Player* ElectDisperser(Group* group, int32 castByMs, Player* except);
 void ElectBigBangSoakers(Player* bot, Creature* boss, AlgalonEncounterState& state);
-void KeepBigBangSoaker(Player* bot, AlgalonEncounterState& state);
+void KeepBigBangSoaker(Group* group, AlgalonEncounterState& state);
 void CallHumanSoak(Group* group, Creature* boss, AlgalonEncounterState& state);
-bool IsAlgalonBigBangSoakDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonBigBangExternalDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonSoakerPrepDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonSoakerRescueDue(PlayerbotAI* botAI, Player* bot);
 
-Player* GetAlgalonRescueTarget(PlayerbotAI* botAI);
-char const* GetAlgalonSoakerExternal(PlayerbotAI* botAI, Player* soaker);
-char const* GetAlgalonSoakerPrep(PlayerbotAI* botAI, Player* soaker);
-char const* GetAlgalonRescueSpell(PlayerbotAI* botAI, Player* soaker);
 bool AlgalonDispersionSoak(Player* bot);
 bool AlgalonStaysOut(Player* bot);
-bool AlgalonTankCaughtOut(Player* bot);
-bool AlgalonCanDisperse(Player* bot);
-Player* GetAlgalonBigBangSoaker(PlayerbotAI* botAI);
-Player* GetAlgalonBigBangBackup(PlayerbotAI* botAI);
+Player* GetAlgalonBigBangSoaker(Player* bot);
+
+bool IsAlgalonBigBangSoakDue(Player* bot);
+bool SoakBigBang(Player* bot);
+bool IsAlgalonBigBangExternalDue(Player* bot);
+bool CastSoakerExternal(Player* bot);
+bool IsAlgalonSoakerPrepDue(Player* bot);
+bool CastSoakerPrep(Player* bot);
+bool IsAlgalonSoakerRescueDue(Player* bot);
+bool CastSoakerRescue(Player* bot);
 }
 
 #endif

@@ -7,13 +7,7 @@
 #ifndef PLAYERBOTS_ULDALGALONKITING_H
 #define PLAYERBOTS_ULDALGALONKITING_H
 
-#include <vector>
-
 #include "AlgalonState.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
 
 namespace UldAlgalon
 {
@@ -23,26 +17,22 @@ enum class AlgalonTauntLine : uint8
     Side,
     Blocked,
 };
-
 AlgalonTauntLine TauntLine(AlgalonEncounterState const& state, Player* bot, Unit const* constellation, uint32 now,
-                           Position& spot);
+                           Position* side = nullptr);
+
 Player* ElectHandler(Player* bot, AlgalonEncounterState const& state, std::vector<Player*> const& tanks);
 void ReleaseKiteHoles(AlgalonEncounterState& state, Player* handler, uint32 now);
-bool IsAlgalonConstellationTauntDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonOffTankTauntDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonDarkMatterTankDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonConstellationKiteDue(PlayerbotAI* botAI, Player* bot);
+Creature* GetAlgalonHandlerConstellation(Player* bot);
+bool AlgalonHandlerKites(Player* bot);
 
-Player* GetAlgalonHandler(PlayerbotAI* botAI);
-bool IsAlgalonHandler(Player* bot);
-Unit* GetAlgalonHandlerConstellation(Player* bot);
-Unit* GetAlgalonOffTankConstellation(Player* bot);
-bool GetAlgalonKiteSpot(Player* bot, Unit* constellation, Position& spot);
-bool AlgalonKiteBehind(Player* bot, Unit* constellation, Position& spot);
-bool AlgalonKitingBehind(Player* bot, Unit* constellation);
-AlgalonTauntLine GetAlgalonTauntLine(Player* bot, Unit* constellation, Position& spot);
-bool GetAlgalonKeepSpot(Player* bot, Position& spot);
-Unit* GetAlgalonLooseDarkMatter(Player* bot);
+bool IsAlgalonConstellationTauntDue(Player* bot);
+bool TauntConstellation(RaidTankAction& self, Player* bot);
+bool IsAlgalonOffTankTauntDue(Player* bot);
+bool TauntOffHealer(Player* bot);
+bool IsAlgalonDarkMatterTankDue(Player* bot);
+bool TankDarkMatter(RaidTankAction& self, Player* bot);
+bool IsAlgalonConstellationKiteDue(Player* bot);
+bool KiteConstellation(RaidWalkAction& self, Player* bot, Position& walk);
 }
 
 #endif

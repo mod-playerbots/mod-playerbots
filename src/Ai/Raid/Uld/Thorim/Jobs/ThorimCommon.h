@@ -7,23 +7,29 @@
 #ifndef PLAYERBOTS_ULDTHORIMCOMMON_H
 #define PLAYERBOTS_ULDTHORIMCOMMON_H
 
+#include "EncounterHelpers.h"
+#include "Group.h"
 #include "ObjectGuid.h"
+#include "Player.h"
 #include "Position.h"
 #include "RaidDefensive.h"
+#include "RaidFight.h"
+#include "RaidRows.h"
 #include "UldData.h"
-
-#include <array>
-#include <unordered_map>
-#include <unordered_set>
+#include <functional>
+#include <optional>
 #include <vector>
 
-class Player;
-class PlayerbotAI;
-class Unit;
+class Spell;
 class WorldObject;
 
 namespace UldThorim
 {
+using namespace EncounterHelpers;
+using namespace RaidRows;
+
+using Spot = std::optional<Position>;
+
 enum UlduarThorimIds
 {
     NPC_DARK_RUNE_ACOLYTE_I = 32886,
@@ -44,6 +50,7 @@ enum UlduarThorimIds
     NPC_THORIM_THUNDER_ORB = 33378,
     SPELL_UNBALANCING_STRIKE = 62130,
     SPELL_THORIM_LIGHTNING_CHARGE_BUFF = 62279,
+    SPELL_THORIM_LIGHTNING_CHARGE = 62466,
 
     SPELL_THORIM_RUNIC_SMASH_LEFT = 62057,
     SPELL_THORIM_RUNIC_SMASH_RIGHT = 62058,
@@ -53,6 +60,8 @@ enum UlduarThorimIds
     SPELL_THORIM_CHAIN_LIGHTNING_10 = 62131,
     SPELL_THORIM_CHAIN_LIGHTNING_25 = 64390,
     SPELL_THORIM_LEVER_OPENING = 68398,
+    SPELL_THORIM_TOUCH_OF_DOMINION = 62507,
+    SPELL_THORIM_DOMINION_MISSED = 62565,
 
     NPC_SIF = 33196,
     NPC_SIF_BLIZZARD = 32879,
@@ -62,6 +71,8 @@ enum UlduarThorimIds
     SPELL_SIF_FROSTBOLT_VOLLEY_25 = 62604,
     SPELL_SIF_FROSTBOLT_10 = 62583,
     SPELL_SIF_FROSTBOLT_25 = 62601,
+    SPELL_SIF_FROST_NOVA_10 = 62597,
+    SPELL_SIF_FROST_NOVA_25 = 62605,
 };
 
 inline constexpr float ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD = 429.6094f;
@@ -74,6 +85,7 @@ inline constexpr float ULDUAR_THORIM_RING_BLIZZARD_CLEARANCE = 11.0f;
 inline constexpr float ULDUAR_THORIM_RING_BLIZZARD_STEP_RADIUS = 15.0f;
 inline constexpr float ULDUAR_THORIM_RING_BLIZZARD_LAST_STEP_RADIUS = 20.0f;
 inline constexpr float ULDUAR_THORIM_RING_BLIZZARD_LEAD = 8.0f;
+inline constexpr uint32 ULDUAR_THORIM_RING_BLIZZARD_KEEP_MS = 1000;
 
 inline constexpr float ULDUAR_THORIM_BLIZZARD_SCAN_RANGE = 70.0f;
 
@@ -131,6 +143,8 @@ inline constexpr float ULDUAR_THORIM_RUNIC_SMASH_RADIUS = 10.0f;
 inline constexpr float ULDUAR_THORIM_RUNIC_SMASH_MARGIN = 1.0f;
 inline constexpr float ULDUAR_THORIM_RUNIC_SMASH_TANK_DEPTH = 4.0f;
 inline constexpr float ULDUAR_THORIM_RUNIC_SMASH_TANK_SLACK = 2.0f;
+inline constexpr float ULDUAR_THORIM_SMASH_LINE_DEPTH = 0.3f;
+inline constexpr float ULDUAR_THORIM_SMASH_LINE_INSET = 0.5f;
 
 inline constexpr uint32 ULDUAR_THORIM_ENCOUNTER_SCAN_INTERVAL_MS = 500;
 
@@ -162,7 +176,11 @@ inline constexpr uint8 ULDUAR_THORIM_RANGED_SLOTS = 6;
 inline constexpr uint8 ULDUAR_THORIM_OPENING_SLOTS = 4;
 inline constexpr uint32 ULDUAR_THORIM_OPENING_HOLD_MIN_MS = 12500;
 inline constexpr uint32 ULDUAR_THORIM_OPENING_HOLD_MAX_MS = 25000;
-inline constexpr float ULDUAR_THORIM_OPENING_SETTLED_RADIUS = 8.0f;
+inline constexpr float ULDUAR_THORIM_OPENING_SETTLED_RADIUS = 10.0f;
+
+inline constexpr float ULDUAR_THORIM_CAMP_REACH_INSET = 1.0f;
+inline constexpr float ULDUAR_THORIM_CAMP_REACH_SLACK = 5.0f;
+inline constexpr float ULDUAR_THORIM_TAUNT_RANGE = 30.0f;
 
 inline constexpr float ULDUAR_THORIM_PHASE2_SPOT_TOLERANCE = 1.0f;
 inline constexpr float ULDUAR_THORIM_PHASE2_HOLDER_TOLERANCE = 1.0f;
@@ -185,7 +203,6 @@ inline constexpr float ULDUAR_THORIM_MELEE_TARGET_REACH = 15.0f;
 
 inline constexpr float ULDUAR_THORIM_LIGHTNING_CHARGE_CONE_ANGLE = 1.3090f;
 inline constexpr float ULDUAR_THORIM_LIGHTNING_CHARGE_MARGIN = 0.2618f;
-inline constexpr float ULDUAR_THORIM_RING_CONE_CLEARANCE = 0.0873f;
 inline constexpr float ULDUAR_THORIM_RING_CONE_WALK_SAMPLE = 1.0f;
 inline constexpr float ULDUAR_THORIM_LIGHTNING_CHARGE_RANGE = 150.0f;
 
@@ -225,60 +242,33 @@ inline constexpr uint8 ULDUAR_THORIM_ARENA_RING_INNER_SLOTS = 5;
 
 inline constexpr float ULDUAR_THORIM_CHARGED_ORB_RADIUS = 32.3f;
 inline constexpr float ULDUAR_THORIM_CHARGED_ORB_MARGIN = 4.0f;
+inline constexpr float ULDUAR_THORIM_CHARGED_ORB_DANGER =
+    ULDUAR_THORIM_CHARGED_ORB_RADIUS + ULDUAR_THORIM_CHARGED_ORB_MARGIN;
+inline constexpr float ULDUAR_THORIM_ORB_EDGE = ULDUAR_THORIM_CHARGED_ORB_DANGER + 0.3f;
+inline constexpr float ULDUAR_THORIM_ORB_EDGE_ARRIVE = 0.5f;
+inline constexpr float ULDUAR_THORIM_SET_BEHIND_ANGLE = 1.884956f;
 
 inline constexpr float ULDUAR_THORIM_ARENA_MELEE_LEASH = 24.0f;
 
-extern const Position ULDUAR_THORIM_NEAR_ARENA_CENTER;
-extern const Position ULDUAR_THORIM_NEAR_ENTRANCE_POSITION;
-extern const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_6_YARDS_1;
-extern const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_6_YARDS_2;
-extern const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_5_YARDS_1;
-extern const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_10_YARDS_1;
-extern const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_10_YARDS_2;
-extern const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_10_YARDS_3;
-extern const Position ULDUAR_THORIM_GAUNTLET_LEFT_SIDE_2_YARDS_1;
-extern const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_6_YARDS_1;
-extern const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_6_YARDS_2;
-extern const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_5_YARDS_1;
-extern const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_10_YARDS_1;
-extern const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_10_YARDS_2;
-extern const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_10_YARDS_3;
-extern const Position ULDUAR_THORIM_GAUNTLET_RIGHT_SIDE_2_YARDS_1;
-extern const Position ULDUAR_THORIM_BALCONY_1;
-extern const Position ULDUAR_THORIM_BALCONY_2;
-extern const Position ULDUAR_THORIM_BALCONY_3;
-extern const Position ULDUAR_THORIM_BALCONY_4;
-extern const Position ULDUAR_THORIM_BALCONY_5;
-extern const Position ULDUAR_THORIM_JUMP_START_POINT;
-extern const Position ULDUAR_THORIM_JUMP_END_POINT;
-extern const Position ULDUAR_THORIM_BALCONY_HOLD1_SPOT;
-extern const Position ULDUAR_THORIM_BALCONY_HOLD2_SPOT;
-extern const Position ULDUAR_THORIM_BALCONY_HOLD3_SPOT;
-extern const Position ULDUAR_THORIM_BALCONY_HOLD4_SPOT;
-extern const Position ULDUAR_THORIM_BALCONY_HOLD5_SPOT;
-extern const Position ULDUAR_THORIM_BALCONY_HOLD6_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_TANK_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_RANGE1_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_RANGE2_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_RANGE3_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_RANGE4_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_RANGE5_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_RANGE6_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_OPENING1_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_OPENING2_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_OPENING3_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_OPENING4_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_MELEE1_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_MELEE2_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_MELEE3_SPOT;
-extern const Position ULDUAR_THORIM_PHASE2_OFFTANK_SPOT;
-extern const Position ULDUAR_THORIM_RUNE_GIANT_HOLD_SPOT;
+inline const Position ULDUAR_THORIM_NEAR_ARENA_CENTER = Position(2134.9854f, -263.11853f, 419.8465f);
+inline const Position ULDUAR_THORIM_NEAR_ENTRANCE_POSITION = Position(2172.4355f, -258.27957f, 418.47162f);
+inline const Position ULDUAR_THORIM_PHASE2_TANK_SPOT = Position(2110.7483f, -252.65265f, 419.440f);
+inline const Position ULDUAR_THORIM_PHASE2_OFFTANK_SPOT = Position(2107.25f, -252.65f, 419.371f);
 
 enum class ThorimSquad : uint8
 {
     None,
     Arena,
     Gauntlet
+};
+
+enum class ThorimBalconyRelease : uint8
+{
+    Held,
+    Tank,
+    Timer,
+    NoTank,
+    NoClock
 };
 
 enum class ThorimPhase2Role : uint8
@@ -290,34 +280,115 @@ enum class ThorimPhase2Role : uint8
     MeleeRing
 };
 
+struct ThorimPart
+{
+    bool tank = false;
+    bool heals = false;
+    bool ranged = false;
+
+    bool OnRangedSpot() const { return !tank && (ranged || heals); }
+};
+
+ThorimPart const& PartOf(Player* bot);
 bool NearThorimEncounter(Player const* bot);
-Unit* GetThorim(PlayerbotAI* botAI);
-Unit* GetThorimRunicColossus(PlayerbotAI* botAI);
-Unit* GetThorimAncientRuneGiant(PlayerbotAI* botAI);
+Unit* LivingUnit(Player* bot, ObjectGuid guid);
+Unit* GetThorim(Player* bot);
+Unit* GetThorimRunicColossus(Player* bot);
+Unit* GetThorimAncientRuneGiant(Player* bot);
+bool ThorimAloft(Unit const* boss);
+bool ThorimHostile(Unit* boss, Player* bot);
 bool ThorimInArenaBox(WorldObject const* who);
 bool OnThorimArenaRim(WorldObject const* who);
-bool ThorimArenaFloorPoint(Player const* bot, float x, float y, Position& out);
+bool InsideArenaWalls(float x, float y);
+Spot ThorimArenaFloorPoint(Player const* bot, float x, float y);
 bool ThorimInRampBox(float x, float y);
-bool ThorimSplitActive(PlayerbotAI* botAI);
-bool ThorimPhase2Active(PlayerbotAI* botAI);
+bool ThorimSplitActive(Player* bot);
+bool ThorimPhase2Active(Player* bot);
 bool PastThorimPortcullis(Player const* who);
 bool HumanInGauntlet(Player const* member);
-bool MemberCounts(Player const* member, uint32 instanceId);
-bool HoldsFormationSlot(Player const* member, uint32 instanceId);
 bool TakesRangedSpot(Player* member);
 bool IsBotPlayer(Player const* member);
 bool IsThorimGauntletMob(Unit const* unit);
 bool IsThorimStartPackMob(Unit const* unit);
 bool ThorimSightFrom(Player const* bot, Unit const* target, float x, float y, float z);
+Position SpotAt(Position const& from, float angle, float yards);
 float AbsAngleDelta(float first, float second);
-float BearingFromBoss(Unit* boss, float x, float y);
-bool InLightningChargeCone(float bearing, float coneBearing);
-bool InLightningChargeConeRanged(float bearing, float coneBearing);
+float BearingTo(Position const& from, Position const& to);
+bool InCone(Unit const* boss, float coneBearing, Position const& at, float margin);
+bool InRingCone(Unit const* boss, Unit const* orb, Position const& at);
+bool InCampCone(Unit const* boss, Unit const* orb, Position const& at);
+Spell* PinningCast(Player* member);
+Spot NearestClear(Player* bot, std::vector<HazardCircle> const& hazards, float radius, Position const& home,
+                  std::function<bool(float, float)> const& accept, HazardSweepCache* cache);
+uint32 SpellIdOf(Player* bot, std::string const& spell);
+bool GoTo(RaidWalkAction& self, Position const& spot,
+          MovementPriority priority = MovementPriority::MOVEMENT_COMBAT, bool lessDelay = true, bool backward = false);
 
-struct ThorimEncounterState;
-void RefreshThorimBoss(ThorimEncounterState& state, PlayerbotAI* botAI);
-void RefreshThorimColossus(ThorimEncounterState& state, PlayerbotAI* botAI);
-void RefreshThorimRuneGiant(ThorimEncounterState& state, Player* bot);
+bool HoldsFormationSlot(Player const* member, Player const* bot);
+bool MemberCounts(Player const* member, Player const* bot);
+bool OnThorimFloor(Player const* member, Player const* bot);
+bool OnFloorBeside(Player const* member, Player const* bot);
+
+template <bool (*Keep)(Player const* member, Player const* bot)>
+class GroupMembers
+{
+public:
+    class Iterator
+    {
+    public:
+        Iterator(GroupReference* ref, Player const* bot) : _ref(ref), _bot(bot) { Skip(); }
+        Player* operator*() const { return _ref->GetSource(); }
+        bool operator!=(Iterator const& other) const { return _ref != other._ref; }
+        Iterator& operator++()
+        {
+            _ref = _ref->next();
+            Skip();
+            return *this;
+        }
+
+    private:
+        void Skip()
+        {
+            while (_ref && !Keep(_ref->GetSource(), _bot))
+                _ref = _ref->next();
+        }
+
+        GroupReference* _ref;
+        Player const* _bot;
+    };
+
+    explicit GroupMembers(Player* bot)
+        : _bot(bot), _first(bot->GetGroup() ? bot->GetGroup()->GetFirstMember() : nullptr)
+    {
+    }
+    Iterator begin() const { return Iterator(_first, _bot); }
+    Iterator end() const { return Iterator(nullptr, _bot); }
+
+private:
+    Player const* _bot;
+    GroupReference* _first;
+};
+
+using SlotHolders = GroupMembers<&HoldsFormationSlot>;
+using LivingMembers = GroupMembers<&MemberCounts>;
+using FloorMembers = GroupMembers<&OnThorimFloor>;
+using OthersOnFloor = GroupMembers<&OnFloorBeside>;
+
+template <class Enters>
+bool WalkEnters(Position const& from, Position const& to, Enters const& enters)
+{
+    float const dx = to.GetPositionX() - from.GetPositionX();
+    float const dy = to.GetPositionY() - from.GetPositionY();
+    uint32 const samples = static_cast<uint32>(from.GetExactDist2d(to) / ULDUAR_THORIM_RING_CONE_WALK_SAMPLE) + 1;
+    for (uint32 i = 1; i <= samples; ++i)
+    {
+        float const share = static_cast<float>(i) / static_cast<float>(samples);
+        if (enters(Position(from.GetPositionX() + dx * share, from.GetPositionY() + dy * share)))
+            return true;
+    }
+
+    return false;
+}
 }
 
 #endif

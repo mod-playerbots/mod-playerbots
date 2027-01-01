@@ -8,38 +8,59 @@
 #define PLAYERBOTS_ULDFREYAHAZARDS_H
 
 #include "FreyaCommon.h"
+#include <functional>
 
 namespace UldFreya
 {
-std::vector<Position> GetFreyaNatureBombPositions(Player* bot, float searchRadius);
+using EncounterHelpers::HazardCircle;
+using Hazards = std::vector<HazardCircle>;
 
-bool FreyaWalkCrossesNatureBomb(Position const& from, Position const& to, std::vector<Position> const& bombs,
-                                float clearance);
+Hazards Join(Hazards hazards, Hazards const& more);
+Hazards Bombs(Player* bot, float range, float keep = ULDUAR_FREYA_NATURE_BOMB_CLEAR_RADIUS,
+              WorldObject const* from = nullptr);
+Hazards Beams(Player* bot, float range, float keep = ULDUAR_FREYA_SUN_BEAM_CLEARANCE);
+Hazards Pools(Player* bot, float range);
+Hazards LowLashers(Player* bot, float range, float keep, bool spareChaser = false);
+Hazards EscapeLashers(Player* bot);
+Hazards EscapeHazards(Player* bot);
 
-std::vector<Position> GetFreyaSunBeamPositions(PlayerbotAI* botAI, float searchRadius);
+bool BombWithin(Player* bot, WorldObject const* from, float range);
+bool ChasedByLow(Player* bot, Unit* lasher);
 
-std::vector<EncounterHelpers::HazardCircle> GetFreyaEscapeHazards(PlayerbotAI* botAI, float searchRadius);
+bool Clear(Position const& spot, Hazards const& hazards);
+bool WalkCrosses(Position const& from, Position const& to, Hazards const& hazards);
+bool WalkKeepsOff(Position const& from, Position const& to, Hazards const& hazards);
+bool WalkBombed(Player* bot, Position const& to, Hazards const& bombs);
+bool WalkBombed(Player* bot, Position const& to);
 
-std::vector<EncounterHelpers::HazardCircle> BuildFreyaEscapeHazards(std::vector<Position> const& bombs,
-                                                                    std::vector<Position> const& beams,
-                                                                    std::vector<Position> const& lashers = {});
+class FreyaSweep
+{
+public:
+    using Accept = std::function<bool(float, float)>;
 
-std::vector<Position> GetFreyaEscapeLasherPositions(PlayerbotAI* botAI, float searchRadius);
+    explicit FreyaSweep(Player* bot, float reach = ULDUAR_FREYA_HAZARD_SEARCH_RADIUS) : _bot(bot), _reach(reach) {}
+    void Or(Hazards const& hazards, Position const* toward = nullptr, Accept const& accept = {});
+    void OrStaticFloor(Hazards const& hazards, Position const* toward = nullptr, Accept const& accept = {});
 
-Position FindFreyaStaticFloorSpot(Player* bot, std::vector<EncounterHelpers::HazardCircle> const& hazards,
-                                  float maxRadius, Position const* preferNear,
-                                  std::function<bool(float, float)> const& accept);
+    Position spot;
 
-Unit* GetFreyaSunbeamTarget(Unit* boss);
+private:
+    Player* _bot;
+    float _reach;
+    EncounterHelpers::HazardSweepCache _cache;
+};
 
-Position const* GetFreyaBeamEscapeBias(PlayerbotAI* botAI);
+inline constexpr uint32 ULDUAR_FREYA_HOP_LATCH_MS = 3000;
 
-Position StepOffNatureBombs(Player* bot, std::vector<Position> const& bombs);
-
-bool IsFreyaNearNatureBombDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaTankNatureBombDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaUnstableSunBeamDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaSunbeamStepDue(PlayerbotAI* botAI, Player* bot);
+bool Drop(FreyaHop& hop);
+bool Latched(FreyaHop const& hop, uint32 latchMs = ULDUAR_FREYA_HOP_LATCH_MS);
+bool Hopping(Player* bot, FreyaHop const& hop, uint32 latchMs = ULDUAR_FREYA_HOP_LATCH_MS);
+bool Booked(RaidWalkAction& walk, FreyaHop const& hop);
+bool FinishHop(RaidWalkAction& walk, Player* bot, FreyaHop const& hop);
+bool StepTo(RaidWalkAction& walk, Player* bot, FreyaHop& hop, Position const& spot, MovementPriority priority);
+bool HopTo(RaidWalkAction& walk, Player* bot, FreyaHop& hop, Position const& spot,
+           MovementPriority priority = MovementPriority::MOVEMENT_FORCED);
+bool WalkOn(RaidWalkAction& walk, Player* bot, FreyaHop& hop, bool usable, std::function<Position()> const& find);
 }
 
 #endif

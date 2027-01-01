@@ -5,48 +5,40 @@
  */
 
 #include "FreyaTremor.h"
-
-#include "InstanceScript.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Spell.h"
-#include "SpellInfo.h"
-#include "UldEncounterGate.h"
-#include "Unit.h"
-
-using namespace EncounterHelpers;
+#include "UldScripts.h"
 
 namespace UldFreya
 {
-bool IsFreyaGroundTremorCasting(Unit* boss)
+Spell* TremorOf(Player* bot)
 {
-    if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
-        return false;
-
-    Spell* spell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    if (!spell)
-        return false;
-
-    return spell->m_spellInfo->Id == SPELL_FREYA_GROUND_TREMOR_10 ||
-           spell->m_spellInfo->Id == SPELL_FREYA_GROUND_TREMOR_25;
+    Unit* freya = Hostile(bot, NPC_FREYA);
+    Spell* cast = freya && freya->HasUnitState(UNIT_STATE_CASTING) ? freya->GetCurrentSpell(CURRENT_GENERIC_SPELL)
+                                                                   : nullptr;
+    return cast && (cast->m_spellInfo->Id == SPELL_FREYA_GROUND_TREMOR_10 ||
+                    cast->m_spellInfo->Id == SPELL_FREYA_GROUND_TREMOR_25)
+               ? cast
+               : nullptr;
 }
 
-Unit* GetFreyaGroundTremorCaster(PlayerbotAI* botAI)
+bool CastingIntoTremor(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    InstanceScript* instance = bot && bot->GetMapId() == ULDUAR_MAP_ID ? bot->GetInstanceScript() : nullptr;
-    if (instance && !IsFreyaGroundTremorCasting(instance->GetCreature(ULD_BOSS_FREYA)))
-        return nullptr;
-
-    Unit* boss = GetFreyaBossByEntry(botAI);
-    return IsFreyaGroundTremorCasting(boss) ? boss : nullptr;
+    return bot->HasUnitState(UNIT_STATE_CASTING) && !ChannelsArmy(bot) && TremorOf(bot);
 }
 
-bool IsFreyaGroundTremorHoldDue(PlayerbotAI* botAI, Player* bot)
+bool StopCastForTremor(Player* bot)
 {
-    if (!bot->HasUnitState(UNIT_STATE_CASTING) || IsFreyaArmyChanneling(bot))
+    if (!CastingIntoTremor(bot))
         return false;
 
-    return GetFreyaGroundTremorCaster(botAI) != nullptr;
+    Spell* own = bot->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    if (!own)
+        own = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+
+    if (!own || own->GetCastTimeRemaining() < TremorOf(bot)->GetCastTimeRemaining())
+        return false;
+
+    bot->CastStop();
+    return true;
 }
 }

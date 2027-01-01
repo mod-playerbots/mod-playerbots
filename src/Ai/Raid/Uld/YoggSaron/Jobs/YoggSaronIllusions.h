@@ -7,17 +7,8 @@
 #ifndef PLAYERBOTS_YOGGSARONILLUSIONS_H
 #define PLAYERBOTS_YOGGSARONILLUSIONS_H
 
-#include <vector>
-
-#include "YoggSaronCommon.h"
 #include "YoggSaronState.h"
-
-class Creature;
-class GameObject;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
+#include "YoggSaronWalk.h"
 
 namespace UldYoggSaron
 {
@@ -33,46 +24,25 @@ enum YoggSaronRoomState : uint32
     YOGG_SARON_ROOM_STATE_STAGED = 7,
 };
 
-YoggSaronRoomState YoggSaronRoomStateOf(PlayerbotAI* botAI);
+YoggSaronRoomState YoggSaronRoomStateOf(Player* bot);
+bool YoggSaronBrainRoomApproachable(Player* bot);
 
-bool YoggSaronBrainRoomApproachable(PlayerbotAI* botAI);
+bool IsIllusionMob(Unit const* unit);
+std::vector<Unit*> YoggSaronMobsWithin(Player* bot, Position const& around, float radius);
+std::vector<Unit*> YoggSaronRoomMobs(Player* bot);
+bool YoggSaronTentaclesCleared(Player* bot);
 
-std::vector<Unit*> GetYoggSaronSkullsInArc(PlayerbotAI* botAI);
+bool YoggSaronReprisalHold(Player* bot);
+void YoggSaronTickReprisal(YoggSaronEncounterState& state, Player* bot);
 
-std::vector<Position> GetYoggSaronSkullsInRange(PlayerbotAI* botAI);
-
-uint32 YoggSaronSkullsAhead(std::vector<Position> const& skulls, float x, float y, float heading);
-
-uint32 YoggSaronAngledSkullHeading(std::vector<Position> const& skulls, float x, float y, float targetBearing,
-                                   float& heading);
-
-bool YoggSaronFacingClearOfSkulls(std::vector<Position> const& skulls, float x, float y, float targetX,
-                                  float targetY);
-
-bool YoggSaronReprisalHold(PlayerbotAI* botAI);
-
-Player* YoggSaronRoomHealer(PlayerbotAI* botAI);
-
-Player* YoggSaronReprisalHealTarget(PlayerbotAI* botAI);
-
-char const* YoggSaronReprisalHealSpell(PlayerbotAI* botAI, Player* target);
-
-Unit* YoggSaronLiveIllusionMob(PlayerbotAI* botAI, float radius, Position const* centre = nullptr);
-
-std::vector<Unit*> GetYoggSaronRoomIllusionMobs(PlayerbotAI* botAI);
-
-bool YoggSaronIllusionTentacleAllowed(PlayerbotAI* botAI, Unit* tentacle);
-
-bool YoggSaronIllusionStaged(PlayerbotAI* botAI);
-
-bool YoggSaronIllusionStageSpot(Player* bot, Position& spot);
-
-bool YoggSaronIllusionHealerStation(PlayerbotAI* botAI, Position& station);
-
-bool YoggSaronInfluenceTentaclesCleared(PlayerbotAI* botAI);
-
-void YoggSaronTickReprisal(YoggSaronEncounterState& state, PlayerbotAI* botAI);
-void YoggSaronTickIllusionShare(YoggSaronEncounterState& state, PlayerbotAI* botAI);
+bool IllusionRoomDue(Player* bot);
+bool WorkIllusionRoom(YoggSaronWalker& legs, Player* bot);
+bool HealerStationDue(Player* bot);
+bool WalkToHealerStation(YoggSaronWalker& legs, Player* bot);
+bool RegroupDue(Player* bot);
+bool RegroupOnHealer(YoggSaronWalker& legs, Player* bot);
+bool ReprisalHealDue(Player* bot);
+bool HealHeldRaider(Player* bot);
 }
 
 #endif

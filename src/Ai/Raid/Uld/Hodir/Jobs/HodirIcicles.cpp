@@ -5,159 +5,218 @@
  */
 
 #include "HodirIcicles.h"
-
-#include <list>
-#include <vector>
-
 #include "Creature.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "HodirCommon.h"
+#include "HodirShed.h"
 #include "HodirStands.h"
-#include "HodirState.h"
-#include "UldTargets.h"
-
-using namespace EncounterHelpers;
+#include "TemporarySummon.h"
+#include <algorithm>
+#include <cmath>
 
 namespace UldHodir
 {
-static Creature* NearestHodirIcicle(Player* bot, uint32 entry, float radius)
+namespace
 {
-    Creature* icicle = bot->FindNearestCreature(entry, radius);
-    return IsHodirIcicleLethal(icicle) ? icicle : nullptr;
+bool IsLethal(Creature* icicle)
+{
+    TempSummon* summon = icicle->ToTempSummon();
+    uint32 const remaining = summon ? summon->GetTimer() : 0;
+    return !remaining || remaining > ULDUAR_HODIR_ICICLE_SPENT_MS;
 }
 
-float GetHodirShelterPark(Creature* shelter)
+float ShelterPark(Creature* shelter)
 {
-    return shelter && shelter->GetEntry() == NPC_HODIR_ICICLE_DRIFT ? ULDUAR_HODIR_BIG_SHARDS_CLEAR
-                                                                    : ULDUAR_HODIR_SAFE_AREA_TOLERANCE;
+    return shelter->GetEntry() == NPC_HODIR_ICICLE_DRIFT ? ULDUAR_HODIR_BIG_SHARDS_CLEAR
+                                                         : ULDUAR_HODIR_SAFE_AREA_TOLERANCE;
 }
 
-float GetHodirShelterRelease(Creature* shelter)
+bool WayCrosses(Player* bot, Position const& dest, std::vector<HazardCircle> const& hazards)
 {
-    return GetHodirShelterPark(shelter) +
-           (ULDUAR_HODIR_SAFE_AREA_RELEASE - ULDUAR_HODIR_SAFE_AREA_TOLERANCE);
+    return std::ranges::any_of(hazards, [&](HazardCircle const& hazard)
+                               { return EncounterHelpers::SegmentCrossesCircle(bot->GetPosition(), dest, hazard); });
 }
 
-Creature* GetHodirShelter(PlayerbotAI* botAI, Player* bot)
+Creature* FindShelter(Player* bot)
 {
-    UldTargetReadScope const share(botAI);
-    if (!bot || !GetHodir(botAI))
-        return nullptr;
+    bool const freezing = ViewOf(bot).freezing;
+    auto const shelters = [freezing](Creature* icicle)
+    {
+        return icicle->GetEntry() == NPC_SNOWPACKED_ICICLE ||
+               (freezing && icicle->GetEntry() == NPC_HODIR_ICICLE_DRIFT && IsLethal(icicle));
+    };
 
     ObjectGuid& latched = Mine(bot).shelter;
+    std::vector<Creature*> const& creatures = CreaturesNear(bot);
+    Creature* shelter = NearestTo(
+        bot, creatures, [&](Creature* icicle) { return icicle->GetGUID() == latched && shelters(icicle); });
+    if (!shelter)
+        shelter = NearestTo(bot, creatures, shelters);
 
-    std::vector<Creature*> candidates;
-    std::list<Creature*> found;
+    ObjectGuid const picked = shelter ? shelter->GetGUID() : ObjectGuid::Empty;
+    if (picked != latched)
+        Mine(bot).stage.reset();
 
-    bot->GetCreatureListWithEntryInGrid(found, NPC_SNOWPACKED_ICICLE, ULDUAR_HODIR_ROOM_SEARCH_RADIUS);
-    for (Creature* target : found)
-        if (target && target->IsAlive())
-            candidates.push_back(target);
+    latched = picked;
+    return shelter;
+}
 
-    if (IsHodirFlashFreezeIncoming(botAI))
-    {
-        found.clear();
-        bot->GetCreatureListWithEntryInGrid(found, NPC_HODIR_ICICLE_DRIFT, ULDUAR_HODIR_ROOM_SEARCH_RADIUS);
-        for (Creature* drift : found)
-            if (IsHodirIcicleLethal(drift))
-                candidates.push_back(drift);
-    }
+std::optional<Position> const& StageBy(Player* bot, Creature* drift)
+{
+    std::optional<Position>& stage = Mine(bot).stage;
+    std::vector<HazardCircle> const hazards =
+        ViewOf(bot).tank ? std::vector<HazardCircle>() : IcicleHazards(bot, OUT_OF_ICICLES);
+    if (stage && !WayCrosses(bot, *stage, hazards))
+        return stage;
 
-    if (candidates.empty())
-    {
-        latched = ObjectGuid::Empty;
-
-        return nullptr;
-    }
-
-    Creature* best = nullptr;
-
-    if (!latched.IsEmpty())
-        for (Creature* candidate : candidates)
-            if (candidate->GetGUID() == latched)
-            {
-                best = candidate;
-                break;
-            }
-
-    if (!best)
-    {
-        float bestDist = 0.0f;
-        for (Creature* candidate : candidates)
+    stage.reset();
+    float const bearing = BearingTo(*drift, *bot);
+    for (float turn = 0.0f; turn < RAID_PI; turn += ULDUAR_HODIR_SWEEP_ANGLE_STEP)
+        for (float const side : {turn, -turn})
         {
-            float const dist = bot->GetExactDist2d(candidate);
-            if (!best || dist < bestDist)
-            {
-                best = candidate;
-                bestDist = dist;
-            }
+            Position const spot = FloorAhead(bot, drift->GetPosition(), bearing + side, ShelterPark(drift));
+            if (!WayCrosses(bot, spot, hazards))
+                return stage = spot;
         }
+    return stage;
+}
+}
 
-        latched = best->GetGUID();
+std::vector<HazardCircle> IcicleHazards(Player* bot, IcicleBerth berth)
+{
+    std::vector<HazardCircle> hazards;
+    for (Creature* icicle : CreaturesNear(bot))
+    {
+        bool const big = icicle->GetEntry() == NPC_HODIR_ICICLE_DRIFT;
+        if ((big || icicle->GetEntry() == NPC_HODIR_ICICLE_SMALL) && IsLethal(icicle))
+            hazards.emplace_back(icicle->GetPosition(), big ? berth.big : berth.small);
     }
-
-    return best;
+    return hazards;
 }
 
-bool IsHodirInLandedShelter(PlayerbotAI* botAI, Player* bot)
+bool ClearOf(Position const& spot, std::vector<HazardCircle> const& hazards)
 {
-    Creature* shelter = GetHodirShelter(botAI, bot);
+    return std::ranges::none_of(hazards, [&spot](HazardCircle const& hazard)
+                                { return hazard.first.GetExactDist2d(&spot) < hazard.second; });
+}
+
+bool WalkCrossesIcicle(Player* bot, Position const& dest, IcicleBerth berth)
+{
+    return WayCrosses(bot, dest, IcicleHazards(bot, berth));
+}
+
+bool TargetBehindIcicle(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    Unit* target = view.engaged && !view.tank && !view.heal ? CurrentTargetOf(bot) : nullptr;
+    return target && WalkCrossesIcicle(bot, target->GetPosition(), OUT_OF_ICICLES);
+}
+
+bool BehindIsInIcicle(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    Unit* target = view.engaged && !view.tank ? CurrentTargetOf(bot) : nullptr;
+    if (!target)
+        return false;
+
+    float const facing = target->GetOrientation();
+    float const side = std::remainder(BearingTo(*target, *bot) - facing, 2.0f * RAID_PI) < 0.0f ? -1.0f : 1.0f;
+    return WalkCrossesIcicle(bot,
+                             FloorAhead(bot, *target, facing + side * ULDUAR_HODIR_SET_BEHIND_ANGLE,
+                                        EncounterHelpers::GetSetBehindRadius(bot, target)),
+                             OUT_OF_ICICLES);
+}
+
+Creature* ShelterOf(Player* bot)
+{
+    HodirView& view = ViewOf(bot);
+    return view.hodir ? Once(view.shelter, [bot] { return FindShelter(bot); }) : nullptr;
+}
+
+bool InLandedShelter(Player* bot)
+{
+    Creature* shelter = ShelterOf(bot);
     return shelter && shelter->GetEntry() == NPC_SNOWPACKED_ICICLE &&
-           bot->GetExactDist2d(shelter) <= GetHodirShelterPark(shelter);
+           bot->GetExactDist2d(shelter) <= ShelterPark(shelter);
 }
 
-bool IsHodirShelterWalkDue(PlayerbotAI* botAI, Player* bot)
+bool ShelterWalkDue(Player* bot)
 {
-    if (!GetHodir(botAI))
-        return false;
+    Creature* shelter = ViewOf(bot).freezing ? ShelterOf(bot) : nullptr;
+    return shelter &&
+           bot->GetExactDist2d(shelter) >
+               ShelterPark(shelter) + (ULDUAR_HODIR_SAFE_AREA_RELEASE - ULDUAR_HODIR_SAFE_AREA_TOLERANCE) &&
+           (shelter->GetEntry() == NPC_SNOWPACKED_ICICLE || StageBy(bot, shelter));
+}
 
-    if (!IsHodirFlashFreezeIncoming(botAI))
-        return false;
+bool RunToShelter(RaidWalkAction& act, Player* bot)
+{
+    act.BreakPinningCast();
+    CutShedHop(bot);
 
-    Creature* shelter = GetHodirShelter(botAI, bot);
+    Creature* shelter = ShelterOf(bot);
     if (!shelter)
         return false;
 
-    return bot->GetExactDist2d(shelter) > GetHodirShelterRelease(shelter);
+    act.ReleaseStalledWalk(ULDUAR_HODIR_STALL_MS);
+    if (shelter->GetEntry() == NPC_HODIR_ICICLE_DRIFT)
+    {
+        std::optional<Position> const& stage = StageBy(bot, shelter);
+        return stage && act.WalkTo(*stage);
+    }
+
+    return act.MoveInside(bot->GetMapId(), shelter->GetPositionX(), shelter->GetPositionY(), shelter->GetPositionZ(),
+                          ShelterPark(shelter), MovementPriority::MOVEMENT_COMBAT);
 }
 
-bool IsHodirIcicleDodgeDue(PlayerbotAI* botAI, Player* bot)
+bool IcicleDodgeDue(Player* bot)
 {
-    if (!GetHodir(botAI))
+    HodirView const& view = ViewOf(bot);
+    if (!view.hodir || view.tank)
         return false;
 
-    if (PlayerbotAI::IsTank(bot))
-        return false;
+    auto const strikes = [bot](Creature* icicle)
+    {
+        float const away = bot->GetExactDist2d(icicle);
+        if (icicle->GetEntry() == NPC_HODIR_ICICLE_SMALL)
+            return away <= OUT_OF_ICICLES.small && IsLethal(icicle);
 
-    if (NearestHodirIcicle(bot, NPC_HODIR_ICICLE_SMALL,
-                           ULDUAR_HODIR_ICE_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN))
-        return true;
-
-    Creature* drift = NearestHodirIcicle(bot, NPC_HODIR_ICICLE_DRIFT,
-                                         ULDUAR_HODIR_BIG_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN);
-    if (!drift)
-        return false;
-
-    return drift->FindNearestCreature(NPC_SNOWPACKED_ICICLE, ULDUAR_HODIR_SAFE_AREA_RADIUS) == nullptr;
+        return icicle->GetEntry() == NPC_HODIR_ICICLE_DRIFT && away <= OUT_OF_ICICLES.big && IsLethal(icicle) &&
+               !NearestCreature(bot, icicle, NPC_SNOWPACKED_ICICLE, ULDUAR_HODIR_SAFE_AREA_RADIUS);
+    };
+    return std::ranges::any_of(CreaturesNear(bot), strikes);
 }
 
-Position FindHodirDodgeSpot(PlayerbotAI* botAI, Player* bot, std::vector<HazardCircle> const& hazards)
+bool DodgeIcicle(RaidWalkAction& act, Player* bot)
 {
-    Position preference;
-    Position const* preferNear = GetHodirDodgePreference(botAI, bot, preference) ? &preference : nullptr;
+    act.BreakPinningCast();
+    CutShedHop(bot);
 
-    Position dest = FindNearestPositionClearOfHazards(bot, hazards, ULDUAR_HODIR_DODGE_LEASH, ULDUAR_HODIR_SWEEP_STEP,
-                                                      ULDUAR_HODIR_SWEEP_ANGLE_STEP, preferNear);
+    HodirLeg& leg = Mine(bot).dodge;
+    std::vector<HazardCircle> const hazards = IcicleHazards(bot, CLEAR_OF_ICICLES);
+    if (hazards.empty())
+    {
+        leg = {};
+        return false;
+    }
 
+    if (ClearOf(leg.dest, hazards))
+    {
+        if (bot->GetExactDist2d(&leg.dest) <= ULDUAR_HODIR_DODGE_ARRIVE)
+            return false;
+
+        if (KeepsLeg(bot, leg))
+        {
+            act.ReleaseStalledWalk(ULDUAR_HODIR_STALL_MS);
+            return act.WalkTo(leg.dest, MovementPriority::MOVEMENT_FORCED);
+        }
+    }
+
+    std::optional<Position> const preference = DodgePreference(bot);
+    Position dest = ClearSpot(bot, hazards, ULDUAR_HODIR_DODGE_LEASH, ULDUAR_HODIR_SWEEP_STEP, preference);
     if (IsEmptyPosition(dest))
-        dest = FindNearestPositionClearOfHazards(
-            bot,
-            CollectHodirIcicleHazards(bot, ULDUAR_HODIR_ROOM_SEARCH_RADIUS,
-                                      ULDUAR_HODIR_ICE_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN,
-                                      ULDUAR_HODIR_BIG_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN),
-            ULDUAR_HODIR_DODGE_LEASH * 2.0f, ULDUAR_HODIR_SWEEP_STEP, ULDUAR_HODIR_SWEEP_ANGLE_STEP, preferNear);
+        dest = ClearSpot(bot, IcicleHazards(bot, OUT_OF_ICICLES), ULDUAR_HODIR_DODGE_LEASH * 2.0f,
+                         ULDUAR_HODIR_SWEEP_STEP, preference);
 
-    return dest;
+    leg = LegTo(bot, dest);
+    return !IsEmptyPosition(dest) && act.WalkTo(dest, MovementPriority::MOVEMENT_FORCED);
 }
 }

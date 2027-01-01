@@ -5,72 +5,23 @@
  */
 
 #include "HodirTargets.h"
-
-#include <algorithm>
-#include <list>
-#include <utility>
-#include <vector>
-
-#include "AiObjectContext.h"
 #include "Creature.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "SpellAuras.h"
 #include "TemporarySummon.h"
-#include "HodirCommon.h"
-#include "HodirState.h"
 #include "UldScripts.h"
+#include <algorithm>
+#include <array>
+#include <list>
+#include <tuple>
+#include <utility>
 
 namespace UldHodir
 {
-bool IsHodirTrappedAllyBreaker(Player* bot, Unit* block)
+namespace
 {
-    if (!block)
-        return false;
-
-    bool breaker = false;
-    Group* group = bot->GetGroup();
-    if (!group)
-        breaker = true;
-    else
-    {
-        std::vector<Player*> candidates;
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
-                continue;
-
-            PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-            if (!memberAI || PlayerbotAI::IsHeal(member) || PlayerbotAI::IsTank(member))
-                continue;
-
-            if (member->GetExactDist2d(block) > ULDUAR_HODIR_TRAPPED_ALLY_RANGE)
-                continue;
-
-            candidates.push_back(member);
-        }
-
-        std::sort(candidates.begin(), candidates.end(),
-                  [](Player* left, Player* right) { return left->GetGUID() < right->GetGUID(); });
-
-        size_t const total = candidates.size();
-        size_t const offset = total ? block->GetGUID().GetCounter() % total : 0;
-
-        for (size_t i = 0; i < total && i < ULDUAR_HODIR_TRAPPED_ALLY_BREAKERS; ++i)
-            if (candidates[(offset + i) % total] == bot)
-            {
-                breaker = true;
-                break;
-            }
-    }
-
-    return breaker;
-}
-
-enum class HodirHelperKind : uint8
+enum HelperKind : uint8
 {
     Mage,
     Shaman,
@@ -79,258 +30,275 @@ enum class HodirHelperKind : uint8
     None
 };
 
-static HodirHelperKind GetHodirHelperKind(Unit* block)
+struct Helper
 {
-    if (!block || block->GetEntry() != NPC_HODIR_FLASH_FREEZE_BLOCK)
-        return HodirHelperKind::None;
+    std::array<uint32, 4> entries;
+    uint32 openingSeats;
+    uint32 lateSeats;
+};
 
-    TempSummon* summon = block->ToTempSummon();
+constexpr std::array<Helper, 5> HELPERS = {{
+    {{NPC_HODIR_MAGE_ALLIANCE_10, NPC_HODIR_MAGE_ALLIANCE_25, NPC_HODIR_MAGE_HORDE_10, NPC_HODIR_MAGE_HORDE_25},
+     ULDUAR_HODIR_MAGE_BLOCK_BREAKERS, ULDUAR_HODIR_MAGE_BLOCK_BREAKERS},
+    {{NPC_HODIR_SHAMAN_ALLIANCE_10, NPC_HODIR_SHAMAN_ALLIANCE_25, NPC_HODIR_SHAMAN_HORDE_10,
+      NPC_HODIR_SHAMAN_HORDE_25},
+     ULDUAR_HODIR_SHAMAN_BLOCK_BREAKERS, ULDUAR_HODIR_SHAMAN_BLOCK_BREAKERS},
+    {{NPC_HODIR_DRUID_ALLIANCE_10, NPC_HODIR_DRUID_ALLIANCE_25, NPC_HODIR_DRUID_HORDE_10, NPC_HODIR_DRUID_HORDE_25},
+     ULDUAR_HODIR_OPENING_DRUID_BREAKERS, 1},
+    {{NPC_HODIR_PRIEST_ALLIANCE_10, NPC_HODIR_PRIEST_ALLIANCE_25, NPC_HODIR_PRIEST_HORDE_10,
+      NPC_HODIR_PRIEST_HORDE_25},
+     0, 1},
+    {{}, 0, 1},
+}};
+
+HelperKind KindOf(Unit* block)
+{
+    TempSummon* summon = block->GetEntry() == NPC_HODIR_FLASH_FREEZE_BLOCK ? block->ToTempSummon() : nullptr;
     Unit* helper = summon ? summon->GetSummonerUnit() : nullptr;
-    switch (helper ? helper->GetEntry() : 0)
-    {
-        case NPC_HODIR_MAGE_ALLIANCE_10:
-        case NPC_HODIR_MAGE_ALLIANCE_25:
-        case NPC_HODIR_MAGE_HORDE_10:
-        case NPC_HODIR_MAGE_HORDE_25:
-            return HodirHelperKind::Mage;
-        case NPC_HODIR_DRUID_ALLIANCE_10:
-        case NPC_HODIR_DRUID_ALLIANCE_25:
-        case NPC_HODIR_DRUID_HORDE_10:
-        case NPC_HODIR_DRUID_HORDE_25:
-            return HodirHelperKind::Druid;
-        case NPC_HODIR_SHAMAN_ALLIANCE_10:
-        case NPC_HODIR_SHAMAN_ALLIANCE_25:
-        case NPC_HODIR_SHAMAN_HORDE_10:
-        case NPC_HODIR_SHAMAN_HORDE_25:
-            return HodirHelperKind::Shaman;
-        case NPC_HODIR_PRIEST_ALLIANCE_10:
-        case NPC_HODIR_PRIEST_ALLIANCE_25:
-        case NPC_HODIR_PRIEST_HORDE_10:
-        case NPC_HODIR_PRIEST_HORDE_25:
-            return HodirHelperKind::Priest;
-        default:
-            return HodirHelperKind::None;
-    }
+    uint8 kind = Mage;
+    while (kind < None && !(helper && std::ranges::count(HELPERS[kind].entries, helper->GetEntry())))
+        ++kind;
+
+    return static_cast<HelperKind>(kind);
 }
 
-static bool CollectHodirBreakers(PlayerbotAI* botAI, Player* bot, std::vector<Player*>& candidates,
-                                 std::vector<Creature*>& blocks)
+std::vector<Player*> DealerBots(Player* bot)
 {
-    Unit* boss = GetHodir(botAI);
-    if (!bot || !boss)
-        return false;
+    std::vector<Player*> dealers = LivingRaiders(bot);
+    std::erase_if(dealers, [](Player* member)
+                  { return !AiOf(member) || PlayerbotAI::IsHeal(member) || PlayerbotAI::IsTank(member); });
+    std::ranges::sort(dealers, {}, [](Player* member) { return member->GetGUID().GetRawValue(); });
+    return dealers;
+}
 
-    if (boss->GetHealthPct() < ULDUAR_HODIR_LAST_WAVE_HEALTH_PCT)
-        return false;
+bool BreaksTrappedAlly(Player* bot, Unit* block)
+{
+    std::vector<Player*> inReach = DealerBots(bot);
+    std::erase_if(inReach, [block](Player* member)
+                  { return member->GetExactDist2d(block) > ULDUAR_HODIR_TRAPPED_ALLY_RANGE; });
+    auto const self = std::ranges::find(inReach, bot);
+    if (self == inReach.end())
+        return !bot->GetGroup();
 
-    Aura const* cacheTimer = boss->GetAura(SPELL_HODIR_SHATTER_CHEST_TIMER);
+    size_t const total = inReach.size();
+    size_t const first = block->GetGUID().GetCounter() % total;
+    return (self - inReach.begin() + total - first) % total < ULDUAR_HODIR_TRAPPED_ALLY_BREAKERS;
+}
+
+Creature* OpeningBlockOf(HodirState const& state, Player* bot)
+{
+    auto const mine = state.openingBreaker.find(bot->GetGUID());
+    Creature* block =
+        mine != state.openingBreaker.end() ? ObjectAccessor::GetCreature(*bot, mine->second) : nullptr;
+    return block && block->IsAlive() ? block : nullptr;
+}
+
+bool IsOpeningBlock(Player* bot, Unit* block)
+{
+    HodirState const& state = StateOf(bot);
+    return state.openingBlocks && state.openingBlocks->contains(block->GetGUID());
+}
+
+std::optional<HodirBlockWave> FindLateWave(Player* bot)
+{
+    Unit* hodir = ViewOf(bot).hodir;
+    if (hodir->GetHealthPct() < ULDUAR_HODIR_LAST_WAVE_HEALTH_PCT)
+        return std::nullopt;
+
+    Aura const* cacheTimer = hodir->GetAura(SPELL_HODIR_SHATTER_CHEST_TIMER);
     if (cacheTimer && cacheTimer->GetDuration() < static_cast<int32>(ULDUAR_HODIR_LAST_WAVE_CACHE_MS))
-        return false;
+        return std::nullopt;
 
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
+    HodirBlockWave wave{DealerBots(bot), IceBlocks(bot, NPC_HODIR_FLASH_FREEZE_BLOCK)};
+    auto const isRanged = [](Player* member) { return PlayerbotAI::IsRanged(member); };
+    if (std::ranges::any_of(wave.breakers, isRanged))
+        std::erase_if(wave.breakers, [&](Player* member) { return !isRanged(member); });
 
-    std::vector<Player*> ranged;
-    std::vector<Player*> rest;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
-            continue;
+    if (!std::ranges::count(wave.breakers, bot))
+        return std::nullopt;
 
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!memberAI || PlayerbotAI::IsHeal(member) || PlayerbotAI::IsTank(member))
-            continue;
-
-        if (PlayerbotAI::IsRanged(member))
-            ranged.push_back(member);
-        else
-            rest.push_back(member);
-    }
-
-    candidates = ranged.empty() ? rest : ranged;
-
-    if (std::find(candidates.begin(), candidates.end(), bot) == candidates.end())
-        return false;
-
-    std::list<Creature*> found;
-    boss->GetCreatureListWithEntryInGrid(found, NPC_HODIR_FLASH_FREEZE_BLOCK, ULDUAR_HODIR_TRAPPED_ALLY_RANGE);
-
-    for (Creature* candidate : found)
-        if (candidate && candidate->IsAlive())
-            blocks.push_back(candidate);
-
-    return true;
+    std::erase_if(wave.blocks,
+                  [&](Creature* block)
+                  {
+                      return !hodir->IsWithinDist(block, ULDUAR_HODIR_TRAPPED_ALLY_RANGE, false) ||
+                             IsOpeningBlock(bot, block);
+                  });
+    return wave;
 }
 
-void RankHodirBreakers(HodirState& state, PlayerbotAI* botAI, Player* bot)
+std::optional<HodirBlockWave> const& LateWaveOf(Player* bot)
 {
-    std::vector<Player*> candidates;
-    std::vector<Creature*> blocks;
-    if (!CollectHodirBreakers(botAI, bot, candidates, blocks))
-        return;
-
-    if (blocks.empty())
-    {
-        state.blockRank.clear();
-        return;
-    }
-
-    for (Player* candidate : candidates)
-        state.blockRank.try_emplace(candidate->GetGUID(), candidate->GetPosition());
+    return Once(ViewOf(bot).lateWave, [bot] { return FindLateWave(bot); });
 }
 
-Unit* GetHodirAssignedHelperBlock(PlayerbotAI* botAI, Player* bot)
+Unit* HelperBlockFor(Player* bot)
 {
-    std::vector<Player*> candidates;
-    std::vector<Creature*> blocks;
-    if (!CollectHodirBreakers(botAI, bot, candidates, blocks) || blocks.empty())
+    HodirState const& state = StateOf(bot);
+    if (Creature* opening = OpeningBlockOf(state, bot))
+        return opening;
+
+    std::optional<HodirBlockWave> const& wave = LateWaveOf(bot);
+    if (!wave || wave->blocks.empty())
         return nullptr;
 
-    HodirState const* state = HodirStateOf(bot);
+    std::vector<std::pair<HelperKind, Creature*>> blocks;
+    for (Creature* block : wave->blocks)
+        blocks.emplace_back(KindOf(block), block);
+    std::ranges::sort(blocks, {}, [](auto const& block)
+                      { return std::make_pair(block.first, block.second->GetGUID().GetRawValue()); });
 
-    std::sort(candidates.begin(), candidates.end(),
-              [](Player* left, Player* right) { return left->GetGUID() < right->GetGUID(); });
-    std::sort(blocks.begin(), blocks.end(),
-              [](Creature* left, Creature* right)
-              {
-                  HodirHelperKind const leftKind = GetHodirHelperKind(left);
-                  HodirHelperKind const rightKind = GetHodirHelperKind(right);
-                  if (leftKind != rightKind)
-                      return leftKind < rightKind;
-                  return left->GetGUID() < right->GetGUID();
-              });
-
-    bool const mageIced = std::any_of(blocks.begin(), blocks.end(), [](Creature* block)
-                                      { return GetHodirHelperKind(block) == HodirHelperKind::Mage; });
-    bool const earlyIced = mageIced || std::any_of(blocks.begin(), blocks.end(), [](Creature* block)
-                                                   { return GetHodirHelperKind(block) == HodirHelperKind::Shaman; });
-
+    bool const mageIced = blocks.front().first == Mage;
+    bool const earlyIced = blocks.front().first <= Shaman;
     std::vector<Creature*> seats;
     size_t shamanSeats = 0;
-    for (Creature* block : blocks)
+    for (auto const& [kind, block] : blocks)
     {
-        HodirHelperKind const kind = GetHodirHelperKind(block);
-        uint32 const want = kind == HodirHelperKind::Mage     ? ULDUAR_HODIR_MAGE_BLOCK_BREAKERS
-                            : kind == HodirHelperKind::Shaman ? ULDUAR_HODIR_SHAMAN_BLOCK_BREAKERS
-                            : kind == HodirHelperKind::Priest ? (earlyIced ? 1 : 0)
-                                                              : 1;
-        for (uint32 i = 0; i < want; ++i)
-            seats.push_back(block);
-
-        if (kind == HodirHelperKind::Shaman)
-            shamanSeats += want;
+        uint32 const want = kind == Priest && !earlyIced ? 0 : HELPERS[kind].lateSeats;
+        seats.insert(seats.end(), want, block);
+        shamanSeats += kind == Shaman ? want : 0;
     }
 
-    size_t const total = candidates.size();
+    size_t const total = wave->breakers.size();
     size_t const floorBudget =
         total > ULDUAR_HODIR_HELPER_BLOCK_MIN_FREE ? total - ULDUAR_HODIR_HELPER_BLOCK_MIN_FREE : 1;
     size_t budget = std::min<size_t>(
         earlyIced ? ULDUAR_HODIR_HELPER_BLOCK_BREAKERS : ULDUAR_HODIR_LATE_BLOCK_BREAKERS, seats.size());
-    if (!earlyIced || !PlayerbotAI::IsRanged(bot))
+    if (!earlyIced || !ViewOf(bot).ranged)
         budget = std::min(budget, floorBudget);
     else if (!mageIced)
         budget = std::min(budget, std::max(floorBudget, shamanSeats));
 
-    std::vector<Position> spots(total);
-    for (size_t i = 0; i < total; ++i)
+    std::vector<std::pair<Player*, Position>> waiting;
+    for (Player* breaker : wave->breakers)
     {
-        spots[i] = candidates[i]->GetPosition();
-        if (state)
-            if (auto const known = state->blockRank.find(candidates[i]->GetGUID()); known != state->blockRank.end())
-                spots[i] = known->second;
+        auto const known = state.blockRank.find(breaker->GetGUID());
+        waiting.emplace_back(breaker, known != state.blockRank.end() ? known->second : breaker->GetPosition());
     }
 
-    std::vector<bool> taken(total, false);
-    for (size_t i = 0; i < budget; ++i)
+    for (size_t seat = 0; seat < budget && !waiting.empty(); ++seat)
     {
-        size_t best = total;
-        float bestDist = 0.0f;
-        for (size_t j = 0; j < total; ++j)
-        {
-            if (taken[j])
-                continue;
+        auto const nearest = std::ranges::min_element(
+            waiting, {}, [&](auto const& breaker) { return seats[seat]->GetExactDist2d(&breaker.second); });
+        if (nearest->first == bot)
+            return seats[seat];
 
-            float const dist = seats[i]->GetExactDist2d(&spots[j]);
-            if (best == total || dist < bestDist)
-            {
-                best = j;
-                bestDist = dist;
-            }
-        }
-
-        if (best == total)
-            break;
-
-        taken[best] = true;
-        if (candidates[best] == bot)
-            return seats[i];
+        waiting.erase(nearest);
     }
-
     return nullptr;
 }
 
-bool IsHodirDpsPriorityDue(PlayerbotAI* botAI, Player* bot)
+Unit* TrappedAllyFor(Player* bot)
 {
-    if (!IsHodirEngaged(botAI))
-        return false;
-
-    return !PlayerbotAI::IsHeal(bot);
-}
-
-Unit* GetHodirDpsTarget(PlayerbotAI* botAI, Player* bot)
-{
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* hodir = GetHodir(botAI);
-    if (!hodir)
+    if (IceBlocks(bot, NPC_HODIR_FLASH_FREEZE_PLAYER).empty())
         return nullptr;
 
-    if (PlayerbotAI::IsTank(bot))
-        return hodir;
-
-    Unit* trappedAlly = nullptr;
-
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    Unit* pick = nullptr;
     for (ObjectGuid const& guid : AI_VALUE(GuidVector, "nearest npcs"))
     {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (unit->GetEntry() != NPC_HODIR_FLASH_FREEZE_PLAYER)
-            continue;
-
-        if (bot->GetExactDist2d(unit) > ULDUAR_HODIR_TRAPPED_ALLY_RANGE)
-            continue;
-
-        if (!IsHodirTrappedAllyBreaker(bot, unit))
-            continue;
-
-        if (!trappedAlly ||
-            bot->GetExactDist2d(unit) + ULDUAR_HODIR_TRAPPED_ALLY_SWITCH_MARGIN < bot->GetExactDist2d(trappedAlly))
-            trappedAlly = unit;
+        Unit* unit = AiOf(bot)->GetUnit(guid);
+        if (unit && unit->IsAlive() && unit->GetEntry() == NPC_HODIR_FLASH_FREEZE_PLAYER &&
+            bot->GetExactDist2d(unit) <= ULDUAR_HODIR_TRAPPED_ALLY_RANGE && BreaksTrappedAlly(bot, unit) &&
+            (!pick || bot->GetExactDist2d(unit) + ULDUAR_HODIR_TRAPPED_ALLY_SWITCH_MARGIN < bot->GetExactDist2d(pick)))
+            pick = unit;
     }
+    return pick;
+}
 
-    Unit* helperBlock = trappedAlly ? nullptr : GetHodirAssignedHelperBlock(botAI, bot);
+Unit* FightTarget(Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    if (!view.hodir || view.tank)
+        return view.hodir;
 
-    std::vector<std::pair<uint32, Unit*>> const priority = {
-        {static_cast<uint32>(NPC_HODIR_FLASH_FREEZE_PLAYER), trappedAlly},
-        {static_cast<uint32>(NPC_HODIR_FLASH_FREEZE_BLOCK), helperBlock},
-        {static_cast<uint32>(NPC_HODIR), hodir}};
+    Unit* ally = TrappedAllyFor(bot);
+    Unit* ice = ally ? ally : HelperBlockFor(bot);
+    return ice ? ice : view.hodir;
+}
+}
 
-    Unit* target = nullptr;
-    for (auto const& candidate : priority)
+bool IsIceBlock(Unit const* unit)
+{
+    return unit &&
+           (unit->GetEntry() == NPC_HODIR_FLASH_FREEZE_BLOCK || unit->GetEntry() == NPC_HODIR_FLASH_FREEZE_PLAYER);
+}
+
+void AssignOpeningBlock(HodirState& state, Player* bot)
+{
+    if (!state.openingBlocks)
     {
-        if (candidate.second)
-        {
-            target = candidate.second;
-            break;
-        }
+        std::list<Creature*> found;
+        ViewOf(bot).hodir->GetCreatureListWithEntryInGrid(found, NPC_HODIR_FLASH_FREEZE_BLOCK,
+                                                          ULDUAR_HODIR_ROOM_SEARCH_RADIUS);
+        state.openingBlocks.emplace();
+        for (Creature* block : found)
+            state.openingBlocks->insert(block->GetGUID());
     }
 
-    if (!target)
-        target = AI_VALUE(Unit*, "dps target");
+    if (OpeningBlockOf(state, bot))
+        return;
 
-    return target;
+    state.openingBreaker.erase(bot->GetGUID());
+
+    std::vector<Creature*> blocks;
+    for (ObjectGuid const& guid : *state.openingBlocks)
+    {
+        Creature* block = ObjectAccessor::GetCreature(*bot, guid);
+        if (block && block->IsAlive() && HELPERS[KindOf(block)].openingSeats)
+            blocks.push_back(block);
+    }
+
+    if (blocks.empty())
+        return;
+
+    std::unordered_map<ObjectGuid, uint32> crowd;
+    for (Player* member : LivingRaiders(bot))
+        if (auto const taken = state.openingBreaker.find(member->GetGUID()); taken != state.openingBreaker.end())
+            ++crowd[taken->second];
+
+    auto const rank = [&](Creature* block)
+    {
+        HelperKind const kind = KindOf(block);
+        uint32 const breakers = crowd[block->GetGUID()];
+        bool const full = breakers >= HELPERS[kind].openingSeats;
+        return std::make_tuple(full, kind, full ? breakers : 0, bot->GetExactDist2d(block));
+    };
+    state.openingBreaker[bot->GetGUID()] = (*std::ranges::min_element(blocks, {}, rank))->GetGUID();
+}
+
+void RankBreakers(HodirState& state, Player* bot)
+{
+    std::optional<HodirBlockWave> const& wave = LateWaveOf(bot);
+    if (!wave)
+        return;
+
+    if (wave->blocks.empty())
+        state.blockRank.clear();
+    else
+        for (Player* breaker : wave->breakers)
+            state.blockRank.try_emplace(breaker->GetGUID(), breaker->GetPosition());
+}
+
+bool PicksTargets(Player* bot) { return ViewOf(bot).engaged && !ViewOf(bot).heal; }
+
+bool AttackFightTarget(RaidTankAction& act, Player* bot)
+{
+    HodirView const& view = ViewOf(bot);
+    Unit* target = FightTarget(bot);
+    if (!target)
+        return false;
+
+    if (target == view.hodir)
+        AiOf(bot)->GetAiObjectContext()->GetValue<bool>("neglect threat")->Set(true);
+
+    bool const swings = view.ranged || bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING);
+    return (CurrentTargetOf(bot) != target || !swings) && act.Attack(target);
+}
+
+bool VetoAoeOnIce(Player* bot, Action* action, RaidSplashCache& splash)
+{
+    RaidSplashCache::Facts const& facts = splash.Of(action);
+    Unit* target = facts.aoeThreat && !facts.heal ? CurrentTargetOf(bot) : nullptr;
+    return IsIceBlock(target) && !IsOpeningBlock(bot, target);
 }
 }

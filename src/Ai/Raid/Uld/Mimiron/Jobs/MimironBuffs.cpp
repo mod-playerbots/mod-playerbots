@@ -5,99 +5,56 @@
  */
 
 #include "MimironBuffs.h"
-
 #include "BossAuraTriggers.h"
-#include "EncounterHelpers.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "UldHardMode.h"
-
-using namespace EncounterHelpers;
+#include <algorithm>
 
 namespace UldMimiron
 {
-Player* GetMimironFrostResistancePaladin(PlayerbotAI* botAI, Player* bot)
+namespace
 {
-    if (!botAI || !bot || !IsMimironHardModeActive(botAI) || !IsMimironPhase3(botAI))
+constexpr uint32 FROST_RESISTANCE_RANKS[] = {
+    SPELL_FROST_RESISTANCE_AURA_RANK_5, SPELL_FROST_RESISTANCE_AURA_RANK_4, SPELL_FROST_RESISTANCE_AURA_RANK_3,
+    SPELL_FROST_RESISTANCE_AURA_RANK_2, SPELL_FROST_RESISTANCE_AURA_RANK_1};
+
+Player* FrostResistancePaladin(Player* bot)
+{
+    if (!ViewOf(bot).firefighter || !ViewOf(bot).Phase3())
         return nullptr;
 
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
+    std::vector<Player*> paladins = LivingRaiders(bot);
+    std::erase_if(paladins, [](Player* member) { return member->getClass() != CLASS_PALADIN; });
+    auto fire = std::ranges::find_if(
+        paladins,
+        [](Player* member) { return AiOf(member) && AiOf(member)->HasStrategy("rfire", BotState::BOT_STATE_COMBAT); });
+    if (fire == paladins.end())
+        fire = paladins.begin();
 
-    Player* fire = nullptr;
-    Player* firstAlive = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member->getClass() != CLASS_PALADIN)
-            continue;
-
-        if (!firstAlive && member->IsAlive())
-            firstAlive = member;
-
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!fire && memberAI && memberAI->HasStrategy("rfire", BotState::BOT_STATE_COMBAT))
-            fire = member;
-    }
-
-    if (!fire)
-        fire = firstAlive;
-
-    static uint32 const ranks[] = {SPELL_FROST_RESISTANCE_AURA_RANK_5, SPELL_FROST_RESISTANCE_AURA_RANK_4,
-                                   SPELL_FROST_RESISTANCE_AURA_RANK_3, SPELL_FROST_RESISTANCE_AURA_RANK_2,
-                                   SPELL_FROST_RESISTANCE_AURA_RANK_1};
-
-    Player* tank = nullptr;
-    Player* dps = nullptr;
-    Player* healer = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member == fire || !member->IsAlive() || member->getClass() != CLASS_PALADIN ||
-            member->GetMapId() != bot->GetMapId() || !GET_PLAYERBOT_AI(member))
-            continue;
-
-        bool knows = false;
-        for (uint32 rank : ranks)
-            if (member->HasActiveSpell(rank))
-            {
-                knows = true;
-                break;
-            }
-
-        if (!knows)
-            continue;
-
-        if (PlayerbotAI::IsTank(member))
+    return Lowest(
+        paladins,
+        [&](Player* member)
         {
-            if (!tank)
-                tank = member;
-        }
-        else if (PlayerbotAI::IsHeal(member))
-        {
-            if (!healer)
-                healer = member;
-        }
-        else if (!dps)
-        {
-            dps = member;
-        }
-    }
-
-    if (tank)
-        return tank;
-
-    return dps ? dps : healer;
+            return member != *fire && AiOf(member) &&
+                   std::ranges::any_of(FROST_RESISTANCE_RANKS,
+                                       [member](uint32 rank) { return member->HasActiveSpell(rank); });
+        },
+        [](Player* member) { return PlayerbotAI::IsTank(member) ? 0 : PlayerbotAI::IsHeal(member) ? 2 : 1; });
+}
 }
 
-bool IsMimironFrostResistanceDue(PlayerbotAI* botAI, Player* bot)
+bool HoldsFrostResistance(Player* bot)
 {
-    if (bot->getClass() != CLASS_PALADIN || botAI->HasAura("frost resistance aura", bot))
-        return false;
+    return bot->getClass() == CLASS_PALADIN && FrostResistancePaladin(bot) == bot;
+}
 
-    return GetMimironFrostResistancePaladin(botAI, bot) == bot;
+bool FrostResistanceDue(Player* bot)
+{
+    return bot->getClass() == CLASS_PALADIN && !AiOf(bot)->HasAura("frost resistance aura", bot) &&
+           HoldsFrostResistance(bot);
+}
+
+bool CastFrostResistance(Player* bot)
+{
+    return AiOf(bot)->DoSpecificAction("frost resistance aura", Event(), true);
 }
 }

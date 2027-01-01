@@ -9,17 +9,13 @@
 
 #include "ThorimCommon.h"
 
-class Player;
-class PlayerbotAI;
-
 namespace UldThorim
 {
 struct ThorimEncounterState;
-
 void UpdateThorimSquads(ThorimEncounterState& state, Player* bot);
-ThorimSquad GetThorimSquad(PlayerbotAI* botAI, Player* bot);
-bool ThorimGauntletSquadOnClock(PlayerbotAI* botAI, Player* bot);
-bool ThorimCorridorFleeHeld(PlayerbotAI* botAI, Player* bot);
+ThorimSquad GetThorimSquad(Player* bot);
+bool ThorimGauntletSquadOnClock(Player* bot);
+bool ThorimCorridorFleeHeld(Player* bot);
 }
 
 #endif

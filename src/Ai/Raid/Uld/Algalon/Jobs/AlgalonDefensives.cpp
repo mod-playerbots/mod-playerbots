@@ -5,27 +5,19 @@
  */
 
 #include "AlgalonDefensives.h"
-
-#include <cstring>
-
-#include "AiObjectContext.h"
 #include "AlgalonBerserk.h"
 #include "AlgalonExplosions.h"
 #include "AlgalonTanks.h"
 #include "Creature.h"
-#include "Group.h"
 #include "PaladinHelper.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "RaidHumanTankCall.h"
 #include "RaidTankDefensive.h"
-#include "SharedDefines.h"
-#include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
 #include "UldTankCall.h"
+#include <cstring>
 
 using namespace EncounterHelpers;
 
@@ -39,9 +31,19 @@ bool TankCutRunning(Player* holder)
            holder->HasAura(SPELL_ALGALON_HAND_OF_SACRIFICE) || holder->HasAura(SPELL_ALGALON_GUARDIAN_SPIRIT);
 }
 
+bool HolderTakesHits(AlgalonEncounterState const& state, Player* holder, uint32 now)
+{
+    return !state.bigBangCasting && (!BossStillAfterBigBang(state, now) || state.lastSoaker == holder->GetGUID());
+}
+
+bool KeptForBigBang(AlgalonEncounterState const& state, Player* bot, Player* holder)
+{
+    return state.disperser.IsEmpty() && AlgalonLoneHolder(bot) != holder;
+}
+
 char const* TankCutReason(AlgalonEncounterState const& state, Player* holder, Player* partner, uint32 now)
 {
-    bool const swapping = partner && CanStayOut(partner) && SwapDue(state, holder, partner, now);
+    bool const swapping = CanStayOut(partner) && SwapDue(state, holder, partner, now);
     if (RaidHitWindow(state, now) && !swapping && holder->GetHealthPct() < ULDUAR_ALGALON_TANK_WINDOW_PCT)
         return "window";
 
@@ -59,154 +61,127 @@ uint32 SacrificeSpell(Player* paladin, Player* holder)
 }
 }
 
-void CallHumanTankCut(Group* group, PlayerbotAI* botAI, Creature* boss, AlgalonEncounterState const& state,
-                      uint32 now)
+void CallHumanTankCut(Player* bot, Creature* boss, AlgalonEncounterState const& state, uint32 now)
 {
+    Group* group = bot->GetGroup();
     Player* holder = BossHolder(boss);
-    if (state.bigBangCasting || !holder || IsBot(holder) || !state.swapPair.count(holder->GetGUID()) ||
-        !CanStayOut(holder) || TankCutRunning(holder))
-        return;
-
-    if (state.lastBigBangEndMs && getMSTimeDiff(state.lastBigBangEndMs, now) < ULDUAR_ALGALON_BIG_BANG_STILL_MS &&
-        state.lastSoaker != holder->GetGUID())
+    if (!holder || IsBot(holder) || !HolderTakesHits(state, holder, now) ||
+        !state.swapPair.count(holder->GetGUID()) || !CanStayOut(holder) || TankCutRunning(holder))
         return;
 
     char const* why = TankCutReason(state, holder, PairPartner(group, state, holder), now);
     uint32 const spellId = why ? ReadyTankDefensiveSpell(holder, true, 0, 0) : 0;
-    if (!spellId)
-        return;
-
-    bool const reserved = state.disperser.IsEmpty() && AlgalonLoneHolder(botAI) != holder;
-    if (reserved && SpellCooldownMs(holder, spellId) > AlgalonMsToBigBangHit(botAI))
+    if (!spellId ||
+        (KeptForBigBang(state, bot, holder) && SpellCooldownMs(holder, spellId) > AlgalonMsToBigBangHit(bot)))
         return;
 
     if (Player* sender = FindTracker(group))
-        CallHumanTankDefensive(sender, holder, spellId, 0,
-                               std::strcmp(why, "window")
-                                   ? UldTankCallReason("uld_tank_call_low", "you are low")
-                                   : UldTankCallReason("uld_tank_call_raid_hits",
-                                                       "stars or meteors are hitting the raid"));
+        CallHumanTankDefensive(
+            sender, holder, spellId, 0,
+            std::strcmp(why, "window")
+                ? UldTankCallReason("uld_tank_call_low", "you are low")
+                : UldTankCallReason("uld_tank_call_raid_hits", "stars or meteors are hitting the raid"));
 }
 
-AlgalonTankCut GetAlgalonTankCut(PlayerbotAI* botAI)
+AlgalonTankCut GetAlgalonTankCut(Player* bot)
 {
-    AlgalonTankCut const none;
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    AlgalonEncounterState const* state = FindState(bot);
-    Group* group = bot ? bot->GetGroup() : nullptr;
-    if (!state || !group || !state->engaged || IsAlgalonPhased(bot))
-        return none;
-
-    Player* holder = GetAlgalonBossTank(botAI);
-    if (!holder || !IsAlgalonSwapTank(holder) || !CanStayOut(holder) ||
-        (bot != holder && bot->getClass() != CLASS_PALADIN && bot->getClass() != CLASS_PRIEST))
-        return none;
+    AlgalonTankCut cut;
+    AlgalonEncounterState const* state = EngagedState(bot);
+    Group* group = bot->GetGroup();
+    bool const provider = bot->getClass() == CLASS_PALADIN || bot->getClass() == CLASS_PRIEST;
+    bool const asks = state && group && (provider || state->swapPair.count(bot->GetGUID())) && !IsAlgalonPhased(bot);
+    Player* holder = asks ? GetAlgalonBossTank(bot) : nullptr;
+    if (!holder || !IsAlgalonSwapTank(holder) || !CanStayOut(holder) || (bot != holder && !provider))
+        return cut;
 
     uint32 const now = getMSTime();
-    if (state->bigBangCasting ||
-        (state->lastBigBangEndMs && getMSTimeDiff(state->lastBigBangEndMs, now) < ULDUAR_ALGALON_BIG_BANG_STILL_MS &&
-         state->lastSoaker != holder->GetGUID()))
-        return none;
+    if (!HolderTakesHits(*state, holder, now))
+        return cut;
 
     auto const claimed = [now](uint32 claimMs)
     { return claimMs && getMSTimeDiff(claimMs, now) < ULDUAR_ALGALON_TANK_DEFENSIVE_CLAIM_MS; };
 
-    int32 const untilHit = AlgalonMsToBigBangHit(botAI);
-    bool const reserved = state->disperser.IsEmpty() && AlgalonLoneHolder(botAI) != holder;
+    int32 const untilHit = AlgalonMsToBigBangHit(bot);
+    bool const reserved = KeptForBigBang(*state, bot, holder);
     auto const usable = [&](Player* provider, uint32 spellId)
     { return spellId && (!reserved || SpellCooldownMs(provider, spellId) <= untilHit); };
 
-    auto const ready = [&](Player* provider, uint32 spellId, Player* target)
-    { return usable(provider, spellId) && ExternalReaches(provider, spellId, target) ? spellId : 0; };
+    auto const taken = [&](Player* provider, uint32 spellId, char const* why)
+    {
+        bool const ready = usable(provider, spellId) && ExternalReaches(provider, spellId, holder);
+        if (ready && provider == bot)
+            cut = {holder, spellId, why};
+
+        return ready;
+    };
 
     bool const ownReady = IsBot(holder) && !AlgalonKeepsFromForbearance(holder);
     if (holder->GetHealthPct() < ULDUAR_ALGALON_TANK_LAY_ON_HANDS_PCT && !claimed(state->layOnHandsClaimMs))
     {
-        if (ownReady && !TankCutRunning(holder) && !claimed(state->tankCutClaimMs))
-        {
-            if (uint32 const spellId = ready(holder, ExternalSpell(holder, "divine protection"), holder))
-                return holder == bot ? AlgalonTankCut{holder, spellId, "low"} : none;
-        }
+        if (ownReady && !TankCutRunning(holder) && !claimed(state->tankCutClaimMs) &&
+            taken(holder, ExternalSpell(holder, "divine protection"), "low"))
+            return cut;
 
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* paladin = ref->GetSource();
-            if (paladin == holder || !IsBot(paladin) || paladin->getClass() != CLASS_PALADIN)
-                continue;
+        for (Player* paladin : Bots(group))
+            if (paladin != holder && paladin->getClass() == CLASS_PALADIN &&
+                taken(paladin, ExternalSpell(paladin, "lay on hands"), "loh"))
+                return cut;
 
-            if (uint32 const spellId = ready(paladin, ExternalSpell(paladin, "lay on hands"), holder))
-                return paladin == bot ? AlgalonTankCut{holder, spellId, "loh"} : none;
-        }
-
-        if (ownReady)
-        {
-            if (uint32 const spellId = ready(holder, ExternalSpell(holder, "lay on hands"), holder))
-                return holder == bot ? AlgalonTankCut{holder, spellId, "loh"} : none;
-        }
+        if (ownReady && taken(holder, ExternalSpell(holder, "lay on hands"), "loh"))
+            return cut;
     }
 
     if (TankCutRunning(holder) || claimed(state->tankCutClaimMs))
-        return none;
+        return cut;
 
     Player* partner = PairPartner(group, *state, holder);
     char const* why = TankCutReason(*state, holder, partner, now);
     if (!why)
-        return none;
+        return cut;
 
-    auto const turn = [&](Player* provider, uint32 spellId)
-    { return provider == bot ? AlgalonTankCut{holder, spellId, why} : none; };
-
-    AlgalonExplosionCover cover;
-    Player* coverer = !std::strcmp(why, "window") ? ExplosionCoverProvider(botAI, cover) : nullptr;
-
-    if (IsBot(partner) && partner != coverer)
-    {
-        if (uint32 const spellId = ready(partner, SacrificeSpell(partner, holder), holder))
-            return turn(partner, spellId);
-    }
+    Player* coverer = !std::strcmp(why, "window") ? NextExplosionCover(bot).paladin : nullptr;
+    if (IsBot(partner) && partner != coverer && taken(partner, SacrificeSpell(partner, holder), why))
+        return cut;
 
     if (ownReady && holder != coverer)
     {
         if (char const* own = ReadyTankDefensive(holder, true, ULDUAR_ALGALON_PREP_GCD_MS))
         {
-            PlayerbotAI* holderAI = GET_PLAYERBOT_AI(holder);
-            uint32 const ownId = holderAI->GetAiObjectContext()->GetValue<uint32>("spell id", own)->Get();
+            uint32 const ownId = SpellIdOf(holder, own);
             SpellInfo const* info = ownId ? sSpellMgr->GetSpellInfo(ownId) : nullptr;
             if (usable(holder, ownId) && info && CanPay(holder, info))
             {
-                uint32 const spellId = holder == bot ? NextTankDefensive(botAI, bot, true) : 0;
-                return spellId ? AlgalonTankCut{holder, spellId, why} : none;
+                uint32 const spellId = holder == bot ? NextTankDefensive(AiOf(bot), bot, true) : 0;
+                return spellId ? AlgalonTankCut{holder, spellId, why} : cut;
             }
         }
     }
 
     for (bool const healers : {false, true})
-    {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* paladin = ref->GetSource();
-            if (!paladin || paladin->getClass() != CLASS_PALADIN || paladin == partner || paladin == coverer ||
-                !IsBot(paladin) || PlayerbotAI::IsHeal(paladin) != healers)
-                continue;
-
-            if (uint32 const spellId = ready(paladin, SacrificeSpell(paladin, holder), holder))
-                return turn(paladin, spellId);
-        }
-    }
+        for (Player* paladin : Bots(group))
+            if (paladin->getClass() == CLASS_PALADIN && paladin != partner && paladin != coverer &&
+                PlayerbotAI::IsHeal(paladin) == healers && taken(paladin, SacrificeSpell(paladin, holder), why))
+                return cut;
 
     for (char const* spell : {"pain suppression", "guardian spirit"})
-    {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* priest = ref->GetSource();
-            if (!priest || priest->getClass() != CLASS_PRIEST || !IsBot(priest))
-                continue;
+        for (Player* priest : Bots(group))
+            if (priest->getClass() == CLASS_PRIEST && taken(priest, ExternalSpell(priest, spell), why))
+                return cut;
 
-            if (uint32 const spellId = ready(priest, ExternalSpell(priest, spell), holder))
-                return turn(priest, spellId);
-        }
-    }
+    return cut;
+}
 
-    return none;
+bool CastTankCut(Player* bot)
+{
+    AlgalonTankCut const cut = GetAlgalonTankCut(bot);
+    if (!cut.spellId)
+        return false;
+
+    StopCasting(bot);
+    if (!AiOf(bot)->CastSpell(cut.spellId, cut.target))
+        return false;
+
+    ClaimAlgalonTankCut(bot, cut);
+    return true;
 }
 }

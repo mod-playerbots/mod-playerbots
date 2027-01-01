@@ -5,320 +5,342 @@
  */
 
 #include "ThorimArena.h"
-
-#include <algorithm>
-#include <cmath>
-#include <vector>
-
-#include "Group.h"
 #include "Map.h"
-#include "Player.h"
+#include "MotionMaster.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
-#include "Playerbots.h"
+#include "RaidCombatHelpers.h"
+#include "RaidDifficulty.h"
+#include "ThorimBlizzard.h"
 #include "ThorimLightning.h"
 #include "ThorimSquads.h"
 #include "ThorimStands.h"
 #include "ThorimStartPack.h"
 #include "ThorimState.h"
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 namespace UldThorim
 {
-bool ThorimArenaLeashBreached(PlayerbotAI* botAI, Player* bot)
-{
-    if (!bot || !ThorimSplitActive(botAI))
-        return false;
-
-    if (GetThorimSquad(botAI, bot) != ThorimSquad::Arena)
-        return false;
-
-    float const distance = bot->GetExactDist2d(ULDUAR_THORIM_NEAR_ARENA_CENTER.GetPositionX(),
-                                               ULDUAR_THORIM_NEAR_ARENA_CENTER.GetPositionY());
-
-    bool const melee = !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsRanged(bot);
-    float const leash = melee ? ULDUAR_THORIM_ARENA_MELEE_LEASH : ULDUAR_THORIM_ARENA_LEASH_RADIUS;
-
-    return distance > leash || !ThorimInArenaBox(bot);
-}
-
 namespace
 {
+Position const& ARENA = ULDUAR_THORIM_NEAR_ARENA_CENTER;
 
-bool ThorimArenaRingOrder(Player* bot, size_t& slot, size_t& total)
+bool SettleArenaPoint(Player* bot, Position& spot)
 {
-    Group* group = bot->GetGroup();
-    ThorimEncounterState const* state = ThorimStateOf(bot);
-    if (!group || !state)
-        return false;
-
-    std::vector<Player*> ringMembers;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != bot->GetMapId())
-            continue;
-
-        auto const squad = state->squads.find(member->GetGUID());
-        if (squad == state->squads.end() || static_cast<ThorimSquad>(squad->second) != ThorimSquad::Arena)
-            continue;
-
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!memberAI || !PlayerbotAI::IsRanged(member) || PlayerbotAI::IsTank(member))
-            continue;
-
-        ringMembers.push_back(member);
-    }
-
-    if (ringMembers.empty())
-        return false;
-
-    std::sort(ringMembers.begin(), ringMembers.end(), [](Player* left, Player* right)
-    {
-        bool const leftDps = PlayerbotAI::IsRangedDps(left);
-        bool const rightDps = PlayerbotAI::IsRangedDps(right);
-        if (leftDps != rightDps)
-            return leftDps;
-        return left->GetGUID() < right->GetGUID();
-    });
-
-    for (size_t i = 0; i < ringMembers.size(); ++i)
-        if (ringMembers[i] == bot)
-        {
-            slot = i;
-            total = ringMembers.size();
-            return true;
-        }
-
-    return false;
-}
-
-bool ThorimSettleArenaPoint(Player* bot, Position& spot)
-{
-    Position const& centre = ULDUAR_THORIM_NEAR_ARENA_CENTER;
-
     float x = spot.GetPositionX();
     float y = spot.GetPositionY();
-    float z = bot->GetMapWaterOrGroundLevel(x, y, centre.GetPositionZ());
+    float z = bot->GetMapWaterOrGroundLevel(x, y, ARENA.GetPositionZ());
     if (z <= INVALID_HEIGHT)
-        z = centre.GetPositionZ();
+        z = ARENA.GetPositionZ();
 
     bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
                                                    bot->GetPositionZ(), x, y, z, false);
 
     spot = Position(x, y, z);
-    return spot.GetExactDist2d(centre.GetPositionX(), centre.GetPositionY()) <=
-           ULDUAR_THORIM_ARENA_LEASH_RADIUS;
+    return spot.GetExactDist2d(ARENA) <= ULDUAR_THORIM_ARENA_LEASH_RADIUS;
 }
 
-bool GetThorimArenaRingSlot(Player* bot, Position& out)
+std::vector<Player*> const& ArenaRing(Player* bot)
 {
-    size_t slot = 0;
-    size_t total = 0;
-    if (!ThorimArenaRingOrder(bot, slot, total))
-        return false;
+    ThorimEncounterState& state = WriteThorimState(bot);
+    std::vector<Player*>& ring = state.arenaRing;
+    if (state.arenaRingTick == WorldTick())
+        return ring;
 
-    Position const& centre = ULDUAR_THORIM_NEAR_ARENA_CENTER;
-    Position const& gate = ULDUAR_THORIM_NEAR_ENTRANCE_POSITION;
-    float const baseAngle = std::atan2(centre.GetPositionY() - gate.GetPositionY(),
-                                       centre.GetPositionX() - gate.GetPositionX());
+    state.arenaRingTick = WorldTick();
+    ring.clear();
+    for (Player* member : SlotHolders(bot))
+        if (state.squads.count(member->GetGUID()) && SquadOf(state, member) == ThorimSquad::Arena && AiOf(member) &&
+            PlayerbotAI::IsRanged(member) && !PlayerbotAI::IsTank(member))
+            ring.push_back(member);
+
+    std::sort(ring.begin(), ring.end(),
+              [](Player* left, Player* right)
+              {
+                  bool const leftDps = PlayerbotAI::IsRangedDps(left);
+                  return leftDps != PlayerbotAI::IsRangedDps(right) ? leftDps : left->GetGUID() < right->GetGUID();
+              });
+
+    return ring;
+}
+
+Spot ArenaRingSlot(Player* bot)
+{
+    std::vector<Player*> const& ring = ArenaRing(bot);
+    size_t const total = ring.size();
+    size_t const slot = std::find(ring.begin(), ring.end(), bot) - ring.begin();
+    if (slot == total)
+        return std::nullopt;
 
     size_t const inner = std::min<size_t>(ULDUAR_THORIM_ARENA_RING_INNER_SLOTS, total);
+    bool const outside = slot >= inner;
+    float const place = static_cast<float>(outside ? slot - inner : slot);
+    float const places = static_cast<float>(outside ? total - inner : inner);
+    float const angle =
+        BearingTo(ULDUAR_THORIM_NEAR_ENTRANCE_POSITION, ARENA) + 2.0f * static_cast<float>(M_PI) * place / places;
 
-    float radius = ULDUAR_THORIM_ARENA_RING_INNER;
-    float angle = baseAngle + 2.0f * static_cast<float>(M_PI) * static_cast<float>(slot) / static_cast<float>(inner);
-
-    if (slot >= inner)
-    {
-        size_t const outerCount = total - inner;
-        radius = ULDUAR_THORIM_ARENA_RING_OUTER;
-        angle = baseAngle +
-                2.0f * static_cast<float>(M_PI) * static_cast<float>(slot - inner) / static_cast<float>(outerCount);
-    }
-
-    angle = Position::NormalizeOrientation(angle);
-
-    Position spot(centre.GetPositionX() + std::cos(angle) * radius,
-                  centre.GetPositionY() + std::sin(angle) * radius, centre.GetPositionZ());
-
-    out = ThorimSettleArenaPoint(bot, spot) ? spot : centre;
-    return true;
+    Position spot = SpotAt(ARENA, Position::NormalizeOrientation(angle),
+                           outside ? ULDUAR_THORIM_ARENA_RING_OUTER : ULDUAR_THORIM_ARENA_RING_INNER);
+    return SettleArenaPoint(bot, spot) ? spot : ARENA;
 }
 
-bool ThorimPushOutOfOrbField(PlayerbotAI* botAI, Player* bot, Position const& from, Position& out)
+Spot OutOfOrbField(Player* bot, Position const& from)
 {
-    Unit* orb = ThorimChargedThunderOrb(botAI, SPELL_THORIM_CHARGE_ORB);
-    if (!orb)
-        return false;
+    Unit* orb = ThorimChargedOrb(bot);
+    float const gap = orb ? from.GetExactDist2d(orb) : 0.0f;
+    if (!orb || gap > ULDUAR_THORIM_CHARGED_ORB_DANGER)
+        return std::nullopt;
 
-    float const danger = ULDUAR_THORIM_CHARGED_ORB_RADIUS + ULDUAR_THORIM_CHARGED_ORB_MARGIN;
-    float const gap = from.GetExactDist2d(orb->GetPositionX(), orb->GetPositionY());
-    if (gap > danger)
-        return false;
-
-    Position const& centre = ULDUAR_THORIM_NEAR_ARENA_CENTER;
-    float bearing = std::atan2(centre.GetPositionY() - orb->GetPositionY(),
-                               centre.GetPositionX() - orb->GetPositionX());
-    if (gap > 1.0f)
-        bearing = std::atan2(from.GetPositionY() - orb->GetPositionY(),
-                             from.GetPositionX() - orb->GetPositionX());
-
-    Position spot(orb->GetPositionX() + std::cos(bearing) * danger,
-                  orb->GetPositionY() + std::sin(bearing) * danger, centre.GetPositionZ());
-
-    bool safe = ThorimSettleArenaPoint(bot, spot);
-    if (safe && spot.GetExactDist2d(orb->GetPositionX(), orb->GetPositionY()) < ULDUAR_THORIM_CHARGED_ORB_RADIUS)
-        safe = false;
-
-    out = safe ? spot : centre;
-    return true;
+    Position spot =
+        SpotAt(*orb, BearingTo(*orb, gap > 1.0f ? from : ARENA), ULDUAR_THORIM_CHARGED_ORB_DANGER);
+    return SettleArenaPoint(bot, spot) && spot.GetExactDist2d(orb) >= ULDUAR_THORIM_CHARGED_ORB_RADIUS ? spot : ARENA;
 }
 
-}
+constexpr float ORB_FIELD_EDGE = ULDUAR_THORIM_CHARGED_ORB_DANGER - 0.1f;
 
-bool GetThorimArenaAnchor(PlayerbotAI* botAI, Player* bot, Position& out)
+struct OrbFight
 {
-    if (!botAI || !bot)
-        return false;
+    Unit* orb = nullptr;
+    Unit* target = nullptr;
+};
 
-    if (GetThorimSquad(botAI, bot) != ThorimSquad::Arena)
-        return false;
+OrbFight OrbFightOf(Player* bot)
+{
+    ThorimPart const& part = PartOf(bot);
+    if (!IsRaid25Man(bot) || part.tank || part.OnRangedSpot() || !ThorimSplitActive(bot) ||
+        GetThorimSquad(bot) != ThorimSquad::Arena)
+        return {};
 
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsAlive() || !boss->IsHostileTo(bot))
-        return false;
-
-    if (boss->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
-        return false;
-
-    if (!boss->IsInCombat())
-        return false;
-
-    if (PlayerbotAI::IsTank(bot))
-    {
-        out = ULDUAR_THORIM_NEAR_ARENA_CENTER;
-    }
-    else if (PlayerbotAI::IsRanged(bot))
-    {
-        if (!GetThorimArenaRingSlot(bot, out))
-            return false;
-    }
-    else if (botAI->GetState() == BOT_STATE_COMBAT)
-    {
-        return false;
-    }
-    else
-    {
-        out = ULDUAR_THORIM_NEAR_ARENA_CENTER;
-    }
-
-    Position moved;
-    if (ThorimPushOutOfOrbField(botAI, bot, out, moved))
-        out = moved;
-
-    return true;
+    Unit* orb = ThorimChargedOrb(bot);
+    Unit* target = orb ? CurrentTargetOf(bot) : nullptr;
+    return target && target->IsAlive() && ThorimInArenaBox(target) ? OrbFight{orb, target} : OrbFight();
 }
 
-bool ThorimArenaAnchorNeedsMove(PlayerbotAI* /*botAI*/, Player* bot, Position const& spot)
+bool WalkCutsOrbField(Unit* orb, Position const& from, Position const& to)
 {
-    if (!bot)
+    return ThorimSegmentDistance2d(*orb, from, to) < ORB_FIELD_EDGE;
+}
+
+float MeleeWalkEnd(Player* bot, Unit* target)
+{
+    return bot->GetCombatReach() + target->GetCombatReach() + sPlayerbotAIConfig.MeleeDistance;
+}
+
+bool HasArenaAnchor(Player* bot)
+{
+    if (GetThorimSquad(bot) != ThorimSquad::Arena || !ThorimSplitActive(bot))
         return false;
 
+    ThorimPart const& part = PartOf(bot);
+    if (part.tank || !part.ranged)
+        return part.tank || AiOf(bot)->GetState() != BOT_STATE_COMBAT;
+
+    return bot->GetGroup() && ThorimStateOf(bot)->squads.count(bot->GetGUID());
+}
+
+Spot ArenaAnchor(Player* bot)
+{
+    if (!HasArenaAnchor(bot))
+        return std::nullopt;
+
+    Spot const anchor = PartOf(bot).tank || !PartOf(bot).ranged ? Spot(ARENA) : ArenaRingSlot(bot);
+    Spot const moved = anchor ? OutOfOrbField(bot, *anchor) : std::nullopt;
+    return moved ? moved : anchor;
+}
+
+bool AnchorNeedsMove(Player* bot, Position const& spot)
+{
     ThorimEncounterState const* state = ThorimStateOf(bot);
-    float const distance = bot->GetExactDist2d(spot.GetPositionX(), spot.GetPositionY());
-
-    bool const spotIsLeashed =
-        spot.GetExactDist2d(ULDUAR_THORIM_NEAR_ARENA_CENTER.GetPositionX(),
-                            ULDUAR_THORIM_NEAR_ARENA_CENTER.GetPositionY()) <=
-        ULDUAR_THORIM_ARENA_LEASH_RADIUS;
-
-    if (state && state->arenaAnchorArrived.count(bot->GetGUID()))
+    float const distance = bot->GetExactDist2d(spot);
+    bool const leashed = spot.GetExactDist2d(ARENA) <= ULDUAR_THORIM_ARENA_LEASH_RADIUS;
+    bool const arrived = state && state->arenaAnchorArrived.count(bot->GetGUID());
+    float const tolerance = arrived ? ULDUAR_THORIM_RING_REPOSITION_TOLERANCE : ULDUAR_THORIM_RING_ARRIVE_TOLERANCE;
+    if (leashed && distance <= tolerance)
     {
-        if (spotIsLeashed && distance <= ULDUAR_THORIM_RING_REPOSITION_TOLERANCE)
-            return false;
+        if (!arrived)
+            WriteThorimState(bot).arenaAnchorArrived.insert(bot->GetGUID());
 
-        ThorimNoteArenaArrived(bot, false);
-        return true;
+        return false;
     }
 
-    if (!spotIsLeashed || distance > ULDUAR_THORIM_RING_ARRIVE_TOLERANCE)
-        return true;
+    if (arrived)
+        WriteThorimState(bot).arenaAnchorArrived.erase(bot->GetGUID());
 
-    ThorimNoteArenaArrived(bot, true);
-    return false;
+    return true;
+}
 }
 
-bool ThorimArenaAnchorSettled(PlayerbotAI* botAI, Player* bot)
+bool ThorimArenaLeashBreached(Player* bot)
 {
-    if (!bot)
+    if (!ThorimSplitActive(bot) || GetThorimSquad(bot) != ThorimSquad::Arena)
         return false;
 
-    Position anchor;
-    if (!GetThorimArenaAnchor(botAI, bot, anchor))
-        return false;
+    bool const melee = !PartOf(bot).tank && !PartOf(bot).ranged;
+    return bot->GetExactDist2d(ARENA) > (melee ? ULDUAR_THORIM_ARENA_MELEE_LEASH : ULDUAR_THORIM_ARENA_LEASH_RADIUS) ||
+           !ThorimInArenaBox(bot);
+}
 
+bool ThorimArenaAnchorSettled(Player* bot)
+{
     ThorimEncounterState const* state = ThorimStateOf(bot);
-    return state && state->arenaAnchorArrived.count(bot->GetGUID()) > 0;
+    return state && state->arenaAnchorArrived.count(bot->GetGUID()) && HasArenaAnchor(bot);
 }
 
-bool ThorimChargedOrbEscape(PlayerbotAI* botAI, Player* bot, Position& out)
+Spot ThorimArenaWalk(Player* bot)
 {
-    if (!botAI || !bot || GetThorimSquad(botAI, bot) != ThorimSquad::Arena)
-        return false;
-
-    Unit* boss = GetThorim(botAI);
-    if (!boss || !boss->IsAlive() || boss->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
-        return false;
-
-    Position const here(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
-    return ThorimPushOutOfOrbField(botAI, bot, here, out);
+    Spot const anchor = ArenaAnchor(bot);
+    return anchor && !ThorimChargedOrbEscape(bot) && !IsThorimSifBlizzardDue(bot) && AnchorNeedsMove(bot, *anchor)
+               ? anchor
+               : std::nullopt;
 }
 
-bool ThorimFleeClimbsRim(PlayerbotAI* botAI, Player* bot)
+Spot ThorimChargedOrbEscape(Player* bot)
 {
-    if (!bot || !ThorimSplitActive(botAI) || PastThorimPortcullis(bot))
-        return false;
+    if (GetThorimSquad(bot) != ThorimSquad::Arena || !ThorimAloft(GetThorim(bot)))
+        return std::nullopt;
 
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    if (!target)
-        return false;
-
-    float const away = target->GetAngle(bot);
-    float const x = bot->GetPositionX() + std::cos(away) * sPlayerbotAIConfig.FleeDistance;
-    float const y = bot->GetPositionY() + std::sin(away) * sPlayerbotAIConfig.FleeDistance;
-    return ULDUAR_THORIM_NEAR_ARENA_CENTER.GetExactDist2d(x, y) > ULDUAR_THORIM_ARENA_FLOOR_RADIUS;
+    return OutOfOrbField(bot, *bot);
 }
 
-bool ThorimRimDrop(PlayerbotAI* botAI, Player* bot, Position& out)
+bool ThorimOrbReachHeld(Player* bot)
 {
-    if (!botAI || !bot || !bot->IsAlive() || !OnThorimArenaRim(bot) ||
-        (!ThorimSplitActive(botAI) && !ThorimPhase2Active(botAI)) ||
+    OrbFight const fight = OrbFightOf(bot);
+    if (!fight.target)
+        return false;
+
+    float const walk = bot->GetExactDist2d(fight.target) - MeleeWalkEnd(bot, fight.target);
+    return walk > 0.0f && WalkCutsOrbField(fight.orb, *bot, SpotAt(*bot, BearingTo(*bot, *fight.target), walk));
+}
+
+bool ThorimOrbBehindHeld(Player* bot)
+{
+    OrbFight const fight = OrbFightOf(bot);
+    if (!fight.target)
+        return false;
+
+    float const facing = fight.target->GetOrientation();
+    float const side = Position::NormalizeOrientation(BearingTo(*fight.target, *bot) - facing) >
+                               static_cast<float>(M_PI)
+                           ? -1.0f
+                           : 1.0f;
+    return WalkCutsOrbField(fight.orb, *bot,
+                            SpotAt(*fight.target, facing + side * ULDUAR_THORIM_SET_BEHIND_ANGLE,
+                                   GetSetBehindRadius(bot, fight.target)));
+}
+
+Spot ThorimOrbEdgeWalk(Player* bot)
+{
+    OrbFight const fight = OrbFightOf(bot);
+    if (!fight.target || bot->GetExactDist2d(fight.orb) < ORB_FIELD_EDGE || bot->IsWithinMeleeRange(fight.target) ||
+        !ThorimOrbReachHeld(bot))
+        return std::nullopt;
+
+    float const goal = BearingTo(*fight.orb, *fight.target);
+    float const deep = fight.orb->GetExactDist2d(fight.target) - MeleeWalkEnd(bot, fight.target);
+    Position spot = SpotAt(*fight.orb, goal, std::max(ULDUAR_THORIM_ORB_EDGE, deep));
+    if (WalkCutsOrbField(fight.orb, *bot, spot))
+    {
+        float const from = BearingTo(*fight.orb, *bot);
+        float const half = std::remainder(goal - from, 2.0f * static_cast<float>(M_PI)) / 2.0f;
+        spot = SpotAt(*fight.orb, from + half, ULDUAR_THORIM_ORB_EDGE / std::cos(half));
+    }
+
+    return bot->GetExactDist2d(spot) > ULDUAR_THORIM_ORB_EDGE_ARRIVE &&
+                   spot.GetExactDist2d(ARENA) <= ULDUAR_THORIM_ARENA_MELEE_LEASH
+               ? Spot(spot)
+               : std::nullopt;
+}
+
+bool ThorimFleeClimbsRim(Player* bot)
+{
+    Unit* target = ThorimSplitActive(bot) && !PastThorimPortcullis(bot) ? CurrentTargetOf(bot) : nullptr;
+    return target && SpotAt(*bot, target->GetAngle(bot), sPlayerbotAIConfig.FleeDistance).GetExactDist2d(ARENA) >
+                         ULDUAR_THORIM_ARENA_FLOOR_RADIUS;
+}
+
+Spot ThorimRimDrop(Player* bot)
+{
+    if (!bot->IsAlive() || !OnThorimArenaRim(bot) || (!ThorimSplitActive(bot) && !ThorimPhase2Active(bot)) ||
         bot->GetMotionMaster()->GetMotionSlotType(MOTION_SLOT_CONTROLLED) != NULL_MOTION_TYPE ||
-        ThorimPackSeekTarget(botAI, bot))
-        return false;
+        ThorimPackSeekTarget(bot))
+        return std::nullopt;
 
-    Position const& centre = ULDUAR_THORIM_NEAR_ARENA_CENTER;
-    float const bearing = std::atan2(bot->GetPositionY() - centre.GetPositionY(),
-                                     bot->GetPositionX() - centre.GetPositionX());
-    if (!ThorimArenaFloorPoint(bot, centre.GetPositionX() + std::cos(bearing) * ULDUAR_THORIM_ARENA_LEASH_RADIUS,
-                               centre.GetPositionY() + std::sin(bearing) * ULDUAR_THORIM_ARENA_LEASH_RADIUS, out))
-        out = centre;
-
-    return true;
+    Position const edge = SpotAt(ARENA, BearingTo(ARENA, *bot), ULDUAR_THORIM_ARENA_LEASH_RADIUS);
+    Spot const floor = ThorimArenaFloorPoint(bot, edge.GetPositionX(), edge.GetPositionY());
+    return floor ? floor : ARENA;
 }
 
-bool IsThorimArenaWalkDue(PlayerbotAI* botAI, Player* bot)
+bool ThorimFellThroughFloor(Player* bot)
 {
-    Position anchor;
-    if (!GetThorimArenaAnchor(botAI, bot, anchor))
+    return bot->GetDistance(ARENA) <= ULDUAR_THORIM_FLOOR_RANGE &&
+           bot->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_PATHING_ISSUE_DETECT;
+}
+
+bool WalkToArenaAnchor(RaidWalkAction& self, Player* bot)
+{
+    Spot const anchor = ThorimArenaWalk(bot);
+    if (!anchor)
         return false;
 
-    Position spot;
-    if (ThorimChargedOrbEscape(botAI, bot, spot))
+    StripThorimFollow(bot);
+    uint32& leashWalkMs = Mine(bot).leashWalkMs;
+    if (leashWalkMs && leashWalkMs == self.Booked().msTime)
+        self.Booked().clear();
+
+    leashWalkMs = 0;
+    return GoTo(self, *anchor);
+}
+
+bool ReturnToArena(RaidWalkAction& self, Player* bot)
+{
+    if (!ThorimArenaLeashBreached(bot))
         return false;
 
-    if (IsThorimSifBlizzardDue(botAI, bot))
+    StripThorimFollow(bot);
+    bool const walks = GoTo(self, ArenaAnchor(bot).value_or(ARENA));
+    if (walks && IsRaid25Man(bot))
+        Mine(bot).leashWalkMs = self.Booked().msTime;
+
+    return walks;
+}
+
+bool LeaveOrbField(RaidWalkAction& self, Player* bot)
+{
+    Spot const escape = ThorimChargedOrbEscape(bot);
+    if (!escape)
         return false;
 
-    return ThorimArenaAnchorNeedsMove(botAI, bot, anchor);
+    ThorimEncounterState& state = WriteThorimState(bot);
+    Position const* noted = Known(state.orbEscapes, bot->GetGUID());
+    if (!noted || noted->GetExactDist2d(*escape) > 1.0f)
+        state.orbEscapes[bot->GetGUID()] = *escape;
+
+    return GoTo(self, *escape);
+}
+
+bool WalkToOrbEdge(RaidWalkAction& self, Player* bot)
+{
+    Spot edge = ThorimOrbEdgeWalk(bot);
+    return edge && SettleArenaPoint(bot, *edge) && GoTo(self, *edge);
+}
+
+bool DropFromRim(RaidWalkAction& self, Player* bot)
+{
+    Spot const floor = ThorimRimDrop(bot);
+    return floor && self.JumpTo(bot->GetMapId(), floor->GetPositionX(), floor->GetPositionY(), floor->GetPositionZ(),
+                                MovementPriority::MOVEMENT_COMBAT);
+}
+
+bool ReturnToLeader(Player* bot)
+{
+    Player* leader = ThorimFellThroughFloor(bot) ? GetRaidLeaderOnInstance(AiOf(bot)) : nullptr;
+    if (!leader || leader == bot)
+        return false;
+
+    bot->NearTeleportTo(leader->GetPositionX(), leader->GetPositionY(), leader->GetPositionZ(),
+                        leader->GetOrientation());
+    return true;
 }
 }

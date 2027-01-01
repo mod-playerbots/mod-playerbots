@@ -5,33 +5,20 @@
  */
 
 #include "YoggSaronTankSaves.h"
-
-#include <algorithm>
-#include <iterator>
-#include <limits>
-#include <string>
-#include <tuple>
-#include <unordered_set>
-
-#include "AiObjectContext.h"
-#include "Creature.h"
-#include "Group.h"
 #include "ObjectAccessor.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "SharedDefines.h"
-#include "Spell.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
-#include "Timer.h"
 #include "UldHardMode.h"
+#include "YoggSaronAreaTaunt.h"
 #include "YoggSaronBeacon.h"
-#include "YoggSaronCommon.h"
 #include "YoggSaronSaveTurn.h"
 #include "YoggSaronState.h"
 #include "YoggSaronTanks.h"
+#include <algorithm>
+#include <limits>
+#include <tuple>
 
 namespace UldYoggSaron
 {
@@ -40,6 +27,7 @@ namespace
 using YoggSaronSaveTurn::Cover;
 using YoggSaronSaveTurn::Need;
 using YoggSaronSaveTurn::Pile;
+using TankSave = YoggSaronEncounterState::TankSave;
 
 constexpr uint32 SPELL_LAST_STAND_AURA = 12976;
 constexpr uint32 SPELL_DIVINE_PROTECTION = 498;
@@ -53,15 +41,16 @@ struct TankButton
     char const* name;
     uint32 spellId;
     uint32 auraId;
+    bool cutsDamage;
 };
 
 constexpr TankButton TANK_BUTTONS[] = {
-    {CLASS_DRUID, "survival instincts", 61336, 61336},
-    {CLASS_DRUID, "frenzied regeneration", 22842, 22842},
-    {CLASS_WARRIOR, "shield wall", 871, 871},
-    {CLASS_WARRIOR, "last stand", 12975, SPELL_LAST_STAND_AURA},
-    {CLASS_PALADIN, "divine protection", SPELL_DIVINE_PROTECTION, SPELL_DIVINE_PROTECTION},
-    {CLASS_DEATH_KNIGHT, "icebound fortitude", 48792, 48792},
+    {CLASS_DRUID, "survival instincts", 61336, 61336, false},
+    {CLASS_DRUID, "frenzied regeneration", 22842, 22842, false},
+    {CLASS_WARRIOR, "shield wall", 871, 871, true},
+    {CLASS_WARRIOR, "last stand", 12975, SPELL_LAST_STAND_AURA, false},
+    {CLASS_PALADIN, "divine protection", SPELL_DIVINE_PROTECTION, SPELL_DIVINE_PROTECTION, true},
+    {CLASS_DEATH_KNIGHT, "icebound fortitude", 48792, 48792, true},
 };
 
 struct RaidSave
@@ -77,67 +66,49 @@ constexpr RaidSave RAID_SAVES[] = {
     {CLASS_PALADIN, "hand of sacrifice", 6940},
 };
 
-constexpr char const* RAID_SAVE_NODES[] = {"pain suppression", "pain suppression on party",
-                                           "guardian spirit on party"};
+constexpr std::string_view RAID_SAVE_NODES[] = {"pain suppression", "pain suppression on party",
+                                                "guardian spirit on party"};
 
-struct TankRow
+struct SaveCall
 {
     Player* tank = nullptr;
-    Need need = Need::None;
-    uint32 weight = 0;
+    RaidSave const* save = nullptr;
 };
 
-bool OnPlatform(Player* player)
-{
-    return player->IsAlive() && player->GetPositionZ() >= ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT;
-}
+bool OnPlatform(Player* player) { return player->IsAlive() && OnPlatformLevel(player); }
 
-bool UnderSaveLine(PlayerbotAI* botAI)
+bool UnderSaveLine(Player* bot)
 {
-    Creature* yogg = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
-    return yogg && yogg->IsAlive() && yogg->GetHealthPct() < ULDUAR_YOGG_SARON_SAVE_LINE_PCT;
-}
-
-bool CanPaySave(Player* caster, SpellInfo const* info)
-{
-    if (info->PowerType >= MAX_POWERS || info->PowerType == POWER_RUNE)
-        return true;
-
-    return info->CalcPowerCost(caster, info->GetSchoolMask()) <=
-           static_cast<int32>(caster->GetPower(Powers(info->PowerType)));
+    Creature* yogg = LivingYogg(bot);
+    return yogg && yogg->GetHealthPct() < ULDUAR_YOGG_SARON_SAVE_LINE_PCT;
 }
 
 bool ButtonReady(Player* tank, TankButton const& row)
 {
     if (row.playerClass != tank->getClass() || !tank->HasSpell(row.spellId) ||
-        tank->GetSpellHistory()->HasCooldown(row.spellId))
-        return false;
-
-    if (row.spellId == SPELL_DIVINE_PROTECTION &&
-        (tank->HasAura(SPELL_FORBEARANCE) || tank->HasAura(SPELL_AVENGING_WRATH_MARKER)))
+        tank->GetSpellHistory()->HasCooldown(row.spellId) ||
+        (row.spellId == SPELL_DIVINE_PROTECTION &&
+         (tank->HasAura(SPELL_FORBEARANCE) || tank->HasAura(SPELL_AVENGING_WRATH_MARKER))))
         return false;
 
     SpellInfo const* info = sSpellMgr->GetSpellInfo(row.spellId);
-    return info && info->CheckShapeshift(tank->GetShapeshiftForm()) == SPELL_CAST_OK && CanPaySave(tank, info);
+    return info && info->CheckShapeshift(tank->GetShapeshiftForm()) == SPELL_CAST_OK && PowerCovers(tank, info);
 }
 
 uint32 ReadyButton(Player* tank)
 {
-    for (TankButton const& row : TANK_BUTTONS)
-        if (ButtonReady(tank, row))
-            return row.spellId;
-
-    return 0;
+    auto const ready =
+        std::ranges::find_if(TANK_BUTTONS, [tank](TankButton const& row) { return ButtonReady(tank, row); });
+    return ready != std::end(TANK_BUTTONS) ? ready->spellId : 0;
 }
 
-unsigned LeftMs(Player* tank, uint32 auraId)
+uint32 LeftMs(Player* tank, uint32 auraId)
 {
     Aura const* aura = tank->GetAura(auraId);
     if (!aura)
         return 0;
 
-    return aura->GetDuration() < 0 ? std::numeric_limits<unsigned>::max()
-                                   : static_cast<unsigned>(aura->GetDuration());
+    return aura->GetDuration() < 0 ? std::numeric_limits<uint32>::max() : static_cast<uint32>(aura->GetDuration());
 }
 
 Pile PileOf(Player* tank, bool underLine)
@@ -147,83 +118,80 @@ Pile PileOf(Player* tank, bool underLine)
     pile.healed = YoggSaronPileHealedOn(tank);
     pile.underLine = underLine;
     for (Unit* attacker : tank->getAttackers())
-    {
-        uint32 const entry = attacker->GetEntry();
-        if (attacker->GetVictim() != tank || !attacker->IsAlive() ||
-            (entry != NPC_IMMORTAL_GUARDIAN && entry != NPC_MARKED_IMMORTAL_GUARDIAN) ||
-            !attacker->IsWithinDistInMap(tank, ULDUAR_YOGG_SARON_SAVE_REACH))
-            continue;
-
-        ++pile.guardians;
-        if (attacker->GetHealthPct() >= ULDUAR_YOGG_SARON_SAVE_FULL_PCT)
-            ++pile.full;
-    }
+        if (attacker->GetVictim() == tank && attacker->IsAlive() && IsImmortalGuardian(attacker) &&
+            attacker->IsWithinDistInMap(tank, ULDUAR_YOGG_SARON_SAVE_REACH))
+        {
+            ++pile.guardians;
+            pile.full += attacker->GetHealthPct() >= ULDUAR_YOGG_SARON_SAVE_FULL_PCT;
+        }
 
     return pile;
 }
 
-unsigned RaidSaveMs(Player* member)
+Need NeedOn(Player* tank, bool underLine) { return YoggSaronSaveTurn::NeedOf(PileOf(tank, underLine)); }
+
+uint32 RaidSaveMs(Player* member)
 {
-    unsigned left = 0;
+    uint32 left = 0;
     for (RaidSave const& row : RAID_SAVES)
         left = std::max(left, LeftMs(member, row.auraId));
 
     return left;
 }
 
-Cover CoverOf(Player* tank, uint32 bareSinceMs)
+uint32 OwnButtonMs(Player* tank, bool cutsDamage)
+{
+    uint32 left = 0;
+    for (TankButton const& row : TANK_BUTTONS)
+        if (row.cutsDamage == cutsDamage)
+            left = std::max(left, LeftMs(tank, row.auraId));
+
+    return left;
+}
+
+Cover CoverOf(Player* tank, uint32 bareSinceMs, bool underLine)
 {
     Cover cover;
-    for (TankButton const& row : TANK_BUTTONS)
-        cover.ownMs = std::max(cover.ownMs, LeftMs(tank, row.auraId));
-
-    cover.externalMs = RaidSaveMs(tank);
+    cover.ownMs = OwnButtonMs(tank, true);
+    cover.healthMs = OwnButtonMs(tank, false);
+    cover.healthCovers = !underLine;
+    cover.externalMs = std::max(RaidSaveMs(tank), YoggSaronAreaTauntStarting(tank) ? YoggSaronShoutTurn::RUN_MS : 0);
     cover.ownReady = ReadyButton(tank) != 0;
     cover.bareMs = bareSinceMs ? getMSTimeDiff(bareSinceMs, getMSTime()) : 0;
     return cover;
 }
 
-bool ButtonsHeldOn(PlayerbotAI* botAI, Player* tank)
+bool ButtonsHeldOn(Player* bot, Player* tank)
 {
-    return YoggSaronSavesOwned(botAI) &&
-           YoggSaronSaveTurn::ButtonsHeld(PileOf(tank, UnderSaveLine(botAI)), CoverOf(tank, 0));
-}
+    if (!YoggSaronSavesOwned(bot))
+        return false;
 
-uint32 SaveSpellId(PlayerbotAI* casterAI, RaidSave const& row)
-{
-    return casterAI->GetAiObjectContext()->GetValue<uint32>("spell id", row.name)->Get();
+    bool const underLine = UnderSaveLine(bot);
+    return YoggSaronSaveTurn::ButtonsHeld(PileOf(tank, underLine), CoverOf(tank, 0, underLine));
 }
 
 bool CanGiveSave(Player* member, RaidSave const& row, Player* tank)
 {
-    if (!IsYoggSaronBot(member) || member == tank || member->GetMap() != tank->GetMap() || !OnPlatform(member) ||
-        member->getClass() != row.playerClass || PlayerbotAI::IsTank(member) ||
-        member->HasUnitState(UNIT_STATE_CONTROLLED) || member->IsCharmed() ||
-        member->HasUnitFlag(UNIT_FLAG_SILENCED))
+    if (member->getClass() != row.playerClass || !IsYoggSaronBot(member) || member == tank ||
+        member->GetMap() != tank->GetMap() || !OnPlatform(member) || PlayerbotAI::IsTank(member) ||
+        YoggSaronHelpless(member) || !AiOf(member))
         return false;
 
-    PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-    uint32 const spellId = memberAI ? SaveSpellId(memberAI, row) : 0;
+    uint32 const spellId = SpellIdOf(member, row.name);
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
     if (!info || !member->HasSpell(spellId) || member->GetSpellHistory()->HasCooldown(spellId) ||
-        !CanPaySave(member, info))
+        !PowerCovers(member, info))
         return false;
 
     if (row.playerClass == CLASS_PALADIN &&
         (member->GetHealthPct() < ULDUAR_YOGG_SARON_SAVE_SACRIFICE_PCT || tank->HasAura(SPELL_DIVINE_SACRIFICE) ||
-         YoggSaronBeaconStageSpot(member) || YoggSaronPaladinSacrificeHeld(memberAI)))
+         YoggSaronBeaconStageSpot(member) || YoggSaronPaladinSacrificeHeld(member)))
         return false;
 
     return member->IsWithinCombatRange(tank, info->GetMaxRange(true, member)) && member->IsWithinLOSInMap(tank);
 }
 
-bool MidCast(Player* member)
-{
-    return member->GetCurrentSpell(CURRENT_GENERIC_SPELL) || member->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-}
-
-void ElectSaveCaster(YoggSaronEncounterState& state, YoggSaronEncounterState::TankSave& save, Group* group,
-                     Player* tank, std::unordered_set<ObjectGuid> const& taken)
+void ElectSaveCaster(YoggSaronEncounterState& state, TankSave& save, Player* tank, GuidSet const& taken)
 {
     uint32 const now = getMSTime();
     if (save.caster && getMSTimeDiff(save.electedMs, now) >= ULDUAR_YOGG_SARON_SAVE_PASS_AFTER_MS)
@@ -232,48 +200,45 @@ void ElectSaveCaster(YoggSaronEncounterState& state, YoggSaronEncounterState::Ta
         save.caster.Clear();
     }
 
-    auto const passed = [&state, now](ObjectGuid guid)
+    auto const passed = [&](ObjectGuid guid)
     {
-        auto const it = state.savesPassed.find(guid);
-        return it != state.savesPassed.end() && getMSTimeDiff(it->second, now) < ULDUAR_YOGG_SARON_SAVE_PASSED_MS;
+        auto const pass = state.savesPassed.find(guid);
+        return pass != state.savesPassed.end() && getMSTimeDiff(pass->second, now) < ULDUAR_YOGG_SARON_SAVE_PASSED_MS;
     };
 
-    Player* pick = nullptr;
-    uint8 pickSave = 0;
-    auto pickRank = std::make_tuple(true, true, size_t(0), ObjectGuid::Empty);
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    using Rank = std::tuple<bool, bool, uint8, ObjectGuid>;
+    std::optional<Rank> best;
+    for (Player* member : Raiders(tank))
     {
-        Player* member = ref->GetSource();
-        if (!member || taken.count(member->GetGUID()) || passed(member->GetGUID()))
+        ObjectGuid const guid = member->GetGUID();
+        if (taken.count(guid) || passed(guid))
             continue;
 
-        for (size_t index = 0; index < std::size(RAID_SAVES); ++index)
+        for (uint8 index = 0; index < std::size(RAID_SAVES); ++index)
         {
-            if (member->getClass() != RAID_SAVES[index].playerClass || !CanGiveSave(member, RAID_SAVES[index], tank))
+            if (!CanGiveSave(member, RAID_SAVES[index], tank))
                 continue;
 
-            bool const kept = save.caster == member->GetGUID() && save.external == index;
-            auto const rank = std::make_tuple(!kept, MidCast(member), index, member->GetGUID());
-            if (!pick || rank < pickRank)
-            {
-                pick = member;
-                pickSave = static_cast<uint8>(index);
-                pickRank = rank;
-            }
+            bool const midCast =
+                member->GetCurrentSpell(CURRENT_GENERIC_SPELL) || member->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+            Rank const rank{save.caster != guid || save.external != index, midCast, index, guid};
+            if (!best || rank < *best)
+                best = rank;
         }
     }
 
-    if (!pick)
+    if (!best)
     {
         save.caster.Clear();
         return;
     }
 
-    if (save.caster == pick->GetGUID() && save.external == pickSave)
+    auto const& [changed, midCast, index, guid] = *best;
+    if (!changed)
         return;
 
-    save.caster = pick->GetGUID();
-    save.external = pickSave;
+    save.caster = guid;
+    save.external = index;
     save.electedMs = now;
 }
 
@@ -282,53 +247,100 @@ int32 ManaCost(Player* caster, uint32 spellId)
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
     return info && info->PowerType == POWER_MANA ? info->CalcPowerCost(caster, info->GetSchoolMask()) : 0;
 }
+
+std::vector<uint32> DueButtons(Player* bot)
+{
+    std::vector<uint32> ready;
+    if (!PlayerbotAI::IsTank(bot) || !OnPlatform(bot) || bot->getAttackers().empty() || !YoggSaronSavesOwned(bot))
+        return ready;
+
+    bool const underLine = UnderSaveLine(bot);
+    Need const need = NeedOn(bot, underLine);
+    if (need == Need::None || !YoggSaronSaveTurn::OwnDue(need, CoverOf(bot, 0, underLine)))
+        return ready;
+
+    for (TankButton const& row : TANK_BUTTONS)
+        if (ButtonReady(bot, row) && AiOf(bot)->CanCastSpell(row.spellId, bot))
+            ready.push_back(row.spellId);
+
+    return ready;
 }
 
-void YoggSaronTickTankSaves(YoggSaronEncounterState& state, PlayerbotAI* botAI)
+SaveCall CalledSave(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
+    YoggSaronEncounterState const* state = bot->IsAlive() ? YoggSaronStateOf(bot) : nullptr;
+    if (!state || state->tankSaves.empty() || !YoggSaronSavesOwned(bot))
+        return {};
+
+    auto const call = std::ranges::find_if(
+        state->tankSaves, [bot](auto const& entry) { return entry.second.caster == bot->GetGUID(); });
+    if (call == state->tankSaves.end())
+        return {};
+
+    Player* tank = ObjectAccessor::GetPlayer(*bot, call->first);
+    if (!tank || tank->GetMap() != bot->GetMap() || !OnPlatform(tank))
+        return {};
+
+    TankSave const& save = call->second;
+    RaidSave const& row = RAID_SAVES[save.external];
+    bool const underLine = UnderSaveLine(bot);
+    Need const need = NeedOn(tank, underLine);
+    if (!YoggSaronSaveTurn::ExternalDue(need, CoverOf(tank, save.bareSinceMs, underLine), tank->GetHealthPct()) ||
+        !AiOf(bot)->CanCastSpell(SpellIdOf(bot, row.name), tank))
+        return {};
+
+    return {tank, &row};
+}
+}
+
+uint32 YoggSaronTankCutMs(Player* tank) { return std::max(RaidSaveMs(tank), OwnButtonMs(tank, true)); }
+
+void YoggSaronTickTankSaves(YoggSaronEncounterState& state, Player* bot)
+{
     uint32 const now = getMSTime();
-    if (!group || !OnPlatform(bot) ||
+    if (!bot->GetGroup() || !OnPlatform(bot) ||
         (state.saveScanMs && getMSTimeDiff(state.saveScanMs, now) < ULDUAR_YOGG_SARON_SAVE_SCAN_MS))
         return;
 
     state.saveScanMs = now;
-    if (!YoggSaronSavesOwned(botAI))
+    if (!YoggSaronSavesOwned(bot))
     {
         state.tankSaves.clear();
         state.savesPassed.clear();
         return;
     }
 
-    bool const underLine = UnderSaveLine(botAI);
+    struct TankRow
+    {
+        Player* tank;
+        Need need;
+        uint32 weight;
+    };
+
+    bool const underLine = UnderSaveLine(bot);
     std::vector<TankRow> rows;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member && member->GetMap() == bot->GetMap() && OnPlatform(member) && PlayerbotAI::IsTank(member))
-            rows.push_back({member, YoggSaronSaveTurn::NeedOf(PileOf(member, underLine)), YoggSaronPileWeight(member)});
-    }
+    for (Player* tank : LivingTanks(bot))
+        if (OnPlatformLevel(tank))
+            rows.push_back({tank, NeedOn(tank, underLine), YoggSaronPileWeight(tank)});
 
-    for (auto it = state.tankSaves.begin(); it != state.tankSaves.end();)
-    {
-        bool const kept = std::any_of(rows.begin(), rows.end(),
-                                      [&it](TankRow const& row) { return row.tank->GetGUID() == it->first; });
-        it = kept ? std::next(it) : state.tankSaves.erase(it);
-    }
+    std::erase_if(state.tankSaves,
+                  [&rows](auto const& entry)
+                  {
+                      return std::ranges::none_of(rows, [&entry](TankRow const& row)
+                                                  { return row.tank->GetGUID() == entry.first; });
+                  });
+    std::ranges::sort(rows, {},
+                      [](TankRow const& row)
+                      {
+                          return std::make_tuple(row.need != Need::Low, -static_cast<int64>(row.weight),
+                                                 row.tank->GetGUID().GetRawValue());
+                      });
 
-    std::sort(rows.begin(), rows.end(),
-              [](TankRow const& left, TankRow const& right)
-              {
-                  return std::make_tuple(left.need != Need::Low, right.weight, left.tank->GetGUID()) <
-                         std::make_tuple(right.need != Need::Low, left.weight, right.tank->GetGUID());
-              });
-
-    std::unordered_set<ObjectGuid> taken;
+    GuidSet taken;
     for (TankRow const& row : rows)
     {
-        YoggSaronEncounterState::TankSave& save = state.tankSaves[row.tank->GetGUID()];
-        Cover cover = CoverOf(row.tank, save.bareSinceMs);
+        TankSave& save = state.tankSaves[row.tank->GetGUID()];
+        Cover const cover = CoverOf(row.tank, save.bareSinceMs, underLine);
         if (row.need == Need::None || YoggSaronSaveTurn::RunningMs(cover))
             save.bareSinceMs = 0;
         else if (!save.bareSinceMs)
@@ -336,7 +348,7 @@ void YoggSaronTickTankSaves(YoggSaronEncounterState& state, PlayerbotAI* botAI)
 
         bool const externalDue = YoggSaronSaveTurn::ExternalDue(row.need, cover, row.tank->GetHealthPct());
         if (externalDue)
-            ElectSaveCaster(state, save, group, row.tank, taken);
+            ElectSaveCaster(state, save, row.tank, taken);
         else
             save.caster.Clear();
 
@@ -345,33 +357,25 @@ void YoggSaronTickTankSaves(YoggSaronEncounterState& state, PlayerbotAI* botAI)
     }
 }
 
-bool YoggSaronSavesOwned(PlayerbotAI* botAI)
-{
-    return YoggSaronInPhase3(botAI) && !YoggThorimKeeperActive(botAI);
-}
-
+bool YoggSaronSavesOwned(Player* bot) { return YoggSaronInPhase3(bot) && !YoggThorimKeeperActive(AiOf(bot)); }
 bool YoggSaronDraggerSaveOpen(Player* member) { return YoggSaronPullsMark(member) && !RaidSaveMs(member); }
+bool YoggSaronTankButtonsHeld(Player* bot) { return ButtonsHeldOn(bot, bot); }
 
-bool YoggSaronTankButtonsHeld(PlayerbotAI* botAI) { return ButtonsHeldOn(botAI, botAI->GetBot()); }
-
-bool YoggSaronHoldsTankButton(PlayerbotAI* botAI, Player* tank, uint32 spellId)
+bool YoggSaronHoldsTankButton(Player* bot, Player* tank, uint32 spellId)
 {
     return PlayerbotAI::IsTank(tank) &&
-           std::any_of(std::begin(TANK_BUTTONS), std::end(TANK_BUTTONS),
-                       [spellId](TankButton const& row) { return row.spellId == spellId; }) &&
-           ButtonsHeldOn(botAI, tank);
+           std::ranges::any_of(TANK_BUTTONS, [spellId](TankButton const& row) { return row.spellId == spellId; }) &&
+           ButtonsHeldOn(bot, tank);
 }
 
-bool YoggSaronSaveManaShort(PlayerbotAI* botAI)
+bool YoggSaronSaveManaShort(Player* bot)
 {
-    Player* bot = botAI->GetBot();
     return (bot->getClass() == CLASS_PRIEST || bot->getClass() == CLASS_PALADIN) && !PlayerbotAI::IsTank(bot) &&
-           bot->GetPowerPct(POWER_MANA) <= ULDUAR_YOGG_SARON_SAVE_MANA_CHECK_PCT && YoggSaronSavesOwned(botAI);
+           bot->GetPowerPct(POWER_MANA) <= ULDUAR_YOGG_SARON_SAVE_MANA_CHECK_PCT && YoggSaronSavesOwned(bot);
 }
 
-bool YoggSaronOverdrawsSave(PlayerbotAI* botAI, uint32 spellId)
+bool YoggSaronOverdrawsSave(Player* bot, uint32 spellId)
 {
-    Player* bot = botAI->GetBot();
     int32 const cost = ManaCost(bot, spellId);
     if (cost <= 0)
         return false;
@@ -379,7 +383,7 @@ bool YoggSaronOverdrawsSave(PlayerbotAI* botAI, uint32 spellId)
     int32 held = 0;
     for (RaidSave const& row : RAID_SAVES)
     {
-        uint32 const saveId = row.playerClass == bot->getClass() ? SaveSpellId(botAI, row) : 0;
+        uint32 const saveId = row.playerClass == bot->getClass() ? SpellIdOf(bot, row.name) : 0;
         if (saveId && saveId != spellId && bot->HasSpell(saveId) && !bot->GetSpellHistory()->HasCooldown(saveId))
             held = std::max(held, ManaCost(bot, saveId));
     }
@@ -396,80 +400,32 @@ std::vector<std::string> YoggSaronTankButtonNames()
     return names;
 }
 
-bool YoggSaronRaidSaveNode(std::string const& name)
+bool YoggSaronRaidSaveNode(std::string const& name) { return std::ranges::count(RAID_SAVE_NODES, name) != 0; }
+
+uint32 YoggSaronHumanSaveButton(Player* bot, Player* human)
 {
-    return std::find(std::begin(RAID_SAVE_NODES), std::end(RAID_SAVE_NODES), name) != std::end(RAID_SAVE_NODES);
-}
-
-std::vector<uint32> YoggSaronTankSaveButtons(PlayerbotAI* botAI)
-{
-    std::vector<uint32> ready;
-    Player* bot = botAI->GetBot();
-    if (!PlayerbotAI::IsTank(bot) || !OnPlatform(bot) || bot->getAttackers().empty() || !YoggSaronSavesOwned(botAI))
-        return ready;
-
-    Need const need = YoggSaronSaveTurn::NeedOf(PileOf(bot, UnderSaveLine(botAI)));
-    if (need == Need::None || !YoggSaronSaveTurn::OwnDue(need, CoverOf(bot, 0)))
-        return ready;
-
-    for (TankButton const& row : TANK_BUTTONS)
-        if (ButtonReady(bot, row) && botAI->CanCastSpell(row.spellId, bot))
-            ready.push_back(row.spellId);
-
-    return ready;
-}
-
-bool CastYoggSaronTankSave(PlayerbotAI* botAI, std::vector<uint32> const& spellIds)
-{
-    Player* bot = botAI->GetBot();
-    for (uint32 const spellId : spellIds)
-        if (botAI->CastSpell(spellId, bot))
-            return true;
-
-    return false;
-}
-
-Player* YoggSaronRaidSaveTarget(PlayerbotAI* botAI, char const*& spell)
-{
-    spell = nullptr;
-    Player* bot = botAI->GetBot();
-    YoggSaronEncounterState const* state = bot->IsAlive() ? YoggSaronStateOf(bot) : nullptr;
-    if (!state || state->tankSaves.empty() || !YoggSaronSavesOwned(botAI))
-        return nullptr;
-
-    for (auto const& [guid, save] : state->tankSaves)
-    {
-        if (save.caster != bot->GetGUID())
-            continue;
-
-        Player* tank = ObjectAccessor::GetPlayer(*bot, guid);
-        if (!tank || tank->GetMap() != bot->GetMap() || !OnPlatform(tank))
-            return nullptr;
-
-        RaidSave const& row = RAID_SAVES[save.external];
-        Need const need = YoggSaronSaveTurn::NeedOf(PileOf(tank, UnderSaveLine(botAI)));
-        if (!YoggSaronSaveTurn::ExternalDue(need, CoverOf(tank, save.bareSinceMs), tank->GetHealthPct()) ||
-            !botAI->CanCastSpell(SaveSpellId(botAI, row), tank))
-            return nullptr;
-
-        spell = row.name;
-        return tank;
-    }
-
-    return nullptr;
-}
-
-bool CastYoggSaronRaidSave(PlayerbotAI* botAI, Player* tank, char const* spell)
-{
-    return botAI->CastSpell(spell, tank);
-}
-
-uint32 YoggSaronHumanSaveButton(PlayerbotAI* botAI, Player* human)
-{
-    if (!PlayerbotAI::IsTank(human) || !YoggSaronSavesOwned(botAI))
+    if (!PlayerbotAI::IsTank(human) || !YoggSaronSavesOwned(bot))
         return 0;
 
-    Need const need = YoggSaronSaveTurn::NeedOf(PileOf(human, UnderSaveLine(botAI)));
-    return need == Need::Line && YoggSaronSaveTurn::OwnDue(need, CoverOf(human, 0)) ? ReadyButton(human) : 0;
+    bool const underLine = UnderSaveLine(bot);
+    bool const due = NeedOn(human, underLine) == Need::Line &&
+                     YoggSaronSaveTurn::OwnDue(Need::Line, CoverOf(human, 0, underLine));
+    return due ? ReadyButton(human) : 0;
+}
+
+bool TankSaveDue(Player* bot) { return !DueButtons(bot).empty(); }
+
+bool PressTankSave(Player* bot)
+{
+    return std::ranges::any_of(DueButtons(bot),
+                               [bot](uint32 spellId) { return AiOf(bot)->CastSpell(spellId, bot); });
+}
+
+bool RaidSaveDue(Player* bot) { return CalledSave(bot).tank != nullptr; }
+
+bool CastRaidSave(Player* bot)
+{
+    SaveCall const call = CalledSave(bot);
+    return call.tank && AiOf(bot)->CastSpell(call.save->name, call.tank);
 }
 }

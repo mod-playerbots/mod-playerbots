@@ -7,22 +7,28 @@
 #ifndef PLAYERBOTS_ULDRAZORSCALEHAZARDS_H
 #define PLAYERBOTS_ULDRAZORSCALEHAZARDS_H
 
-class Player;
-class PlayerbotAI;
+#include "RazorscaleCommon.h"
 
 namespace UldRazorscale
 {
-bool IsRazorscaleDevouringFlameUp(PlayerbotAI* botAI);
+bool NearFlame(Player* bot, Point spot);
+bool FlameOnTheWay(Player* bot, Point to);
+Creature* FlameToLeave(Player* bot);
+bool LeaveFlame(RazorscaleMove& act, Player* bot);
 
-bool IsRazorscaleSentinelUp(PlayerbotAI* botAI);
+bool FlameNearby(Player* bot);
+bool FlameBeforeTarget(Player* bot);
+bool FlameBeforePatient(Player* bot);
+bool RoundFlamesDue(Player* bot);
+bool GoRoundFlames(RazorscaleMove& act, Player* bot);
 
-bool IsRazorscaleSentinelWhirling(PlayerbotAI* botAI);
+bool SentinelTooClose(Player* bot);
+bool LeaveSentinels(RazorscaleMove& act, Player* bot);
+Unit* WhirlwindToLeave(Player* bot);
+bool LeaveWhirlwind(RazorscaleMove& act, Player* bot);
 
-bool IsRazorscaleInFlameBreath(PlayerbotAI* botAI, Player* bot);
-
-bool IsRazorscaleSentinelTooClose(PlayerbotAI* botAI, Player* bot);
-
-bool IsRazorscaleWhirlwindTooClose(PlayerbotAI* botAI, Player* bot);
+bool InFlameBreath(Player* bot);
+bool LeaveFlameBreath(RazorscaleMove& act, Player* bot);
 }
 
 #endif

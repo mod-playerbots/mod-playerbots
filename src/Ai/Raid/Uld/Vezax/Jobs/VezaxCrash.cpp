@@ -5,373 +5,247 @@
  */
 
 #include "VezaxCrash.h"
-
 #include "EncounterHelpers.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "SpellAuras.h"
 #include "Timer.h"
-#include "Unit.h"
 #include "VezaxCamp.h"
 #include "VezaxMark.h"
 #include "VezaxState.h"
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
-
-using namespace EncounterHelpers;
+#include <vector>
 
 namespace UldVezax
 {
 namespace
 {
-bool TryGetVezaxStrafeInAnimusReach(Player* bot, Position const& strafed, Position const& impact, Position& spot)
+float BlastExitWalk(Position const& from, Position const& to, Position const& impact)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (!botAI || PlayerbotAI::IsHeal(bot) || bot->HasAura(SPELL_MARK_OF_THE_FACELESS))
-        return false;
-
-    Unit* animus = VezaxAnimusTargetOf(botAI);
-    Position pulled = strafed;
-    if (!animus || !PullVezaxSpotIntoAnimusReach(botAI, animus, pulled) || !VezaxPlaceOnFloor(bot, pulled) ||
-        pulled.GetExactDist2d(impact.GetPositionX(), impact.GetPositionY()) < ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE)
-        return false;
-
-    spot = pulled;
-    return true;
-}
-
-float VezaxDistanceToWalk(Position const& point, Position const& from, Position const& to)
-{
-    float const dx = to.GetPositionX() - from.GetPositionX();
-    float const dy = to.GetPositionY() - from.GetPositionY();
-    float const lengthSq = dx * dx + dy * dy;
-
-    float along = 0.0f;
-    if (lengthSq > 0.0f)
-        along = std::clamp(((point.GetPositionX() - from.GetPositionX()) * dx +
-                            (point.GetPositionY() - from.GetPositionY()) * dy) /
-                               lengthSq,
-                           0.0f, 1.0f);
-
-    return point.GetExactDist2d(from.GetPositionX() + dx * along, from.GetPositionY() + dy * along);
-}
-
-float VezaxBlastExitWalk(Position const& from, Position const& to, Position const& impact)
-{
-    float const dx = to.GetPositionX() - from.GetPositionX();
-    float const dy = to.GetPositionY() - from.GetPositionY();
-    float const length = std::hypot(dx, dy);
+    constexpr float NEVER = std::numeric_limits<float>::max();
     float const radius = ULDUAR_VEZAX_SHADOW_CRASH_IMPACT_RADIUS;
+    float const length = from.GetExactDist2d(to);
     if (length <= 0.0f)
-        return from.GetExactDist2d(impact.GetPositionX(), impact.GetPositionY()) < radius
-                   ? std::numeric_limits<float>::max()
-                   : 0.0f;
+        return from.GetExactDist2d(impact) < radius ? NEVER : 0.0f;
 
     float const fx = from.GetPositionX() - impact.GetPositionX();
     float const fy = from.GetPositionY() - impact.GetPositionY();
-    float const along = (fx * dx + fy * dy) / length;
+    float const along =
+        (fx * (to.GetPositionX() - from.GetPositionX()) + fy * (to.GetPositionY() - from.GetPositionY())) / length;
     float const discriminant = along * along - (fx * fx + fy * fy - radius * radius);
     if (discriminant <= 0.0f)
         return 0.0f;
 
-    float const root = std::sqrt(discriminant);
-    float const enter = -along - root;
-    float const leave = -along + root;
+    float const enter = -along - std::sqrt(discriminant);
+    float const leave = -along + std::sqrt(discriminant);
     if (leave <= 0.0f || enter >= length)
         return 0.0f;
 
-    return leave > length ? std::numeric_limits<float>::max() : leave;
+    return leave > length ? NEVER : leave;
 }
 
-bool VezaxDodgeClearsInTime(Player* bot, Position const& impact, Position const& spot)
+bool ClearsInTime(Player* bot, Position const& impact, Position const& spot)
 {
-    VezaxEncounterState const* state = VezaxStateOf(GET_PLAYERBOT_AI(bot));
-    if (!state || !state->crashWindowMs)
+    VezaxState const& state = StateOf(bot);
+    if (!state.crashWindowMs)
         return true;
 
-    uint32 const flightMs = state->crashWindowMs - ULDUAR_VEZAX_SHADOW_CRASH_LAND_SLACK_MS;
-    uint32 const elapsedMs = getMSTimeDiff(state->crashCastMs, getMSTime());
+    uint32 const flightMs = state.crashWindowMs - ULDUAR_VEZAX_SHADOW_CRASH_LAND_SLACK_MS;
+    uint32 const elapsedMs = getMSTimeDiff(state.crashCastMs, getMSTime());
     float const leftSeconds = elapsedMs < flightMs ? static_cast<float>(flightMs - elapsedMs) / 1000.0f : 0.0f;
-
-    return VezaxBlastExitWalk(bot->GetPosition(), spot, impact) <= bot->GetSpeed(MOVE_RUN) * leftSeconds;
+    return BlastExitWalk(bot->GetPosition(), spot, impact) <= bot->GetSpeed(MOVE_RUN) * leftSeconds;
 }
 
-bool TryGetVezaxMarkedDodgeSpot(Player* bot, VezaxEncounterState const& state, Position const& impact, Position& spot)
+std::optional<Position> MarkDodge(Player* bot, Position const& impact)
 {
-    if (state.crashMarked != bot->GetGUID() || !bot->HasAura(SPELL_MARK_OF_THE_FACELESS))
-        return false;
+    if (StateOf(bot).crashMarked != bot->GetGUID() || !bot->HasAura(SPELL_MARK_OF_THE_FACELESS))
+        return std::nullopt;
 
-    Position markSpot;
-    if (!TryGetVezaxMarkSpot(bot, markSpot) ||
-        markSpot.GetExactDist2d(impact.GetPositionX(), impact.GetPositionY()) <
-            ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE ||
-        !VezaxDodgeClearsInTime(bot, impact, markSpot))
-        return false;
-
-    spot = markSpot;
-    return true;
+    std::optional<Position> const spot = MarkSpot(bot);
+    bool const clear = spot && spot->GetExactDist2d(impact) >= ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE &&
+                       ClearsInTime(bot, impact, *spot);
+    return clear ? spot : std::nullopt;
 }
 
-bool VezaxStrafesAwayFromMark(Player* bot, VezaxEncounterState const& state, uint8 slotIndex)
+bool StrafesAwayFromMark(Player* bot, uint8 slot)
 {
+    VezaxState const& state = StateOf(bot);
     if (state.crashMarked.IsEmpty() || state.crashMarked == bot->GetGUID())
         return false;
 
     auto const marked = state.slotAssignments.find(state.crashMarked);
-    return marked != state.slotAssignments.end() &&
-           VezaxSlotIsRightGroup(marked->second) == VezaxSlotIsRightGroup(slotIndex);
-}
+    return marked != state.slotAssignments.end() && InRightBlock(marked->second) == InRightBlock(slot);
 }
 
-void GatherVezaxHazards(Player* bot, std::vector<VezaxHazard>& hazards, float searchRadius)
+bool PullStrafeIntoAnimusReach(Player* bot, Position const& impact, Position& strafed)
 {
-    hazards.clear();
-    if (!bot)
-        return;
+    if (ViewOf(bot).heal || bot->HasAura(SPELL_MARK_OF_THE_FACELESS))
+        return false;
 
-    for (Position const& position :
-         GetDynamicObjectPositions(bot, searchRadius, SPELL_VEZAX_SHADOW_CRASH_FIELD))
+    Unit* animus = AnimusTarget(bot);
+    return animus && PullIntoAnimusReach(bot, animus, strafed) && PutOnFloor(bot, strafed) &&
+           strafed.GetExactDist2d(impact) >= ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE;
+}
+
+std::optional<Position> DodgeSpot(Player* bot, Position const& impact)
+{
+    std::optional<Position> late;
+    if (std::optional<uint8> const slot = SlotOf(bot))
     {
-        VezaxHazard hazard;
-        hazard.position = position;
-        hazards.push_back(hazard);
+        if (std::optional<Position> const mark = MarkDodge(bot, impact))
+            return mark;
+
+        auto const inTime = [&](Position const& spot)
+        {
+            if (ClearsInTime(bot, impact, spot))
+                return true;
+
+            if (!late)
+                late = spot;
+
+            return false;
+        };
+
+        bool const away = StrafesAwayFromMark(bot, *slot);
+        Position spot = SlotSpot(ViewOf(bot).vezax, *slot);
+        PullSlotIntoAnimusReach(bot, spot);
+        Position strafed =
+            StrafeFrom(spot, InRightBlock(*slot) != away ? ULDUAR_VEZAX_CAMP_STRAFE : -ULDUAR_VEZAX_CAMP_STRAFE);
+
+        Position pulled = strafed;
+        if (PullStrafeIntoAnimusReach(bot, impact, pulled) && inTime(pulled))
+            return pulled;
+
+        float const clearance =
+            away ? ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE : ULDUAR_VEZAX_SHADOW_CRASH_IMPACT_RADIUS;
+        if (PutOnFloor(bot, strafed) && strafed.GetExactDist2d(impact) >= clearance && inTime(strafed))
+            return strafed;
     }
+
+    std::optional<Position> const searched = SpotClearOf(bot, impact, ULDUAR_VEZAX_SHADOW_CRASH_DODGE_CLEARANCE,
+                                                         ULDUAR_VEZAX_SHADOW_CRASH_DODGE_SEARCH_RADIUS);
+    return searched ? searched : late;
 }
 
-bool TryGetVezaxNearestHazard(Player* bot, std::vector<VezaxHazard> const& hazards,
-                              VezaxHazard& hazard)
+std::vector<Position> FieldsNear(Player* bot)
 {
-    if (!bot)
-        return false;
-
-    bool found = false;
-    float bestDistance = std::numeric_limits<float>::max();
-
-    for (VezaxHazard const& candidate : hazards)
-    {
-        float const distance =
-            bot->GetExactDist2d(candidate.position.GetPositionX(), candidate.position.GetPositionY());
-        if (found && distance >= bestDistance)
-            continue;
-
-        hazard = candidate;
-        bestDistance = distance;
-        found = true;
-    }
-
-    return found;
+    return EncounterHelpers::GetDynamicObjectPositions(bot, ULDUAR_VEZAX_HAZARD_LOCAL_SEARCH_RADIUS,
+                                                       SPELL_VEZAX_SHADOW_CRASH_FIELD);
 }
 
-bool VezaxCanSoakShadowCrashField(Player* bot)
+std::optional<Position> StandNearSlot(Player* bot, Position const& field, Position const& slot)
 {
-    if (!bot || !PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsMainTank(bot))
-        return false;
+    if (field.GetExactDist2d(slot) <= ULDUAR_VEZAX_SHADOW_CRASH_SOAK_RADIUS)
+        return slot;
 
-    return bot->GetMaxPower(POWER_MANA) > 0;
+    Position const edge = SpotAt(field, field.GetAngle(&slot), ULDUAR_VEZAX_SHADOW_CRASH_SOAK_RADIUS);
+    Unit* animus = ViewOf(bot).heal ? nullptr : AnimusTarget(bot);
+    Position pulled = edge;
+    return animus && PullIntoAnimusReach(bot, animus, pulled) ? std::nullopt : std::optional(edge);
+}
 }
 
-bool TryGetVezaxShadowCrashImpact(PlayerbotAI* botAI, Position& impact)
+std::optional<Position> CrashImpact(Player* bot)
 {
-    if (!GetVezax(botAI))
-        return false;
-
-    VezaxEncounterState const* state = VezaxStateOf(botAI);
-    if (!state || !state->crashWindowMs ||
-        getMSTimeDiff(state->crashCastMs, getMSTime()) >= state->crashWindowMs)
-        return false;
-
-    impact = state->crashImpact;
-    return true;
+    VezaxState const& state = StateOf(bot);
+    bool const flying = state.crashWindowMs && getMSTimeDiff(state.crashCastMs, getMSTime()) < state.crashWindowMs;
+    return flying ? std::optional(state.crashImpact) : std::nullopt;
 }
 
-bool VezaxWalkMeetsShadowCrash(PlayerbotAI* botAI, Position const& destination)
+bool CrashOnWalkTo(Player* bot, Position const& destination)
 {
-    Position impact;
-    if (!TryGetVezaxShadowCrashImpact(botAI, impact))
+    std::optional<Position> const impact = CrashImpact(bot);
+    if (!impact)
         return false;
 
-    if (destination.GetExactDist2d(impact.GetPositionX(), impact.GetPositionY()) <=
-        ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE)
-        return true;
-
-    Player* bot = botAI->GetBot();
-    float const nearest = VezaxDistanceToWalk(impact, bot->GetPosition(), destination);
-    return nearest <= ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE &&
-           nearest < bot->GetExactDist2d(impact.GetPositionX(), impact.GetPositionY());
+    return destination.GetExactDist2d(*impact) <= ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE ||
+           WalkNears(bot, destination, *impact, ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE);
 }
 
-bool VezaxReachSpellMeetsShadowCrash(PlayerbotAI* botAI)
+bool ReachSpellMeetsCrash(Player* bot)
 {
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    Unit* target = CurrentTargetOf(bot);
     if (!target || !target->IsAlive())
         return false;
 
-    Player* bot = botAI->GetBot();
-    float const reach = botAI->GetRange("spell") + bot->GetCombatReach() + target->GetCombatReach();
+    float const reach = AiOf(bot)->GetRange("spell") + bot->GetCombatReach() + target->GetCombatReach();
     float const apart = bot->GetExactDist2d(target);
-    if (apart <= reach)
-        return false;
-
-    float const share = (apart - reach) / apart;
-    Position const stop(bot->GetPositionX() + (target->GetPositionX() - bot->GetPositionX()) * share,
-                        bot->GetPositionY() + (target->GetPositionY() - bot->GetPositionY()) * share,
-                        bot->GetPositionZ());
-    return VezaxWalkMeetsShadowCrash(botAI, stop);
+    return apart > reach && CrashOnWalkTo(bot, SpotAt(bot->GetPosition(), bot->GetAngle(target), apart - reach));
 }
 
-bool VezaxMarkWalkMeetsShadowCrash(PlayerbotAI* botAI)
+bool MarkWalkMeetsCrash(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (!bot->HasAura(SPELL_MARK_OF_THE_FACELESS))
+    if (!CrashImpact(bot))
         return false;
 
-    Position impact;
-    Unit* vezax = GetVezax(botAI);
-    if (!vezax || !vezax->IsInCombat() || vezax->GetVictim() == bot || !TryGetVezaxShadowCrashImpact(botAI, impact))
-        return false;
-
-    Position spot;
-    return TryGetVezaxMarkSpot(bot, spot) && VezaxWalkMeetsShadowCrash(botAI, spot);
-}
-
-bool VezaxEscapeUnderway(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!bot->isMoving())
-        return false;
-
-    Unit* vezax = GetVezax(botAI);
-    if (!vezax || !vezax->IsInCombat())
-        return false;
-
-    if (bot->HasAura(SPELL_MARK_OF_THE_FACELESS) && vezax->GetVictim() != bot)
-        return true;
-
-    if (!PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsMainTank(bot) && GetVezaxMarkedAlly(bot))
-        return true;
-
-    Position impact;
-    return VezaxDodgesShadowCrash(bot) && TryGetVezaxShadowCrashImpact(botAI, impact) &&
-           bot->GetExactDist2d(impact.GetPositionX(), impact.GetPositionY()) <=
-               ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE;
+    std::optional<Position> const spot = OwnMarkSpot(bot);
+    return spot && CrashOnWalkTo(bot, *spot);
 }
 
 bool VezaxDodgesShadowCrash(Player* bot) { return bot && !PlayerbotAI::IsMainTank(bot); }
 
-bool TryGetVezaxDodgeSpot(Player* bot, Position const& impact, Position& spot)
+bool CrashDodgeDue(Player* bot)
 {
-    if (!bot)
+    if (ViewOf(bot).mainTank || !InFormation(bot))
         return false;
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    Unit* vezax = botAI ? GetVezax(botAI) : nullptr;
-    VezaxEncounterState const* state = VezaxStateOf(botAI);
-
-    uint8 slotIndex = 0;
-    Position slot;
-    Position late;
-    bool hasLate = false;
-    if (vezax && state && TryGetVezaxDodgeSlot(bot, slotIndex) && TryGetVezaxSlotPosition(bot, slotIndex, slot))
-    {
-        if (TryGetVezaxMarkedDodgeSpot(bot, *state, impact, spot))
-            return true;
-
-        bool const away = VezaxStrafesAwayFromMark(bot, *state, slotIndex);
-        float const clearance =
-            away ? ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE : ULDUAR_VEZAX_SHADOW_CRASH_IMPACT_RADIUS;
-
-        PullVezaxSlotIntoAnimusReach(bot, vezax, slot);
-
-        float const strafe = VezaxSlotIsRightGroup(slotIndex) != away ? ULDUAR_VEZAX_CAMP_STRAFE
-                                                                       : -ULDUAR_VEZAX_CAMP_STRAFE;
-        Position strafed = VezaxCampPosition(slot, 0.0f, strafe);
-
-        Position pulled;
-        if (TryGetVezaxStrafeInAnimusReach(bot, strafed, impact, pulled))
-        {
-            if (VezaxDodgeClearsInTime(bot, impact, pulled))
-            {
-                spot = pulled;
-                return true;
-            }
-
-            late = pulled;
-            hasLate = true;
-        }
-
-        if (VezaxPlaceOnFloor(bot, strafed) &&
-            strafed.GetExactDist2d(impact.GetPositionX(), impact.GetPositionY()) >= clearance)
-        {
-            if (VezaxDodgeClearsInTime(bot, impact, strafed))
-            {
-                spot = strafed;
-                return true;
-            }
-
-            if (!hasLate)
-            {
-                late = strafed;
-                hasLate = true;
-            }
-        }
-    }
-
-    std::vector<HazardCircle> const avoid = {{impact, ULDUAR_VEZAX_SHADOW_CRASH_DODGE_CLEARANCE}};
-    Position const candidate = FindNearestPositionClearOfHazards(
-        bot, avoid, ULDUAR_VEZAX_SHADOW_CRASH_DODGE_SEARCH_RADIUS, 2.0f, static_cast<float>(M_PI) / 8.0f,
-        nullptr, VezaxFloorFilter(bot));
-
-    if (candidate == Position())
-    {
-        if (!hasLate)
-            return false;
-
-        spot = late;
-        return true;
-    }
-
-    spot = candidate;
-    return true;
+    std::optional<Position> const impact = CrashImpact(bot);
+    return impact && bot->GetExactDist2d(*impact) <= ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE;
 }
 
-bool IsVezaxShadowCrashDodgeDue(PlayerbotAI* botAI, Player* bot)
+bool DodgeCrash(RaidWalkAction& walker, Player* bot)
 {
-    if (!VezaxDodgesShadowCrash(bot))
+    std::optional<Position> const impact = CrashImpact(bot);
+    std::optional<Position> const spot = impact ? DodgeSpot(bot, *impact) : std::nullopt;
+    if (!spot || bot->GetExactDist2d(*impact) > ULDUAR_VEZAX_SHADOW_CRASH_IMPACT_RADIUS)
         return false;
 
-    if (!VezaxFormationActive(botAI))
-        return false;
-
-    Position impact;
-    if (!TryGetVezaxShadowCrashImpact(botAI, impact))
-        return false;
-
-    return bot->GetExactDist2d(impact.GetPositionX(), impact.GetPositionY()) <=
-           ULDUAR_VEZAX_SHADOW_CRASH_WALK_CLEARANCE;
+    walker.ReleaseStalledWalk(ULDUAR_VEZAX_WALK_STALL_MS);
+    ReleaseOtherWalk(walker, *spot);
+    return GoTo(walker, bot, *spot);
 }
 
-bool IsVezaxShadowCrashSoakDue(PlayerbotAI* botAI, Player* bot)
+Position StandInField(Player* bot, Position const& slot)
 {
-    if (!VezaxCanSoakShadowCrashField(bot))
+    if (!bot->HasAura(SPELL_VEZAX_SHADOW_CRASH_FIELD))
+        return slot;
+
+    std::optional<Position> best;
+    for (Position const& field : FieldsNear(bot))
+    {
+        bool const inside = bot->GetExactDist2d(field) <= ULDUAR_VEZAX_HAZARD_RADIUS + bot->GetCombatReach();
+        std::optional<Position> const stand = inside ? StandNearSlot(bot, field, slot) : std::nullopt;
+        if (stand && (!best || stand->GetExactDist2d(slot) < best->GetExactDist2d(slot)))
+            best = stand;
+    }
+    return best.value_or(slot);
+}
+
+std::optional<Position> FieldToSoak(Player* bot)
+{
+    VezaxView const& view = ViewOf(bot);
+    if (!view.engaged || !view.ranged || view.mainTank || !bot->GetMaxPower(POWER_MANA) ||
+        bot->HasAura(SPELL_VEZAX_SHADOW_CRASH_FIELD))
+        return std::nullopt;
+
+    auto const apart = [bot](Position const& field) { return bot->GetExactDist2d(field); };
+    std::vector<Position> const fields = FieldsNear(bot);
+    auto const field = std::ranges::min_element(fields, {}, apart);
+    return field != fields.end() && apart(*field) <= ULDUAR_VEZAX_SHADOW_CRASH_SOAK_MAX_TRAVEL
+               ? std::optional(*field)
+               : std::nullopt;
+}
+
+bool SoakField(RaidWalkAction& walker, Player* bot)
+{
+    std::optional<Position> const field = FieldToSoak(bot);
+    if (!field || bot->GetExactDist2d(*field) <= ULDUAR_VEZAX_SHADOW_CRASH_SOAK_RADIUS)
         return false;
 
-    if (bot->HasAura(SPELL_VEZAX_SHADOW_CRASH_FIELD))
-        return false;
+    std::optional<Position> const slot = CampSlot(bot);
+    std::optional<Position> stand = slot ? StandNearSlot(bot, *field, *slot) : field;
+    if (stand && CheckFloor(bot, bot->GetPosition(), *stand) != Floor::On)
+        stand = field;
 
-    if (!VezaxEncounterActive(botAI))
-        return false;
-
-    std::vector<VezaxHazard> hazards;
-    GatherVezaxHazards(bot, hazards, ULDUAR_VEZAX_HAZARD_LOCAL_SEARCH_RADIUS);
-
-    VezaxHazard field;
-    if (!TryGetVezaxNearestHazard(bot, hazards, field))
-        return false;
-
-    return bot->GetExactDist2d(field.position.GetPositionX(), field.position.GetPositionY()) <=
-           ULDUAR_VEZAX_SHADOW_CRASH_SOAK_MAX_TRAVEL;
+    return stand && !CrashOnWalkTo(bot, *stand) && GoTo(walker, bot, *stand);
 }
 }

@@ -7,28 +7,24 @@
 #ifndef PLAYERBOTS_ULDMIMIRONHANDOVER_H
 #define PLAYERBOTS_ULDMIMIRONHANDOVER_H
 
-#include "MimironCommon.h"
-
-class Group;
+#include "MimironState.h"
 
 namespace UldMimiron
 {
-struct MimironHandoverState;
+void UpdateSeedClock(MimironHandoverState& state, Player* bot);
+void UpdateHandover(MimironHandoverState& state, Player* bot);
+void ResetHandover(MimironHandoverState& state);
 
-MimironHandoverStep GetMimironHandoverStep(PlayerbotAI* botAI, Player* bot);
+MimironHandoverStep HandoverStepOf(Player* bot);
+std::optional<MimironSlot> HoldSlot(Player* bot);
+std::optional<MimironSlot> PocketSlot(Player* bot);
 
-MimironHandoverStep CachedMimironHandoverStep(Player* bot);
+bool OpeningPocketHeld(Player* bot);
+bool OpeningPocketDue(Player* bot);
+bool WalkToOpeningPocket(RaidWalkAction& walk, Player* bot);
 
-void UpdateMimironHandover(MimironHandoverState& state, PlayerbotAI* botAI, Player* bot);
-void ResetMimironHandover(MimironHandoverState& state);
-void UpdateMimironSeedClock(MimironHandoverState& state, PlayerbotAI* botAI, Player* bot);
-
-bool GetMimironHoldSlot(Player* bot, Group* group, Position& out, uint32& index, uint32& count);
-
-bool GetMimironPocketSlot(Player* bot, Group* group, Position& out, uint32& index, uint32& count);
-
-bool GetMimironOpeningPocketSlot(PlayerbotAI* botAI, Player* bot, Position& out);
-bool IsMimironOpeningPocketDue(PlayerbotAI* botAI, Player* bot);
+bool HandoverDrinkHeld(Player* bot);
+bool HandoverFollowHeld(Player* bot);
 }
 
 #endif

@@ -11,9 +11,10 @@
 
 namespace UldKologarn
 {
-Unit* GetKologarnDpsTarget(PlayerbotAI* botAI, Player* bot);
+Unit* DpsPick(Player* bot);
 
-bool IsKologarnDpsTargetDue(PlayerbotAI* botAI, Player* bot);
+Unit* NearestRubble(Player* bot);
+bool FrostTrapDue(Player* bot);
 }
 
 #endif

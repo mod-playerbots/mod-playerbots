@@ -7,74 +7,45 @@
 #ifndef PLAYERBOTS_YOGGSARONTANKS_H
 #define PLAYERBOTS_YOGGSARONTANKS_H
 
-#include <optional>
+#include "YoggSaronWalk.h"
 #include <vector>
-
-#include "ObjectGuid.h"
-#include "YoggSaronCommon.h"
-#include "YoggSaronState.h"
-
-class Creature;
-class GameObject;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
 
 namespace UldYoggSaron
 {
+struct YoggSaronEncounterState;
+
+std::vector<Player*> LivingTanks(Player* bot);
 bool IsYoggSaronHoldableGuardian(Unit* unit);
 bool YoggSaronTankLeavesDraggedMark(Player* bot, Unit* target);
-
 bool YoggSaronHoldableGuardianWithin(Player* bot, float radius);
-
-GuidVector GetYoggSaronGuardiansInSight(PlayerbotAI* botAI);
-
-bool YoggSaronGuardianLoose(PlayerbotAI* botAI);
-bool YoggSaronGuardianLoose(PlayerbotAI* botAI, GuidVector const& guardians);
-bool YoggSaronTauntFadesShort(Player* bot, Unit* guardian);
-
+bool YoggSaronGuardianLoose(Player* bot);
 bool YoggSaronGuardianThreatAllows(Player* bot, Unit* guardian, bool holding);
-
-float YoggSaronTankThreatLead(Player* tank, Unit* guardian);
 
 uint32 YoggSaronGuardiansOn(Player* tank);
 uint32 YoggSaronPileWeight(Player* tank);
-
 uint32 YoggSaronPileHealedOn(Player* tank);
-
 Position const& YoggSaronPileSpot(Player* tank);
-bool YoggSaronPileHolds(Player* bot, Unit* guardian);
-bool YoggSaronTankTauntReady(Player* tank, Unit* guardian);
-Player* YoggSaronLighterPile(Player* bot, Unit* guardian);
+std::vector<float> YoggSaronPileBearings(Player* bot);
 
 bool YoggSaronTankSwapLive(Player* bot, YoggSaronEncounterState const& state);
 void ReleaseYoggSaronTankSwap(YoggSaronEncounterState& state, Player* bot);
-Player* YoggSaronTankSwapHolder(PlayerbotAI* botAI);
+bool YoggSaronTankShedding(Player* bot);
+bool YoggSaronTankWrathHeld(Player* bot);
+bool YoggSaronTankRebirthOver(Player* bot);
+bool CastYoggSaronTaunt(Player* bot, Unit* guardian);
 
-bool YoggSaronTankShedding(PlayerbotAI* botAI);
-
-bool YoggSaronTankLowHold(Player* bot);
-
-bool YoggSaronTankWrathHeld(PlayerbotAI* botAI);
-
-Player* YoggSaronTankLayOnHandsTarget(PlayerbotAI* botAI);
-
-Player* YoggSaronVigilanceTarget(PlayerbotAI* botAI);
-
-Player* YoggSaronTankRebirthCorpse(PlayerbotAI* botAI);
-bool YoggSaronTankRebirthOver(PlayerbotAI* botAI);
-
-struct YoggSaronPileTurnPlan
-{
-    float heading = 0.0f;
-    int before = 0;
-    int after = 0;
-};
-
-std::vector<float> YoggSaronPileBearings(Player* bot);
-std::optional<YoggSaronPileTurnPlan> YoggSaronPileTurn(PlayerbotAI* botAI);
-Unit* YoggSaronPileTarget(Player* bot, std::vector<Unit*> const& candidates, Unit* current);
+bool GuardianControlDue(Player* bot);
+bool ControlGuardians(YoggSaronFighter& hands, Player* bot);
+bool TankStrategiesOff(Player* bot);
+bool SetTankStrategies(Player* bot);
+bool PileTurnDue(Player* bot);
+bool FacePile(Player* bot);
+bool VigilanceDue(Player* bot);
+bool CastVigilance(Player* bot);
+bool TankLayOnHandsDue(Player* bot);
+bool CastTankLayOnHands(Player* bot);
+bool TankRebirthDue(Player* bot);
+bool CastTankRebirth(Player* bot);
 }
 
 #endif

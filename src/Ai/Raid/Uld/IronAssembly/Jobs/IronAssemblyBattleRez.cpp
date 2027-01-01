@@ -5,287 +5,208 @@
  */
 
 #include "IronAssemblyBattleRez.h"
-
-#include "Group.h"
 #include "IronAssemblyState.h"
+#include "IronAssemblyTanks.h"
+#include "LastMovementValue.h"
 #include "ObjectAccessor.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
-#include "UldHardMode.h"
-
 #include <algorithm>
-#include <string>
-#include <vector>
 
 namespace UldIronAssembly
 {
 namespace
 {
-bool IronAssemblyMeltdownDueNear(Player* bot, Position const& spot, uint32 withinMs, float radius)
+constexpr uint32 REBIRTH_RANKS[] = {48477, 26994, 20748, 20747, 20742, 20739, 20484};
+
+struct RezStep
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
+    bool due = false;
+    std::optional<Position> walkTo;
+};
 
-    uint32 const instanceId = bot->GetInstanceId();
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member == bot || !IronAssemblyMemberCounts(member, instanceId))
-            continue;
-
-        uint32 const left = IronAssemblyOverwhelmingPowerLeftMs(member);
-        if (left && left <= withinMs && member->GetExactDist2d(spot.GetPositionX(), spot.GetPositionY()) < radius)
-            return true;
-    }
-
-    return false;
-}
-
-constexpr uint32 IRON_ASSEMBLY_REBIRTH_RANKS[] = {48477, 26994, 20748, 20747, 20742, 20739, 20484};
-
-uint32 IronAssemblyRebirthReady(Player* druid)
+uint32 RebirthReady(Player* druid)
 {
     if (druid->getClass() != CLASS_DRUID)
         return 0;
 
-    for (uint32 rank : IRON_ASSEMBLY_REBIRTH_RANKS)
-    {
-        if (!druid->HasSpell(rank))
-            continue;
-
-        SpellInfo const* info = sSpellMgr->GetSpellInfo(rank);
-        if (!info || druid->GetSpellHistory()->HasCooldown(rank) ||
-            static_cast<int32>(druid->GetPower(POWER_MANA)) < info->CalcPowerCost(druid, info->GetSchoolMask()))
-            return 0;
-
-        return rank;
-    }
-
-    return 0;
+    auto const rank = std::ranges::find_if(REBIRTH_RANKS, [druid](uint32 spellId) { return druid->HasSpell(spellId); });
+    SpellInfo const* info = rank != std::end(REBIRTH_RANKS) ? sSpellMgr->GetSpellInfo(*rank) : nullptr;
+    return info && !druid->GetSpellHistory()->HasCooldown(*rank) &&
+                   static_cast<int32>(druid->GetPower(POWER_MANA)) >=
+                       info->CalcPowerCost(druid, info->GetSchoolMask())
+               ? *rank
+               : 0;
 }
 
-bool IronAssemblyBeingRaised(Group* group, Player* body)
+bool BeingRaised(Player* bot, Player* body)
 {
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member == body || !member->IsAlive())
-            continue;
-
-        Spell const* spell = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-        if (!spell || spell->m_targets.GetUnitTargetGUID() != body->GetGUID())
-            continue;
-
-        SpellInfo const* info = spell->GetSpellInfo();
-        if (info->HasEffect(SPELL_EFFECT_RESURRECT) || info->HasEffect(SPELL_EFFECT_RESURRECT_NEW))
-            return true;
-    }
-
-    return false;
+    return std::ranges::any_of(
+        Raid(bot),
+        [body](Player* member)
+        {
+            Spell const* spell = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            return spell && spell->m_targets.GetUnitTargetGUID() == body->GetGUID() &&
+                   (spell->GetSpellInfo()->HasEffect(SPELL_EFFECT_RESURRECT) ||
+                    spell->GetSpellInfo()->HasEffect(SPELL_EFFECT_RESURRECT_NEW));
+        });
 }
 
-enum class IronAssemblyTankLife : uint8
+bool CanRaise(Player* member)
 {
-    Ready,
-    Rising,
-    Body,
-    Out,
-};
-
-IronAssemblyTankLife IronAssemblyTankLifeOf(Group* group, Player* tank, Unit* steelbreaker)
-{
-    if (tank->IsAlive())
-        return IronAssemblySwappedOut(tank, steelbreaker) ? IronAssemblyTankLife::Out : IronAssemblyTankLife::Ready;
-
-    if (tank->getDeathState() != DeathState::Corpse || tank->HasPlayerFlag(PLAYER_FLAGS_GHOST))
-        return IronAssemblyTankLife::Out;
-
-    if (tank->isResurrectRequested() || tank->GetUInt32Value(PLAYER_SELF_RES_SPELL) ||
-        IronAssemblyBeingRaised(group, tank))
-        return IronAssemblyTankLife::Rising;
-
-    return IronAssemblyBotInHall(tank) ? IronAssemblyTankLife::Body : IronAssemblyTankLife::Out;
+    return member && member->IsAlive() && AiOf(member) && !PlayerbotAI::IsTank(member) && InHall(member) &&
+           !PowerLeftMs(member) && RebirthReady(member);
 }
 
-bool IronAssemblyRezDruid(Player* member, uint32 instanceId)
+RezPlan FindRez(Player* bot)
 {
-    return IronAssemblyMemberCounts(member, instanceId) && GET_PLAYERBOT_AI(member) &&
-           !PlayerbotAI::IsTank(member) && IronAssemblyBotInHall(member) &&
-           !IronAssemblyOverwhelmingPowerLeftMs(member) && IronAssemblyRebirthReady(member);
-}
+    CouncilView const& view = ViewOf(bot);
+    if (!bot->GetGroup() || !view.empowered)
+        return {};
 
-uint32 GatherIronAssemblyRezBodies(Group* group, Player* bot, Unit* steelbreaker, std::vector<Player*>& bodies)
-{
-    uint32 const instanceId = bot->GetInstanceId();
+    std::vector<Player*> bodies;
     uint32 ready = 0;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (Player* tank : Here(bot))
     {
-        Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != ULDUAR_MAP_ID || member->GetInstanceId() != instanceId ||
-            !GET_PLAYERBOT_AI(member) || !PlayerbotAI::IsTank(member))
+        if (!AiOf(tank) || !PlayerbotAI::IsTank(tank))
             continue;
 
-        switch (IronAssemblyTankLifeOf(group, member, steelbreaker))
-        {
-            case IronAssemblyTankLife::Ready:
-            case IronAssemblyTankLife::Rising:
-                ++ready;
-                break;
-            case IronAssemblyTankLife::Body:
-                bodies.push_back(member);
-                break;
-            default:
-                break;
-        }
-    }
-
-    return ready;
-}
-
-bool IronAssemblyRezLatched(Player* druid, Player* tank, std::vector<Player*> const& bodies, uint32 instanceId)
-{
-    return druid && IronAssemblyRezDruid(druid, instanceId) &&
-           std::find(bodies.begin(), bodies.end(), tank) != bodies.end();
-}
-
-void PickIronAssemblyRezPair(Group* group, std::vector<Player*> const& bodies, uint32 instanceId, Player*& druid,
-                             Player*& tank)
-{
-    druid = nullptr;
-    tank = nullptr;
-    float best = 0.0f;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!IronAssemblyRezDruid(member, instanceId))
+        if (tank->IsAlive())
+            ready += SwappedOut(tank, view.members.steelbreaker) ? 0 : 1;
+        else if (tank->getDeathState() != DeathState::Corpse || tank->HasPlayerFlag(PLAYER_FLAGS_GHOST))
             continue;
-
-        for (Player* body : bodies)
-        {
-            float const distance = member->GetExactDist2d(body);
-            if (!druid || distance < best)
-            {
-                druid = member;
-                tank = body;
-                best = distance;
-            }
-        }
+        else if (tank->isResurrectRequested() || tank->GetUInt32Value(PLAYER_SELF_RES_SPELL) || BeingRaised(bot, tank))
+            ++ready;
+        else if (InHall(tank))
+            bodies.push_back(tank);
     }
-}
-}
 
-void ElectIronAssemblyRez(IronAssemblyEncounterState& state, PlayerbotAI* botAI, Player* bot,
-                          IronAssemblyTargets const& targets)
-{
-    Group* group = bot->GetGroup();
-    if (!group || !targets.steelbreaker ||
-        !IsSteelbreakerEmpowered(botAI, targets.steelbreaker, targets.molgeim, targets.brundir))
-        return;
-
-    std::vector<Player*> bodies;
-    uint32 const ready = GatherIronAssemblyRezBodies(group, bot, targets.steelbreaker, bodies);
     if (ready >= 2 || bodies.empty())
-    {
-        if (!state.rezDruid.IsEmpty())
-        {
-            state.rezDruid = ObjectGuid::Empty;
-            state.rezTank = ObjectGuid::Empty;
-        }
+        return {nullptr, nullptr, false};
 
-        return;
+    if (IronAssemblyEncounterState const* state = IronAssemblyStateOf(bot))
+    {
+        Player* druid = ObjectAccessor::GetPlayer(*bot, state->rezDruid);
+        Player* tank = ObjectAccessor::GetPlayer(*bot, state->rezTank);
+        if (CanRaise(druid) && std::ranges::count(bodies, tank))
+            return {druid, tank};
     }
 
-    uint32 const instanceId = bot->GetInstanceId();
-    Player* druid = ObjectAccessor::GetPlayer(*bot, state.rezDruid);
-    Player* tank = ObjectAccessor::GetPlayer(*bot, state.rezTank);
-    if (IronAssemblyRezLatched(druid, tank, bodies, instanceId))
-        return;
+    RezPlan plan;
+    for (Player* druid : Raid(bot))
+        if (CanRaise(druid))
+            for (Player* body : bodies)
+                if (!plan.druid || druid->GetExactDist2d(body) < plan.druid->GetExactDist2d(plan.tank))
+                    plan = {druid, body};
 
-    PickIronAssemblyRezPair(group, bodies, instanceId, druid, tank);
-    state.rezDruid = druid ? druid->GetGUID() : ObjectGuid::Empty;
-    state.rezTank = tank ? tank->GetGUID() : ObjectGuid::Empty;
+    return plan;
 }
 
-static bool DeriveIronAssemblyBattleRez(PlayerbotAI* botAI, Player* bot, IronAssemblyBattleRez& duty)
+RezPlan const& RezPlanOf(Player* bot)
 {
-    IronAssemblyTargets targets;
-    GatherIronAssemblyTargets(botAI, targets);
-    Group* group = bot->GetGroup();
-    if (!group || !targets.steelbreaker ||
-        !IsSteelbreakerEmpowered(botAI, targets.steelbreaker, targets.molgeim, targets.brundir))
+    return Once(ViewOf(bot).rez, [bot] { return FindRez(bot); });
+}
+
+bool MeltdownNear(Player* bot, Position const& spot, uint32 withinMs, float radius)
+{
+    return std::ranges::any_of(Raid(bot),
+                               [&](Player* member)
+                               {
+                                   uint32 const leftMs = member != bot ? PowerLeftMs(member) : 0;
+                                   return leftMs && leftMs <= withinMs && member->GetExactDist2d(spot) < radius;
+                               });
+}
+
+RezStep NextRezStep(Player* bot)
+{
+    CouncilView const& view = ViewOf(bot);
+    if (bot->getClass() != CLASS_DRUID || view.tank || !view.active)
+        return {};
+
+    RezPlan const& plan = RezPlanOf(bot);
+    if (plan.druid != bot)
+        return {};
+
+    float const distance = bot->GetExactDist2d(plan.tank);
+    bool const inReach = distance <= ULDUAR_IRON_ASSEMBLY_REBIRTH_CAST_REACH;
+    RezStep step;
+    bool held = false;
+    if (inReach && bot->IsWithinLOSInMap(plan.tank))
     {
-        return false;
+        SpellInfo const* info = sSpellMgr->GetSpellInfo(RebirthReady(bot));
+        held = MeltdownNear(bot, *bot, ULDUAR_IRON_ASSEMBLY_MELTDOWN_STEP_OUT_MS + (info ? info->CalcCastTime(bot) : 0),
+                            ULDUAR_IRON_ASSEMBLY_MELTDOWN_DANGER_RADIUS);
+    }
+    else
+    {
+        step.walkTo = inReach ? plan.tank->GetPosition()
+                              : Toward(*plan.tank, *bot, ULDUAR_IRON_ASSEMBLY_REBIRTH_WALK_REACH);
+        held = MeltdownNear(bot, *step.walkTo, ULDUAR_IRON_ASSEMBLY_MELTDOWN_SWAP_LEAD_MS,
+                            ULDUAR_IRON_ASSEMBLY_MELTDOWN_CLEARANCE);
     }
 
-    IronAssemblyEncounterState const* state = IronAssemblyStateOf(bot);
-    uint32 const instanceId = bot->GetInstanceId();
+    step.due = !held;
+    return step;
+}
+}
 
-    std::vector<Player*> bodies;
-    uint32 const ready = GatherIronAssemblyRezBodies(group, bot, targets.steelbreaker, bodies);
-    if (ready >= 2 || bodies.empty())
-        return false;
+void UpdateRez(IronAssemblyEncounterState& state, Player* bot)
+{
+    if (!bot->GetGroup() || !ViewOf(bot).empowered)
+        return;
 
-    Player* druid = state ? ObjectAccessor::GetPlayer(*bot, state->rezDruid) : nullptr;
-    Player* tank = state ? ObjectAccessor::GetPlayer(*bot, state->rezTank) : nullptr;
-    if (!IronAssemblyRezLatched(druid, tank, bodies, instanceId))
-        PickIronAssemblyRezPair(group, bodies, instanceId, druid, tank);
+    RezPlan const& plan = RezPlanOf(bot);
+    if (!plan.needed && state.rezDruid.IsEmpty())
+        return;
 
-    if (!druid)
-        return false;
+    state.rezDruid = plan.druid ? plan.druid->GetGUID() : ObjectGuid::Empty;
+    state.rezTank = plan.tank ? plan.tank->GetGUID() : ObjectGuid::Empty;
+}
 
-    if (druid != bot)
-        return false;
+bool RezDue(Player* bot) { return NextRezStep(bot).due; }
 
-    duty.tank = tank;
-    duty.spellId = IronAssemblyRebirthReady(bot);
+bool RaiseTank(RaidWalkAction& walker, Player* bot)
+{
+    RezStep const next = NextRezStep(bot);
+    if (!next.due)
+        return walker.LetGo();
 
-    float const distance = bot->GetExactDist2d(tank);
-    if (distance <= ULDUAR_IRON_ASSEMBLY_REBIRTH_CAST_REACH && bot->IsWithinLOSInMap(tank))
+    LastMovement& booked = walker.Booked();
+    if (next.walkTo)
     {
-        SpellInfo const* info = sSpellMgr->GetSpellInfo(duty.spellId);
-        uint32 const castMs = info ? info->CalcCastTime(bot) : 0;
-        if (IronAssemblyMeltdownDueNear(bot, bot->GetPosition(), ULDUAR_IRON_ASSEMBLY_MELTDOWN_STEP_OUT_MS + castMs,
-                                        ULDUAR_IRON_ASSEMBLY_MELTDOWN_DANGER_RADIUS))
+        std::optional<Position> const step = RouteStep(bot, *next.walkTo);
+        if (!step)
+            return walker.LetGo();
+
+        auto const walk = [&]()
         {
+            return walker.TryMoveTo(bot->GetMapId(), step->GetPositionX(), step->GetPositionY(), step->GetPositionZ(),
+                                    false, false, false, true, MovementPriority::MOVEMENT_COMBAT, true);
+        };
+        MoveOutcome outcome = walk();
+        if (outcome == MoveOutcome::Duplicate && !bot->isMoving())
+        {
+            booked.clear();
+            outcome = walk();
+        }
+
+        return outcome == MoveOutcome::Issued;
+    }
+
+    if (bot->isMoving())
+    {
+        if (booked.priority == MovementPriority::MOVEMENT_FORCED)
             return false;
-        }
 
-        duty.step = IronAssemblyBattleRezStep::Cast;
-        return true;
+        bot->StopMoving();
+        booked.clear();
     }
 
-    Position goal = tank->GetPosition();
-    if (distance > ULDUAR_IRON_ASSEMBLY_REBIRTH_CAST_REACH)
-    {
-        float const scale = ULDUAR_IRON_ASSEMBLY_REBIRTH_WALK_REACH / distance;
-        goal = Position(tank->GetPositionX() + (bot->GetPositionX() - tank->GetPositionX()) * scale,
-                        tank->GetPositionY() + (bot->GetPositionY() - tank->GetPositionY()) * scale,
-                        tank->GetPositionZ());
-    }
-
-    if (IronAssemblyMeltdownDueNear(bot, goal, ULDUAR_IRON_ASSEMBLY_MELTDOWN_SWAP_LEAD_MS,
-                                    ULDUAR_IRON_ASSEMBLY_MELTDOWN_CLEARANCE))
-    {
-        return false;
-    }
-
-    duty.walkTo = goal;
-    duty.step = IronAssemblyBattleRezStep::Walk;
-    return true;
-}
-
-bool IronAssemblyBattleRezDuty(PlayerbotAI* botAI, Player* bot, IronAssemblyBattleRez& duty)
-{
-    duty = IronAssemblyBattleRez();
-    if (!botAI || !bot || bot->getClass() != CLASS_DRUID || PlayerbotAI::IsTank(bot) ||
-        !IronAssemblyFormationActive(botAI))
-        return false;
-
-    return DeriveIronAssemblyBattleRez(botAI, bot, duty);
+    PlayerbotAI* botAI = AiOf(bot);
+    uint32 const rebirth = RebirthReady(bot);
+    botAI->RemoveShapeshift();
+    return rebirth && botAI->CastSpell(rebirth, RezPlanOf(bot).tank);
 }
 }

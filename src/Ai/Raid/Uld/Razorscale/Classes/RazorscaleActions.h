@@ -4,129 +4,79 @@
  * or (at your option) any later version.
  */
 
-#ifndef PLAYERBOTS_ULDACTIONS_RAZORSCALE_H
-#define PLAYERBOTS_ULDACTIONS_RAZORSCALE_H
+#ifndef PLAYERBOTS_ULDRAZORSCALEACTIONS_H
+#define PLAYERBOTS_ULDRAZORSCALEACTIONS_H
 
-#include "Action.h"
 #include "AttackAction.h"
-#include "GenericSpellActions.h"
+#include "LastMovementValue.h"
 #include "MovementActions.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "UldTriggers.h"
-#include "Vehicle.h"
+#include "RaidRows.h"
 
-class RazorscaleAvoidDevouringFlameAction : public MovementAction
+namespace UldRazorscale
+{
+class RazorscaleMove : public MovementAction
 {
 public:
-    static constexpr char const* Name = "razorscale avoid devouring flames";
+    using Act = bool (*)(RazorscaleMove&, Player*);
 
-    RazorscaleAvoidDevouringFlameAction(PlayerbotAI* botAI) : MovementAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
+    RazorscaleMove(PlayerbotAI* botAI, std::string const& name, Act act) : MovementAction(botAI, name), _act(act) {}
+    bool Execute(Event /*event*/) override
+    {
+        return _standing.Give(bot, [this] { return _act(*this, bot); });
+    }
+
+    using MovementAction::MoveAway;
+    using MovementAction::MoveTo;
+    using MovementAction::SetNextMovementDelay;
+
+    MoveOutcome StartLeg(RaidRows::Point to, float z, bool exact)
+    {
+        _leg = to;
+        bot->RemoveAurasByType(SPELL_AURA_FEIGN_DEATH);
+        return TryMoveTo(bot->GetMapId(), to.x, to.y, z, false, false, true, exact, MovementPriority::MOVEMENT_COMBAT);
+    }
+
+    std::optional<RaidRows::Point> Leg() const
+    {
+        Position const& booked = AI_VALUE(LastMovement&, "last movement").lastMoveShort;
+        bool const walks = _leg && bot->isMoving() && booked.GetExactDist2d(_leg->x, _leg->y) < 0.1f;
+        return walks ? _leg : std::nullopt;
+    }
+
+    bool LetGo()
+    {
+        _standing.Forget();
+        return false;
+    }
 
 private:
-    struct FlameScan
+    Act _act;
+    std::optional<RaidRows::Point> _leg;
+    RaidRows::StandingWalk _standing;
+};
+
+class RazorscaleHold : public AttackAction
+{
+public:
+    using Act = bool (*)(RazorscaleHold&, Player*);
+
+    RazorscaleHold(PlayerbotAI* botAI, std::string const& name, Act act) : AttackAction(botAI, name), _act(act) {}
+    bool Execute(Event /*event*/) override
     {
-        uint32 atMs = 0;
-        ObjectGuid flame;
-        float clearRadius = 0.0f;
-    };
+        return _standing.Give(bot, [this] { return _act(*this, bot); });
+    }
 
-    FlameScan const& Scan();
-    bool StepClearOfFlames(Unit* flame, float clearRadius);
+    using MovementAction::MoveNear;
+    using MovementAction::MoveTo;
 
-    FlameScan _scan;
+private:
+    Act _act;
+    RaidRows::StandingWalk _standing;
 };
 
-class RazorscaleAvoidSentinelAction : public MovementAction
-{
-public:
-    static constexpr char const* Name = "razorscale avoid sentinel";
-
-    RazorscaleAvoidSentinelAction(PlayerbotAI* botAI) : MovementAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscaleIgnoreBossAction : public AttackAction
-{
-public:
-    static constexpr char const* Name = "razorscale ignore flying alone";
-
-    RazorscaleIgnoreBossAction(PlayerbotAI* botAI) : AttackAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscaleAvoidWhirlwindAction : public MovementAction
-{
-public:
-    static constexpr char const* Name = "razorscale avoid whirlwind";
-
-    RazorscaleAvoidWhirlwindAction(PlayerbotAI* botAI) : MovementAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscaleGroundedAction : public AttackAction
-{
-public:
-    static constexpr char const* Name = "razorscale grounded";
-
-    RazorscaleGroundedAction(PlayerbotAI* botAI) : AttackAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscaleHarpoonAction : public MovementAction
-{
-public:
-    static constexpr char const* Name = "razorscale harpoon action";
-
-    RazorscaleHarpoonAction(PlayerbotAI* botAI) : MovementAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscaleFuseArmorAction : public MovementAction
-{
-public:
-    static constexpr char const* Name = "razorscale fuse armor action";
-
-    RazorscaleFuseArmorAction(PlayerbotAI* botAI) : MovementAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscaleKillTargetAction : public Action
-{
-public:
-    static constexpr char const* Name = "razorscale kill target action";
-
-    RazorscaleKillTargetAction(PlayerbotAI* botAI) : Action(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscalePetControlAction : public Action
-{
-public:
-    static constexpr char const* Name = "razorscale pet control action";
-
-    RazorscalePetControlAction(PlayerbotAI* botAI) : Action(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class RazorscaleFlameBreathAction : public MovementAction
-{
-public:
-    static constexpr char const* Name = "razorscale flame breath action";
-
-    RazorscaleFlameBreathAction(PlayerbotAI* botAI) : MovementAction(botAI, Name) {}
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
+inline RaidRows::RowAction Move(RazorscaleMove::Act act) { return RaidRows::MakeRow<RazorscaleMove>(act); }
+inline RaidRows::RowAction Hold(RazorscaleHold::Act act) { return RaidRows::MakeRow<RazorscaleHold>(act); }
+}
 
 #endif

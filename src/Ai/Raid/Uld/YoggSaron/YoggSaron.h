@@ -19,6 +19,7 @@ using UldYoggSaron::SPELL_BRAIN_LINK_OK;
 using UldYoggSaron::SPELL_SHADOW_NOVA_SARA;
 using UldYoggSaron::YoggSaronNoteBrainLinkPair;
 using UldYoggSaron::YoggSaronNoteGuardianDeath;
-using UldYoggSaron::YoggSaronPhase;
+
+inline uint32 YoggSaronPhase(PlayerbotAI* botAI) { return UldYoggSaron::YoggSaronPhase(botAI->GetBot()); }
 
 #endif

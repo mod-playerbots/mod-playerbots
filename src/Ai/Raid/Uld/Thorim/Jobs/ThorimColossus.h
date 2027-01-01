@@ -7,31 +7,30 @@
 #ifndef PLAYERBOTS_ULDTHORIMCOLOSSUS_H
 #define PLAYERBOTS_ULDTHORIMCOLOSSUS_H
 
-#include "Position.h"
 #include "ThorimCommon.h"
-
-class Player;
-class PlayerbotAI;
 
 namespace UldThorim
 {
 struct ThorimEncounterState;
 
-void TickRunicSmash(ThorimEncounterState& state, PlayerbotAI* botAI, Player* bot);
-bool ThorimPreferredGauntletLane(PlayerbotAI* botAI, bool& useLeftLane);
+void TickRunicSmash(ThorimEncounterState& state, Player* bot);
+void ThorimTickRunicSmashCastBreaks(ThorimEncounterState& state, Player* bot);
+void ThorimTickBarrierBail(ThorimEncounterState& state, Player* bot);
 
-bool ThorimRunicSmashImminent(PlayerbotAI* botAI);
-bool ThorimRunicSmashArmed(PlayerbotAI* botAI, Player* bot);
-void ThorimTickRunicSmashCastBreaks(ThorimEncounterState& state, PlayerbotAI* botAI);
+std::optional<bool> ThorimSafeLane(Player* bot);
+bool ThorimRunicSmashImminent(Player* bot);
+bool ThorimRunicSmashArmed(Player* bot);
+std::optional<uint8> ThorimRunicSmashDodgeIndex(Player* bot);
+bool ThorimRunicSmashSpotClear(Player* bot, float x);
+Position ThorimSmashWaypoint(Player* bot, uint8 index);
+bool ThorimRunicSmashReachHeld(Player* bot);
+Spot ThorimSmashLineWalk(Player* bot);
+bool ThorimBarrierBailLatched(Player* bot);
+bool IsThorimBarrierBailDue(Player* bot);
 
-void ThorimTickBarrierBail(ThorimEncounterState& state, PlayerbotAI* botAI, Player* bot);
-bool ThorimBarrierBailLatched(PlayerbotAI* botAI, Player* bot);
-
-bool IsThorimRunicSmashDodgeDue(PlayerbotAI* botAI, Player* bot);
-bool ThorimRunicSmashSpotClear(PlayerbotAI* botAI, Player* bot, float x);
-Position ThorimRunicSmashDodgeSpot(Player* bot, bool safeLane, uint8 index);
-bool ThorimRunicSmashReachHeld(PlayerbotAI* botAI, Player* bot);
-bool IsThorimBarrierBailDue(PlayerbotAI* botAI, Player* bot);
+bool DodgeRunicSmash(RaidWalkAction& self, Player* bot);
+bool WalkAlongSmashLine(RaidWalkAction& self, Player* bot);
+RowAction BailFromRunicBarrier();
 }
 
 #endif

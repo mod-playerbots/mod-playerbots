@@ -9,16 +9,13 @@
 
 #include "AlgalonState.h"
 
-class Group;
-class Player;
-
 namespace UldAlgalon
 {
 bool SmashLandsInCast(AlgalonEncounterState const& state, uint32 now);
 bool CaughtOutside(AlgalonEncounterState const& state, Player* member, int32 deathMs);
 void CountHidersOut(Group* group, AlgalonEncounterState& state);
 void AssignOwnHoles(Group* group, AlgalonEncounterState& state);
-void BreakHidersCasts(Group* group, AlgalonEncounterState& state);
+void BreakHidersCasts(Group* group, AlgalonEncounterState const& state);
 
 enum class AlgalonHideRole : uint8
 {
@@ -35,11 +32,11 @@ enum class AlgalonHideRole : uint8
 AlgalonHideRole GetAlgalonHideRole(Player* bot);
 bool AlgalonShouldRunForShelter(Player* bot);
 int32 AlgalonHideSlackMs(Player* bot);
-void AlgalonBoostHideRun(Player* bot, float walk);
-bool GetAlgalonShelter(Player* bot, Position& shelter);
-bool AlgalonHideRoute(Player* bot, Position const& shelter, Position& next);
 bool AlgalonHiderInCast(Player* bot);
 bool AlgalonWalkMeetsSmash(Player* bot, Position const& to);
+bool AlgalonWaitsInHole(Player* bot);
+bool IsAlgalonBigBangHideDue(Player* bot);
+bool HideFromBigBang(RaidWalkAction& self, Player* bot, Position& walk);
 }
 
 #endif

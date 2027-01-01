@@ -5,168 +5,89 @@
  */
 
 #include "FlameLeviathanStations.h"
-
+#include "FlameLeviathanCrew.h"
+#include "FlameLeviathanRam.h"
+#include "UldScripts.h"
 #include <algorithm>
 #include <cmath>
-#include <vector>
-
-#include "FlameLeviathanCrew.h"
-#include "Group.h"
-#include "Player.h"
-#include "UldScripts.h"
-#include "Unit.h"
+#include <iterator>
+#include <set>
 
 namespace UldFlameLeviathan
 {
 namespace
 {
-bool FlameLeviathanChopperOnDuty(Player* driver)
+bool IsFreeChopperDriver(Player* member)
 {
-    return FlameLeviathanChopperPassenger(driver->GetVehicleBase()) || FlameLeviathanPickupFor(driver);
-}
-}
-
-bool FlameLeviathanIsTarLead(PlayerbotAI* /*botAI*/, Player* bot)
-{
-    Unit* base = bot ? bot->GetVehicleBase() : nullptr;
-    if (!base || base->GetEntry() != NPC_VEHICLE_CHOPPER || !FlameLeviathanIsDriver(bot))
-        return false;
-
-    if (FlameLeviathanIsPursued(bot))
-        return false;
-
-    if (!FlameLeviathanCrewUsable(bot) || FlameLeviathanChopperOnDuty(bot))
-        return false;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return true;
-
-    ObjectGuid const myGuid = bot->GetGUID();
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member || member == bot || !FlameLeviathanCrewUsable(member) || !FlameLeviathanIsDriver(member))
-            continue;
-
-        Unit* memberBase = member->GetVehicleBase();
-        if (!memberBase || memberBase->GetEntry() != NPC_VEHICLE_CHOPPER)
-            continue;
-
-        if (FlameLeviathanIsPursued(member) || FlameLeviathanChopperOnDuty(member))
-            continue;
-
-        if (member->GetGUID() < myGuid)
-            return false;
-    }
-
-    return true;
+    Unit* chopper = DrivenHull(member, NPC_VEHICLE_CHOPPER);
+    return chopper && !IsPursued(member) && IsCrewUsable(member) && !ChopperPassenger(chopper) && !PickupFor(member);
 }
 
-static Position FlameLeviathanOffsetPoint(Unit* boss, float bearing, float standDist)
+float TurnToCentre(Unit* boss, float fanHalf)
 {
-    float const dist = boss->GetCombatReach() + standDist;
-    return Position(boss->GetPositionX() + std::cos(bearing) * dist,
-                    boss->GetPositionY() + std::sin(bearing) * dist, boss->GetPositionZ());
-}
-
-float FlameLeviathanStationBearingOffset(Player* bot, Unit* vehicleBase, float radius, float* fanHalf)
-{
-    if (fanHalf)
-        *fanHalf = 0.0f;
-
-    Group* group = bot ? bot->GetGroup() : nullptr;
-    if (!group || !vehicleBase || radius <= 0.0f)
+    Position const centre = ArenaCentre();
+    if (boss->GetExactDist2d(centre) <= ULDUAR_FL_CENTRE_TURN_DEADZONE)
         return 0.0f;
 
-    uint32 const entry = vehicleBase->GetEntry();
-    ObjectGuid const myGuid = vehicleBase->GetGUID();
-
-    std::vector<ObjectGuid> seen;
-    int32 index = 0;
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member || !member->IsAlive())
-            continue;
-
-        Unit* base = FlameLeviathanRiddenVehicle(member);
-        if (!base || base->GetEntry() != entry)
-            continue;
-
-        ObjectGuid const guid = base->GetGUID();
-        if (std::find(seen.begin(), seen.end(), guid) != seen.end())
-            continue;
-
-        seen.push_back(guid);
-        if (guid < myGuid)
-            ++index;
-    }
-
-    int32 const count = static_cast<int32>(seen.size());
-    if (count < 2)
-        return 0.0f;
-
-    float spread = 2.0f * std::asin(std::min(1.0f, ULDUAR_FL_STATION_SPACING / (2.0f * radius)));
-
-    spread = std::min(spread, ULDUAR_FL_STATION_MAX_ARC / static_cast<float>(count - 1));
-
-    if (fanHalf)
-        *fanHalf = static_cast<float>(count - 1) * 0.5f * spread;
-
-    return (static_cast<float>(index) - static_cast<float>(count - 1) * 0.5f) * spread;
-}
-
-float FlameLeviathanCentreTurn(Unit* boss, float fanHalf)
-{
-    Position const centre = FlameLeviathanArenaCentre();
-    if (!boss || boss->GetExactDist2d(centre) <= ULDUAR_FL_CENTRE_TURN_DEADZONE)
-        return 0.0f;
-
-    float turn = Position::NormalizeOrientation(boss->GetAngle(centre.GetPositionX(), centre.GetPositionY()) -
-                                                (boss->GetOrientation() + float(M_PI)));
+    float turn = Position::NormalizeOrientation(boss->GetAngle(&centre) - boss->GetOrientation() - float(M_PI));
     if (turn > float(M_PI))
         turn -= 2.0f * float(M_PI);
 
     float const cap = std::max(0.0f, float(M_PI) / 2.0f - fanHalf);
     return std::clamp(turn, -cap, cap);
 }
-
-float FlameLeviathanStationLead(Unit* boss)
-{
-    if (!boss || !boss->isMoving())
-        return 0.0f;
-
-    return std::min(boss->GetSpeed(MOVE_RUN) * ULDUAR_FL_STATION_LEAD_S, ULDUAR_FL_STATION_LEAD_MAX);
 }
 
-Position FlameLeviathanRearPoint(Unit* boss, float standDist, float bearingOffset, float lead)
+bool IsTarLead(Player* bot)
 {
-    Position point = FlameLeviathanOffsetPoint(boss, boss->GetOrientation() + M_PI + bearingOffset, standDist);
-    if (lead <= 0.0f)
-        return point;
-
-    point.Relocate(point.GetPositionX() + std::cos(boss->GetOrientation()) * lead,
-                   point.GetPositionY() + std::sin(boss->GetOrientation()) * lead, point.GetPositionZ());
-    return point;
+    return IsFreeChopperDriver(bot) &&
+           std::ranges::none_of(Raiders(bot), [bot](Player* member)
+                                { return member->GetGUID() < bot->GetGUID() && IsFreeChopperDriver(member); });
 }
 
-Position FlameLeviathanLeadPoint(Unit* boss, float standDist)
+float TarLeadDistance(Player* bot, Unit* boss)
 {
-    return FlameLeviathanOffsetPoint(boss, boss->GetOrientation(), standDist);
-}
-
-float FlameLeviathanTarLeadDistance(Unit* boss, Unit* pursued, float size)
-{
-    if (!boss)
-        return 0.0f;
-
+    Unit* pursued = PursuedVehicle(bot);
     if (!pursued)
         return ULDUAR_FL_TAR_LEAD_DIST;
 
-    float const room = boss->GetExactDist2d(pursued) - boss->GetCombatReach() -
-                       ULDUAR_FL_BATTERING_RAM_RADIUS - size;
+    float const room = boss->GetExactDist2d(pursued) - boss->GetCombatReach() - ULDUAR_FL_BATTERING_RAM_RADIUS -
+                       bot->GetVehicleBase()->GetObjectSize();
+    return std::clamp(room, 0.0f, ULDUAR_FL_TAR_LEAD_DIST);
+}
 
-    return room <= 0.0f ? 0.0f : std::min(ULDUAR_FL_TAR_LEAD_DIST, room);
+Position AheadOf(Unit* boss, float standDist, float bearingOffset)
+{
+    return SpotAt(*boss, boss->GetOrientation() + bearingOffset, boss->GetCombatReach() + standDist);
+}
+
+Position StationPoint(Player* bot, Unit* boss, float standDist, bool followsBoss)
+{
+    Unit* own = bot->GetVehicleBase();
+    std::set<ObjectGuid> hulls;
+    for (Player* member : Raiders(bot))
+        if (Unit* hull = member->IsAlive() ? HullOf(member) : nullptr; hull && hull->GetEntry() == own->GetEntry())
+            hulls.insert(hull->GetGUID());
+
+    float offset = 0.0f;
+    float fanHalf = 0.0f;
+    if (hulls.size() > 1)
+    {
+        float const radius = boss->GetCombatReach() + standDist;
+        float const gaps = static_cast<float>(hulls.size() - 1);
+        float const spread = std::min(2.0f * std::asin(std::min(1.0f, ULDUAR_FL_STATION_SPACING / (2.0f * radius))),
+                                      ULDUAR_FL_STATION_MAX_ARC / gaps);
+        fanHalf = gaps * 0.5f * spread;
+        offset = static_cast<float>(std::distance(hulls.begin(), hulls.lower_bound(own->GetGUID()))) * spread - fanHalf;
+    }
+
+    if (!followsBoss)
+        return AheadOf(boss, standDist, float(M_PI) + offset);
+
+    float const lead = boss->isMoving() ? std::min(boss->GetSpeed(MOVE_RUN) * ULDUAR_FL_STATION_LEAD_S,
+                                                   ULDUAR_FL_STATION_LEAD_MAX)
+                                        : 0.0f;
+    return SpotAt(AheadOf(boss, standDist, float(M_PI) + offset + TurnToCentre(boss, fanHalf)),
+                  boss->GetOrientation(), lead);
 }
 }

@@ -7,25 +7,18 @@
 #ifndef PLAYERBOTS_ULDFLAMELEVIATHANHAZARDS_H
 #define PLAYERBOTS_ULDFLAMELEVIATHANHAZARDS_H
 
-#include <vector>
-
 #include "FlameLeviathanState.h"
 
 namespace UldFlameLeviathan
 {
-void TickHodirsFury(FlameLeviathanState& state, PlayerbotAI* botAI, Player* bot);
-bool LegClearOfHazards(Unit* vehicle, Position const& from, Position const& to, std::vector<Unit*> const& hazards,
-                       float margin);
-float FlameLeviathanHazardReach(Unit* hazard, Unit* vehicle);
-bool FlameLeviathanFuryArmed(Player* bot, Unit* reticle);
-Unit* GetFlameLeviathanNearestTowerHazard(PlayerbotAI* botAI, Unit* from, uint32 towerMask,
-                                          float margin = ULDUAR_FL_TOWER_HAZARD_MARGIN, uint32 strictMask = 0);
-void GetFlameLeviathanTowerHazards(PlayerbotAI* botAI, Unit* from, uint32 towerMask, float radius,
-                                   std::vector<Unit*>& out);
-Unit* GetFlameLeviathanNearestTowerHazard(FlameLeviathanSight& sight, Unit* from, uint32 towerMask,
-                                          float margin = ULDUAR_FL_TOWER_HAZARD_MARGIN, uint32 strictMask = 0);
-void GetFlameLeviathanTowerHazards(FlameLeviathanSight& sight, Unit* from, uint32 towerMask, float radius,
-                                   std::vector<Unit*>& out);
+void TickHodirsFury(FlameLeviathanState& state, Player* bot);
+float HazardReach(Unit* hazard, Unit* hull);
+Unit* HazardAtHull(Player* bot, uint32 strictTowers = 0);
+std::vector<Unit*> ArenaHazards(Player* bot);
+std::vector<Unit*> HazardsNear(Player* bot, uint32 towers, float radius = ULDUAR_FL_TOWER_HAZARD_CLEAR_SCAN);
+bool LegClear(Unit* hull, Position const& from, Position const& to, std::vector<Unit*> const& hazards, float margin);
+bool AheadClear(Unit* hull, Position const& goal, float upTo, std::vector<Unit*> const& hazards, float margin);
+bool SpotClear(Unit* hull, Position const& spot, std::vector<Unit*> const& hazards, float margin);
 }
 
 #endif

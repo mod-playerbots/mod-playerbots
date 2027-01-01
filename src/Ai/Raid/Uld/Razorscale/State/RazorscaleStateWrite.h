@@ -12,7 +12,7 @@
 
 namespace UldRazorscale
 {
-extern RaidInstanceState<RazorscaleInstanceState> razorscaleStates;
+extern RaidInstanceState<RazorscaleState> razorscaleStates;
 }
 
 #endif

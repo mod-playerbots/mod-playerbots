@@ -4,82 +4,59 @@
  * or (at your option) any later version.
  */
 
-#include "IronAssemblyState.h"
-
-#include "Group.h"
 #include "IronAssemblyBattleRez.h"
+#include "IronAssemblyLastRune.h"
 #include "IronAssemblyMeltdown.h"
 #include "IronAssemblyNature.h"
+#include "IronAssemblyPunch.h"
 #include "IronAssemblyRebuff.h"
 #include "IronAssemblyStands.h"
 #include "IronAssemblyStateWrite.h"
-#include "Map.h"
-#include "Player.h"
 #include "PlayerbotAI.h"
 #include "Timer.h"
-#include "UldHardMode.h"
-#include "Unit.h"
-
 #include <algorithm>
 
 namespace UldIronAssembly
 {
-namespace
-{
-void UpdateIronAssemblyEngage(IronAssemblyEncounterState& state, IronAssemblyTargets const& targets)
-{
-    if (!IronAssemblyTargetsEngaged(targets))
-        return;
-
-    if (!state.engagedAtMs && targets.AliveCount() == 3)
-        state.engagedAtMs = std::max<uint32>(getMSTime(), 1);
-}
-}
-
 void TickIronAssembly(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
-    if (!bot || bot->GetMapId() != ULDUAR_MAP_ID || !bot->GetInstanceId() || !IronAssemblyBotInHall(bot))
+    if (!bot || bot->GetMapId() != ULDUAR_MAP_ID || !bot->GetInstanceId())
         return;
 
-    IronAssemblyTargets targets;
-    GatherIronAssemblyTargets(botAI, targets);
+    ForgetView(bot);
+    if (!InHall(bot))
+        return;
 
     IronAssemblyEncounterState& state = ironAssemblyStates.For(bot->GetInstanceId());
-    state.refreshMs = std::max<uint32>(getMSTime(), 1);
-    UpdateIronAssemblyEngage(state, targets);
-    if (!IronAssemblyTargetsEngaged(targets))
+    uint32 const now = std::max<uint32>(getMSTime(), 1);
+    state.refreshMs = now;
+
+    CouncilView const& view = ViewOf(bot);
+    if (!view.active)
         return;
+
+    if (!state.engagedAtMs && view.members.AliveCount() == 3)
+        state.engagedAtMs = now;
+
+    UpdateLastRune(state, bot);
+    TickPrediction(state, bot);
 
     if (bot->getClass() == CLASS_SHAMAN)
-        ElectIronAssemblyNatureTotem(state, bot);
+        ElectNatureTotem(state, bot);
 
-    if (IronAssemblyTakesRaidSpot(botAI, bot))
+    if (view.ranged)
     {
-        UpdateIronAssemblyStackShift(state, botAI);
-        if (IsSteelbreakerEmpowered(botAI, targets.steelbreaker, targets.molgeim, targets.brundir))
-            EnsureIronAssemblySpreadSlot(state, botAI, bot);
+        state.stackShiftHeading = StackOf(bot).heading;
+        if (view.empowered)
+            EnsureSpreadSlot(state, bot);
     }
 
-    if (PlayerbotAI::IsTank(bot))
-        UpdateIronAssemblyMeltdownRunner(state, botAI, bot, targets);
+    if (view.tank)
+        UpdateMeltdownRunner(state, bot);
+    else if (bot->getClass() == CLASS_DRUID)
+        UpdateRez(state, bot);
 
-    if (bot->getClass() == CLASS_DRUID && !PlayerbotAI::IsTank(bot))
-        ElectIronAssemblyRez(state, botAI, bot, targets);
-
-    UpdateIronAssemblyTankRises(state, bot);
-}
-
-void ResetIronAssemblyEncounter(PlayerbotAI* botAI)
-{
-    IronAssemblyEncounterState* state = ironAssemblyStates.Find(botAI->GetBot()->GetInstanceId());
-    if (!state)
-        return;
-
-    state->engagedAtMs = 0;
-    state->meltdownRunners.clear();
-    state->rezDruid = ObjectGuid::Empty;
-    state->rezTank = ObjectGuid::Empty;
-    state->tankUpAtMs.clear();
+    UpdateTankRises(state, bot);
 }
 }

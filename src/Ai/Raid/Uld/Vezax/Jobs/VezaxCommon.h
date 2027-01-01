@@ -9,21 +9,22 @@
 
 #include "Define.h"
 #include "Position.h"
+#include "RaidFight.h"
+#include "RaidRows.h"
 #include "UldData.h"
+#include <optional>
+#include <string>
 
-#include <functional>
-
-class Player;
-class PlayerbotAI;
-class Unit;
+class SpellInfo;
 
 namespace UldVezax
 {
+using namespace RaidRows;
+
 enum UlduarVezaxIds
 {
     SPELL_MARK_OF_THE_FACELESS = 63276,
     SPELL_VEZAX_SHADOW_CRASH_CAST = 62660,
-    SPELL_VEZAX_SHADOW_CRASH_DMG = 62659,
     SPELL_VEZAX_SHADOW_CRASH_FIELD = 63277,
     SPELL_VEZAX_SEARING_FLAMES = 62661,
     SPELL_VEZAX_SURGE_OF_DARKNESS = 62662,
@@ -53,13 +54,15 @@ inline constexpr uint8 ULDUAR_VEZAX_ANIMUS_VAPORS = 6;
 inline constexpr uint32 ULDUAR_VEZAX_ANIMUS_AFTER_VAPOR_MS = 8000;
 inline constexpr uint32 ULDUAR_VEZAX_BURST_ANIMUS_GRACE_MS = 5000;
 
-inline constexpr uint32 ULDUAR_VEZAX_ANIMUS_TANK_LEAD_MS = 2000;
-inline constexpr uint32 ULDUAR_VEZAX_ANIMUS_HOLD_CAP_MS = 6000;
+inline constexpr uint32 ULDUAR_VEZAX_ANIMUS_TANK_LEAD_MS = 6000;
+inline constexpr uint32 ULDUAR_VEZAX_ANIMUS_LUST_LEAD_MS = 5000;
+inline constexpr uint32 ULDUAR_VEZAX_ANIMUS_HOLD_CAP_MS = 10000;
+inline constexpr uint32 ULDUAR_VEZAX_ANIMUS_REDIRECT_MS = 6000;
 inline constexpr uint8 ULDUAR_VEZAX_REDIRECT_SAVE_SUMMON = 5;
 inline constexpr float ULDUAR_VEZAX_TRICKS_RANGE = 20.0f;
 inline constexpr float ULDUAR_VEZAX_THREAT_SHARE = 0.9f;
 inline constexpr float ULDUAR_VEZAX_VAPOR_AREA_CLEARANCE = 15.0f;
-inline constexpr float ULDUAR_VEZAX_HOLD_HEALTH_PCT = 15.0f;
+inline constexpr float ULDUAR_VEZAX_HOLD_HEALTH_PCT = 10.0f;
 inline constexpr float ULDUAR_VEZAX_TANK_HOLD_HEALTH_PCT = 2.0f;
 inline constexpr float ULDUAR_VEZAX_ANIMUS_BRING_BACK_RADIUS = 3.0f;
 inline constexpr float ULDUAR_VEZAX_SHADOW_CRASH_MIN_RANGE = 3.0f;
@@ -68,11 +71,9 @@ inline constexpr float ULDUAR_VEZAX_ANIMUS_MELEE_SPREAD = 2.0f;
 inline constexpr uint8 ULDUAR_VEZAX_ANIMUS_MELEE_LANES = 5;
 
 inline constexpr float ULDUAR_VEZAX_HAZARD_RADIUS = 8.0f;
-inline constexpr float ULDUAR_VEZAX_HAZARD_CLEARANCE = 9.0f;
-inline constexpr float ULDUAR_VEZAX_HAZARD_SEARCH_RADIUS = 60.0f;
 inline constexpr float ULDUAR_VEZAX_HAZARD_LOCAL_SEARCH_RADIUS = 25.0f;
-
 inline constexpr float ULDUAR_VEZAX_SHADOW_CRASH_SOAK_MAX_TRAVEL = 20.0f;
+inline constexpr float ULDUAR_VEZAX_SHADOW_CRASH_SOAK_RADIUS = ULDUAR_VEZAX_HAZARD_RADIUS - 1.0f;
 
 inline constexpr float ULDUAR_VEZAX_ARC_ORIENTATION = 1.5708f;
 
@@ -90,6 +91,8 @@ inline constexpr uint8 ULDUAR_VEZAX_TOTAL_SLOTS = 2 * ULDUAR_VEZAX_GROUP_SLOTS;
 inline constexpr float ULDUAR_VEZAX_SLOT_TOLERANCE = 1.2f;
 inline constexpr float ULDUAR_VEZAX_TANK_SLOT_TOLERANCE = 3.0f;
 
+inline constexpr float ULDUAR_VEZAX_FACING_ARC_DEG = 36.0f;
+
 inline constexpr float ULDUAR_VEZAX_ARENA_RADIUS = 45.0f;
 inline constexpr float ULDUAR_VEZAX_ARENA_HEIGHT = 10.0f;
 
@@ -98,40 +101,46 @@ inline constexpr float ULDUAR_VEZAX_FLOOR_CLIP = 1.0f;
 
 inline constexpr float ULDUAR_VEZAX_MARK_LEECH_RADIUS = 15.0f;
 inline constexpr float ULDUAR_VEZAX_MARK_BREAK_DISTANCE = 18.0f;
-
 inline constexpr float ULDUAR_VEZAX_MARK_SIDE_OFFSET = 40.0f;
-
 inline constexpr float ULDUAR_VEZAX_MARK_SPOT_RADIUS = 26.0f;
 inline constexpr float ULDUAR_VEZAX_MARK_SPOT_ARC_OFFSET = 2.3208f;
 inline constexpr float ULDUAR_VEZAX_MARK_SPOT_TOLERANCE = 3.0f;
-inline constexpr uint8 ULDUAR_VEZAX_MARK_SPOT_COUNT = 3;
 
 extern const Position ULDUAR_VEZAX_ANCHOR;
 
-enum class VezaxFloor
+struct VezaxView
+{
+    Unit* vezax = nullptr;
+    bool engaged = false;
+    bool tank = false;
+    bool mainTank = false;
+    bool heal = false;
+    bool ranged = false;
+};
+
+enum class Floor : uint8
 {
     On,
     Edge,
     Off
 };
 
-Unit* GetVezax(PlayerbotAI* botAI);
-bool VezaxEncounterActive(PlayerbotAI* botAI);
+VezaxView const& ViewOf(Player* bot);
+void ForgetView(Player* bot);
+bool HardMode(Player* bot);
+Unit* AnimusTarget(Player* bot);
 
-Position VezaxCampPosition(Position const& boss, float radius, float tangentialOffset);
-bool VezaxSlotIsRightGroup(uint8 slotIndex);
-bool TryGetVezaxSlotPosition(Player* bot, uint8 slotIndex, Position& position);
-bool TryGetVezaxDodgeSlot(Player* bot, uint8& slotIndex);
+Position SpotAt(Position const& from, float bearing, float yards);
+Floor CheckFloor(Player* bot, Position const& from, Position& point);
+bool PutOnFloor(Player* bot, Position& point);
+bool WalkNears(Player* bot, Position const& destination, Position const& point, float berth);
+std::optional<Position> SpotClearOf(Player* bot, Position const& centre, float berth, float farthest);
+bool GoTo(RaidWalkAction& walker, Player* bot, Position const& spot,
+          MovementPriority priority = MovementPriority::MOVEMENT_FORCED);
+void ReleaseOtherWalk(RaidWalkAction& walker, Position const& spot);
 
-VezaxFloor CheckVezaxFloor(Player* bot, Position const& from, Position& point);
-std::function<bool(float, float)> VezaxFloorFilter(Player* bot);
-bool VezaxPlaceOnFloor(Player* bot, Position& point);
-
-Unit* VezaxAnimusTargetOf(PlayerbotAI* botAI);
-bool PullVezaxSpotIntoAnimusReach(PlayerbotAI* botAI, Unit* animus, Position& spot);
-void PullVezaxSlotIntoAnimusReach(Player* bot, Unit* vezax, Position& slot);
-
-bool VezaxSpellInReach(PlayerbotAI* botAI, Player* bot, char const* spell, Unit* target);
+SpellInfo const* SpellNamed(Player* bot, std::string const& spell);
+bool SpellInReach(Player* bot, char const* spell, Unit* target);
 }
 
 #endif

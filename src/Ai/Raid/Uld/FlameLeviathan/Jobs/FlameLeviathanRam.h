@@ -11,12 +11,10 @@
 
 namespace UldFlameLeviathan
 {
-Unit* FlameLeviathanPursuedVehicle(PlayerbotAI* botAI, Player* bot);
-Unit* FlameLeviathanRamCentre(PlayerbotAI* botAI, Player* bot);
-bool FlameLeviathanIsRamTarget(Player* bot);
-bool FlameLeviathanInBatteringRamBlast(Unit* vehicleBase, Unit* centre);
-bool FlameLeviathanShouldClearBatteringRam(PlayerbotAI* botAI, Player* bot);
-bool FlameLeviathanDriveUrgent(PlayerbotAI* botAI, Player* bot);
+Unit* PursuedVehicle(Player* bot);
+Unit* RamCentre(Player* bot);
+bool IsChased(Player* member);
+bool MustClearRam(Player* bot);
 }
 
 #endif

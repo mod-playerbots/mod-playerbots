@@ -7,23 +7,15 @@
 #ifndef PLAYERBOTS_ULDIRONASSEMBLYREBUFF_H
 #define PLAYERBOTS_ULDIRONASSEMBLYREBUFF_H
 
-#include "Define.h"
-
-class Player;
-class PlayerbotAI;
+#include "IronAssemblyCommon.h"
 
 namespace UldIronAssembly
 {
 struct IronAssemblyEncounterState;
 
-struct IronAssemblyTankRebuff
-{
-    Player* tank = nullptr;
-    uint32 spellId = 0;
-};
-
-bool IronAssemblyTankRebuffDuty(PlayerbotAI* botAI, Player* bot, IronAssemblyTankRebuff& duty);
-void UpdateIronAssemblyTankRises(IronAssemblyEncounterState& state, Player* bot);
+void UpdateTankRises(IronAssemblyEncounterState& state, Player* bot);
+bool RebuffDue(Player* bot);
+bool RebuffTank(Player* bot);
 }
 
 #endif

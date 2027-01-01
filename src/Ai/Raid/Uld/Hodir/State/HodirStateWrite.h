@@ -7,8 +7,8 @@
 #ifndef PLAYERBOTS_ULDHODIRSTATEWRITE_H
 #define PLAYERBOTS_ULDHODIRSTATEWRITE_H
 
-#include "RaidInstanceState.h"
 #include "HodirState.h"
+#include "RaidInstanceState.h"
 
 namespace UldHodir
 {

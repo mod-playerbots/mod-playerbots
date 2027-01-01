@@ -5,19 +5,10 @@
  */
 
 #include "IgnisKite.h"
-
-#include <unordered_map>
-#include <vector>
-
 #include "Creature.h"
 #include "EncounterHelpers.h"
-#include "IgnisState.h"
-#include "Map.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "Unit.h"
+#include <algorithm>
+#include <optional>
 
 using namespace EncounterHelpers;
 
@@ -25,138 +16,96 @@ namespace UldIgnis
 {
 namespace
 {
-Unit* HeldIgnisConstruct(std::unordered_map<ObjectGuid, ObjectGuid> const& driven, PlayerbotAI* botAI, Player* tank)
+Unit* DrivenBy(IgnisState const& state, Player* tank)
 {
-    auto const held = driven.find(tank->GetGUID());
-    if (held == driven.end())
-        return nullptr;
+    auto const held = state.driven.find(tank->GetGUID());
+    Unit* construct = held != state.driven.end() ? AiOf(tank)->GetUnit(held->second) : nullptr;
+    return construct && IsActivated(construct) && !IsBrittle(construct) ? construct : nullptr;
+}
 
-    Unit* construct = botAI->GetUnit(held->second);
+Position const& AssignedPool(Player* tank)
+{
+    return ConstructTankIndex(tank) == 1 ? ULDUAR_IGNIS_WATER_POOL_EAST : ULDUAR_IGNIS_WATER_POOL_WEST;
+}
 
-    return IsIgnisConstructActivated(construct) && !IsIgnisConstructBrittle(construct) ? construct : nullptr;
+Position ShoreOf(Player* tank, Position const& pool)
+{
+    if (tank->GetExactDist2d(&pool) <= ULDUAR_IGNIS_WATER_STANDOFF)
+        return tank->GetPosition();
+
+    Point const water{pool.GetPositionX(), pool.GetPositionY()};
+    return OnFloor(tank, Ahead(water, Bearing(water, At(tank)), ULDUAR_IGNIS_WATER_STANDOFF), pool.GetPositionZ(),
+                   pool.GetPositionZ());
+}
+
+std::optional<Position> KiteGoal(Player* tank, Unit* construct)
+{
+    if (construct->GetVictim() != tank)
+        return construct->GetPosition();
+
+    Position const& pool = AssignedPool(tank);
+    if (IsMolten(construct))
+        return construct->GetExactDist2d(&pool) > ULDUAR_IGNIS_WATER_BRITTLE_RADIUS
+                   ? std::optional<Position>(ShoreOf(tank, pool))
+                   : std::nullopt;
+
+    Creature* patch = Lowest(
+        LitPatches(tank), [](Creature*) { return true; },
+        [&pool](Creature* lit) { return lit->GetExactDist2d(&pool); });
+    return patch && tank->GetExactDist2d(patch) > ULDUAR_IGNIS_SCORCHED_GROUND_PARK_DISTANCE
+               ? std::optional<Position>(patch->GetPosition())
+               : std::nullopt;
 }
 }
 
-Unit* GetIgnisHeldConstruct(PlayerbotAI* botAI, Player* tank)
+bool IgnisKiteAction::Execute(Event event)
 {
-    if (!tank)
-        return nullptr;
-
-    IgnisState const* state = IgnisStateOf(tank);
-    if (!state)
-        return nullptr;
-
-    return HeldIgnisConstruct(state->driven, botAI, tank);
-}
-
-void ElectIgnisDrivenConstruct(IgnisState& state, PlayerbotAI* botAI, Player* tank)
-{
-    if (HeldIgnisConstruct(state.driven, botAI, tank))
-        return;
-
-    auto& driven = state.driven;
-
-    ObjectGuid const tankGuid = tank->GetGUID();
-    driven.erase(tankGuid);
-
-    Unit* construct = GetNearestIgnisConstructMatching(tank, [&driven, &tankGuid](Unit const* candidate)
-    {
-        if (IsIgnisConstructBrittle(candidate))
-            return false;
-
-        for (auto const& entry : driven)
-            if (entry.first != tankGuid && entry.second == candidate->GetGUID())
-                return false;
-
-        return true;
-    });
-
+    Unit* construct = ConstructToKite(bot);
     if (!construct)
-        return;
+        return false;
 
-    driven[tankGuid] = construct->GetGUID();
+    if (CurrentTargetOf(bot) != construct)
+        return Attack(construct);
+
+    if (construct->GetVictim() != bot && botAI->DoSpecificAction("taunt spell", event, true))
+        return true;
+
+    std::optional<Position> const goal = KiteGoal(bot, construct);
+    return goal && MoveTo(bot->GetMapId(), goal->GetPositionX(), goal->GetPositionY(), goal->GetPositionZ(), false,
+                          false, false, true, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
-Unit* GetIgnisAssignedScorchedGround(PlayerbotAI* /*botAI*/, WorldObject const* from, int8 tankIndex)
-{
-    if (!from)
-        return nullptr;
-
-    std::vector<Creature*> patches;
-    CollectIgnisRoomCreatures(from, NPC_IGNIS_SCORCHED_GROUND, patches);
-
-    Position const& assigned = GetIgnisAssignedWaterPool(tankIndex);
-
-    Unit* best = nullptr;
-    float bestDistance = 0.0f;
-
-    for (Creature* patch : patches)
-    {
-        if (!patch->IsAlive())
-            continue;
-
-        Position const& pool = GetIgnisNearestWaterPool(patch);
-        if (patch->GetExactDist2d(&pool) <= ULDUAR_IGNIS_SCORCHED_GROUND_INERT_WATER_RADIUS)
-            continue;
-
-        float const distance = patch->GetExactDist2d(&assigned);
-        if (best && distance >= bestDistance)
-            continue;
-
-        best = patch;
-        bestDistance = distance;
-    }
-
-    return best;
-}
-
-int8 GetIgnisConstructTankIndex(Player* bot)
+int8 ConstructTankIndex(Player* bot)
 {
     if (!PlayerbotAI::IsTank(bot))
         return -1;
 
-    if (GetGroupAssistTank(bot, 0) == bot)
-        return 0;
-
-    if (GetGroupAssistTank(bot, 1) == bot)
-        return 1;
-
-    return -1;
+    return GetGroupAssistTank(bot, 0) == bot ? 0 : GetGroupAssistTank(bot, 1) == bot ? 1 : -1;
 }
 
-Position const& GetIgnisAssignedWaterPool(int8 tankIndex)
+void ElectConstruct(IgnisState& state, Player* tank)
 {
-    return tankIndex == 1 ? ULDUAR_IGNIS_WATER_POOL_EAST : ULDUAR_IGNIS_WATER_POOL_WEST;
+    if (DrivenBy(state, tank))
+        return;
+
+    state.driven.erase(tank->GetGUID());
+    auto const free = [&state](Creature* construct)
+    {
+        return !IsBrittle(construct) && std::ranges::none_of(state.driven, [construct](auto const& held)
+                                                             { return held.second == construct->GetGUID(); });
+    };
+    if (Creature* construct = NearestTo(tank, ActiveConstructs(tank), free))
+        state.driven[tank->GetGUID()] = construct->GetGUID();
 }
 
-Position GetIgnisWaterApproach(Player* tank, Position const& pool)
+Unit* HeldConstruct(Player* tank)
 {
-    float const distance = tank->GetExactDist2d(&pool);
-    if (distance <= ULDUAR_IGNIS_WATER_STANDOFF)
-        return tank->GetPosition();
-
-    float const ratio = ULDUAR_IGNIS_WATER_STANDOFF / distance;
-    float const x = pool.GetPositionX() + (tank->GetPositionX() - pool.GetPositionX()) * ratio;
-    float const y = pool.GetPositionY() + (tank->GetPositionY() - pool.GetPositionY()) * ratio;
-
-    float z = tank->GetMapWaterOrGroundLevel(x, y, pool.GetPositionZ());
-    if (z <= INVALID_HEIGHT)
-        z = pool.GetPositionZ();
-
-    return Position(x, y, z);
+    IgnisState const* state = StateOf(tank);
+    return state ? DrivenBy(*state, tank) : nullptr;
 }
 
-bool IsIgnisConstructTankDue(PlayerbotAI* botAI, Player* bot)
+Unit* ConstructToKite(Player* bot)
 {
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
-
-    if (!IsIgnisEngaged(botAI))
-        return false;
-
-    if (GetIgnisConstructTankIndex(bot) < 0)
-        return false;
-
-    return GetIgnisHeldConstruct(botAI, bot) != nullptr;
+    return PlayerbotAI::IsTank(bot) && Engaged(bot) && ConstructTankIndex(bot) >= 0 ? HeldConstruct(bot) : nullptr;
 }
 }

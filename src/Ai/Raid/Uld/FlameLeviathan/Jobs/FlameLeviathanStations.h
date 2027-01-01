@@ -11,13 +11,10 @@
 
 namespace UldFlameLeviathan
 {
-bool FlameLeviathanIsTarLead(PlayerbotAI* botAI, Player* bot);
-Position FlameLeviathanRearPoint(Unit* boss, float standDist, float bearingOffset = 0.0f, float lead = 0.0f);
-float FlameLeviathanStationLead(Unit* boss);
-float FlameLeviathanStationBearingOffset(Player* bot, Unit* vehicleBase, float radius, float* fanHalf = nullptr);
-float FlameLeviathanCentreTurn(Unit* boss, float fanHalf);
-Position FlameLeviathanLeadPoint(Unit* boss, float standDist);
-float FlameLeviathanTarLeadDistance(Unit* boss, Unit* pursued, float size);
+bool IsTarLead(Player* bot);
+float TarLeadDistance(Player* bot, Unit* boss);
+Position AheadOf(Unit* boss, float standDist, float bearingOffset = 0.0f);
+Position StationPoint(Player* bot, Unit* boss, float standDist, bool followsBoss);
 }
 
 #endif

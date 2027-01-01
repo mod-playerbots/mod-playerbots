@@ -4,27 +4,25 @@
  * or (at your option) any later version.
  */
 
-#include "UldDefinitions.h"
-
-#include "InstanceScript.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Strategy.h"
-#include "AlgalonActions.h"
-#include "UldEncounterGate.h"
 #include "AlgalonBerserk.h"
+#include "AlgalonBigBang.h"
 #include "AlgalonBuffs.h"
-#include "AlgalonCommon.h"
+#include "AlgalonDefensives.h"
 #include "AlgalonDodge.h"
+#include "AlgalonExplosions.h"
 #include "AlgalonHealing.h"
 #include "AlgalonHide.h"
 #include "AlgalonKiting.h"
 #include "AlgalonPositions.h"
+#include "AlgalonPredict.h"
 #include "AlgalonStars.h"
-#include "AlgalonState.h"
 #include "AlgalonTanks.h"
-#include "AlgalonMultipliers.h"
-#include "AlgalonTriggers.h"
+#include "AlgalonVetoes.h"
+#include "Creature.h"
+#include "InstanceScript.h"
+#include "Strategy.h"
+#include "UldDefinitions.h"
+#include "UldEncounterGate.h"
 
 using namespace UldAlgalon;
 
@@ -33,227 +31,223 @@ namespace Role = RaidEncounterRules::Role;
 
 namespace
 {
-bool AlgalonCooldownsHeld(PlayerbotAI* botAI)
+bool CooldownsHeld(Player* bot)
 {
-    return AlgalonEngaged(botAI) &&
-           (AlgalonBigBangCasting(botAI) || AlgalonBigBangWithin(botAI, ULDUAR_ALGALON_COOLDOWN_HOLD_SECONDS) ||
-            IsAlgalonPhased(botAI->GetBot()));
+    return AlgalonEngaged(bot) &&
+           (AlgalonBigBangCasting(bot) || AlgalonBigBangWithin(bot, ULDUAR_ALGALON_COOLDOWN_HOLD_SECONDS) ||
+            IsAlgalonPhased(bot));
 }
 
-bool AlgalonPhaseStripGuarded(PlayerbotAI* botAI)
+bool PhaseStripGuarded(Player* bot) { return CooldownsHeld(bot) || AlgalonPhaseStripPending(bot); }
+
+bool ExplosionButtonsHeld(Player* bot)
 {
-    return AlgalonCooldownsHeld(botAI) || AlgalonPhaseStripPending(botAI);
+    return AlgalonEngaged(bot) && bot->GetHealthPct() > ULDUAR_ALGALON_BUTTON_HOLD_PCT &&
+           (IsAlgalonPhased(bot) || (AlgalonInPhaseOne(bot) && !IsAlgalonSwapTank(bot)));
 }
 
-bool AlgalonExplosionButtonsHeld(PlayerbotAI* botAI)
+bool DeterrenceHeld(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    return AlgalonEngaged(botAI) && bot->GetHealthPct() > ULDUAR_ALGALON_BUTTON_HOLD_PCT &&
-           (IsAlgalonPhased(bot) || (AlgalonInPhaseOne(botAI) && !IsAlgalonSwapTank(bot)));
+    return AlgalonInPhaseOne(bot) && !IsAlgalonPhased(bot) && GetAlgalonBossTank(bot) != bot;
 }
 
-bool AlgalonDeterrenceHeld(PlayerbotAI* botAI)
+bool StarTeamFocused(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (!AlgalonInPhaseOne(botAI) || IsAlgalonPhased(bot))
-        return false;
-
-    Unit* boss = GetAlgalon(botAI);
-    return !boss || boss->GetVictim() != bot;
+    return IsAlgalonStarTeam(bot) && GetAlgalonStarTarget(bot) && AlgalonEngaged(bot);
 }
 
-bool AlgalonWrathHeld(PlayerbotAI* botAI) { return AlgalonKeepsFromWrath(botAI->GetBot()); }
+bool SmashHold(Player* bot) { return AlgalonEngaged(bot) && AlgalonSmashHoldsGround(bot); }
 
-bool AlgalonForbearanceHeld(PlayerbotAI* botAI) { return AlgalonKeepsFromForbearance(botAI->GetBot()); }
-
-bool AlgalonHidingNow(PlayerbotAI* botAI) { return AlgalonShouldRunForShelter(botAI->GetBot()); }
-
-bool AlgalonHiderCasting(PlayerbotAI* botAI) { return AlgalonHiderInCast(botAI->GetBot()); }
-
-bool AlgalonStarTeamFocused(PlayerbotAI* botAI)
+bool SmashChargeHold(Player* bot)
 {
-    return IsAlgalonStarTeam(botAI->GetBot()) && GetAlgalonStarTarget(botAI) && AlgalonEngaged(botAI);
-}
-
-bool AlgalonYielding(PlayerbotAI* botAI) { return AlgalonYieldsBoss(botAI->GetBot()); }
-
-bool AlgalonTankHealing(PlayerbotAI* botAI) { return IsAlgalonTankHealer(botAI->GetBot()); }
-
-bool AlgalonFireTotemHeld(PlayerbotAI* botAI) { return IsAlgalonFireTotemShaman(botAI->GetBot()); }
-
-bool AlgalonLightJudging(PlayerbotAI* botAI) { return IsAlgalonLightJudge(botAI->GetBot()); }
-
-bool AlgalonShadowAuraHeld(PlayerbotAI* botAI)
-{
-    return AlgalonInPhaseOne(botAI) && IsAlgalonShadowAuraPaladin(botAI->GetBot());
-}
-
-bool AlgalonHandlerKiting(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!AlgalonEngaged(botAI) || !IsAlgalonHandler(bot) || AlgalonTakesBossNow(bot))
-        return false;
-
-    Unit* constellation = GetAlgalonHandlerConstellation(bot);
-    Position side;
-    return constellation && (constellation->GetVictim() == bot || AlgalonKitingBehind(bot, constellation) ||
-                             GetAlgalonTauntLine(bot, constellation, side) != AlgalonTauntLine::Clear);
-}
-
-bool AlgalonFormationHolds(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!AlgalonPresent(botAI))
-        return false;
-
-    if (AlgalonTakesRingSlot(bot))
+    if (SmashHold(bot))
         return true;
 
-    if (!IsAlgalonSwapTank(bot))
-        return false;
-
-    return !AlgalonEngaged(botAI) || !AlgalonOffTankWorking(bot);
-}
-
-bool AlgalonMeleeHeldBack(PlayerbotAI* botAI) { return AlgalonMeleeStaged(botAI->GetBot()); }
-
-bool AlgalonGoingToFarHole(PlayerbotAI* botAI) { return AlgalonHeadsForFarHole(botAI->GetBot()); }
-
-bool AlgalonSmashHold(PlayerbotAI* botAI) { return AlgalonEngaged(botAI) && AlgalonSmashHoldsGround(botAI->GetBot()); }
-
-bool AlgalonSmashChargeHold(PlayerbotAI* botAI)
-{
-    if (AlgalonSmashHold(botAI))
-        return true;
-
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    return AlgalonEngaged(botAI) && target &&
-           AlgalonCosmicSmashMarkerNear(botAI, target->GetPosition(),
+    Unit* target = CurrentTargetOf(bot);
+    return AlgalonEngaged(bot) && target &&
+           AlgalonCosmicSmashMarkerNear(bot, target->GetPosition(),
                                         ULDUAR_ALGALON_COSMIC_SMASH_CLEARANCE + target->GetCombatReach());
 }
 
+struct AlgalonAbsence
+{
+    uint32 instanceId = 0;
+    uint32 tick = 0;
+};
+
 bool AlgalonGateLive(PlayerbotAI* botAI, uint32 encounterId)
 {
-    InstanceScript* instance = botAI ? botAI->GetBot()->GetInstanceScript() : nullptr;
+    thread_local AlgalonAbsence absent;
+    Player* bot = botAI ? botAI->GetBot() : nullptr;
+    if (!bot || (absent.tick == WorldTick() && absent.instanceId == bot->GetInstanceId()))
+        return false;
+
+    InstanceScript* instance = bot->GetInstanceScript();
     if (!instance || encounterId >= instance->GetEncounterCount())
         return false;
 
     EncounterState const state = instance->GetBossState(encounterId);
-    if (state == IN_PROGRESS)
-        return true;
+    if (state == IN_PROGRESS || state == DONE)
+        return state == IN_PROGRESS;
 
-    Unit* boss = state != DONE ? GetAlgalon(botAI) : nullptr;
+    Creature* boss = FindAlgalon(bot);
+    if (!boss)
+        absent = {bot->GetInstanceId(), WorldTick()};
+
     return boss && boss->IsInCombat();
 }
 
 constexpr EncounterGate AlgalonGate{&AlgalonGateLive, &AlgalonGateLive, &BossStateGateBetweenPulls};
 
-bool AlgalonInHisRoom(PlayerbotAI* botAI) { return AlgalonInRoom(botAI->GetBot()); }
-
 void DefineAlgalon(EncounterBuilder& e)
 {
-    e.Node<AlgalonBerserkHoldTrigger, AlgalonBerserkHoldAction>(ACTION_EMERGENCY + 10);
-    e.Node<AlgalonBigBangSoakTrigger, AlgalonBigBangSoakAction>(ACTION_EMERGENCY + 9);
-    e.Node<AlgalonBigBangExternalTrigger, AlgalonBigBangExternalAction>(ACTION_EMERGENCY + 8);
-    e.Node<AlgalonBigBangHideTrigger, AlgalonBigBangHideAction>(ACTION_EMERGENCY + 7, EncounterRow::Mover);
-    e.Node<AlgalonCosmicSmashTrigger, AlgalonCosmicSmashAction>(ACTION_EMERGENCY + 6, EncounterRow::Mover);
-    e.Node<AlgalonSoakerPrepTrigger, AlgalonSoakerPrepAction>(ACTION_EMERGENCY + 5);
-    e.Node<AlgalonLeaveBlackHoleTrigger, AlgalonLeaveBlackHoleAction>(ACTION_EMERGENCY + 4, EncounterRow::Mover);
-    e.Node<AlgalonSoakerRescueTrigger, AlgalonSoakerRescueAction>(ACTION_EMERGENCY + 3);
-    e.Node<AlgalonTankDefensiveTrigger, AlgalonTankDefensiveAction>(ACTION_EMERGENCY + 2);
-    e.Node<AlgalonExplosionCoverTrigger, AlgalonExplosionCoverAction>(ACTION_EMERGENCY + 1);
-    e.Node<AlgalonExplosionPersonalTrigger, AlgalonExplosionPersonalAction>(ACTION_EMERGENCY);
-    e.Node<AlgalonTankHealCriticalTrigger, AlgalonTankHealAction>(ACTION_RAID + 9);
-    e.Node<AlgalonHealerFirstTrigger, AlgalonHealerFirstAction>(ACTION_RAID + 9);
-    e.Node<AlgalonTankPickupTrigger, AlgalonTankPickupAction>(ACTION_RAID + 8);
-    e.Node<AlgalonPhasePunchSwapTrigger, AlgalonPhasePunchSwapAction>(ACTION_RAID + 7);
-    e.Node<AlgalonYieldBossTrigger, AlgalonYieldBossAction>(ACTION_RAID + 7);
-    e.Node<AlgalonConstellationTauntTrigger, AlgalonConstellationTauntAction>(ACTION_RAID + 6);
-    e.Node<AlgalonOffTankTauntTrigger, AlgalonOffTankTauntAction>(ACTION_RAID + 6);
-    e.Node<AlgalonDarkMatterTankTrigger, AlgalonDarkMatterTankAction>(ACTION_RAID + 5);
-    e.Node<AlgalonConstellationKiteTrigger, AlgalonConstellationKiteAction>(ACTION_RAID + 4, EncounterRow::Mover);
-    e.Node<AlgalonStarTeamTrigger, AlgalonStarTeamAction>(ACTION_RAID + 3);
-    e.Node<AlgalonStarMarkTrigger, AlgalonStarMarkAction>(ACTION_RAID + 2);
-    e.Node<AlgalonRebirthFormTrigger, AlgalonRebirthFormAction>(ACTION_RAID + 1.5f);
-    e.Node<AlgalonThreatRedirectTrigger, AlgalonThreatRedirectAction>(ACTION_RAID + 1);
-    e.BetweenPulls(&AlgalonInHisRoom,
+    RaidRowBuilder rows(e);
+    rows.Node("algalon berserk hold", When(&IsAlgalonBerserkHoldDue), "algalon berserk hold action",
+              Do(&HoldThroughBerserk), ACTION_EMERGENCY + 10);
+    rows.Node("algalon big bang soak", When(&IsAlgalonBigBangSoakDue), "algalon big bang soak action",
+              Do(&SoakBigBang), ACTION_EMERGENCY + 9);
+    rows.Node("algalon big bang external", When(&IsAlgalonBigBangExternalDue), "algalon big bang external action",
+              Do(&CastSoakerExternal), ACTION_EMERGENCY + 8);
+    rows.Node("algalon big bang hide", When(&IsAlgalonBigBangHideDue), "algalon big bang hide action",
+              Walk(Keeping(&HideFromBigBang)), ACTION_EMERGENCY + 7, EncounterRow::Mover);
+    rows.Node("algalon cosmic smash", When(&IsAlgalonCosmicSmashDue), "algalon cosmic smash action",
+              Walk(Keeping(&DodgeSmash)), ACTION_EMERGENCY + 6, EncounterRow::Mover);
+    rows.Node("algalon soaker prep", When(&IsAlgalonSoakerPrepDue), "algalon soaker prep action",
+              Do(&CastSoakerPrep), ACTION_EMERGENCY + 5);
+    rows.Node("algalon leave black hole", When(&IsAlgalonLeaveBlackHoleDue, 250), "algalon leave black hole action",
+              Walk(Keeping(&LeaveBlackHole)), ACTION_EMERGENCY + 4, EncounterRow::Mover);
+    rows.Node("algalon soaker rescue", When(&IsAlgalonSoakerRescueDue), "algalon soaker rescue action",
+              Do(&CastSoakerRescue), ACTION_EMERGENCY + 3);
+    rows.Node("algalon tank defensive", When([](Player* bot) { return GetAlgalonTankCut(bot).spellId; }),
+              "algalon tank defensive action", Do(&CastTankCut), ACTION_EMERGENCY + 2);
+    rows.Node("algalon explosion cover", When(&IsAlgalonExplosionCoverDue), "algalon explosion cover action",
+              Do(&UseExplosionCover), ACTION_EMERGENCY + 1);
+    rows.Node("algalon explosion personal", When(&GetAlgalonExplosionPersonal), "algalon explosion personal action",
+              Do(&StopAndUsePersonal), ACTION_EMERGENCY);
+    rows.Node("algalon spike heal", When(&IsAlgalonSpikeHealDue), "algalon spike heal action", Do(&AnswerSpike),
+              ACTION_RAID + 9.6f);
+    rows.Node("algalon heal ahead", When(&IsAlgalonHealAheadDue), "algalon heal ahead action", Do(&HealAheadOfHit),
+              ACTION_RAID + 9.5f);
+    rows.Node("algalon tank heal critical", When(&IsAlgalonTankHealCriticalDue), "algalon tank heal action",
+              Do(&HealTanks), ACTION_RAID + 9);
+    rows.Node("algalon healer first", When(&IsAlgalonHealerFirstDue), "algalon healer first action",
+              Do(&HealUnderLine), ACTION_RAID + 9);
+    rows.Node("algalon tank pickup", When(&IsAlgalonTankPickupDue), "algalon tank pickup action", Tank(&TakeBoss),
+              ACTION_RAID + 8);
+    rows.Node("algalon phase punch swap", When(&AlgalonShouldSwap, 2000), "algalon phase punch swap action",
+              Tank(&TakeBoss), ACTION_RAID + 7);
+    rows.Node("algalon yield boss", When(&IsAlgalonYieldBossDue, 500), "algalon yield boss action", Do(&YieldBoss),
+              ACTION_RAID + 7);
+    rows.Node("algalon constellation taunt", When(&IsAlgalonConstellationTauntDue, 1000),
+              "algalon constellation taunt action", Tank(&TauntConstellation), ACTION_RAID + 6);
+    rows.Node("algalon off tank taunt", When(&IsAlgalonOffTankTauntDue, 1000), "algalon off tank taunt action",
+              Do(&TauntOffHealer), ACTION_RAID + 6);
+    rows.Node("algalon dark matter tank", When(&IsAlgalonDarkMatterTankDue, 2000), "algalon dark matter tank action",
+              Tank(&TankDarkMatter), ACTION_RAID + 5);
+    rows.Node("algalon constellation kite", When(&IsAlgalonConstellationKiteDue, 500),
+              "algalon constellation kite action", Walk(Keeping(&KiteConstellation)), ACTION_RAID + 4,
+              EncounterRow::Mover);
+    rows.Node("algalon star team", When(&IsAlgalonStarTeamDue, 1000), "algalon star team action", Tank(&AttackStar),
+              ACTION_RAID + 3);
+    rows.Node("algalon star mark", When(&IsAlgalonStarMarkDue, 2000), "algalon star mark action", Do(&MarkStar),
+              ACTION_RAID + 2);
+    rows.Node("algalon threat redirect", When(&IsAlgalonThreatRedirectDue, 500), "algalon threat redirect action",
+              Redirect(&RedirectTank, &RedirectBoss), ACTION_RAID + 1);
+    e.BetweenPulls(&Rule<&AlgalonInRoom>,
                    [](EncounterBuilder& s)
                    {
-                       s.Node<AlgalonRaidPositionTrigger, AlgalonRaidPositionAction>(ACTION_RAID,
-                                                                                     EncounterRow::Mover);
+                       RaidRowBuilder rows(s);
+                       rows.Node("algalon raid position", When(&IsAlgalonRaidPositionDue, 1000),
+                                 "algalon raid position action", Walk(Keeping(&HoldSlot)), ACTION_RAID,
+                                 EncounterRow::Mover);
                    });
-    e.Node<AlgalonFireTotemTrigger, AlgalonFireTotemAction>(ACTION_RAID + 0.5f);
-    e.Node<AlgalonShadowAuraTrigger, AlgalonShadowAuraAction>(ACTION_MEDIUM_HEAL + 2.0f);
-    e.Node<AlgalonTankBeaconTrigger, AlgalonTankBeaconAction>(ACTION_MEDIUM_HEAL + 1.0f);
-    e.Node<AlgalonTankHealTrigger, AlgalonTankHealAction>(ACTION_MEDIUM_HEAL + 0.75f);
-    e.Node<AlgalonLightJudgeTrigger, AlgalonLightJudgeAction>(ACTION_DEFAULT + 0.55f);
+    rows.Node("algalon fire totem", When(&IsAlgalonFireTotemDue, 1000), "algalon fire totem action",
+              Do(&RaiseFireTotem), ACTION_RAID + 0.5f);
+    rows.Node("algalon shadow aura", When(&IsAlgalonShadowAuraDue, 1000), "algalon shadow aura action",
+              Cast("shadow resistance aura", &Self), ACTION_MEDIUM_HEAL + 2.0f);
+    rows.Node("algalon tank beacon", When(&IsAlgalonTankBeaconDue, 1000), "algalon tank beacon action",
+              Do(&BeaconTank), ACTION_MEDIUM_HEAL + 1.0f);
+    rows.Node("algalon tank heal", When(&IsAlgalonTankHealDue), "algalon tank heal action", Do(&HealTanks),
+              ACTION_MEDIUM_HEAL + 0.75f);
+    rows.Node("algalon rebuff", When(&GetAlgalonRebuff, 1000), "algalon rebuff action", Do(&CastRebuff),
+              ACTION_MEDIUM_HEAL + 0.5f);
+    rows.Node("algalon light judge", When(&IsAlgalonLightJudgeDue), "algalon light judge action",
+              Cast("judgement of light", &FindAlgalon), ACTION_DEFAULT + 0.55f);
 
-    e.Multiplier<AlgalonLeaveFieldMultiplier>(Family::AnyAction);
-    e.Multiplier<AlgalonCooldownReserveMultiplier>(Family::Spell);
-    e.Multiplier<AlgalonTankHealerMultiplier>(Family::Spell | Family::ReachHeal);
-    e.Multiplier<AlgalonHideCastMultiplier>(Family::Spell);
-    e.Block("algalon phase immunity hold", Role::Any, AlgalonCooldownsHeld, 0,
+    e.Multiplier<RaidVeto>(Family::AnyAction, "algalon leave field", &AlgalonHeldInField);
+    e.Multiplier<AlgalonVeto<AlgalonReserve>>(Family::Spell, "algalon cooldown reserve", &AlgalonReservesCooldown);
+    e.Multiplier<AlgalonVeto<AlgalonHeal>>(Family::Spell | Family::ReachHeal, "algalon tank healer focus",
+                                           &AlgalonHealsAstray);
+    e.Multiplier<AlgalonVeto<SpellInfo const*>>(Family::Spell, "algalon hide cast", &AlgalonCastsTooLong);
+    e.Block("algalon phase immunity hold", Role::Any, &Rule<&CooldownsHeld>, 0,
             {"ice block", "cloak of shadows", "anti magic shell"});
-    e.Block("algalon divine shield reserve", Role::Any, AlgalonEngaged, 0, {"divine shield"});
-    e.Block("algalon avenging wrath hold", Role::Any, AlgalonWrathHeld, 0, {"avenging wrath"});
-    e.Block("algalon forbearance hold", Role::Any, AlgalonForbearanceHeld, 0, {"divine protection", "lay on hands"});
-    e.Block("algalon phase strip hold", Role::Any, AlgalonPhaseStripGuarded, 0, {"hand of protection on party"});
-    e.Block("algalon explosion button hold", Role::Any, AlgalonExplosionButtonsHeld, 0,
-            {"barkskin", "shadow ward", "icebound fortitude", "shamanistic rage", "divine protection"});
-    e.Block("algalon explosion cover hold", Role::Any, AlgalonInPhaseOne, 0, {"divine sacrifice"});
-    e.Block("algalon deterrence hold", Role::Any, AlgalonDeterrenceHeld, 0, {"deterrence"});
-    e.Block("algalon food guard", Role::Any, AlgalonEngaged, 0, {"eat", "drink"});
-    e.Block("algalon shadow aura hold", Role::Any, AlgalonShadowAuraHeld, 0,
+    e.Block("algalon divine shield reserve", Role::Any, &Rule<&AlgalonEngaged>, 0, {"divine shield"});
+    e.Block("algalon avenging wrath hold", Role::Any, &Rule<&AlgalonKeepsFromWrath>, 0, {"avenging wrath"});
+    e.Block("algalon forbearance hold", Role::Any, &Rule<&AlgalonKeepsFromForbearance>, 0,
+            {"divine protection", "lay on hands"});
+    e.Block("algalon phase strip hold", Role::Any, &Rule<&PhaseStripGuarded>, 0, {"hand of protection on party"});
+    e.Block("algalon explosion button hold", Role::Any, &Rule<&ExplosionButtonsHeld>, 0,
+            {"barkskin", "icebound fortitude", "shamanistic rage", "divine protection"});
+    e.Block("algalon explosion cover hold", Role::Any, &Rule<&AlgalonInPhaseOne>, 0, {"divine sacrifice"});
+    e.Block("algalon deterrence hold", Role::Any, &Rule<&DeterrenceHeld>, 0, {"deterrence"});
+    e.Block("algalon food guard", Role::Any, &Rule<&AlgalonEngaged>, 0, {"eat", "drink"});
+    e.Block("algalon shadow aura hold", Role::Any, &Rule<&HoldsShadowAura>, 0,
             {"devotion aura", "retribution aura", "concentration aura", "crusader aura", "sanctity aura",
              "shadow resistance aura", "fire resistance aura", "frost resistance aura"});
-    e.Block("algalon fire totem hold", Role::Any, AlgalonFireTotemHeld, 0,
+    e.Block("algalon fire totem hold", Role::Any, &Rule<&HasJob<&AlgalonEncounterState::fireTotemShaman>>, 0,
             {"mana spring totem", "healing stream totem", "cleansing totem", "set mana spring totem",
              "set healing stream totem", "set cleansing totem"});
-    e.Block("algalon light judge hold", Role::Any, AlgalonLightJudging, 0, {"judgement of wisdom"});
-    e.Block("algalon stray frost aura", Role::Any, AlgalonEngaged, 0, {"frost resistance aura"});
-    e.Block("algalon tank healer buffs", Role::Heal, AlgalonTankHealing, 0,
+    e.Block("algalon light judge hold", Role::Any, &Rule<&HasJob<&AlgalonEncounterState::lightJudge>>, 0,
+            {"judgement of wisdom"});
+    e.Block("algalon stray frost aura", Role::Any, &Rule<&AlgalonEngaged>, 0, {"frost resistance aura"});
+    e.Block("algalon tank healer buffs", Role::Heal, &Rule<&IsAlgalonTankHealer>, 0,
             {"beacon of light on main tank", "sacred shield on main tank", "earth shield on main tank",
              "earth shield on party", "divine hymn"});
 
-    e.Exclusive("algalon big bang hide", Role::Any, AlgalonHidingNow, 0,
-                {AlgalonBigBangHideAction::Name, AlgalonLeaveBlackHoleAction::Name, AlgalonCosmicSmashAction::Name});
-    e.Block("algalon big bang spell movers", Role::Any, AlgalonHiderCasting,
+    e.Exclusive("algalon big bang hide", Role::Any, &Rule<&AlgalonShouldRunForShelter>, 0,
+                {"algalon big bang hide action", "algalon leave black hole action", "algalon cosmic smash action"});
+    e.Block("algalon hole wait", Role::Any, &Rule<&AlgalonWaitsInHole>, 0, {"algalon cosmic smash action"});
+    e.Block("algalon big bang spell movers", Role::Any, &Rule<&AlgalonHiderInCast>,
             Family::Charge | Family::Blink | Family::Disengage, {"killing spree"});
 
-    e.Block("algalon taunt guard", Role::Any, AlgalonEngaged, Family::Taunt);
-    e.Block("algalon tank form hold", Role::Tank, AlgalonEngaged, 0, {"caster form"});
-    e.Block("algalon class tricks", Role::Any, AlgalonEngaged, 0, {"tricks of the trade on main tank"});
-    e.Block("algalon yield skull", Role::Tank, AlgalonYielding, Family::AttackRti);
+    e.Block("algalon taunt guard", Role::Any, &Rule<&AlgalonEngaged>, Family::Taunt);
+    e.Block("algalon tank form hold", Role::Tank, &Rule<&AlgalonEngaged>, 0, {"caster form"});
+    e.Block("algalon class tricks", Role::Any, &Rule<&AlgalonEngaged>, 0, {"tricks of the trade on main tank"});
+    e.Block("algalon yield skull", Role::Tank, &Rule<&AlgalonYieldsBoss>, Family::AttackRti);
 
-    e.OwnTargeting("algalon star team", Role::Dps, AlgalonStarTeamFocused);
+    e.OwnTargeting("algalon star team", Role::Dps, &Rule<&StarTeamFocused>);
 
-    e.Multiplier<AlgalonSplashHoldMultiplier>(Family::AnyAction);
-    e.Multiplier<AlgalonTargetGuardMultiplier>(Family::Melee | Family::Spell | Family::PetAttack);
+    e.Multiplier<AlgalonVeto<AlgalonSplash>>(Family::AnyAction, "algalon splash hold", &AlgalonSplashesStar);
+    e.Multiplier<AlgalonVeto<AlgalonAim>>(Family::Melee | Family::Spell | Family::PetAttack, "algalon target guard",
+                                          &AlgalonGuardsTarget);
+    e.Multiplier<RaidVeto>(
+        Family::Reach | Family::ReachHeal | Family::SetBehind | Family::RearFlank | Family::Charge,
+        "algalon walk guard", &AlgalonWalksIntoField);
+    e.Multiplier<RaidVeto>(Family::ReachHeal, "algalon heal walk phase guard", &AlgalonPatientInOtherPhase);
 
-    e.Multiplier<AlgalonWalkGuardMultiplier>(Family::Reach | Family::ReachHeal | Family::SetBehind |
-                                             Family::RearFlank | Family::Charge);
+    e.OwnMovement("algalon kite movement", Role::Tank, &Rule<&AlgalonHandlerKites>, 0,
+                  {"algalon constellation kite action", "algalon big bang hide action", "algalon cosmic smash action",
+                   "algalon leave black hole action", "algalon tank pickup action", "algalon phase punch swap action",
+                   "algalon constellation taunt action", "algalon dark matter tank action"});
 
-    e.OwnMovement("algalon kite movement", Role::Tank, AlgalonHandlerKiting, 0,
-                  {AlgalonConstellationKiteAction::Name, AlgalonBigBangHideAction::Name, AlgalonCosmicSmashAction::Name,
-                   AlgalonLeaveBlackHoleAction::Name, AlgalonTankPickupAction::Name, AlgalonPhasePunchSwapAction::Name,
-                   AlgalonConstellationTauntAction::Name, AlgalonDarkMatterTankAction::Name});
-
-    e.BetweenPulls(&AlgalonInHisRoom,
+    e.BetweenPulls(&Rule<&AlgalonInRoom>,
                    [](EncounterBuilder& s)
                    {
-                       s.OwnMovement("algalon control movement", Role::Ranged | Role::Tank, AlgalonFormationHolds,
-                                     Family::Attack | Family::Reach | Family::ReachHeal);
+                       s.OwnMovement("algalon control movement", Role::Ranged | Role::Tank,
+                                     &Rule<&AlgalonFormationHolds>, Family::Attack | Family::Reach | Family::ReachHeal);
 
-                       s.OwnMovement("algalon melee staging", Role::Melee, AlgalonMeleeHeldBack, Family::Attack);
+                       s.OwnMovement("algalon melee staging", Role::Melee, &Rule<&AlgalonMeleeStaged>, Family::Attack);
                    });
-    e.Block("algalon melee staging charges", Role::Melee, AlgalonMeleeHeldBack, Family::Charge);
+    e.Block("algalon melee staging charges", Role::Melee, &Rule<&AlgalonMeleeStaged>, Family::Charge);
 
-    e.OwnMovement("algalon smash hold", Role::Any, AlgalonSmashHold, Family::Attack);
-    e.Block("algalon smash hold charges", Role::Melee, AlgalonSmashChargeHold, Family::Charge);
+    e.OwnMovement("algalon smash hold", Role::Any, &Rule<&SmashHold>, Family::Attack);
+    e.Block("algalon smash hold charges", Role::Melee, &Rule<&SmashChargeHold>, Family::Charge);
 
-    e.OwnMovement("algalon far hole", Role::Any, AlgalonGoingToFarHole, Family::Attack);
+    e.OwnMovement("algalon far hole", Role::Any, &Rule<&AlgalonHeadsForFarHole>, Family::Attack);
+    e.Block("algalon spell walk hold", Role::Ranged, &Rule<&AlgalonWalkEndsInReach>, 0, {"reach spell"});
+    e.Block("algalon melee spell walk hold", Role::Melee, [](PlayerbotAI*) { return true; }, 0, {"reach spell"});
 
-    e.BetweenPulls(&AlgalonInHisRoom, [](EncounterBuilder& s) { s.Tick(AlgalonTickEncounterState); });
+    e.BetweenPulls(&Rule<&AlgalonInRoom>, [](EncounterBuilder& s) { s.Tick(AlgalonTickEncounterState); });
     e.OnFightEnd(AlgalonResetEncounterState);
 }
 }

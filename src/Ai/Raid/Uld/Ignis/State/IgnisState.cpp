@@ -5,7 +5,6 @@
  */
 
 #include "IgnisState.h"
-
 #include "IgnisStateWrite.h"
 #include "Player.h"
 #include "Timer.h"
@@ -19,12 +18,11 @@ constexpr uint32 IGNIS_STATE_STALE_MS = 1000;
 
 RaidInstanceState<IgnisState> ignisStates;
 
-IgnisState const* IgnisStateOf(Player* bot)
+IgnisState const* StateOf(Player* bot)
 {
-    IgnisState const* state = bot && bot->GetInstanceId() ? ignisStates.Find(bot->GetInstanceId()) : nullptr;
-    if (!state || !state->refreshMs || getMSTimeDiff(state->refreshMs, getMSTime()) > IGNIS_STATE_STALE_MS)
-        return nullptr;
-
-    return state;
+    IgnisState const* state = bot->GetInstanceId() ? ignisStates.Find(bot->GetInstanceId()) : nullptr;
+    bool const fresh =
+        state && state->refreshMs && getMSTimeDiff(state->refreshMs, getMSTime()) <= IGNIS_STATE_STALE_MS;
+    return fresh ? state : nullptr;
 }
 }

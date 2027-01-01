@@ -5,42 +5,48 @@
  */
 
 #include "YoggSaronState.h"
-
-#include <iterator>
-#include <string>
-
 #include "Object.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "RaidFight.h"
 #include "Timer.h"
 #include "Unit.h"
 #include "YoggSaronNova.h"
 #include "YoggSaronRoar.h"
 #include "YoggSaronStateWrite.h"
 #include "YoggSaronTanks.h"
+#include <algorithm>
+#include <utility>
 
 namespace UldYoggSaron
 {
+RaidInstanceState<YoggSaronEncounterState> yoggSaronStates;
+
 namespace
 {
-constexpr uint32 YOGG_SARON_STATE_STALE_MS = 2000;
-}
+YoggSaronEncounterState& StateFor(WorldObject const* object) { return yoggSaronStates.For(object->GetInstanceId()); }
 
-RaidInstanceState<YoggSaronEncounterState> yoggSaronStates;
+bool Held(uint32 claimedMs, uint32 holdMs) { return claimedMs && getMSTimeDiff(claimedMs, getMSTime()) < holdMs; }
+
+bool Take(uint32& claimedMs, uint32 holdMs)
+{
+    if (Held(claimedMs, holdMs))
+        return false;
+
+    claimedMs = getMSTime();
+    return true;
+}
+}
 
 YoggSaronEncounterState const* YoggSaronStateOf(WorldObject const* object)
 {
-    if (!object || !object->GetInstanceId())
-        return nullptr;
-
-    YoggSaronEncounterState const* state = yoggSaronStates.Find(object->GetInstanceId());
-    if (!state || !state->tickMs || getMSTimeDiff(state->tickMs, getMSTime()) > YOGG_SARON_STATE_STALE_MS)
-        return nullptr;
-
-    return state;
+    constexpr uint32 staleMs = 2000;
+    YoggSaronEncounterState const* state =
+        object && object->GetInstanceId() ? yoggSaronStates.Find(object->GetInstanceId()) : nullptr;
+    return state && state->tickMs && getMSTimeDiff(state->tickMs, getMSTime()) <= staleMs ? state : nullptr;
 }
 
-YoggSaronMine& Mine(Player* self) { return yoggSaronStates.For(self->GetInstanceId()).mine[self->GetGUID()]; }
+YoggSaronMine& Mine(Player* self) { return StateFor(self).mine[self->GetGUID()]; }
 
 YoggSaronMine const* MineOf(Player* self)
 {
@@ -52,38 +58,56 @@ YoggSaronMine const* MineOf(Player* self)
     return mine != state->mine.end() ? &mine->second : nullptr;
 }
 
+void YoggSaronForgetPull(PlayerbotAI* botAI)
+{
+    YoggSaronEncounterState* state = yoggSaronStates.Find(botAI->GetBot()->GetInstanceId());
+    if (!state)
+        return;
+
+    state->handoverStartMs = 0;
+    state->handoverRingMs = 0;
+    for (auto& [guid, mine] : state->mine)
+    {
+        YoggSaronMine next;
+        next.hushed = std::move(mine.hushed);
+        next.petToggled = mine.petToggled;
+        next.petToggledMs = mine.petToggledMs;
+        next.floor = mine.floor;
+        mine = std::move(next);
+    }
+}
+
+YoggSaronRoom YoggSaronFloorOf(Player* bot)
+{
+    YoggSaronEncounterState const* state =
+        bot->GetInstanceId() ? yoggSaronStates.Find(bot->GetInstanceId()) : nullptr;
+    if (!state)
+        return YOGG_SARON_ROOM_ARENA;
+
+    auto const mine = state->mine.find(bot->GetGUID());
+    return mine != state->mine.end() ? mine->second.floor : YOGG_SARON_ROOM_ARENA;
+}
+
 void YoggSaronNoteBrainLinkPair(Unit* owner, Unit* partner)
 {
     if (!owner || !partner || owner == partner)
         return;
 
-    uint32 const now = getMSTime();
-    std::vector<YoggSaronBrainLinkPair>& pairs = yoggSaronStates.For(owner->GetInstanceId()).brainLinkPairs;
-
-    for (YoggSaronBrainLinkPair& pair : pairs)
-    {
-        if (pair.owner == owner->GetGUID())
-        {
-            pair.partner = partner->GetGUID();
-            pair.seenMs = now;
-            return;
-        }
-    }
-
-    pairs.push_back(YoggSaronBrainLinkPair{owner->GetGUID(), partner->GetGUID(), now});
+    std::vector<YoggSaronBrainLinkPair>& pairs = StateFor(owner).brainLinkPairs;
+    auto const known = std::ranges::find(pairs, owner->GetGUID(), &YoggSaronBrainLinkPair::owner);
+    YoggSaronBrainLinkPair& pair = known != pairs.end() ? *known : pairs.emplace_back();
+    pair = {owner->GetGUID(), partner->GetGUID(), getMSTime()};
 }
 
 void YoggSaronNoteGuardianDeath(Unit* guardian)
 {
-    if (!guardian)
-        return;
-
-    yoggSaronStates.For(guardian->GetInstanceId()).lastGuardianDeathMs = getMSTime();
+    if (guardian)
+        StateFor(guardian).lastGuardianDeathMs = getMSTime();
 }
 
 void NoteYoggSaronBeaconTaunt(Player* bot)
 {
-    for (auto& [guid, drag] : yoggSaronStates.For(bot->GetInstanceId()).beaconDrags)
+    for (auto& [guid, drag] : StateFor(bot).beaconDrags)
         if (drag.dragger == bot->GetGUID())
         {
             drag.tauntMs = getMSTime();
@@ -93,80 +117,59 @@ void NoteYoggSaronBeaconTaunt(Player* bot)
 
 void ClaimYoggSaronBeaconDrag(Player* bot, ObjectGuid guardian, uint8 lane)
 {
-    yoggSaronStates.For(bot->GetInstanceId()).beaconDrags[guardian] = {bot->GetGUID(), 0, lane, 0};
+    StateFor(bot).beaconDrags[guardian] = {bot->GetGUID(), 0, lane, 0};
 }
 
-bool ClaimYoggSaronBeaconExternal(PlayerbotAI* botAI, Player* victim)
+bool ClaimYoggSaronBeaconExternal(Player* bot, Player* victim)
 {
-    if (!victim)
-        return false;
-
-    YoggSaronEncounterState& state = yoggSaronStates.For(botAI->GetBot()->GetInstanceId());
-    uint32 const now = getMSTime();
-
-    auto const claim = state.beaconExternalClaims.find(victim->GetGUID());
-    if (claim != state.beaconExternalClaims.end() &&
-        getMSTimeDiff(claim->second, now) < ULDUAR_YOGG_SARON_BEACON_EXTERNAL_CLAIM_MS)
-        return false;
-
-    state.beaconExternalClaims[victim->GetGUID()] = now;
-
-    return true;
+    return victim && Take(StateFor(bot).beaconExternalClaims[victim->GetGUID()],
+                          ULDUAR_YOGG_SARON_BEACON_EXTERNAL_CLAIM_MS);
 }
 
-void ClaimYoggSaronTankSwap(PlayerbotAI* botAI, Player* holder)
+void ClaimYoggSaronTankSwap(Player* bot, Player* holder)
 {
-    Player* bot = botAI->GetBot();
-    YoggSaronEncounterState& state = yoggSaronStates.For(bot->GetInstanceId());
+    YoggSaronEncounterState& state = StateFor(bot);
     if (!holder || YoggSaronTankSwapLive(bot, state))
         return;
 
     state.tankSwap = {holder->GetGUID(), bot->GetGUID(), getMSTime()};
 }
 
-bool ClaimYoggSaronTankLayOnHands(PlayerbotAI* botAI, Player* tank)
+bool ClaimYoggSaronTankLayOnHands(Player* bot, Player* tank)
 {
-    Player* bot = botAI->GetBot();
-    YoggSaronEncounterState& state = yoggSaronStates.For(bot->GetInstanceId());
-    uint32 const now = getMSTime();
-
-    auto const claim = state.tankLohClaims.find(tank->GetGUID());
-    if (claim != state.tankLohClaims.end() && claim->second.first != bot->GetGUID() &&
-        getMSTimeDiff(claim->second.second, now) < ULDUAR_YOGG_SARON_TANK_LOH_CLAIM_MS)
+    auto& [caster, claimedMs] = StateFor(bot).tankLohClaims[tank->GetGUID()];
+    if (caster != bot->GetGUID() && Held(claimedMs, ULDUAR_YOGG_SARON_TANK_LOH_CLAIM_MS))
         return false;
 
-    state.tankLohClaims[tank->GetGUID()] = {bot->GetGUID(), now};
-
+    caster = bot->GetGUID();
+    claimedMs = getMSTime();
     return true;
 }
 
-bool ClaimYoggSaronRoar(PlayerbotAI* botAI)
+bool ClaimYoggSaronRoar(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    YoggSaronEncounterState& state = yoggSaronStates.For(bot->GetInstanceId());
-    if (!state.lastRoarMs || !YoggSaronRoarCasting(botAI))
+    YoggSaronEncounterState& state = StateFor(bot);
+    if (!state.lastRoarMs || !YoggSaronRoarCasting(bot))
         return false;
 
     if (state.roarClaimKey == state.lastRoarMs)
         return state.roarClaimOwner == bot->GetGUID();
 
-    if (YoggSaronRoarPaladin(botAI) != bot &&
-        getMSTimeDiff(state.lastRoarMs, getMSTime()) < ULDUAR_YOGG_SARON_ROAR_HANDOFF_MS)
+    if (YoggSaronRoarPaladin(bot) != bot && Held(state.lastRoarMs, ULDUAR_YOGG_SARON_ROAR_HANDOFF_MS))
         return false;
 
     state.roarClaimKey = state.lastRoarMs;
     state.roarClaimOwner = bot->GetGUID();
-
     return true;
 }
 
 void NoteYoggSaronTankRebirth(Player* bot)
 {
-    YoggSaronEncounterState& state = yoggSaronStates.For(bot->GetInstanceId());
-    YoggSaronMine& mine = state.mine[bot->GetGUID()];
-    if (mine.tankRebirthPhase2Ms != state.phase2StartMs)
+    uint32 const phase2StartMs = StateFor(bot).phase2StartMs;
+    YoggSaronMine& mine = Mine(bot);
+    if (mine.tankRebirthPhase2Ms != phase2StartMs)
     {
-        mine.tankRebirthPhase2Ms = state.phase2StartMs;
+        mine.tankRebirthPhase2Ms = phase2StartMs;
         mine.tankRebirthTries = 0;
     }
 
@@ -176,33 +179,17 @@ void NoteYoggSaronTankRebirth(Player* bot)
 
 void ClaimYoggSaronInterrupt(Player* bot, Unit* caster)
 {
-    YoggSaronEncounterState& state = yoggSaronStates.For(bot->GetInstanceId());
+    auto& claims = StateFor(bot).interruptClaims;
     uint32 const now = getMSTime();
-
-    for (auto it = state.interruptClaims.begin(); it != state.interruptClaims.end();)
-        it = getMSTimeDiff(it->second.second, now) >= ULDUAR_YOGG_SARON_INTERRUPT_CLAIM_MS
-                 ? state.interruptClaims.erase(it)
-                 : std::next(it);
-
-    state.interruptClaims[caster->GetGUID()] = {bot->GetGUID(), now};
+    std::erase_if(claims, [now](auto const& claim)
+                  { return getMSTimeDiff(claim.second.second, now) >= ULDUAR_YOGG_SARON_INTERRUPT_CLAIM_MS; });
+    claims[caster->GetGUID()] = {bot->GetGUID(), now};
 }
 
-bool ClaimYoggSaronNovaExternal(PlayerbotAI* botAI)
+bool ClaimYoggSaronNovaExternal(Player* bot)
 {
-    ObjectGuid const guardian = NovaGuardian(botAI->GetBot());
-    if (!guardian)
-        return false;
-
-    YoggSaronEncounterState& state = yoggSaronStates.For(botAI->GetBot()->GetInstanceId());
-
-    uint32 const now = getMSTime();
-    uint32& claimed = state.novaClaims[guardian];
-    if (claimed && getMSTimeDiff(claimed, now) < ULDUAR_YOGG_SARON_NOVA_WINDOW_MS)
-        return false;
-
-    claimed = now;
-
-    return true;
+    ObjectGuid const guardian = NovaGuardian(bot);
+    return guardian && Take(StateFor(bot).novaClaims[guardian], ULDUAR_YOGG_SARON_NOVA_WINDOW_MS);
 }
 
 bool ClaimYoggSaronNovaWindow(Player* bot)
@@ -211,32 +198,33 @@ bool ClaimYoggSaronNovaWindow(Player* bot)
     if (!guardian)
         return false;
 
-    YoggSaronEncounterState& state = yoggSaronStates.For(bot->GetInstanceId());
+    auto& [owner, claimedMs] = StateFor(bot).novaCovers[guardian];
+    if (Take(claimedMs, ULDUAR_YOGG_SARON_NOVA_WINDOW_MS))
+        owner = bot->GetGUID();
 
-    auto const held = state.novaCovers.find(guardian);
-    if (held != state.novaCovers.end() &&
-        getMSTimeDiff(held->second.second, getMSTime()) < ULDUAR_YOGG_SARON_NOVA_WINDOW_MS)
-        return held->second.first == bot->GetGUID();
-
-    state.novaCovers[guardian] = {bot->GetGUID(), getMSTime()};
-
-    return true;
+    return owner == bot->GetGUID();
 }
 
-bool ClaimYoggSaronSqueezeRescue(PlayerbotAI* botAI, Player* victim)
+bool ClaimYoggSaronSqueezeRescue(Player* bot, Player* victim)
 {
-    if (!victim)
-        return false;
+    return victim && Take(StateFor(bot).squeezeClaims[victim->GetGUID()], ULDUAR_YOGG_SARON_SQUEEZE_CLAIM_MS);
+}
 
-    YoggSaronEncounterState& state = yoggSaronStates.For(botAI->GetBot()->GetInstanceId());
+void NoteYoggSaronAreaShout(Player* bot)
+{
+    YoggSaronEncounterState::AreaTaunt& area = StateFor(bot).areaTaunt;
+    area = YoggSaronEncounterState::AreaTaunt();
+    area.holder = bot->GetGUID();
+    area.shoutMs = getMSTime();
+}
 
-    uint32 const now = getMSTime();
-    uint32& claimed = state.squeezeClaims[victim->GetGUID()];
-    if (claimed && getMSTimeDiff(claimed, now) < ULDUAR_YOGG_SARON_SQUEEZE_CLAIM_MS)
-        return false;
+void NoteYoggSaronHealAhead(Player* healer, PredictiveHealing::HealAhead const& plan)
+{
+    PredictiveHealing::NoteAheadCast(StateFor(healer).prediction, healer, plan);
+}
 
-    claimed = now;
-
-    return true;
+void NoteYoggSaronSpikeHeal(Player* healer)
+{
+    PredictiveHealing::NoteSpikeCast(StateFor(healer).prediction, healer);
 }
 }

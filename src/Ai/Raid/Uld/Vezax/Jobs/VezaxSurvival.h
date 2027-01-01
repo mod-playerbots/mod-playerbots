@@ -7,25 +7,27 @@
 #ifndef PLAYERBOTS_ULDVEZAXSURVIVAL_H
 #define PLAYERBOTS_ULDVEZAXSURVIVAL_H
 
-#include <string>
-
 class Player;
-class PlayerbotAI;
 
 namespace UldVezax
 {
-bool VezaxCarriesProfoundDarkness(PlayerbotAI* botAI);
+struct VezaxTankBuff
+{
+    char const* spell;
+    bool ownCopy = false;
 
-Player* VezaxTankBuffHolder(PlayerbotAI* botAI);
-bool VezaxHolderTakesTankBuffs(PlayerbotAI* botAI);
-Player* VezaxMainTankHolder(PlayerbotAI* botAI);
-Player* VezaxTankBuffTarget(PlayerbotAI* botAI, std::string const& spell);
+    Player* operator()(Player* bot) const;
+};
 
-bool VezaxLateSurgeRunning(PlayerbotAI* botAI);
-bool VezaxHoldsExternalsForLateSurge(PlayerbotAI* botAI);
-char const* VezaxLateSurgeExternal(PlayerbotAI* botAI, Player*& holder);
+bool HolderTakesTankBuffs(Player* bot);
+bool CarriesProfoundDarkness(Player* bot);
 
-bool IsVezaxSurgeOfDarknessDue(PlayerbotAI* botAI, Player* bot);
+bool HoldsExternalsForLateSurge(Player* bot);
+bool LateSurgeExternalDue(Player* bot);
+bool CastLateSurgeExternal(Player* bot);
+
+bool SurgeOnTank(Player* bot);
+bool DefendAgainstSurge(Player* bot);
 }
 
 #endif

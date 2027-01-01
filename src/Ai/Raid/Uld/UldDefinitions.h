@@ -7,9 +7,8 @@
 #ifndef PLAYERBOTS_ULDDEFINITIONS_H
 #define PLAYERBOTS_ULDDEFINITIONS_H
 
-#include <vector>
-
 #include "RaidEncounter.h"
+#include <vector>
 
 EncounterDefinition const& UldAuriayaDefinition();
 EncounterDefinition const& UldKologarnDefinition();

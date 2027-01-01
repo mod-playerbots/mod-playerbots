@@ -5,69 +5,48 @@
  */
 
 #include "YoggSaronBrainLink.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdio>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <string>
-#include <tuple>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "CellImpl.h"
-#include "Creature.h"
-#include "DBCEnums.h"
-#include "EncounterHelpers.h"
-#include "GameObject.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Group.h"
-#include "InstanceScript.h"
-#include "Item.h"
-#include "LastMovementValue.h"
-#include "Map.h"
 #include "ObjectAccessor.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "RaidDifficulty.h"
-#include "RaidHumanTankCall.h"
-#include "RaidInstanceState.h"
-#include "RaidTankDefensive.h"
-#include "Spell.h"
-#include "SpellAuraEffects.h"
-#include "SpellAuras.h"
-#include "SpellInfo.h"
-#include "SpellMgr.h"
-#include "ThreatManager.h"
-#include "Timer.h"
-#include "UldEncounterGate.h"
-#include "UldHardMode.h"
-#include "Unit.h"
-#include "Vehicle.h"
-#include "WorldSession.h"
-#include "YoggSaronCommon.h"
-#include "YoggSaronState.h"
+#include "YoggSaronPortals.h"
+#include "YoggSaronTentacles.h"
+#include <cmath>
 
 namespace UldYoggSaron
 {
+namespace
+{
+constexpr float RING_SLACK = 0.5f;
+constexpr float CRUSHER_SEARCH_RADIUS = 80.0f;
+
+bool Expired(YoggSaronBrainLinkPair const& pair, uint32 now)
+{
+    return getMSTimeDiff(pair.seenMs, now) > ULDUAR_YOGG_SARON_BRAIN_LINK_PAIR_TTL_MS;
+}
+
+Player* PartnerToClose(Player* bot)
+{
+    if (!OnPlatformLevel(bot))
+        return nullptr;
+
+    Player* partner = YoggSaronBrainLinkPartner(bot);
+    return partner && bot->GetExactDist2d(partner) > ULDUAR_YOGG_SARON_BRAIN_LINK_CLOSE ? partner : nullptr;
+}
+
+void PushOff(Position& spot, Position const& center, float radius, float fallbackHeading)
+{
+    float const gap = spot.GetExactDist2d(center);
+    if (gap >= radius)
+        return;
+
+    float const heading = gap > 0.1f ? center.GetAngle(&spot) : fallbackHeading;
+    spot.Relocate(center.GetPositionX() + std::cos(heading) * radius,
+                  center.GetPositionY() + std::sin(heading) * radius);
+}
+}
+
 void PruneYoggSaronBrainLinks(YoggSaronEncounterState& state)
 {
-    uint32 const now = getMSTime();
-    std::vector<YoggSaronBrainLinkPair>& pairs = state.brainLinkPairs;
-
-    pairs.erase(std::remove_if(pairs.begin(), pairs.end(),
-                               [now](YoggSaronBrainLinkPair const& pair)
-                               { return getMSTimeDiff(pair.seenMs, now) > ULDUAR_YOGG_SARON_BRAIN_LINK_PAIR_TTL_MS; }),
-                pairs.end());
+    std::erase_if(state.brainLinkPairs, [now = getMSTime()](auto const& pair) { return Expired(pair, now); });
 }
 
 Player* YoggSaronBrainLinkPartner(Player* bot)
@@ -76,37 +55,44 @@ Player* YoggSaronBrainLinkPartner(Player* bot)
     if (!state)
         return nullptr;
 
-    uint32 const now = getMSTime();
     ObjectGuid other;
     for (YoggSaronBrainLinkPair const& pair : state->brainLinkPairs)
-    {
-        if (getMSTimeDiff(pair.seenMs, now) > ULDUAR_YOGG_SARON_BRAIN_LINK_PAIR_TTL_MS)
-            continue;
-
-        if (pair.owner == bot->GetGUID())
-            other = pair.partner;
-        else if (pair.partner == bot->GetGUID())
-            other = pair.owner;
-    }
+        if (!Expired(pair, getMSTime()))
+        {
+            if (pair.owner == bot->GetGUID())
+                other = pair.partner;
+            else if (pair.partner == bot->GetGUID())
+                other = pair.owner;
+        }
 
     Player* partner = other ? ObjectAccessor::FindPlayer(other) : nullptr;
-    if (!partner || !partner->IsAlive() || partner->GetMapId() != bot->GetMapId())
-        return nullptr;
-
-    return partner;
+    return partner && partner->IsAlive() && partner->GetMapId() == bot->GetMapId() ? partner : nullptr;
 }
 
-Player* YoggSaronBrainLinkTarget(PlayerbotAI* botAI)
+bool BrainLinkTooFar(Player* bot)
 {
-    Player* bot = botAI->GetBot();
+    return YoggSaronInPhase2(bot) && PartnerToClose(bot) && !YoggSaronPortalWalkPending(bot);
+}
 
-    if (bot->GetPositionZ() < ULDUAR_YOGG_SARON_BOSS_ROOM_AXIS_Z_PATHING_ISSUE_DETECT)
-        return nullptr;
+bool CloseBrainLink(YoggSaronWalker& legs, Player* bot)
+{
+    Player* partner = PartnerToClose(bot);
+    if (!partner)
+        return false;
 
-    Player* partner = YoggSaronBrainLinkPartner(bot);
+    Position spot((bot->GetPositionX() + partner->GetPositionX()) / 2.0f,
+                  (bot->GetPositionY() + partner->GetPositionY()) / 2.0f, bot->GetPositionZ());
+    PushOff(spot, ULDUAR_YOGG_SARON_MIDDLE, ULDUAR_YOGG_SARON_BODY_KNOCKBACK_CLEAR_RADIUS + RING_SLACK,
+            bot->GetOrientation());
+    for (Creature* crusher : LivingAround(bot, {NPC_CRUSHER_TENTACLE}, CRUSHER_SEARCH_RADIUS))
+        if (!YoggSaronCrusherStunHolds(bot, crusher))
+            PushOff(spot, crusher->GetPosition(), ULDUAR_YOGG_SARON_CRUSH_RANGE, crusher->GetAngle(bot));
 
-    bool const tooFar = partner && bot->GetExactDist2d(partner) > ULDUAR_YOGG_SARON_BRAIN_LINK_CLOSE;
+    Position const leg = YoggSaronBodyRoute(bot, spot);
+    if (!YoggSaronWalkMeetsDeathRay(bot, leg.GetPositionX(), leg.GetPositionY()))
+        return legs.GoNear(leg);
 
-    return tooFar ? partner : nullptr;
+    YoggSaronHoldWalkForDeathRay(bot);
+    return false;
 }
 }

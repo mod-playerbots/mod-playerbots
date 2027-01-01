@@ -5,95 +5,80 @@
  */
 
 #include "RazorscaleHarpoons.h"
-
+#include "CellImpl.h"
 #include "GameObject.h"
-#include "ObjectAccessor.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "GridNotifiers.h"
+#include "GridNotifiersImpl.h"
 #include "Playerbots.h"
-#include "RazorscaleCommon.h"
-
-#include <limits>
+#include <algorithm>
 
 namespace UldRazorscale
 {
-bool RazorscaleBossHelper::IsHarpoonReady(GameObject* harpoonGO)
+namespace
 {
-    if (!harpoonGO)
-        return false;
+constexpr uint32 HARPOONS[] = {GO_RAZORSCALE_HARPOON_1, GO_RAZORSCALE_HARPOON_2, GO_RAZORSCALE_HARPOON_3,
+                               GO_RAZORSCALE_HARPOON_4};
 
-    if (harpoonGO->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE))
-        return false;
-
-    return harpoonGO->GetGoState() == GO_STATE_READY;
+bool IsReady(GameObject* harpoon)
+{
+    return harpoon && !harpoon->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE) &&
+           harpoon->GetGoState() == GO_STATE_READY;
 }
 
-GameObject* RazorscaleBossHelper::FindNearestHarpoon(float x, float y, float z) const
+GameObject* ClosestReadyHarpoon(Player* bot)
 {
-    GameObject* nearestHarpoon = nullptr;
-    float minDistanceSq = std::numeric_limits<float>::max();
+    auto isHarpoon = [](GameObject* go) { return std::ranges::find(HARPOONS, go->GetEntry()) != std::end(HARPOONS); };
+    std::vector<GameObject*> found;
+    Acore::GameObjectListSearcher<decltype(isHarpoon)> searcher(bot, found, isHarpoon);
+    Cell::VisitObjects(bot, searcher, HARPOON_SEARCH_RANGE);
 
-    for (auto const& harpoon : GetHarpoonData())
+    std::vector<GameObject*> nearestOfEach;
+    for (uint32 entry : HARPOONS)
     {
-        if (GameObject* harpoonGO = bot->FindNearestGameObject(harpoon.gameObjectEntry, HARPOON_SEARCH_RANGE))
-        {
-            float dx = harpoonGO->GetPositionX() - x;
-            float dy = harpoonGO->GetPositionY() - y;
-            float dz = harpoonGO->GetPositionZ() - z;
-            float distanceSq = dx * dx + dy * dy + dz * dz;
+        Acore::NearestGameObjectEntryInObjectRangeCheck nearest(*bot, entry, HARPOON_SEARCH_RANGE);
+        GameObject* pick = nullptr;
+        for (GameObject* go : found)
+            if (nearest(go))
+                pick = go;
 
-            if (distanceSq < minDistanceSq)
-            {
-                minDistanceSq = distanceSq;
-                nearestHarpoon = harpoonGO;
-            }
-        }
+        nearestOfEach.push_back(pick);
     }
 
-    return nearestHarpoon;
+    return Lowest(nearestOfEach, &IsReady, [bot](GameObject* harpoon) { return bot->GetDistance2d(harpoon); });
 }
 
-bool IsRazorscaleHarpoonCrew(Player* bot)
-{
-    return PlayerbotAI::IsRanged(bot) && PlayerbotAI::IsDps(bot) && !PlayerbotAI::IsHeal(bot);
+bool IsHarpoonCrew(Player* player) { return PlayerbotAI::IsRangedDps(player) && !PlayerbotAI::IsHeal(player); }
 }
 
-GameObject* GetRazorscaleClosestReadyHarpoon(PlayerbotAI* botAI)
+GameObject* HarpoonToFire(Player* bot)
 {
-    Player* bot = botAI->GetBot();
+    if (!ViewOf(bot).boss || !IsHarpoonCrew(bot))
+        return nullptr;
 
-    GameObject* closest = nullptr;
-    float minDistance = std::numeric_limits<float>::max();
-
-    for (ObjectGuid const& guid : GetRazorscaleScan(botAI).NearestHarpoons())
-    {
-        if (guid.IsEmpty())
-            continue;
-
-        GameObject* harpoon = ObjectAccessor::GetGameObject(*bot, guid);
-        if (!harpoon || !RazorscaleBossHelper::IsHarpoonReady(harpoon))
-            continue;
-
-        float const distance = bot->GetDistance2d(harpoon);
-        if (distance < minDistance)
-        {
-            minDistance = distance;
-            closest = harpoon;
-        }
-    }
-
-    return closest;
+    return Once(ViewOf(bot).harpoon, [bot] { return ClosestReadyHarpoon(bot); });
 }
 
-bool IsRazorscaleHarpoonDue(PlayerbotAI* botAI, Player* bot)
+bool FireHarpoon(RazorscaleMove& act, Player* bot)
 {
-    Unit* boss = GetRazorscaleScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
-        return false;
+    GameObject* harpoon = HarpoonToFire(bot);
+    if (!harpoon ||
+        Lowest(
+            Raiders(bot), [](Player* member) { return member->IsAlive() && IsHarpoonCrew(member); },
+            [harpoon](Player* member) { return member->GetDistance2d(harpoon); }) != bot)
+        return act.LetGo();
 
-    if (!IsRazorscaleHarpoonCrew(bot))
-        return false;
+    if (bot->GetDistance(harpoon) > INTERACTION_DISTANCE - 1.0f)
+        return act.MoveTo(bot->GetMapId(), harpoon->GetPositionX(), harpoon->GetPositionY(), harpoon->GetPositionZ());
 
-    return GetRazorscaleClosestReadyHarpoon(botAI) != nullptr;
+    act.SetNextMovementDelay(1000);
+
+    // direct Use on purpose, the core drops CMSG_GAMEOBJ_USE for this gun since its lock has a skill case
+    if (bot->CanUseGameObjectNow())
+        harpoon->Use(bot);
+
+    WorldPacket reportPacket(CMSG_GAMEOBJ_REPORT_USE);
+    reportPacket << harpoon->GetGUID();
+    bot->GetSession()->HandleGameobjectReportUse(reportPacket);
+    return true;
 }
 }

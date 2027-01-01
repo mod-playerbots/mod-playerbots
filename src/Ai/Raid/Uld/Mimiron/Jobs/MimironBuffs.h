@@ -11,9 +11,9 @@
 
 namespace UldMimiron
 {
-Player* GetMimironFrostResistancePaladin(PlayerbotAI* botAI, Player* bot);
-
-bool IsMimironFrostResistanceDue(PlayerbotAI* botAI, Player* bot);
+bool HoldsFrostResistance(Player* bot);
+bool FrostResistanceDue(Player* bot);
+bool CastFrostResistance(Player* bot);
 }
 
 #endif

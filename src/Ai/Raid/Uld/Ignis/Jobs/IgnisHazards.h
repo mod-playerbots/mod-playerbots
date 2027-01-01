@@ -7,24 +7,32 @@
 #ifndef PLAYERBOTS_ULDIGNISHAZARDS_H
 #define PLAYERBOTS_ULDIGNISHAZARDS_H
 
-class Player;
-class PlayerbotAI;
-class Unit;
-class WorldObject;
+#include "IgnisCommon.h"
 
 namespace UldIgnis
 {
-Unit* GetIgnisNearestMoltenConstruct(PlayerbotAI* botAI, WorldObject const* from);
+class IgnisFleeAction : public MovementAction
+{
+public:
+    using Hazard = Creature* (*)(Player*);
 
-Unit* GetIgnisNearestScorchedGround(PlayerbotAI* botAI, WorldObject const* from);
+    IgnisFleeAction(PlayerbotAI* botAI, std::string const& name, Hazard hazard)
+        : MovementAction(botAI, name), _hazard(hazard) {}
+    bool Execute(Event event) override;
 
-bool IsIgnisFlameJetsCasting(Unit const* boss);
+private:
+    Hazard _hazard;
+};
 
-bool IsIgnisScorchedGroundDodgeDue(PlayerbotAI* botAI, Player* bot);
+inline RowAction FleeFrom(IgnisFleeAction::Hazard hazard) { return MakeRow<IgnisFleeAction>(hazard); }
 
-bool IsIgnisMoltenAvoidDue(PlayerbotAI* botAI, Player* bot);
+Creature* PatchToFlee(Player* bot);
+Creature* MoltenToFlee(Player* bot);
+bool BehindMeetsFire(Player* bot);
 
-bool IsIgnisFlameJetsHoldDue(PlayerbotAI* botAI, Player* bot);
+bool CastsIntoJets(Player* bot);
+bool StopLateCast(Player* bot);
+bool VetoLateCast(Player* bot, Action* action, RaidSplashCache& splash);
 }
 
 #endif

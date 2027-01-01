@@ -7,40 +7,16 @@
 #ifndef PLAYERBOTS_ULDTHORIMTARGETS_H
 #define PLAYERBOTS_ULDTHORIMTARGETS_H
 
-#include <vector>
-
 #include "ThorimCommon.h"
-
-class Player;
-class PlayerbotAI;
-class Unit;
+#include <vector>
 
 namespace UldThorim
 {
-struct ThorimEncounterTargets
-{
-    std::vector<Unit*> acolytes;
-    std::vector<Unit*> evokers;
-    std::vector<Unit*> champions;
-    std::vector<Unit*> warbringers;
-    std::vector<Unit*> commoners;
-    std::vector<Unit*> guards;
-    std::vector<Unit*> trash;
-    Unit* colossus = nullptr;
-    Unit* runeGiant = nullptr;
-};
-
-void GatherThorimEncounterTargets(PlayerbotAI* botAI, ThorimEncounterTargets& out);
-
-bool ThorimDpsTargetAllowed(PlayerbotAI* botAI, Unit* target);
-
-Unit* GetThorimDpsTarget(PlayerbotAI* botAI, Player* bot, Unit* currentTarget);
-
-bool ThorimHasDpsTarget(PlayerbotAI* botAI, Player* bot);
-
-void ThorimClearStaleMarks(PlayerbotAI* botAI, Player* bot);
-
-bool IsThorimDpsPriorityDue(PlayerbotAI* botAI, Player* bot);
+std::vector<Unit*> ThorimMobsInReach(Player* bot);
+bool ThorimSifBlizzardNear(Player* bot);
+bool ThorimHasDpsTarget(Player* bot);
+bool IsThorimDpsPriorityDue(Player* bot);
+bool AttackDpsPick(RaidTankAction& self, Player* bot);
 }
 
 #endif

@@ -12,11 +12,11 @@
 namespace UldFlameLeviathan
 {
 void TickSeats(FlameLeviathanState& state, Player* bot);
-Unit* FlameLeviathanPickupChopper(PlayerbotAI* botAI, Player* member);
-Player* FlameLeviathanPickupFor(Player* driver);
-Unit* FlameLeviathanFerryTarget(Player* passenger);
-bool FlameLeviathanToldToLeave(Player* member);
-bool FlameLeviathanBarredFromGun(Player* member, Unit* demolisher);
+Unit* PickupChopper(Player* member);
+Player* PickupFor(Player* driver);
+Unit* FerryTarget(Player* passenger);
+bool IsToldToLeave(Player* bot);
+bool IsBarredFromGun(Player* bot, Unit* demolisher);
 }
 
 #endif

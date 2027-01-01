@@ -5,81 +5,40 @@
  */
 
 #include "FlameLeviathanRam.h"
-
-#include "FlameLeviathanHazards.h"
 #include "FlameLeviathanState.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Unit.h"
 
 namespace UldFlameLeviathan
 {
-Unit* FlameLeviathanPursuedVehicle(PlayerbotAI* botAI, Player* bot)
+Unit* PursuedVehicle(Player* bot)
 {
-    if (!botAI || !bot)
-        return nullptr;
-
-    FlameLeviathanState const* state = FlameLeviathanStateOf(bot);
-    ObjectGuid const guid = state ? state->pursuedVehicle : ObjectGuid::Empty;
-    return guid ? botAI->GetUnit(guid) : nullptr;
+    FlameLeviathanState const* state = StateOf(bot);
+    return state ? AiOf(bot)->GetUnit(state->pursuedVehicle) : nullptr;
 }
 
-Unit* FlameLeviathanRamCentre(PlayerbotAI* botAI, Player* bot)
+Unit* RamCentre(Player* bot)
 {
-    if (Unit* pursued = FlameLeviathanPursuedVehicle(botAI, bot))
-        return pursued;
-
-    FlameLeviathanState const* state = botAI && bot ? FlameLeviathanStateOf(bot) : nullptr;
-    ObjectGuid const guid = state ? state->ramTarget : ObjectGuid::Empty;
-    return guid ? botAI->GetUnit(guid) : nullptr;
+    Unit* pursued = PursuedVehicle(bot);
+    FlameLeviathanState const* state = StateOf(bot);
+    return pursued || !state ? pursued : AiOf(bot)->GetUnit(state->ramTarget);
 }
 
-bool FlameLeviathanIsRamTarget(Player* bot)
+bool IsChased(Player* member)
 {
-    Unit* hull = FlameLeviathanRiddenVehicle(bot);
-    FlameLeviathanState const* state = hull ? FlameLeviathanStateOf(bot) : nullptr;
-    ObjectGuid const target = state ? state->ramTarget : ObjectGuid::Empty;
-    return target && hull->GetGUID() == target;
-}
-
-bool FlameLeviathanInBatteringRamBlast(Unit* vehicleBase, Unit* centre)
-{
-    if (!vehicleBase || !centre || vehicleBase == centre)
-        return false;
-
-    return vehicleBase->GetExactDist2d(centre) <= ULDUAR_FL_BATTERING_RAM_RADIUS + vehicleBase->GetObjectSize();
-}
-
-bool FlameLeviathanShouldClearBatteringRam(PlayerbotAI* botAI, Player* bot)
-{
-    if (!bot || FlameLeviathanIsPursued(bot) || FlameLeviathanIsRamTarget(bot))
-        return false;
-
-    Unit* vehicleBase = FlameLeviathanRiddenVehicle(bot);
-    Unit* centre = FlameLeviathanRamCentre(botAI, bot);
-    Unit* boss = FlameLeviathanBoss(botAI);
-    if (!vehicleBase || !centre || !boss || FlameLeviathanShutdown(boss))
-        return false;
-
-    if (!boss->IsWithinCombatRange(centre, ULDUAR_FL_BATTERING_RAM_CAST_RANGE))
-        return false;
-
-    return FlameLeviathanInBatteringRamBlast(vehicleBase, centre);
-}
-
-bool FlameLeviathanDriveUrgent(PlayerbotAI* botAI, Player* bot)
-{
-    if (!FlameLeviathanIsDriver(bot) || !FlameLeviathanEngaged(botAI))
-        return false;
-
-    bool const stunned = FlameLeviathanShutdown(FlameLeviathanBoss(botAI));
-    if (!stunned && (FlameLeviathanIsPursued(bot) || FlameLeviathanIsRamTarget(bot)))
+    if (IsPursued(member))
         return true;
 
-    if (FlameLeviathanShouldClearBatteringRam(botAI, bot))
-        return true;
+    Unit* hull = HullOf(member);
+    FlameLeviathanState const* state = StateOf(member);
+    return hull && state && hull->GetGUID() == state->ramTarget;
+}
 
-    Unit* vehicleBase = bot->GetVehicleBase();
-    return GetFlameLeviathanNearestTowerHazard(botAI, vehicleBase, FL_TOWER_ALL) != nullptr;
+bool MustClearRam(Player* bot)
+{
+    Unit* boss = Boss(bot);
+    Unit* hull = HullOf(bot);
+    Unit* centre = IsChased(bot) ? nullptr : RamCentre(bot);
+    return boss && hull && centre && centre != hull && !IsShutdown(boss) &&
+           boss->IsWithinCombatRange(centre, ULDUAR_FL_BATTERING_RAM_CAST_RANGE) &&
+           hull->GetExactDist2d(centre) <= ULDUAR_FL_BATTERING_RAM_RADIUS + hull->GetObjectSize();
 }
 }

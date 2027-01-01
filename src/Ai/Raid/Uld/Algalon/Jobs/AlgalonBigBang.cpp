@@ -5,19 +5,10 @@
  */
 
 #include "AlgalonBigBang.h"
-
-#include <string>
-#include <tuple>
-#include <vector>
-
-#include "AiObjectContext.h"
 #include "AlgalonHide.h"
 #include "AlgalonTanks.h"
 #include "Creature.h"
-#include "Group.h"
 #include "LastMovementValue.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "RaidHumanTankCall.h"
 #include "RaidTankDefensive.h"
@@ -25,6 +16,11 @@
 #include "Spell.h"
 #include "Timer.h"
 #include "UldTankCall.h"
+#include <algorithm>
+#include <array>
+#include <string>
+#include <string_view>
+#include <tuple>
 
 using namespace EncounterHelpers;
 
@@ -32,20 +28,16 @@ namespace UldAlgalon
 {
 namespace
 {
+bool CanDisperse(Player* member)
+{
+    return member->HasSpell(SPELL_ALGALON_DISPERSION) &&
+           !member->GetSpellHistory()->HasCooldown(SPELL_ALGALON_DISPERSION);
+}
+
 Player* ElectBackup(Group* group, Player* soaker)
 {
-    Player* best = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (member == soaker || !CanStayOut(member) || !GET_PLAYERBOT_AI(member) || !AlgalonCanDisperse(member))
-            continue;
-
-        if (!best || member->GetGUID() < best->GetGUID())
-            best = member;
-    }
-
-    return best;
+    return Lowest(Unphased(group), [soaker](Player* member)
+                  { return member != soaker && IsBot(member) && CanDisperse(member); }, ByGuid);
 }
 
 bool SoakCovered(Player* tank, uint32 hitMs)
@@ -58,23 +50,14 @@ bool SoakCovered(Player* tank, uint32 hitMs)
 
 void StopRunIntoHole(Player* tank, AlgalonEncounterState const& state)
 {
-    PlayerbotAI* tankAI = GET_PLAYERBOT_AI(tank);
-    if (!tankAI)
+    LastMovement& last = Booking(tank);
+    if (!last.msTime || std::none_of(state.holes.begin(), state.holes.end(), [&last](AlgalonScanUnit const& hole)
+                                     { return hole.position.GetExactDist2d(last.lastMoveShort) <=
+                                              ULDUAR_ALGALON_SHELTER_RADIUS; }))
         return;
 
-    LastMovement& last = tankAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
-    if (!last.msTime)
-        return;
-
-    for (AlgalonScanUnit const& hole : state.holes)
-    {
-        if (hole.position.GetExactDist2d(last.lastMoveShort.GetPositionX(), last.lastMoveShort.GetPositionY()) <= ULDUAR_ALGALON_SHELTER_RADIUS)
-        {
-            tank->StopMoving();
-            last.clear();
-            return;
-        }
-    }
+    tank->StopMoving();
+    last.clear();
 }
 
 Player* SoakingPartner(Group* group, AlgalonEncounterState const& state, Player* tank, uint8 maxStacks)
@@ -92,18 +75,82 @@ Player* SoakingPartner(Group* group, AlgalonEncounterState const& state, Player*
 
 Player* LastOneOut(Group* group)
 {
-    auto const rank = [](Player* member)
-    { return std::make_tuple(PlayerbotAI::IsTank(member), !PlayerbotAI::IsHeal(member), member->GetHealth()); };
+    return Lowest(Unphased(group), IsBot, [](Player* member)
+                  { return std::make_tuple(!PlayerbotAI::IsTank(member), PlayerbotAI::IsHeal(member),
+                                           ~member->GetHealth()); });
+}
 
-    Player* best = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+struct ClassSpells
+{
+    uint8 playerClass;
+    std::array<char const*, 3> spells;
+};
+
+constexpr std::array<ClassSpells, 4> SOAKER_PREP = {{
+    {CLASS_PRIEST, {"power word: shield", "renew"}},
+    {CLASS_DRUID, {"rejuvenation", "lifebloom"}},
+    {CLASS_SHAMAN, {"riptide", "earth shield"}},
+    {CLASS_PALADIN, {"sacred shield"}},
+}};
+
+constexpr std::array<ClassSpells, 4> SOAKER_RESCUE = {{
+    {CLASS_PALADIN, {"lay on hands", "holy shock", "flash of light"}},
+    {CLASS_SHAMAN, {"riptide", "lesser healing wave"}},
+    {CLASS_DRUID, {"swiftmend", "nourish"}},
+    {CLASS_PRIEST, {"penance", "power word: shield", "flash heal"}},
+}};
+
+char const* FirstCastable(Player* bot, Player* soaker, std::array<ClassSpells, 4> const& table, bool layers)
+{
+    if (!soaker)
+        return nullptr;
+
+    PlayerbotAI* botAI = AiOf(bot);
+    auto const wasted = [&](std::string_view spell)
     {
-        Player* member = ref->GetSource();
-        if (IsBot(member) && CanStayOut(member) && (!best || rank(member) > rank(best)))
-            best = member;
-    }
+        return (spell == "power word: shield" && soaker->HasAura(SPELL_ALGALON_WEAKENED_SOUL)) ||
+               (spell == "earth shield" && botAI->HasAura("earth shield", soaker)) ||
+               (spell == "lay on hands" && soaker->GetHealthPct() >= ULDUAR_ALGALON_RESCUE_LAY_ON_HANDS_PCT);
+    };
+    for (ClassSpells const& row : table)
+        for (char const* spell : row.spells)
+            if (row.playerClass == bot->getClass() && spell && !wasted(spell) &&
+                !(layers && botAI->HasAura(spell, soaker, false, true)) && botAI->CanCastSpell(spell, soaker))
+                return spell;
 
-    return best;
+    return nullptr;
+}
+
+char const* SoakerExternal(Player* bot, Player* soaker)
+{
+    constexpr std::pair<uint32, char const*> externals[] = {
+        {SPELL_ALGALON_PAIN_SUPPRESSION, "pain suppression"},
+        {SPELL_ALGALON_GUARDIAN_SPIRIT, "guardian spirit"},
+        {SPELL_ALGALON_HAND_OF_SACRIFICE, "hand of sacrifice"},
+    };
+    for (auto const& [auraId, spell] : externals)
+        if (soaker && !soaker->HasAura(auraId) && AiOf(bot)->CanCastSpell(spell, soaker))
+            return spell;
+
+    return nullptr;
+}
+
+Player* RescueTarget(Player* bot)
+{
+    AlgalonEncounterState const* state = EngagedState(bot);
+    if (!state || !state->lastBigBangEndMs ||
+        getMSTimeDiff(state->lastBigBangEndMs, getMSTime()) > ULDUAR_ALGALON_RESCUE_WINDOW_MS)
+        return nullptr;
+
+    Player* soaker = FindGroupMember(bot->GetGroup(), state->lastSoaker);
+    return CanStayOut(soaker) && soaker->GetHealthPct() < ULDUAR_ALGALON_RESCUE_HP_PCT ? soaker : nullptr;
+}
+
+bool TankCaughtOut(Player* bot)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    return state && (state->swapPair.count(bot->GetGUID()) || state->handler == bot->GetGUID()) &&
+           GetAlgalonHideRole(bot) == AlgalonHideRole::NoShelter;
 }
 }
 
@@ -140,43 +187,30 @@ void CallBigBang(Group* group, Creature* boss, AlgalonEncounterState& state, boo
 
 Player* ElectDisperser(Group* group, int32 castByMs, Player* except)
 {
-    Player* best = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    auto const able = [&](Player* member)
     {
-        Player* member = ref->GetSource();
-        if (member == except || !CanStayOut(member) || !IsBot(member) || !member->HasSpell(SPELL_ALGALON_DISPERSION) ||
-            static_cast<int64>(member->GetSpellHistory()->GetRemainingCooldown(SPELL_ALGALON_DISPERSION)) > castByMs)
-            continue;
-
-        if (!best || member->GetGUID() < best->GetGUID())
-            best = member;
-    }
-
-    return best;
+        return member != except && IsBot(member) && member->HasSpell(SPELL_ALGALON_DISPERSION) &&
+               static_cast<int64>(member->GetSpellHistory()->GetRemainingCooldown(SPELL_ALGALON_DISPERSION)) <=
+                   castByMs;
+    };
+    return Lowest(Unphased(group), able, ByGuid);
 }
 
 void ElectBigBangSoakers(Player* bot, Creature* boss, AlgalonEncounterState& state)
 {
     Group* group = bot->GetGroup();
-    if (!group)
-        return;
-
     Spell* cast = CurrentBigBang(boss);
     int32 const remaining =
-        cast ? static_cast<int32>(cast->GetCastTimeRemaining()) : static_cast<int32>(ULDUAR_ALGALON_BIG_BANG_CAST_MS);
+        cast ? static_cast<int32>(cast->GetCastTimeRemaining()) : ULDUAR_ALGALON_BIG_BANG_CAST_MS;
     int32 const castBy = remaining - ULDUAR_ALGALON_SOAK_DISPERSION_MS;
     if (Player* disperser = ElectDisperser(group, castBy, nullptr))
     {
-        Player* backup = ElectDisperser(group, castBy, disperser);
         state.bigBangSoaker = disperser->GetGUID();
-        state.bigBangBackup = backup ? backup->GetGUID() : ObjectGuid::Empty;
+        state.bigBangBackup = GuidOf(ElectDisperser(group, castBy, disperser));
         return;
     }
 
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    Unit* victim = boss->GetVictim();
-    Player* holder = victim ? victim->ToPlayer() : nullptr;
-
+    Player* holder = BossHolder(boss);
     Player* soaker = nullptr;
     if (CanStayOut(holder) && IsAlgalonSwapTank(holder))
     {
@@ -189,57 +223,44 @@ void ElectBigBangSoakers(Player* bot, Creature* boss, AlgalonEncounterState& sta
         }
     }
 
-    if (!soaker && botAI)
-        soaker = GetAlgalonPickupTank(botAI);
+    if (!soaker)
+        soaker = GetAlgalonPickupTank(bot);
 
     if (!soaker && CanStayOut(holder))
         soaker = holder;
 
-    Player* backup = ElectBackup(group, soaker);
-    state.bigBangSoaker = soaker ? soaker->GetGUID() : ObjectGuid::Empty;
-    state.bigBangBackup = backup ? backup->GetGUID() : ObjectGuid::Empty;
+    state.bigBangSoaker = GuidOf(soaker);
+    state.bigBangBackup = GuidOf(ElectBackup(group, soaker));
 }
 
-void KeepBigBangSoaker(Player* bot, AlgalonEncounterState& state)
+void KeepBigBangSoaker(Group* group, AlgalonEncounterState& state)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return;
-
     Player* soaker = FindGroupMember(group, state.bigBangSoaker);
     Player* backup = FindGroupMember(group, state.bigBangBackup);
     if (!CanStayOut(soaker))
     {
         bool const priestLost =
             soaker ? soaker->HasSpell(SPELL_ALGALON_DISPERSION) : !state.disperser.IsEmpty();
-        bool const backupFirst = priestLost && CanStayOut(backup);
-        if (Player* partner = backupFirst ? nullptr
-                                          : SoakingPartner(group, state, soaker,
-                                                           ULDUAR_ALGALON_PHASE_PUNCH_SWAP_STACKS - 1))
+        Player* next = priestLost && CanStayOut(backup)
+                           ? nullptr
+                           : SoakingPartner(group, state, soaker, ULDUAR_ALGALON_PHASE_PUNCH_SWAP_STACKS - 1);
+        bool const byBackup = !next && CanStayOut(backup);
+        if (!next)
+            next = byBackup ? backup : LastOneOut(group);
+
+        if (next)
         {
-            soaker = partner;
-            state.bigBangSoaker = soaker->GetGUID();
-            StopRunIntoHole(partner, state);
-        }
-        else if (CanStayOut(backup))
-        {
-            soaker = backup;
-            backup = nullptr;
-            state.bigBangSoaker = soaker->GetGUID();
-        }
-        else if (Player* last = LastOneOut(group))
-        {
-            soaker = last;
-            state.bigBangSoaker = soaker->GetGUID();
-            StopRunIntoHole(last, state);
+            soaker = next;
+            state.bigBangSoaker = next->GetGUID();
+            if (byBackup)
+                backup = nullptr;
+            else
+                StopRunIntoHole(next, state);
         }
     }
 
     if (!CanStayOut(backup))
-    {
-        backup = ElectBackup(group, soaker);
-        state.bigBangBackup = backup ? backup->GetGUID() : ObjectGuid::Empty;
-    }
+        state.bigBangBackup = GuidOf(ElectBackup(group, soaker));
 }
 
 void CallHumanSoak(Group* group, Creature* boss, AlgalonEncounterState& state)
@@ -260,207 +281,100 @@ void CallHumanSoak(Group* group, Creature* boss, AlgalonEncounterState& state)
                            UldTankCallReason("uld_tank_call_big_bang", "Big Bang hits you"), 0);
 }
 
-Player* GetAlgalonRescueTarget(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state || !state->engaged || !state->lastBigBangEndMs ||
-        getMSTimeDiff(state->lastBigBangEndMs, getMSTime()) > ULDUAR_ALGALON_RESCUE_WINDOW_MS)
-        return nullptr;
-
-    Player* soaker = FindGroupMember(bot->GetGroup(), state->lastSoaker);
-    return CanStayOut(soaker) && soaker->GetHealthPct() < ULDUAR_ALGALON_RESCUE_HP_PCT ? soaker : nullptr;
-}
-
-char const* GetAlgalonSoakerExternal(PlayerbotAI* botAI, Player* soaker)
-{
-    if (!botAI || !soaker)
-        return nullptr;
-
-    if (!soaker->HasAura(SPELL_ALGALON_PAIN_SUPPRESSION) && botAI->CanCastSpell("pain suppression", soaker))
-        return "pain suppression";
-
-    if (!soaker->HasAura(SPELL_ALGALON_GUARDIAN_SPIRIT) && botAI->CanCastSpell("guardian spirit", soaker))
-        return "guardian spirit";
-
-    if (!soaker->HasAura(SPELL_ALGALON_HAND_OF_SACRIFICE) && botAI->CanCastSpell("hand of sacrifice", soaker))
-        return "hand of sacrifice";
-
-    return nullptr;
-}
-
-char const* GetAlgalonSoakerPrep(PlayerbotAI* botAI, Player* soaker)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !soaker)
-        return nullptr;
-
-    std::vector<char const*> layers;
-    switch (bot->getClass())
-    {
-        case CLASS_PRIEST:
-            if (!soaker->HasAura(SPELL_ALGALON_WEAKENED_SOUL))
-                layers.push_back("power word: shield");
-            layers.push_back("renew");
-            break;
-        case CLASS_DRUID:
-            layers = {"rejuvenation", "lifebloom"};
-            break;
-        case CLASS_SHAMAN:
-            layers.push_back("riptide");
-            if (!botAI->HasAura("earth shield", soaker))
-                layers.push_back("earth shield");
-            break;
-        case CLASS_PALADIN:
-            layers.push_back("sacred shield");
-            break;
-        default:
-            break;
-    }
-
-    for (char const* layer : layers)
-        if (!botAI->HasAura(layer, soaker, false, true) && botAI->CanCastSpell(layer, soaker))
-            return layer;
-
-    return nullptr;
-}
-
-char const* GetAlgalonRescueSpell(PlayerbotAI* botAI, Player* soaker)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    if (!bot || !soaker)
-        return nullptr;
-
-    std::vector<char const*> heals;
-    switch (bot->getClass())
-    {
-        case CLASS_PALADIN:
-            if (soaker->GetHealthPct() < ULDUAR_ALGALON_RESCUE_LAY_ON_HANDS_PCT)
-                heals.push_back("lay on hands");
-            heals.push_back("holy shock");
-            heals.push_back("flash of light");
-            break;
-        case CLASS_SHAMAN:
-            heals = {"riptide", "lesser healing wave"};
-            break;
-        case CLASS_DRUID:
-            heals = {"swiftmend", "nourish"};
-            break;
-        case CLASS_PRIEST:
-            heals.push_back("penance");
-            if (!soaker->HasAura(SPELL_ALGALON_WEAKENED_SOUL))
-                heals.push_back("power word: shield");
-            heals.push_back("flash heal");
-            break;
-        default:
-            break;
-    }
-
-    for (char const* heal : heals)
-        if (botAI->CanCastSpell(heal, soaker))
-            return heal;
-
-    return nullptr;
-}
-
 bool AlgalonDispersionSoak(Player* bot)
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    return state && state->engaged && !state->disperser.IsEmpty();
+    AlgalonEncounterState const* state = EngagedState(bot);
+    return state && !state->disperser.IsEmpty();
 }
 
-Player* GetAlgalonBigBangSoaker(PlayerbotAI* botAI)
+Player* GetAlgalonBigBangSoaker(Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
     AlgalonEncounterState const* state = FindState(bot);
     return state ? FindGroupMember(bot->GetGroup(), state->bigBangSoaker) : nullptr;
-}
-
-Player* GetAlgalonBigBangBackup(PlayerbotAI* botAI)
-{
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    AlgalonEncounterState const* state = FindState(bot);
-    return state ? FindGroupMember(bot->GetGroup(), state->bigBangBackup) : nullptr;
 }
 
 bool AlgalonStaysOut(Player* bot)
 {
     AlgalonEncounterState const* state = FindState(bot);
-    if (!state)
-        return false;
-
-    ObjectGuid const guid = bot->GetGUID();
-    return state->bigBangSoaker == guid || state->bigBangBackup == guid;
+    return state &&
+           (state->bigBangSoaker == bot->GetGUID() || state->bigBangBackup == bot->GetGUID());
 }
 
-bool AlgalonTankCaughtOut(Player* bot)
+bool IsAlgalonBigBangSoakDue(Player* bot)
 {
-    AlgalonEncounterState const* state = FindState(bot);
-    if (!state || (!state->swapPair.count(bot->GetGUID()) && state->handler != bot->GetGUID()))
+    if (IsAlgalonPhased(bot) || !AlgalonBigBangLatched(bot) || (!AlgalonStaysOut(bot) && !TankCaughtOut(bot)))
         return false;
 
-    return GetAlgalonHideRole(bot) == AlgalonHideRole::NoShelter;
-}
-
-bool AlgalonCanDisperse(Player* bot)
-{
-    return bot && bot->HasSpell(SPELL_ALGALON_DISPERSION) &&
-           !bot->GetSpellHistory()->HasCooldown(SPELL_ALGALON_DISPERSION);
-}
-
-bool IsAlgalonBigBangSoakDue(PlayerbotAI* botAI, Player* bot)
-{
-    if (IsAlgalonPhased(bot) || !AlgalonBigBangLatched(bot) || (!AlgalonStaysOut(bot) && !AlgalonTankCaughtOut(bot)))
-        return false;
-
-    int32 const remaining = AlgalonBigBangRemainingMs(botAI);
+    int32 const remaining = AlgalonBigBangRemainingMs(bot);
     if (remaining < 0)
         return false;
 
-    if (AlgalonCanDisperse(bot))
+    if (CanDisperse(bot))
         return remaining <= ULDUAR_ALGALON_SOAK_DISPERSION_MS;
 
     return remaining <= ULDUAR_ALGALON_SOAK_DEFENSIVE_MS &&
-           NextTankDefensive(botAI, bot, true) != 0;
+           NextTankDefensive(AiOf(bot), bot, true) != 0;
 }
 
-bool IsAlgalonBigBangExternalDue(PlayerbotAI* botAI, Player* bot)
+bool SoakBigBang(Player* bot)
+{
+    if (CanDisperse(bot))
+    {
+        if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+
+        return CastOn(bot, "dispersion", bot);
+    }
+
+    uint32 const defensive = NextTankDefensive(AiOf(bot), bot, true);
+    return defensive && AiOf(bot)->CastSpell(defensive, bot);
+}
+
+bool IsAlgalonBigBangExternalDue(Player* bot)
 {
     uint8 const playerClass = bot->getClass();
     if ((playerClass != CLASS_PRIEST && playerClass != CLASS_PALADIN) || IsAlgalonPhased(bot) ||
-        !AlgalonBigBangLatched(bot))
+        !AlgalonBigBangLatched(bot) || AlgalonBigBangRemainingMs(bot) < ULDUAR_ALGALON_EXTERNAL_MIN_REMAINING_MS)
         return false;
 
-    if (AlgalonBigBangRemainingMs(botAI) < ULDUAR_ALGALON_EXTERNAL_MIN_REMAINING_MS)
-        return false;
-
-    Player* soaker = GetAlgalonBigBangSoaker(botAI);
-    if (!soaker || soaker == bot || GetAlgalonBigBangBackup(botAI) == bot || soaker->HasSpell(SPELL_ALGALON_DISPERSION))
-        return false;
-
-    return GetAlgalonSoakerExternal(botAI, soaker) != nullptr;
+    Player* soaker = GetAlgalonBigBangSoaker(bot);
+    return soaker && !AlgalonStaysOut(bot) && !soaker->HasSpell(SPELL_ALGALON_DISPERSION) &&
+           SoakerExternal(bot, soaker);
 }
 
-bool IsAlgalonSoakerPrepDue(PlayerbotAI* botAI, Player* bot)
+bool CastSoakerExternal(Player* bot)
+{
+    Player* soaker = GetAlgalonBigBangSoaker(bot);
+    return CastOn(bot, SoakerExternal(bot, soaker), soaker);
+}
+
+bool IsAlgalonSoakerPrepDue(Player* bot)
 {
     if (!AlgalonBigBangLatched(bot) || IsAlgalonPhased(bot) || !PlayerbotAI::IsHeal(bot) ||
         AlgalonHideSlackMs(bot) <= ULDUAR_ALGALON_PREP_GCD_MS)
         return false;
 
-    Player* soaker = GetAlgalonBigBangSoaker(botAI);
-    if (!soaker || soaker == bot || IsAlgalonPhased(soaker) || soaker->HasSpell(SPELL_ALGALON_DISPERSION))
-        return false;
-
-    return GetAlgalonSoakerPrep(botAI, soaker) != nullptr;
+    Player* soaker = GetAlgalonBigBangSoaker(bot);
+    return soaker && soaker != bot && !IsAlgalonPhased(soaker) && !soaker->HasSpell(SPELL_ALGALON_DISPERSION) &&
+           FirstCastable(bot, soaker, SOAKER_PREP, true);
 }
 
-bool IsAlgalonSoakerRescueDue(PlayerbotAI* botAI, Player* bot)
+bool CastSoakerPrep(Player* bot)
 {
-    Player* soaker = GetAlgalonRescueTarget(botAI);
-    if (!soaker || soaker == bot || IsAlgalonPhased(bot) || AlgalonHoleNear(bot, ULDUAR_ALGALON_SHELTER_RADIUS) ||
-        !PlayerbotAI::IsHeal(bot))
-        return false;
+    Player* soaker = GetAlgalonBigBangSoaker(bot);
+    return CastOn(bot, FirstCastable(bot, soaker, SOAKER_PREP, true), soaker);
+}
 
-    return GetAlgalonRescueSpell(botAI, soaker) != nullptr;
+bool IsAlgalonSoakerRescueDue(Player* bot)
+{
+    Player* soaker = RescueTarget(bot);
+    return soaker && soaker != bot && !IsAlgalonPhased(bot) && !AlgalonHoleNear(bot, ULDUAR_ALGALON_SHELTER_RADIUS) &&
+           PlayerbotAI::IsHeal(bot) && FirstCastable(bot, soaker, SOAKER_RESCUE, false);
+}
+
+bool CastSoakerRescue(Player* bot)
+{
+    Player* soaker = RescueTarget(bot);
+    return CastOn(bot, FirstCastable(bot, soaker, SOAKER_RESCUE, false), soaker);
 }
 }

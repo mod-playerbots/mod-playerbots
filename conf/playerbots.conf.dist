@@ -494,7 +494,7 @@ Playerbots.ApplyInstanceStrategies = 1
 # react to their mechanics whenever they appear.
 
 # Enable Vezax hard-mode behaviour (fight the Saronite Animus). When on, bots leave the Saronite
-# Vapors alive, hold Heroism/Bloodlust for the Animus, and stop damaging Vezax at 15% health (tanks
+# Vapors alive, hold Heroism/Bloodlust for the Animus, and stop damaging Vezax at 10% health (tanks
 # at 2%) until the Animus spawns, so the raid can't kill him first. Then they switch to the Animus.
 # With it off they play Vezax as normal mode even if the Animus spawns.
 # Default: 0 (disabled)

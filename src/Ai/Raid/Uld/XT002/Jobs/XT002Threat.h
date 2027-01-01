@@ -11,11 +11,10 @@
 
 namespace UldXT002
 {
-bool IsXT002ThreatBraked(Player* bot, Unit* xt002);
-
-Player* GetXT002RedirectTank(PlayerbotAI* botAI, Player* bot, Unit* xt002);
-
-bool IsXT002RedirectDue(PlayerbotAI* botAI, Player* bot);
+bool ThreatBraked(Player* bot, Unit* xt002);
+bool VetoPastHolder(Player* bot, Action* action, RaidSplashCache& splash);
+Player* RedirectTank(Player* bot);
+bool RedirectThreat(Player* bot);
 }
 
 #endif

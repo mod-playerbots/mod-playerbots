@@ -7,9 +7,9 @@
 #ifndef PLAYERBOTS_ULDVALUECONTEXT_H
 #define PLAYERBOTS_ULDVALUECONTEXT_H
 
-#include "NamedObjectContext.h"
 #include "Freya.h"
 #include "IronAssembly.h"
+#include "NamedObjectContext.h"
 #include "Razorscale.h"
 #include "Value.h"
 
@@ -17,38 +17,38 @@ class RazorscaleScanValue : public ManualSetValue<RazorscaleScan*>
 {
 public:
     RazorscaleScanValue(PlayerbotAI* botAI)
-        : ManualSetValue<RazorscaleScan*>(botAI, nullptr, "razorscale scan"), scan(botAI)
+        : ManualSetValue<RazorscaleScan*>(botAI, nullptr, "razorscale scan"), _scan(botAI)
     {
-        value = defaultValue = &scan;
+        value = defaultValue = &_scan;
     }
 
 private:
-    RazorscaleScan scan;
+    RazorscaleScan _scan;
 };
 
 class IronAssemblyScanValue : public ManualSetValue<IronAssemblyScan*>
 {
 public:
     IronAssemblyScanValue(PlayerbotAI* botAI)
-        : ManualSetValue<IronAssemblyScan*>(botAI, nullptr, "iron assembly scan"), scan(botAI)
+        : ManualSetValue<IronAssemblyScan*>(botAI, nullptr, "iron assembly scan"), _scan(botAI)
     {
-        value = defaultValue = &scan;
+        value = defaultValue = &_scan;
     }
 
 private:
-    IronAssemblyScan scan;
+    IronAssemblyScan _scan;
 };
 
 class FreyaScanValue : public ManualSetValue<FreyaScan*>
 {
 public:
-    FreyaScanValue(PlayerbotAI* botAI) : ManualSetValue<FreyaScan*>(botAI, nullptr, "freya scan"), scan(botAI)
+    FreyaScanValue(PlayerbotAI* botAI) : ManualSetValue<FreyaScan*>(botAI, nullptr, "freya scan"), _scan(botAI)
     {
-        value = defaultValue = &scan;
+        value = defaultValue = &_scan;
     }
 
 private:
-    FreyaScan scan;
+    FreyaScan _scan;
 };
 
 class RaidUlduarValueContext : public NamedObjectContext<UntypedValue>

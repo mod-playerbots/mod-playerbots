@@ -5,137 +5,105 @@
  */
 
 #include "FreyaHealing.h"
-
 #include "FreyaHazards.h"
-#include "FreyaLashers.h"
-#include "Group.h"
 #include "ObjectAccessor.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "Timer.h"
-#include "Unit.h"
-
 #include <algorithm>
-#include <cmath>
-#include <iterator>
-#include <unordered_map>
-#include <vector>
-
-using namespace EncounterHelpers;
 
 namespace UldFreya
 {
 namespace
 {
-float FreyaTankHealReach() { return sPlayerbotAIConfig.HealDistance - ULDUAR_FREYA_TANK_HEAL_REACH_MARGIN; }
+constexpr float ULDUAR_FREYA_TANK_HEAL_REACH_MARGIN = 3.0f;
+constexpr float ULDUAR_FREYA_TANK_HEAL_RING_STEP = 6.0f;
+constexpr uint32 ULDUAR_FREYA_TANK_HEAL_GRACE_MS = 5000;
+constexpr int RING_TURNS = 8;
 
-bool ClearOfFreyaTankHealHazards(Position const& spot, std::vector<HazardCircle> const& hazards)
+float HealReach() { return sPlayerbotAIConfig.HealDistance - ULDUAR_FREYA_TANK_HEAL_REACH_MARGIN; }
+
+std::unordered_map<ObjectGuid, ObjectGuid> PickHealers(std::vector<Player*> const& held,
+                                                       std::vector<Player*> const& healers)
 {
-    for (HazardCircle const& hazard : hazards)
-        if (hazard.first.GetExactDist2d(spot.GetPositionX(), spot.GetPositionY()) < hazard.second)
-            return false;
-
-    return true;
-}
-
-bool FreyaTankHealWalkClear(Position const& from, Position const& spot, std::vector<HazardCircle> const& hazards)
-{
-    for (HazardCircle const& hazard : hazards)
+    std::unordered_map<ObjectGuid, ObjectGuid> picks;
+    for (Player* tank : held)
     {
-        float const start = hazard.first.GetExactDist2d(from.GetPositionX(), from.GetPositionY());
-        float const keep = start < hazard.second ? std::max(0.0f, start - CONTACT_DISTANCE) : hazard.second;
-        if (SegmentCrossesCircle(from, spot, HazardCircle(hazard.first, keep)))
-            return false;
+        Player* nearest = Lowest(
+            healers,
+            [&](Player* healer) { return AiOf(healer) && !CannotWalk(healer) && !picks.count(healer->GetGUID()); },
+            [tank](Player* healer)
+            { return std::pair(healer->GetExactDist2d(tank), healer->GetGUID().GetRawValue()); });
+        bool const covered = std::ranges::any_of(
+            healers, [&](Player* healer)
+            { return healer != nearest && healer->GetExactDist2d(tank) <= sPlayerbotAIConfig.HealDistance; });
+        if (nearest && !covered)
+            picks[nearest->GetGUID()] = tank->GetGUID();
     }
-
-    return true;
-}
+    return picks;
 }
 
-bool IsFreyaTankHealer(Player* player)
+bool Usable(Player* bot, Player* tank, Position const& spot, Hazards const& hazards)
 {
-    return player && PlayerbotAI::IsHeal(player) && !PlayerbotAI::IsTank(player);
+    return tank->GetExactDist2d(spot) <= HealReach() + CONTACT_DISTANCE && Clear(spot, hazards) &&
+           WalkKeepsOff(*bot, spot, hazards);
 }
 
-void UpdateFreyaTankHeal(FreyaTankHealState& heal, Player* bot, FreyaWaveState const& wave)
+Position HealStand(Player* bot, Player* tank, Hazards const& hazards)
+{
+    float const bearing = tank->GetAngle(bot);
+    for (float radius = HealReach(); radius >= ULDUAR_FREYA_LASHER_CAMP_STANDOFF;
+         radius -= ULDUAR_FREYA_TANK_HEAL_RING_STEP)
+        for (int step = 0; step <= RING_TURNS; ++step)
+            for (int const side : {1, -1})
+            {
+                if (side < 0 && step % RING_TURNS == 0)
+                    continue;
+
+                Point const at = Ahead(At(tank), bearing + side * step * RAID_PI / RING_TURNS, radius);
+                Position const raw(at.x, at.y, tank->GetPositionZ());
+                if (!Clear(raw, hazards))
+                    continue;
+
+                Position const spot = EncounterHelpers::ValidateFloorPoint(bot, raw);
+                if (Usable(bot, tank, spot, hazards) &&
+                    tank->IsWithinLOS(spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ()))
+                    return spot;
+            }
+
+    return Position();
+}
+}
+
+bool IsTankHealer(Player* bot) { return ViewOf(bot).heal && !ViewOf(bot).tank; }
+
+void UpdateTankHeal(FreyaTankHealState& heal, Player* bot)
 {
     uint32 const now = getMSTime();
     if (heal.scanMs == now)
         return;
 
     heal.scanMs = now;
-
-    std::vector<Player*> tanks;
+    std::vector<Player*> held;
     std::vector<Player*> healers;
-    Group* group = bot->GetGroup();
-    if (group && !wave.detonatingLashers.empty())
-    {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    if (!Lashers(bot).empty())
+        for (Player* member : LivingRaiders(bot))
         {
-            Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
-                continue;
-
             if (PlayerbotAI::IsTank(member))
-                tanks.push_back(member);
+                held.push_back(member);
             else if (PlayerbotAI::IsHeal(member))
                 healers.push_back(member);
         }
-    }
 
-    for (Player* tank : tanks)
-    {
-        for (Unit* lasher : wave.detonatingLashers)
-        {
-            if (lasher->GetVictim() == tank)
-            {
-                heal.lasherMs[tank->GetGUID()] = now;
-                break;
-            }
-        }
-    }
-
-    for (auto it = heal.lasherMs.begin(); it != heal.lasherMs.end();)
-        it = getMSTimeDiff(it->second, now) > ULDUAR_FREYA_TANK_HEAL_GRACE_MS ? heal.lasherMs.erase(it)
-                                                                             : std::next(it);
-
-    std::vector<Player*> held;
-    for (Player* tank : tanks)
-        if (heal.lasherMs.count(tank->GetGUID()))
-            held.push_back(tank);
-
-    std::sort(held.begin(), held.end(), [](Player* a, Player* b) { return a->GetGUID() < b->GetGUID(); });
-
-    float const range = sPlayerbotAIConfig.HealDistance;
-    std::unordered_map<ObjectGuid, ObjectGuid> picks;
     for (Player* tank : held)
-    {
-        Player* nearest = nullptr;
-        float nearestGap = 0.0f;
-        for (Player* healer : healers)
-        {
-            if (!GET_PLAYERBOT_AI(healer) || FreyaBotCannotWalk(healer) || picks.count(healer->GetGUID()))
-                continue;
+        if (std::ranges::any_of(Lashers(bot), [tank](Unit* lasher) { return lasher->GetVictim() == tank; }))
+            heal.lasherMs[tank->GetGUID()] = now;
 
-            float const gap = healer->GetExactDist2d(tank);
-            if (!nearest || gap < nearestGap || (gap == nearestGap && healer->GetGUID() < nearest->GetGUID()))
-            {
-                nearest = healer;
-                nearestGap = gap;
-            }
-        }
+    std::erase_if(heal.lasherMs, [now](auto const& seen)
+                  { return getMSTimeDiff(seen.second, now) > ULDUAR_FREYA_TANK_HEAL_GRACE_MS; });
+    std::erase_if(held, [&heal](Player* tank) { return !heal.lasherMs.count(tank->GetGUID()); });
+    std::ranges::sort(held, {}, [](Player* tank) { return tank->GetGUID().GetRawValue(); });
 
-        if (!nearest)
-            continue;
-
-        bool const covered = std::any_of(healers.begin(), healers.end(), [nearest, tank, range](Player* healer)
-                                         { return healer != nearest && healer->GetExactDist2d(tank) <= range; });
-        if (!covered)
-            picks[nearest->GetGUID()] = tank->GetGUID();
-    }
-
+    std::unordered_map<ObjectGuid, ObjectGuid> const picks = PickHealers(held, healers);
     std::vector<ObjectGuid> released;
     for (auto const& entry : heal.healers)
         if (!picks.count(entry.first))
@@ -148,94 +116,42 @@ void UpdateFreyaTankHeal(FreyaTankHealState& heal, Player* bot, FreyaWaveState c
         heal.healers[healer] = tank;
 }
 
-Player* GetFreyaTankToHeal(PlayerbotAI* botAI, Player* bot)
+Player* TankToHeal(Player* bot)
 {
-    if (!IsFreyaTankHealer(bot))
-        return nullptr;
-
-    FreyaTankHealState const* heal = FreyaTankHealStateOf(botAI);
+    FreyaTankHealState const* heal = IsTankHealer(bot) ? TankHealStateOf(bot) : nullptr;
     if (!heal)
         return nullptr;
 
     auto const pick = heal->healers.find(bot->GetGUID());
-    if (pick == heal->healers.end())
-        return nullptr;
-
-    Player* tank = ObjectAccessor::GetPlayer(*bot, pick->second);
+    Player* tank = pick != heal->healers.end() ? ObjectAccessor::GetPlayer(*bot, pick->second) : nullptr;
     return tank && tank->IsAlive() && tank->IsInMap(bot) ? tank : nullptr;
 }
 
-std::vector<HazardCircle> GetFreyaTankHealHazards(PlayerbotAI* botAI, Player* tank)
+Player* TankOutOfHealReach(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    float const search = bot->GetExactDist2d(tank) + FreyaTankHealReach();
+    Player* tank = CannotWalk(bot) ? nullptr : TankToHeal(bot);
+    return tank && bot->GetExactDist2d(tank) > sPlayerbotAIConfig.HealDistance &&
+                   LowLashers(bot, ULDUAR_FREYA_DETONATE_RADIUS, ULDUAR_FREYA_DETONATE_RADIUS).empty()
+               ? tank
+               : nullptr;
+}
 
-    std::vector<HazardCircle> hazards =
-        BuildFreyaEscapeHazards(GetFreyaNatureBombPositions(bot, search), GetFreyaSunBeamPositions(botAI, search));
+bool WalkToTank(RaidWalkAction& walk, Player* bot)
+{
+    Player* tank = TankOutOfHealReach(bot);
+    if (!tank)
+        return false;
 
-    FreyaWaveState state;
-    GatherFreyaWaveState(botAI, state);
-    for (Unit* lasher : state.detonatingLashers)
+    FreyaHop& hop = MemoryOf(bot).tankHeal;
+    if (bot->IsMovementPreventedByCasting())
+        return Drop(hop);
+
+    Hazards hazards = Pools(bot, bot->GetExactDist2d(tank) + HealReach());
+    for (Unit* lasher : Lashers(bot))
         if (lasher->GetVictim() != bot)
             hazards.emplace_back(lasher->GetPosition(), ULDUAR_FREYA_LASHER_CAMP_STANDOFF);
 
-    return hazards;
-}
-
-bool IsFreyaTankHealSpotUsable(Player* bot, Player* tank, Position const& spot,
-                               std::vector<HazardCircle> const& hazards)
-{
-    return tank->GetExactDist2d(spot.GetPositionX(), spot.GetPositionY()) <= FreyaTankHealReach() + CONTACT_DISTANCE &&
-           ClearOfFreyaTankHealHazards(spot, hazards) && FreyaTankHealWalkClear(bot->GetPosition(), spot, hazards);
-}
-
-Position GetFreyaTankHealSpot(PlayerbotAI* botAI, Player* tank, std::vector<HazardCircle> const& hazards)
-{
-    Player* bot = botAI->GetBot();
-    float const bearing = tank->GetAngle(bot->GetPositionX(), bot->GetPositionY());
-    int const steps = static_cast<int>(std::lround(static_cast<float>(M_PI) / ULDUAR_FREYA_SWEEP_ANGLE_STEP));
-
-    for (float radius = FreyaTankHealReach(); radius >= ULDUAR_FREYA_LASHER_CAMP_STANDOFF;
-         radius -= ULDUAR_FREYA_TANK_HEAL_RING_STEP)
-    {
-        for (int step = 0; step <= steps; ++step)
-        {
-            for (int const side : {1, -1})
-            {
-                if (side < 0 && (step == 0 || step == steps))
-                    continue;
-
-                float const angle = bearing + static_cast<float>(side * step) * ULDUAR_FREYA_SWEEP_ANGLE_STEP;
-                Position const raw(tank->GetPositionX() + std::cos(angle) * radius,
-                                   tank->GetPositionY() + std::sin(angle) * radius, tank->GetPositionZ(), 0.0f);
-                if (!ClearOfFreyaTankHealHazards(raw, hazards))
-                    continue;
-
-                Position const spot = ValidateFloorPoint(bot, raw);
-                if (!IsFreyaTankHealSpotUsable(bot, tank, spot, hazards) ||
-                    !tank->IsWithinLOS(spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ()))
-                    continue;
-
-                return spot;
-            }
-        }
-    }
-
-    return Position();
-}
-
-bool IsFreyaTankHealWalkDue(PlayerbotAI* botAI, Player* bot)
-{
-    if (FreyaBotCannotWalk(bot))
-        return false;
-
-    Player* tank = GetFreyaTankToHeal(botAI, bot);
-    if (!tank || bot->GetExactDist2d(tank) <= sPlayerbotAIConfig.HealDistance)
-        return false;
-
-    FreyaWaveState state;
-    GatherFreyaWaveState(botAI, state);
-
-    return GetFreyaLowLasherPositions(botAI, state, ULDUAR_FREYA_LASHER_BAIL_PCT, ULDUAR_FREYA_DETONATE_RADIUS).empty();
+    bool const usable = Latched(hop) && Booked(walk, hop) && Usable(bot, tank, hop.spot, hazards);
+    return WalkOn(walk, bot, hop, usable, [&] { return HealStand(bot, tank, hazards); });
 }
 }

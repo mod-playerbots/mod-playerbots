@@ -4,24 +4,18 @@
  * or (at your option) any later version.
  */
 
-#include "UldDefinitions.h"
-
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
-#include "RaidTankDefensive.h"
-#include "Strategy.h"
-#include "HodirActions.h"
-#include "UldEncounterGate.h"
 #include "HodirBuffs.h"
-#include "HodirCommon.h"
 #include "HodirIcicles.h"
-#include "HodirState.h"
+#include "HodirShed.h"
+#include "HodirStands.h"
 #include "HodirStorm.h"
 #include "HodirTanks.h"
-#include "HodirMultipliers.h"
-#include "HodirTriggers.h"
-#include "UldTargets.h"
+#include "HodirTargets.h"
+#include "HodirThreat.h"
+#include "RaidTankDefensive.h"
+#include "Strategy.h"
+#include "UldDefinitions.h"
+#include "UldEncounterGate.h"
 
 using namespace UldHodir;
 
@@ -30,107 +24,69 @@ namespace Role = RaidEncounterRules::Role;
 
 namespace
 {
-bool HodirTauntSuicide(PlayerbotAI* botAI)
+bool DodgesIcicles(Player* bot) { return ViewOf(bot).engaged && !ViewOf(bot).tank; }
+bool FreezeRun(Player* bot) { return ViewOf(bot).engaged && ViewOf(bot).freezing; }
+bool FreezeRunInShelter(Player* bot) { return FreezeRun(bot) && InLandedShelter(bot); }
+bool FreezeRunOutsideShelter(Player* bot) { return FreezeRun(bot) && !InLandedShelter(bot); }
+bool Anchored(Player* bot)
 {
-    UldTargetReadScope const share(botAI);
-    return IsHodirEngaged(botAI) && HodirTauntWouldBeSuicide(botAI, botAI->GetBot());
-}
-
-bool HodirOwnsTargets(PlayerbotAI* botAI) { return IsHodirEngaged(botAI) && !PlayerbotAI::IsHeal(botAI->GetBot()); }
-
-bool HodirFreezeRun(PlayerbotAI* botAI)
-{
-    UldTargetReadScope const share(botAI);
-    return IsHodirEngaged(botAI) && IsHodirFlashFreezeIncoming(botAI);
-}
-
-bool HodirFreezeRunInShelter(PlayerbotAI* botAI)
-{
-    UldTargetReadScope const share(botAI);
-    return HodirFreezeRun(botAI) && IsHodirInLandedShelter(botAI, botAI->GetBot());
-}
-
-bool HodirFreezeRunOutsideShelter(PlayerbotAI* botAI)
-{
-    UldTargetReadScope const share(botAI);
-    return HodirFreezeRun(botAI) && !IsHodirInLandedShelter(botAI, botAI->GetBot());
-}
-
-bool HodirIcicleInPath(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (!IsHodirEngaged(botAI) || PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
-        return false;
-
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    return target && IsHodirWalkThroughLiveIcicle(bot, target->GetPosition(),
-                                                  ULDUAR_HODIR_ICE_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN,
-                                                  ULDUAR_HODIR_BIG_SHARDS_RADIUS + ULDUAR_HODIR_DODGE_TRIGGER_MARGIN);
-}
-
-bool HodirAnchored(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    return IsHodirEngaged(botAI) &&
-           (PlayerbotAI::IsMainTank(bot) || PlayerbotAI::IsAssistTankOfIndex(bot, 0, true) ||
-            PlayerbotAI::IsRanged(bot));
-}
-
-bool HodirResistancePaladin(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    return bot->getClass() == CLASS_PALADIN && IsHodirEngaged(botAI) && GetHodirResistancePaladin(botAI, bot) == bot;
+    return ViewOf(bot).engaged && (ViewOf(bot).ranged || TankSeatOf(bot) != TankSeat::None);
 }
 
 void DefineHodir(EncounterBuilder& e)
 {
-    e.Node<HodirNearSnowpackedIcicleTrigger, HodirMoveSnowpackedIcicleAction>(ACTION_RAID + 6, EncounterRow::Mover);
-    e.Node<HodirIcicleDodgeTrigger, HodirIcicleDodgeAction>(ACTION_RAID + 5, EncounterRow::Mover);
-    e.Node<HodirFrozenBlowsSwapTrigger, HodirFrozenBlowsSwapAction>(ACTION_RAID + 4);
+    RaidRowBuilder rows(e);
+    rows.Node("hodir near snowpacked icicle", When(&ShelterWalkDue), "hodir move snowpacked icicle",
+              Walk(&RunToShelter), ACTION_RAID + 6, EncounterRow::Mover);
+    rows.Node("hodir icicle dodge", When(&IcicleDodgeDue), "hodir icicle dodge action", Walk(&DodgeIcicle),
+              ACTION_RAID + 5, EncounterRow::Mover);
+    rows.Node("hodir frozen blows swap", When(&FrozenBlowsSwapDue), "hodir frozen blows swap action",
+              Tank(&TauntOffPartner), ACTION_RAID + 4);
+    rows.Node("hodir tank defensive", When(&TankDefensive), "hodir tank defensive action", Do(&PressTankDefensive),
+              ACTION_RAID + 4);
+    rows.Node("hodir redirect threat", When(&RedirectDue), "hodir redirect threat action",
+              Redirect(&RedirectTank, &RedirectDump), ACTION_RAID + 4);
+    rows.Node("hodir threat step out", When(&ThreatStepOutDue), "hodir threat step out", Walk(&StepOutOfThreat),
+              ACTION_RAID + 4, EncounterRow::Mover);
+    rows.Node("hodir set dps priority", When(&PicksTargets), "hodir set dps priority action",
+              Tank(&AttackFightTarget), ACTION_RAID + 3);
+    rows.Node("hodir spread storm cloud", When(&StormCloudSpreadDue), "hodir spread storm cloud",
+              Walk(&CarryStormCloud), ACTION_RAID + 2, EncounterRow::Mover);
+    rows.Node("hodir collect storm power", When(&StormGatherDue), "hodir collect storm power",
+              Walk(&WalkToStormGather), ACTION_RAID + 2, EncounterRow::Mover);
+    rows.Node("hodir biting cold", When(&BitingColdUp), "hodir biting cold shed", Walk(&ShedBitingCold),
+              ACTION_RAID + 1, EncounterRow::Mover);
+    rows.Node("hodir frost resistance trigger", When(&FrostResistanceDue), "hodir frost resistance action",
+              Do(&RaiseFrostResistance), ACTION_RAID);
+    rows.Node("hodir raid position", When(&StandWalkDue), "hodir raid position action", Walk(&WalkToStand),
+              ACTION_RAID, EncounterRow::Mover);
 
-    e.Node<HodirTankDefensiveTrigger, HodirTankDefensiveAction>(ACTION_RAID + 4);
-
-    e.Node<HodirRedirectThreatTrigger, HodirRedirectThreatAction>(ACTION_RAID + 4);
-
-    e.Node<HodirThreatStepOutTrigger, HodirThreatStepOutAction>(ACTION_RAID + 4, EncounterRow::Mover);
-
-    e.Node<HodirSetDpsPriorityTrigger, HodirSetDpsPriorityAction>(ACTION_RAID + 3);
-    e.Node<HodirSpreadStormCloudTrigger, HodirSpreadStormCloudAction>(ACTION_RAID + 2, EncounterRow::Mover);
-    e.Node<HodirCollectStormPowerTrigger, HodirCollectStormPowerAction>(ACTION_RAID + 2, EncounterRow::Mover);
-    e.Node<HodirBitingColdTrigger, HodirBitingColdShedAction>(ACTION_RAID + 1, EncounterRow::Mover);
-    e.Node<HodirFrostResistanceTrigger, HodirFrostResistanceAction>(ACTION_RAID);
-    e.Node<HodirRaidPositionTrigger, HodirRaidPositionAction>(ACTION_RAID, EncounterRow::Mover);
-
-    e.Block("hodir guard multiplier", Role::Any, HodirTauntSuicide, Family::Taunt);
-
-    e.Block("hodir tank defensive hold", Role::Tank, IsHodirTankDefensiveHeld, 0, HeldTankDefensiveNames());
-
-    e.OwnTargeting("hodir guard multiplier", Role::Any, HodirOwnsTargets,
+    e.Block("hodir guard multiplier", Role::Any, Rule<&TauntWouldBeSuicide>, Family::Taunt);
+    e.Block("hodir tank defensive hold", Role::Tank, Rule<&TankDefensiveHeld>, 0, HeldTankDefensiveNames());
+    e.OwnTargeting("hodir guard multiplier", Role::Any, Rule<&PicksTargets>,
                    Family::DpsAssist | Family::TankAssist | Family::DebuffOnAttacker);
-    e.Multiplier<HodirBreakerAoeHoldMultiplier>(Family::Spell);
-    e.Multiplier<HodirStormGatherCastHoldMultiplier>(Family::Spell);
-
-    e.Block("hodir storm gather hold", Role::Any, IsHodirStormGatherHeld, Family::Reach | Family::SetBehind);
-
-    e.Block("hodir guard multiplier", Role::Any, HodirFreezeRun, Family::Charge | Family::Blink | Family::Disengage);
-
-    e.OwnMovement("hodir guard multiplier", Role::Any, HodirFreezeRunOutsideShelter, Family::Attack,
-                  {HodirMoveSnowpackedIcicleAction::Name, HodirIcicleDodgeAction::Name});
-    e.OwnMovement("hodir guard multiplier", Role::Any, HodirFreezeRunInShelter, Family::Attack,
-                  {HodirMoveSnowpackedIcicleAction::Name, HodirIcicleDodgeAction::Name,
-                   HodirBitingColdShedAction::Name});
-
-    e.Block("hodir guard multiplier", Role::Any, HodirIcicleInPath,
+    e.Multiplier<RaidVeto>(Family::Spell, "hodir breaker aoe hold multiplier", &VetoAoeOnIce);
+    e.Multiplier<RaidVeto>(Family::Spell, "hodir storm gather cast hold", &VetoCastPastGather);
+    e.Block("hodir storm gather hold", Role::Any, Rule<&StormGatherHeld>, Family::Reach | Family::SetBehind);
+    e.Block("hodir storm carrier hold", Role::Any, Rule<&StormCloudSpreadDue>, Family::Reach | Family::SetBehind);
+    e.Block("hodir guard multiplier", Role::Any, Rule<&FreezeRun>,
+            Family::Charge | Family::Blink | Family::Disengage);
+    e.OwnMovement("hodir guard multiplier", Role::Any, Rule<&FreezeRunOutsideShelter>, Family::Attack,
+                  {"hodir move snowpacked icicle", "hodir icicle dodge action"});
+    e.OwnMovement("hodir guard multiplier", Role::Any, Rule<&FreezeRunInShelter>, Family::Attack,
+                  {"hodir move snowpacked icicle", "hodir icicle dodge action", "hodir biting cold shed"});
+    e.Block("hodir icicle hold", Role::Any, Rule<&DodgesIcicles>, Family::AvoidAoe);
+    e.Block("hodir guard multiplier", Role::Any, Rule<&TargetBehindIcicle>,
             Family::Reach | Family::ReachHeal | Family::SetBehind);
-
-    e.OwnMovement("hodir guard multiplier", Role::Any, HodirAnchored,
+    e.Block("hodir icicle hold", Role::Any, Rule<&BehindIsInIcicle>, Family::SetBehind);
+    e.Block("hodir tank spot hold", Role::Tank, Rule<&KeepsTankSpot>, Family::Reach);
+    e.OwnMovement("hodir guard multiplier", Role::Any, Rule<&Anchored>,
                   Family::Attack | Family::Reach | Family::ReachHeal);
-
-    e.Block("hodir paladin aura multiplier", Role::Any, HodirResistancePaladin, 0,
+    e.Block("hodir paladin aura multiplier", Role::Any, Rule<&HoldsFrostResistance>, 0,
             {"devotion aura", "retribution aura", "concentration aura", "crusader aura", "sanctity aura",
              "shadow resistance aura", "fire resistance aura"});
-
-    e.Block("hodir lust hold", Role::Any, IsHodirLustHeld, 0, {"heroism", "bloodlust"});
+    e.Block("hodir lust hold", Role::Any, Rule<&LustHeld>, 0, {"heroism", "bloodlust"});
+    rows.KeepStandingWalk("hodir standing walk");
 
     e.Tick(&TickHodirEncounter);
     e.OnFightEnd(&ResetHodirEncounter);

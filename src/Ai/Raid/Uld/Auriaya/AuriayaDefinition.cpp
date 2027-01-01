@@ -4,17 +4,13 @@
  * or (at your option) any later version.
  */
 
-#include "UldDefinitions.h"
-
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Strategy.h"
-#include "AuriayaActions.h"
-#include "UldEncounterGate.h"
-#include "AuriayaCommon.h"
-#include "AuriayaMultipliers.h"
-#include "AuriayaTriggers.h"
+#include "AuriayaPositions.h"
 #include "AuriayaTanks.h"
+#include "AuriayaTargets.h"
+#include "RaidAntiFear.h"
+#include "Strategy.h"
+#include "UldDefinitions.h"
+#include "UldEncounterGate.h"
 
 using namespace UldAuriaya;
 
@@ -23,37 +19,77 @@ namespace Role = RaidEncounterRules::Role;
 
 namespace
 {
-constexpr float ULDUAR_AURIAYA_NEAR_RADIUS = 263.0f;
+constexpr float PRE_PULL_FORM_PRIORITY = ACTION_NORMAL - 1.0f;
+constexpr float SENTRY_COOLDOWN_PRIORITY = ACTION_MOVE - 1.0f;
 
-bool NearAuriaya(PlayerbotAI* botAI)
+class AuriayaAntiFearAction : public RaidAntiFearAction
 {
-    return botAI->GetBot()->GetExactDist(ULDUAR_AURIAYA_MAINTANK_SPOTS[0]) <= ULDUAR_AURIAYA_NEAR_RADIUS;
-}
+public:
+    using RaidAntiFearAction::RaidAntiFearAction;
+
+protected:
+    bool FearWindowActive() override { return ViewOf(bot).boss; }
+};
+
+class AuriayaAntiFearTotemGuard : public RaidAntiFearTotemGuardMultiplier
+{
+public:
+    using RaidAntiFearTotemGuardMultiplier::RaidAntiFearTotemGuardMultiplier;
+
+protected:
+    bool FearWindowActive() override { return ViewOf(bot).boss; }
+};
+
+bool FearCounterReady(Player* bot) { return ViewOf(bot).boss && RaidAntiFearReady(AiOf(bot), bot); }
 
 void DefineAuriaya(EncounterBuilder& e)
 {
-    e.BetweenPulls(&NearAuriaya, [](EncounterBuilder& s)
-                   { s.Node<AuriayaFallFromFloorTrigger, AuriayaFallFromFloorAction>(ACTION_RAID + 4); });
+    e.BetweenPulls(Rule<&NearHerRoom>,
+                   [](EncounterBuilder& s)
+                   {
+                       RaidRowBuilder rows(s);
+                       rows.Node("auriaya fall from floor trigger", When(&BelowFloor),
+                                 "auriaya fall from floor action", Do(&ReturnToFloor), ACTION_RAID + 4);
+                       s.Node<AuriayaPrePullBearFormTrigger>("dire bear form", PRE_PULL_FORM_PRIORITY);
+                   });
 
-    e.Node<AuriayaSentryTauntTrigger, AuriayaSentryTauntAction>(ACTION_RAID + 3, EncounterRow::Mover);
-    e.Node<AuriayaMainTankSentryTrigger, AuriayaMainTankSentryAction>(ACTION_RAID + 3);
+    RaidRowBuilder rows(e);
+    e.Node<AuriayaBearFormTrigger>("dire bear form", ACTION_RAID + 5);
+    rows.Node("auriaya off tank brace trigger", When(&BraceDue), "auriaya off tank brace action", Do(&Brace),
+              ACTION_RAID + 4);
+    rows.Node("auriaya sentry taunt trigger", When(&SentryTauntDue), "auriaya sentry taunt action",
+              Tank(&TauntSentry), ACTION_RAID + 3, EncounterRow::Mover);
+    rows.Node("auriaya main tank sentry trigger", When(&MainTankSentryDue), "auriaya main tank sentry action",
+              Tank(&HoldHerAndTauntSentry), ACTION_RAID + 3);
+    rows.Node("auriaya seeping essence trigger", When(&InPool), "auriaya seeping essence action",
+              MoveTo(&PoolEscape), ACTION_RAID + 2, EncounterRow::Mover);
+    rows.Node(
+        "auriaya anti fear trigger", When(&FearCounterReady), "auriaya anti fear action",
+        [](PlayerbotAI* botAI, std::string const& name) { return new AuriayaAntiFearAction(botAI, name); },
+        ACTION_RAID + 2);
+    rows.Node("auriaya set dps priority trigger", When(&MayOpenFire), "auriaya set dps priority action",
+              Tank(&AttackFocus), ACTION_RAID + 1);
+    rows.Node("auriaya off tank target trigger", When(&OffTankPick), "auriaya off tank target action",
+              AttackPick(&OffTankPick), ACTION_RAID + 1);
+    rows.Node("auriaya raid position trigger", When(&AnchorWalk), "auriaya raid position action",
+              MoveTo(&AnchorWalk), ACTION_RAID, EncounterRow::Mover);
+    rows.Node("auriaya sentry cooldown trigger", When(&SentryCooldown), "auriaya sentry cooldown action",
+              Do(&BurstSentry), SENTRY_COOLDOWN_PRIORITY);
 
-    e.Node<AuriayaSeepingEssenceTrigger, AuriayaSeepingEssenceAction>(ACTION_RAID + 2, EncounterRow::Mover);
-    e.Node<AuriayaAntiFearTrigger, AuriayaAntiFearAction>(ACTION_RAID + 2);
-    e.Node<AuriayaSetDpsPriorityTrigger, AuriayaSetDpsPriorityAction>(ACTION_RAID + 1);
-    e.Node<AuriayaOffTankTargetTrigger, AuriayaOffTankTargetAction>(ACTION_RAID + 1);
-    e.Node<AuriayaRaidPositionTrigger, AuriayaRaidPositionAction>(ACTION_RAID, EncounterRow::Mover);
-
-    e.OwnTargeting("auriaya movement guard multiplier", Role::NonTank, IsAuriayaEngaged, Family::DpsAssist);
-
-    e.OwnTargeting("auriaya off tank target guard", Role::Tank, AuriayaOffTankHoldsSentries, Family::TankAssist);
-
-    e.OwnTargeting("auriaya main tank target guard", Role::MainTank, AuriayaMainTankAlone, Family::TankAssist);
-
-    e.OwnMovement("auriaya movement guard multiplier", Role::MainTank | Role::Ranged, IsAuriayaEngaged,
+    e.OwnTargeting("auriaya movement guard multiplier", Role::NonTank, Rule<&Engaged>, Family::DpsAssist);
+    e.OwnTargeting("auriaya off tank target guard", Role::Tank, Rule<&HoldsSentries>, Family::TankAssist);
+    e.OwnTargeting("auriaya main tank target guard", Role::MainTank, Rule<&MainTankAlone>, Family::TankAssist);
+    e.OwnMovement("auriaya movement guard multiplier", Role::MainTank | Role::Ranged, Rule<&Engaged>,
                   Family::Attack | Family::Reach | Family::ReachHeal);
-
-    e.Multiplier<AuriayaAntiFearTotemGuardMultiplier>(Family::Spell);
+    e.Block("auriaya avoid aoe hold", Role::Any, Rule<&Engaged>, Family::AvoidAoe);
+    e.Block("auriaya pool behind guard", Role::Melee, Rule<&BehindMeetsPool>, Family::SetBehind);
+    e.Block("auriaya tank face hold", Role::Tank, Rule<&HasNobodyToTurn>, Family::TankFace);
+    e.Block("auriaya bear form hold", Role::Tank, Rule<&InBearForm>, 0, {"caster form"});
+    e.Block("auriaya natures grasp hold", Role::Tank, Rule<&OutOfForm>, 0, {"nature's grasp"});
+    e.Multiplier<AuriayaAntiFearTotemGuard>(Family::Spell, "auriaya anti fear totem guard multiplier");
+    e.Multiplier<RaidVeto>(Family::Reach | Family::ReachHeal, "auriaya floor reach hold", &VetoReachBelowFloor);
+    e.Block("auriaya melee spell walk hold", Role::Melee, [](PlayerbotAI*) { return true; }, 0, {"reach spell"});
+    rows.KeepStandingWalk("auriaya standing walk");
 }
 }
 

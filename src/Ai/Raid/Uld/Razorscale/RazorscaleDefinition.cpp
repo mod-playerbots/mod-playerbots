@@ -4,20 +4,17 @@
  * or (at your option) any later version.
  */
 
-#include "UldDefinitions.h"
-
 #include "BossAuraActions.h"
 #include "BossAuraTriggers.h"
-#include "Player.h"
-#include "Playerbots.h"
-#include "Strategy.h"
-#include "Timer.h"
-#include "RazorscaleActions.h"
-#include "UldData.h"
-#include "UldEncounterGate.h"
-#include "RazorscaleCommon.h"
+#include "RazorscaleHarpoons.h"
+#include "RazorscaleHazards.h"
+#include "RazorscalePositions.h"
 #include "RazorscaleState.h"
-#include "RazorscaleTriggers.h"
+#include "RazorscaleTanks.h"
+#include "RazorscaleTargets.h"
+#include "Strategy.h"
+#include "UldDefinitions.h"
+#include "UldEncounterGate.h"
 
 using namespace UldRazorscale;
 
@@ -26,67 +23,41 @@ namespace Role = RaidEncounterRules::Role;
 
 namespace
 {
-bool RazorscaleMoversBlocked(PlayerbotAI* botAI)
-{
-    if (RazorscaleBossHelper::FindDevouringFlameNear(botAI, RazorscaleBossHelper::DEVOURING_FLAME_CLEAR_RADIUS))
-        return true;
-
-    Player* bot = botAI->GetBot();
-    if (!PlayerbotAI::IsMelee(bot))
-        return false;
-
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    if (!target)
-        return false;
-
-    return RazorscaleBossHelper::DevouringFlameBlocks(bot, target->GetPositionX(), target->GetPositionY());
-}
-
-bool RazorscaleHoldMovers(PlayerbotAI* botAI)
-{
-    if (botAI->GetBot()->GetMapId() != ULDUAR_MAP_ID || !BossStateGateLive(botAI, ULD_BOSS_RAZORSCALE))
-        return false;
-
-    thread_local PlayerbotAI* cachedFor = nullptr;
-    thread_local uint32 cachedAtMs = 0;
-    thread_local bool cachedBlocked = false;
-
-    uint32 const now = getMSTime();
-    if (cachedFor != botAI || cachedAtMs != now || !cachedAtMs)
-    {
-        cachedFor = botAI;
-        cachedAtMs = now;
-        cachedBlocked = RazorscaleMoversBlocked(botAI);
-    }
-
-    return cachedBlocked;
-}
-
 constexpr float ULDUAR_RAZORSCALE_NEAR_RADIUS = 117.0f;
 
-bool NearRazorscale(PlayerbotAI* botAI)
+bool NearRazorscale(Player* bot)
 {
-    return botAI->GetBot()->GetExactDist(RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_X,
-                                         RazorscaleBossHelper::RAZORSCALE_ARENA_CENTER_Y,
-                                         RazorscaleBossHelper::RAZORSCALE_FIRST_LANDING_Z) <=
+    return bot->GetExactDist(RAZORSCALE_ARENA_CENTER.x, RAZORSCALE_ARENA_CENTER.y, RAZORSCALE_LANDING_Z) <=
            ULDUAR_RAZORSCALE_NEAR_RADIUS;
 }
 
 void DefineRazorscale(EncounterBuilder& e)
 {
-    e.Node<RazorscaleDevouringFlamesTrigger, RazorscaleAvoidDevouringFlameAction>(ACTION_RAID + 4);
+    RaidRowBuilder rows(e);
+    rows.Node("razorscale avoid devouring flames", When(&FlameToLeave), "razorscale avoid devouring flames",
+              Move(&LeaveFlame), ACTION_RAID + 4);
+    rows.Node("razorscale pet control trigger", When(&HasPetToSend), "razorscale pet control action", Do(&SendPet),
+              ACTION_RAID + 5);
+    rows.Node("razorscale avoid sentinel", When(&SentinelTooClose), "razorscale avoid sentinel",
+              Move(&LeaveSentinels), ACTION_RAID + 2);
+    rows.Node("razorscale flying alone", When(&ArenaHoldDue), "razorscale ignore flying alone", Hold(&HoldArena),
+              ACTION_MOVE + 5, EncounterRow::Mover);
+    rows.Node("razorscale avoid whirlwind", When(&WhirlwindToLeave), "razorscale avoid whirlwind",
+              Move(&LeaveWhirlwind), ACTION_RAID + 3);
+    rows.Node("razorscale grounded", When(&GroundedMoveDue), "razorscale grounded", Hold(&TakeGround), ACTION_RAID,
+              EncounterRow::Mover);
+    rows.Node("razorscale harpoon trigger", When(&HarpoonToFire), "razorscale harpoon action", Move(&FireHarpoon),
+              ACTION_MOVE);
+    rows.Node("razorscale fuse armor trigger", When(&FuseArmorSwapDue), "razorscale fuse armor action",
+              Do(&SwapMainTank), ACTION_RAID + 2);
+    rows.Node("razorscale kill target trigger", WhenOffPick(&TargetToKill), "razorscale kill target action",
+              AttackPick(&TargetToKill), ACTION_RAID);
+    rows.Node("razorscale flames on the way", When(&RoundFlamesDue), "razorscale go round flames",
+              Move(&GoRoundFlames), ACTION_MOVE - 1);
+    rows.Node("razorscale flame breath trigger", When(&InFlameBreath), "razorscale flame breath action",
+              Move(&LeaveFlameBreath), ACTION_RAID + 1);
 
-    e.Node<RazorscalePetControlTrigger, RazorscalePetControlAction>(ACTION_RAID + 5);
-
-    e.Node<RazorscaleAvoidSentinelTrigger, RazorscaleAvoidSentinelAction>(ACTION_RAID + 2);
-    e.Node<RazorscaleFlyingAloneTrigger, RazorscaleIgnoreBossAction>(ACTION_MOVE + 5);
-    e.Node<RazorscaleAvoidWhirlwindTrigger, RazorscaleAvoidWhirlwindAction>(ACTION_RAID + 3);
-    e.Node<RazorscaleGroundedTrigger, RazorscaleGroundedAction>(ACTION_RAID);
-    e.Node<RazorscaleHarpoonAvailableTrigger, RazorscaleHarpoonAction>(ACTION_MOVE);
-    e.Node<RazorscaleFuseArmorTrigger, RazorscaleFuseArmorAction>(ACTION_RAID + 2);
-    e.Node<RazorscaleKillTargetTrigger, RazorscaleKillTargetAction>(ACTION_RAID);
-    e.Node<RazorscaleFlameBreathTrigger, RazorscaleFlameBreathAction>(ACTION_RAID + 1);
-    e.BetweenPulls(&NearRazorscale,
+    e.BetweenPulls(Rule<&NearRazorscale>,
                    [](EncounterBuilder& s)
                    {
                        s.Node(
@@ -99,9 +70,14 @@ void DefineRazorscale(EncounterBuilder& e)
                            ACTION_RAID);
                    });
 
-    e.Block("razorscale", Role::Any, RazorscaleHoldMovers,
-            Family::Reach | Family::ReachHeal | Family::Charge | Family::CombatFormationMove | Family::TankFace |
-                Family::SetBehind | Family::RearFlank | Family::Follow | Family::AvoidAoe);
+    e.OwnTargeting("razorscale targeting", Role::Any, Rule<&HasTargetToKill>);
+    e.Block("razorscale", Role::Any, Rule<&FlameNearby>,
+            Family::CombatFormationMove | Family::TankFace | Family::Follow | Family::AvoidAoe);
+    e.Block("razorscale", Role::Any, Rule<&FlameBeforeTarget>,
+            Family::Reach | Family::Charge | Family::SetBehind | Family::RearFlank);
+    e.Block("razorscale", Role::Any, Rule<&FlameBeforePatient>, Family::ReachHeal);
+    e.Block("razorscale melee spell walk hold", Role::Melee, [](PlayerbotAI*) { return true; }, 0, {"reach spell"});
+    rows.KeepStandingWalk("razorscale standing walk");
 
     e.Tick(&TickRazorscale);
 }

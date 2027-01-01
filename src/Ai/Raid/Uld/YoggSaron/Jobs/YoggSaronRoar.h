@@ -10,23 +10,18 @@
 #include "YoggSaronCommon.h"
 #include "YoggSaronState.h"
 
-class Creature;
-class GameObject;
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
-
 namespace UldYoggSaron
 {
-bool YoggSaronRoarExpected(PlayerbotAI* botAI);
-bool YoggSaronRoarCasting(PlayerbotAI* botAI);
+bool YoggSaronRoarExpected(Player* bot);
+bool YoggSaronRoarCasting(Player* bot);
+Player* YoggSaronRoarPaladin(Player* bot);
+bool YoggSaronRoarAuraHeld(Player* bot);
+void YoggSaronTickRoar(YoggSaronEncounterState& state, Player* bot);
 
-Player* YoggSaronRoarPaladin(PlayerbotAI* botAI);
-
-bool YoggSaronRoarAuraHeld(PlayerbotAI* botAI);
-
-void YoggSaronTickRoar(YoggSaronEncounterState& state, PlayerbotAI* botAI);
+bool RoarAuraDue(Player* bot);
+bool CastRoarAura(Player* bot);
+bool RoarMasteryDue(Player* bot);
+bool PressRoarMastery(Player* bot);
 }
 
 #endif

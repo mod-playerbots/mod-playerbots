@@ -7,29 +7,29 @@
 #ifndef PLAYERBOTS_ULDHODIRSTATE_H
 #define PLAYERBOTS_ULDHODIRSTATE_H
 
-#include <ctime>
-#include <optional>
-#include <unordered_map>
-
 #include "Define.h"
 #include "ObjectGuid.h"
 #include "Position.h"
+#include <ctime>
+#include <optional>
+#include <unordered_map>
+#include <unordered_set>
 
 class Player;
 class PlayerbotAI;
 
 namespace UldHodir
 {
-struct HodirStarlightLatch
+struct HodirLeg
 {
-    Position zone;
-    Position stand;
-    uint32 rejectedSince = 0;
+    Position dest;
+    float dist = 0.0f;
 };
 
-struct HodirFireLatch
+struct HodirBuffLatch
 {
     ObjectGuid fire;
+    Position at;
     Position stand;
     uint32 rejectedSince = 0;
 };
@@ -62,40 +62,35 @@ struct HodirShedHopLatch
     Position to;
 };
 
-struct HodirTankDefensiveLatch
+struct HodirMine
 {
     uint32 victimSince = 0;
     time_t spentWindow = 0;
-};
-
-struct HodirMine
-{
-    HodirTankDefensiveLatch tankDefensive;
     ObjectGuid shelter;
-    std::optional<HodirStarlightLatch> starlight;
-    std::optional<HodirFireLatch> fireStand;
+    std::optional<Position> stage;
+    std::optional<HodirBuffLatch> starlight;
+    std::optional<HodirBuffLatch> fireStand;
+    HodirLeg dodge;
+    HodirLeg stepOut;
+    bool shedding = false;
+    HodirLeg shedLeg;
     std::optional<HodirShedHopLatch> shedHop;
 };
 
 struct HodirState
 {
+    uint32 stormReadTick = 0;
     std::unordered_map<ObjectGuid, HodirStormRally> stormRally;
-    std::unordered_map<ObjectGuid, time_t> stormLanding;
     std::unordered_map<ObjectGuid, HodirStormReceiver> stormReceiver;
-
+    std::optional<std::unordered_set<ObjectGuid>> openingBlocks;
+    std::unordered_map<ObjectGuid, ObjectGuid> openingBreaker;
     std::unordered_map<ObjectGuid, Position> blockRank;
-
     HodirHoldLatch hold;
-
     std::unordered_map<ObjectGuid, HodirMine> mine;
 };
 
-HodirState const* HodirStateOf(Player* bot);
-HodirMine& Mine(Player* self);
-HodirMine const* MineOf(Player* self);
-void NoteHodirTankDefensive(PlayerbotAI* botAI, Player* bot);
-void NoteHodirShedHop(Player* bot, Position const& to);
-void ReleaseHodirShedHop(Player* bot);
+HodirState const& StateOf(Player* bot);
+HodirMine& Mine(Player* bot);
 void TickHodirEncounter(PlayerbotAI* botAI);
 void ResetHodirEncounter(PlayerbotAI* botAI);
 }

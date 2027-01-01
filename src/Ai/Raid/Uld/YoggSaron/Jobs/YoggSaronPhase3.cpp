@@ -5,89 +5,227 @@
  */
 
 #include "YoggSaronPhase3.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdio>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <string>
-#include <tuple>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include "AiObjectContext.h"
-#include "CellImpl.h"
-#include "Creature.h"
-#include "DBCEnums.h"
 #include "EncounterHelpers.h"
-#include "GameObject.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
-#include "Group.h"
-#include "InstanceScript.h"
-#include "Item.h"
-#include "LastMovementValue.h"
-#include "Map.h"
-#include "ObjectGuid.h"
-#include "Pet.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "RaidDifficulty.h"
-#include "RaidHumanTankCall.h"
-#include "RaidInstanceState.h"
-#include "RaidTankDefensive.h"
-#include "Spell.h"
-#include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
-#include "ThreatManager.h"
-#include "UldEncounterGate.h"
 #include "UldHardMode.h"
-#include "Unit.h"
-#include "Vehicle.h"
-#include "WorldSession.h"
-#include "YoggSaronCommon.h"
-#include "YoggSaronState.h"
-#include "YoggSaronTentacles.h"
+#include "YoggSaronAreaTaunt.h"
 #include "YoggSaronBeacon.h"
+#include "YoggSaronBrain.h"
+#include "YoggSaronBrainPace.h"
+#include "YoggSaronGaze.h"
+#include "YoggSaronPortals.h"
+#include "YoggSaronState.h"
 #include "YoggSaronTanks.h"
+#include <algorithm>
+#include <limits>
 
 namespace UldYoggSaron
 {
+namespace
+{
+constexpr uint32 FULL_SANITY = 100;
+constexpr float WELL_REACHED = 1.0f;
+constexpr float STANDBY_REACH = 40.0f;
+constexpr float STRIKE_SEARCH_RADIUS = 10.0f;
+
+struct Dot
+{
+    char const* spell;
+    bool refreshEarly;
+};
+
+bool IsRangedDealer(Player* bot)
+{
+    return PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsHeal(bot) && !PlayerbotAI::IsTank(bot);
+}
+
+bool StandsBeside(Player* bot) { return bot->getClass() != CLASS_HUNTER && IsRangedDealer(bot); }
+
+std::size_t BesideIndex(Player* bot)
+{
+    std::vector<Player*> raiders = Raiders(bot);
+    return std::count_if(raiders.begin(), std::ranges::find(raiders, bot), [bot](Player* member)
+                         { return member->GetMap() == bot->GetMap() && StandsBeside(member); });
+}
+
+bool IsBesideSpot(Position const& spot)
+{
+    return std::ranges::any_of(ULDUAR_YOGG_SARON_PHASE_3_BESIDE_SPOTS,
+                               [&spot](Position const& beside) { return &beside == &spot; });
+}
+
+bool AtStation(Player* bot, Position const& spot)
+{
+    if (IsBesideSpot(spot))
+        return bot->GetExactDist2d(spot) <= ULDUAR_YOGG_SARON_PHASE_3_BESIDE_RADIUS;
+
+    return bot->GetDistance2d(spot.GetPositionX(), spot.GetPositionY()) <= ULDUAR_YOGG_SARON_PHASE_3_STATION_RADIUS;
+}
+
+bool SanityWalkDue(Player* bot)
+{
+    uint32 const sanity = YoggSaronOnBrainLevel(bot) ? 0 : YoggSaronSanityOf(bot);
+    Creature* well = sanity && sanity < FULL_SANITY ? YoggSaronNearestCreature(bot, NPC_SANITY_WELL) : nullptr;
+    if (!well)
+        return false;
+
+    bool const topping = bot->GetDistance(well) < WELL_REACHED && !YoggSaronPortalWalkPending(bot);
+    bool const wanted = topping || sanity < ULDUAR_YOGG_SARON_SANITY_LOW ||
+                        (YoggSaronInPhase2(bot) && !YoggSaronPortalWalkPending(bot) &&
+                         (sanity < ULDUAR_YOGG_SARON_BRAIN_TEAM_MIN_SANITY || YoggSaronPlatformIdle(bot)));
+    return wanted && YoggSaronWalkMakingProgress(bot, "sanity", well->GetPosition());
+}
+
+bool SpotReachesTarget(Player* bot, Position const& spot)
+{
+    Unit* target = CurrentTargetOf(bot);
+    if (!target || !target->IsAlive())
+        return true;
+
+    return IsBesideSpot(spot)
+               ? spot.GetExactDist2d(target) <= sPlayerbotAIConfig.SpellDistance + target->GetCombatReach()
+               : YoggSaronStationReaches(bot, spot, target);
+}
+
+bool LustFree(Player* bot)
+{
+    return bot->getClass() == CLASS_SHAMAN && !bot->HasAura(SPELL_SATED) && !bot->HasAura(SPELL_EXHAUSTION);
+}
+
+bool LustCastable(Player* bot)
+{
+    return (AiOf(bot)->CanCastSpell("heroism", bot) || AiOf(bot)->CanCastSpell("bloodlust", bot)) &&
+           std::ranges::none_of(
+               Raiders(bot), [](Player* member)
+               { return member->HasAura(SPELL_HEROISM_SHAMAN) || member->HasAura(SPELL_BLOODLUST_SHAMAN); });
+}
+
+std::vector<Dot> DotsOf(Player* bot)
+{
+    switch (bot->getClass())
+    {
+        case CLASS_WARLOCK:
+            return {{"corruption", true},
+                    {AiOf(bot)->HasSpell("unstable affliction") ? "unstable affliction" : "immolate", true}};
+        case CLASS_PRIEST:
+            return {{"vampiric touch", true}, {"shadow word: pain", true}, {"devouring plague", false}};
+        case CLASS_DRUID:
+            return {{"insect swarm", true}, {"moonfire", true}};
+        case CLASS_HUNTER:
+            return {{"serpent sting", true}};
+        case CLASS_MAGE:
+            return {{"living bomb", false}};
+        case CLASS_SHAMAN:
+            return {{"flame shock", true}};
+        default:
+            return {};
+    }
+}
+
+bool DotWanted(Player* bot, Creature* yogg, Dot const& dot)
+{
+    uint32 const spellId = SpellIdOf(bot, dot.spell);
+    SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+    if (!info || !bot->IsWithinCombatRange(yogg, info->GetMaxRange(false, bot)))
+        return false;
+
+    Aura const* aura = yogg->GetAura(spellId, bot->GetGUID());
+    int32 const lead = static_cast<int32>(info->CalcCastTime(bot)) + ULDUAR_YOGG_SARON_PHASE_3_DOT_REFRESH_MS;
+    return !aura || (dot.refreshEarly && aura->GetDuration() <= lead);
+}
+
+char const* DotForYogg(Player* bot)
+{
+    if (!IsRangedDealer(bot) || YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(bot))
+        return nullptr;
+
+    Creature* yogg = LivingYogg(bot);
+    if (!yogg || YoggSaronTurnedFromGaze(bot))
+        return nullptr;
+
+    for (Dot const& dot : DotsOf(bot))
+    {
+        if (!DotWanted(bot, yogg, dot))
+            continue;
+
+        if (!bot->IsWithinLOSInMap(yogg))
+            return nullptr;
+
+        if (AiOf(bot)->CanCastSpell(dot.spell, yogg))
+            return dot.spell;
+    }
+
+    return nullptr;
+}
+
+Creature* GuardianToStrike(Player* bot)
+{
+    if (YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(bot) || YoggThorimKeeperActive(AiOf(bot)))
+        return nullptr;
+
+    bool const gaze = YoggSaronTurnedFromGaze(bot);
+    Creature* yogg = gaze ? YoggSaronNearestCreature(bot, NPC_YOGG_SARON) : nullptr;
+    Creature* best = nullptr;
+    std::pair<std::size_t, uint32> bestRank;
+    for (Creature* guardian : LivingAround(bot, {NPC_IMMORTAL_GUARDIAN}, STRIKE_SEARCH_RADIUS))
+    {
+        if (YoggSaronHealingCut(guardian) || !bot->IsWithinMeleeRange(guardian))
+            continue;
+
+        std::size_t const tier = YoggSaronBeaconHealOn(guardian) ? 0 : YoggSaronDrainLifeChannelling(guardian) ? 1 : 2;
+        if ((tier == 2 && guardian->GetHealthPct() >= ULDUAR_YOGG_SARON_DRAIN_LIFE_HEALTH_PCT) ||
+            (gaze && (!yogg || !YoggSaronOutsideGaze(bot, yogg, guardian))) ||
+            !YoggSaronGuardianThreatAllows(bot, guardian, guardian->GetGUID() == bot->GetTarget()))
+            continue;
+
+        std::pair const rank(tier, guardian->GetHealth());
+        if (!best || rank < bestRank)
+        {
+            best = guardian;
+            bestRank = rank;
+        }
+    }
+
+    return best;
+}
+}
+
 Position const& YoggSaronPhaseThreeSpot(Player* bot)
 {
     if (PlayerbotAI::IsTank(bot))
         return YoggSaronPileSpot(bot);
 
-    if (!PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot))
+    if (!IsRangedDealer(bot))
         return ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT;
 
-    float const standbyReach = 40.0f;
-    std::list<Creature*> crushers;
-    bot->GetCreatureListWithEntryInGrid(crushers, NPC_CRUSHER_TENTACLE,
-                                        bot->GetExactDist(&ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT) + standbyReach);
-
+    Position const& station = ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT;
+    std::vector<Creature*> const crushers =
+        LivingAround(bot, {NPC_CRUSHER_TENTACLE}, bot->GetExactDist(&station) + STANDBY_REACH);
     auto const clearance = [&crushers](Position const& spot)
     {
         float nearest = std::numeric_limits<float>::max();
         for (Creature* crusher : crushers)
-            if (crusher->IsAlive())
-                nearest = std::min(nearest, crusher->GetExactDist2d(spot));
+            nearest = std::min(nearest, crusher->GetExactDist2d(spot));
 
         return nearest;
     };
 
-    Position const* best = &ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT;
-    float bestClearance = clearance(*best);
+    if (StandsBeside(bot))
+        for (std::size_t index = BesideIndex(bot), tried = 0; tried < ULDUAR_YOGG_SARON_PHASE_3_BESIDE_COUNT; ++tried)
+        {
+            Position const& spot =
+                ULDUAR_YOGG_SARON_PHASE_3_BESIDE_SPOTS[(index + tried) % ULDUAR_YOGG_SARON_PHASE_3_BESIDE_COUNT];
+            if (clearance(spot) >= ULDUAR_YOGG_SARON_CRUSHER_REACH_CLEAR_RADIUS)
+                return spot;
+        }
+
+    Position const* best = &station;
+    float bestClearance = clearance(station);
     if (bestClearance >= ULDUAR_YOGG_SARON_PHASE_3_RANGED_CRUSHER_CLEARANCE)
-        return *best;
+        return station;
 
     for (Position const& spot : ULDUAR_YOGG_SARON_PHASE_3_RANGED_STANDBY_SPOTS)
     {
@@ -105,421 +243,121 @@ Position const& YoggSaronPhaseThreeSpot(Player* bot)
     return *best;
 }
 
-bool YoggSaronPhaseThreeStationReaches(Player* bot, Unit* target)
+bool YoggSaronStationReaches(Player* bot, Position const& spot, Unit* target)
 {
-    Position const& spot = YoggSaronPhaseThreeSpot(bot);
     float const reach = PlayerbotAI::IsMelee(bot)
                             ? sPlayerbotAIConfig.MeleeDistance + bot->GetCombatReach() + target->GetCombatReach()
                             : sPlayerbotAIConfig.SpellDistance;
-
-    return spot.GetExactDist2d(target->GetPositionX(), target->GetPositionY()) -
-               ULDUAR_YOGG_SARON_PHASE_3_STATION_RADIUS <=
-           reach;
+    return spot.GetExactDist2d(target) - ULDUAR_YOGG_SARON_PHASE_3_STATION_RADIUS <= reach;
 }
 
-Unit* YoggSaronMortalStrikeTarget(PlayerbotAI* botAI)
+bool YoggSaronBesideDealer(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(botAI) || YoggThorimKeeperActive(botAI))
-        return nullptr;
-
-    constexpr float searchRadius = 10.0f;
-    std::list<Creature*> guardians;
-    bot->GetCreatureListWithEntryInGrid(guardians, NPC_IMMORTAL_GUARDIAN, searchRadius);
-
-    bool const gaze = YoggSaronGazeActive(botAI);
-    Creature* yogg = gaze ? YoggSaronNearestCreature(botAI, NPC_YOGG_SARON) : nullptr;
-
-    Unit* best = nullptr;
-    size_t bestTier = 0;
-    for (Creature* guardian : guardians)
-    {
-        if (!guardian->IsAlive() || YoggSaronHealingCut(guardian) || !bot->IsWithinMeleeRange(guardian))
-            continue;
-
-        size_t tier = 2;
-        if (YoggSaronBeaconHealOn(guardian))
-            tier = 0;
-        else if (YoggSaronDrainLifeChannelling(guardian))
-            tier = 1;
-        else if (guardian->GetHealthPct() >= ULDUAR_YOGG_SARON_DRAIN_LIFE_HEALTH_PCT)
-            continue;
-
-        if ((gaze && (!yogg || !YoggSaronOutsideGaze(bot, yogg, guardian))) ||
-            !YoggSaronGuardianThreatAllows(bot, guardian, guardian->GetGUID() == bot->GetTarget()))
-            continue;
-
-        if (!best || std::make_tuple(tier, guardian->GetHealth()) < std::make_tuple(bestTier, best->GetHealth()))
-        {
-            best = guardian;
-            bestTier = tier;
-        }
-    }
-
-    return best;
+    return StandsBeside(bot) && OnPlatformLevel(bot) && YoggSaronInPhase3(bot);
 }
 
-char const* YoggSaronWarlockSummon(PlayerbotAI* botAI)
+bool YoggSaronPhase3UnderBurnLine(Player* bot)
 {
-    static constexpr std::pair<char const*, char const*> pets[] = {{"felhunter", "summon felhunter"},
-                                                                   {"felguard", "summon felguard"},
-                                                                   {"imp", "summon imp"},
-                                                                   {"voidwalker", "summon voidwalker"},
-                                                                   {"succubus", "summon succubus"}};
-    for (auto const& [strategy, summon] : pets)
-        if (botAI->HasStrategy(strategy, BOT_STATE_NON_COMBAT))
-            return summon;
-
-    return nullptr;
+    Creature* yogg = YoggSaronInPhase3(bot) ? LivingYogg(bot) : nullptr;
+    return yogg && yogg->GetHealthPct() < ULDUAR_YOGG_SARON_PHASE_3_BURN_PCT;
 }
 
-namespace
+bool YoggSaronPhase3Burn(Player* bot)
 {
-bool PetSpellDamages(SpellInfo const* spellInfo)
-{
-    return spellInfo->HasEffect(SPELL_EFFECT_SCHOOL_DAMAGE) || spellInfo->HasEffect(SPELL_EFFECT_WEAPON_DAMAGE) ||
-           spellInfo->HasEffect(SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL) ||
-           spellInfo->HasEffect(SPELL_EFFECT_NORMALIZED_WEAPON_DMG) ||
-           spellInfo->HasEffect(SPELL_EFFECT_WEAPON_PERCENT_DAMAGE);
+    return IsRangedDealer(bot) && !YoggSaronOnBrainLevel(bot) && YoggSaronInPhase3(bot) &&
+           YoggSaronPhase3UnderBurnLine(bot);
 }
 
-bool PetSpellTaunts(SpellInfo const* spellInfo)
+bool YoggSaronPhase3LustWanted(Player* bot) { return LustFree(bot) && YoggSaronInPhase3(bot) && LustCastable(bot); }
+
+bool SanityDue(Player* bot)
 {
-    return spellInfo->HasAura(SPELL_AURA_MOD_TAUNT) || spellInfo->HasEffect(SPELL_EFFECT_ATTACK_ME) ||
-           spellInfo->HasEffect(SPELL_EFFECT_THREAT);
-}
-}
-
-char const* YoggSaronPetAutocastOff(Pet* pet)
-{
-    char const* off = nullptr;
-    bool const alive = pet && pet->IsAlive();
-    if (alive)
-    {
-        for (auto const& [spellId, petSpell] : pet->m_spells)
-        {
-            if (petSpell.state == PETSPELL_REMOVED)
-                continue;
-
-            SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
-            if (!spellInfo || !spellInfo->IsAutocastable() || !PetSpellDamages(spellInfo) ||
-                PetSpellTaunts(spellInfo))
-                continue;
-
-            if (std::find(pet->m_autospells.begin(), pet->m_autospells.end(), spellId) == pet->m_autospells.end())
-            {
-                off = spellInfo->SpellName[0];
-                break;
-            }
-        }
-    }
-
-    return off;
+    return InPass(bot, &YoggSaronPassReads::sanityDue, [bot] { return SanityWalkDue(bot); });
 }
 
-namespace
+bool WalkToSanityWell(YoggSaronWalker& legs, Player* bot)
 {
-struct YoggSaronDot
-{
-    char const* spell;
-    bool refreshEarly;
-};
-
-std::vector<YoggSaronDot> YoggSaronDotSpells(PlayerbotAI* botAI)
-{
-    switch (botAI->GetBot()->getClass())
-    {
-        case CLASS_WARLOCK:
-            if (botAI->HasSpell("unstable affliction"))
-                return {{"corruption", true}, {"unstable affliction", true}};
-            return {{"corruption", true}, {"immolate", true}};
-        case CLASS_PRIEST:
-            return {{"vampiric touch", true}, {"shadow word: pain", true}, {"devouring plague", false}};
-        case CLASS_DRUID:
-            return {{"insect swarm", true}, {"moonfire", true}};
-        case CLASS_HUNTER:
-            return {{"serpent sting", true}};
-        case CLASS_MAGE:
-            return {{"living bomb", false}};
-        case CLASS_SHAMAN:
-            return {{"flame shock", true}};
-        default:
-            return {};
-    }
-}
-}
-
-char const* YoggSaronPhase3YoggDot(PlayerbotAI* botAI, Unit*& yogg)
-{
-    yogg = nullptr;
-    Player* bot = botAI->GetBot();
-    if (!PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) || PlayerbotAI::IsTank(bot) ||
-        YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(botAI))
-        return nullptr;
-
-    std::vector<YoggSaronDot> const dots = YoggSaronDotSpells(botAI);
-    if (dots.empty())
-        return nullptr;
-
-    Creature* boss = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
-    if (!boss || !boss->IsAlive() || boss->HasAura(SPELL_LUNATIC_GAZE_YS))
-        return nullptr;
-
-    for (YoggSaronDot const& dot : dots)
-    {
-        uint32 const spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", dot.spell)->Get();
-        SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-        if (!info || !bot->IsWithinCombatRange(boss, info->GetMaxRange(false, bot)))
-            continue;
-
-        if (Aura const* aura = boss->GetAura(spellId, bot->GetGUID()))
-        {
-            int32 const lead = static_cast<int32>(info->CalcCastTime(bot)) + ULDUAR_YOGG_SARON_PHASE_3_DOT_REFRESH_MS;
-            if (!dot.refreshEarly || aura->GetDuration() > lead)
-                continue;
-        }
-
-        if (!bot->IsWithinLOSInMap(boss))
-            return nullptr;
-
-        if (!botAI->CanCastSpell(dot.spell, boss))
-            continue;
-
-        yogg = boss;
-        return dot.spell;
-    }
-
-    return nullptr;
-}
-
-bool YoggSaronPhase3UnderBurnLine(PlayerbotAI* botAI)
-{
-    if (!YoggSaronInPhase3(botAI))
+    Creature* well = YoggSaronNearestCreature(bot, NPC_SANITY_WELL);
+    if (!well || !YoggSaronWalkMakingProgress(bot, "sanity", well->GetPosition()))
         return false;
 
-    Creature* boss = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
+    Position const spot = YoggSaronNearestCreature(bot, NPC_YOGG_SARON) ? YoggSaronBodyRoute(bot, well->GetPosition())
+                                                                        : well->GetPosition();
+    if (bot->GetDistance(well) >= WELL_REACHED && !YoggSaronGazeActive(bot) && !bot->IsMovementPreventedByCasting())
+        YoggSaronReleaseStalledWalk(bot);
 
-    return boss && boss->IsAlive() && boss->GetHealthPct() < ULDUAR_YOGG_SARON_PHASE_3_BURN_PCT;
+    return legs.GoTo(spot);
 }
 
-bool YoggSaronPhase3Burn(PlayerbotAI* botAI)
+bool Phase3StationDue(Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (!PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) || PlayerbotAI::IsTank(bot) ||
-        YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(botAI))
+    if (!YoggSaronInPhase3(bot) || SanityDue(bot))
         return false;
 
-    bool const burn = YoggSaronPhase3UnderBurnLine(botAI);
+    if (PlayerbotAI::IsTank(bot))
+        return bot->GetDistance(YoggSaronPileSpot(bot)) > ULDUAR_YOGG_SARON_PHASE_3_TANK_LEASH;
 
-    return burn;
-}
-
-bool YoggSaronGazeActive(PlayerbotAI* botAI)
-{
-    Creature* yogg = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
-
-    return yogg && yogg->IsAlive() && yogg->HasAura(SPELL_LUNATIC_GAZE_YS);
-}
-
-bool YoggSaronOutsideGaze(Player* bot, Unit* yogg, Unit* target)
-{
-    if (!bot || !yogg || !target)
+    if (YoggSaronAreaTauntElected(bot) || YoggSaronAreaTauntHolder(bot))
         return false;
 
-    float const pi = static_cast<float>(M_PI);
-    float const offset = Position::NormalizeOrientation(bot->GetAngle(target) - bot->GetAngle(yogg));
-    float const separation = offset > pi ? 2.0f * pi - offset : offset;
-
-    return separation >= ULDUAR_YOGG_SARON_GAZE_SAFE_SEPARATION;
+    Position const& spot = YoggSaronPhaseThreeSpot(bot);
+    return !AtStation(bot, spot) && SpotReachesTarget(bot, spot) &&
+           YoggSaronWalkMakingProgress(bot, "station", spot);
 }
 
-bool YoggSaronPhase3LustWanted(PlayerbotAI* botAI)
+bool WalkToPhase3Station(YoggSaronWalker& legs, Player* bot)
 {
-    Player* bot = botAI->GetBot();
-    if (bot->getClass() != CLASS_SHAMAN || bot->HasAura(SPELL_SATED) || bot->HasAura(SPELL_EXHAUSTION))
+    Position const& spot = YoggSaronPhaseThreeSpot(bot);
+    if (!PlayerbotAI::IsTank(bot) && !SpotReachesTarget(bot, spot))
         return false;
 
-    if (!YoggSaronInPhase3(botAI))
+    if (bot->GetExactDist2d(spot) > ULDUAR_YOGG_SARON_NITRO_MIN_WALK &&
+        !bot->HasAura(EncounterHelpers::NITRO_BOOSTS_SPEED_SPELL))
+        EncounterHelpers::UseNitroBoosts(bot);
+
+    return legs.GoTo(YoggSaronBodyRoute(bot, spot));
+}
+
+bool Phase3LustDue(Player* bot) { return YoggSaronPhase3LustWanted(bot) && YoggSaronPhase3UnderBurnLine(bot); }
+
+bool BrainLustDue(Player* bot)
+{
+    YoggSaronEncounterState const* state = LustFree(bot) ? YoggSaronStateOf(bot) : nullptr;
+    if (!state || !state->brainLust || YoggSaronRoomOf(bot) != YOGG_SARON_ROOM_BRAIN || !YoggSaronInPhase2(bot))
         return false;
 
-    if (!botAI->CanCastSpell("heroism", bot) && !botAI->CanCastSpell("bloodlust", bot))
+    Unit* target = CurrentTargetOf(bot);
+    return target && target->GetEntry() == NPC_BRAIN &&
+           bot->IsWithinDistInMap(target, sPlayerbotAIConfig.SpellDistance) &&
+           YoggSaronBrainPace::LustWorth(YoggSaronInduceMadnessLeftMs(bot), YoggSaronExitLeadMs(bot)) &&
+           LustCastable(bot);
+}
+
+bool CastLust(Player* bot) { return TryCast(bot, "heroism", bot) || TryCast(bot, "bloodlust", bot); }
+
+bool YoggDotDue(Player* bot) { return DotForYogg(bot); }
+
+bool CastYoggDot(Player* bot)
+{
+    char const* spell = DotForYogg(bot);
+    return spell && AiOf(bot)->CastSpell(spell, LivingYogg(bot));
+}
+
+bool MortalStrikeDue(Player* bot)
+{
+    if (bot->getClass() != CLASS_WARRIOR)
         return false;
 
-    if (Group* group = bot->GetGroup())
-    {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (member && (member->HasAura(SPELL_HEROISM_SHAMAN) || member->HasAura(SPELL_BLOODLUST_SHAMAN)))
-                return false;
-        }
-    }
-
-    return true;
+    uint32 const spellId = SpellIdOf(bot, "mortal strike");
+    SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+    return info && !bot->GetSpellHistory()->HasCooldown(spellId) &&
+           info->CalcPowerCost(bot, info->GetSchoolMask()) <= static_cast<int32>(bot->GetPower(POWER_RAGE)) &&
+           GuardianToStrike(bot);
 }
 
-bool YoggSaronPhase3LustReady(PlayerbotAI* botAI)
+bool StrikeMortally(Player* bot)
 {
-    if (!YoggSaronPhase3UnderBurnLine(botAI))
-        return false;
-
-    return true;
-}
-
-namespace
-{
-const std::vector<uint32> yoggSaronPetTargets = {NPC_GUARDIAN_OF_YS, NPC_CONSTRICTOR_TENTACLE,
-                                                 NPC_CORRUPTOR_TENTACLE, NPC_MARKED_IMMORTAL_GUARDIAN,
-                                                 NPC_IMMORTAL_GUARDIAN};
-
-struct PetTargetInRangeCheck
-{
-    Acore::AnyUnitInObjectRangeCheck inRange;
-
-    bool operator()(Unit* unit)
-    {
-        if (!unit->IsAlive())
-            return false;
-
-        return std::find(yoggSaronPetTargets.begin(), yoggSaronPetTargets.end(), unit->GetEntry()) !=
-                   yoggSaronPetTargets.end() &&
-               inRange(unit);
-    }
-};
-
-bool PetLeftoverSpent(Unit* tentacle)
-{
-    if (YoggSaronConstrictorHolding(tentacle) ||
-        ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT.GetExactDist2d(tentacle->GetPositionX(), tentacle->GetPositionY()) -
-                ULDUAR_YOGG_SARON_PHASE_3_STATION_RADIUS <=
-            sPlayerbotAIConfig.SpellDistance)
-        return false;
-
-    float const health = tentacle->GetHealthPct();
-    if (tentacle->GetEntry() == NPC_CORRUPTOR_TENTACLE && health > ULDUAR_YOGG_SARON_PET_FAR_CORRUPTOR_PCT)
-        return true;
-
-    return YoggSaronStagedBeaconHealReaches(tentacle) && health > ULDUAR_YOGG_SARON_PET_LEFTOVER_SPENT_PCT;
-}
-}
-
-bool YoggSaronPetLeftoverSpent(PlayerbotAI* botAI, Unit* tentacle)
-{
-    if (!tentacle || !tentacle->IsAlive() ||
-        (tentacle->GetEntry() != NPC_CORRUPTOR_TENTACLE && tentacle->GetEntry() != NPC_CONSTRICTOR_TENTACLE))
-        return false;
-
-    if (YoggSaronOnBrainLevel(botAI->GetBot()) || !YoggSaronInPhase3(botAI) || YoggThorimKeeperActive(botAI))
-        return false;
-
-    return PetLeftoverSpent(tentacle);
-}
-
-Unit* YoggSaronPetFallbackTarget(PlayerbotAI* botAI, Creature* pet)
-{
-    if (!pet)
-        return nullptr;
-
-    std::vector<Unit*> found;
-    PetTargetInRangeCheck check{Acore::AnyUnitInObjectRangeCheck(pet, ULDUAR_YOGG_SARON_PET_TARGET_RADIUS)};
-    Acore::UnitListSearcher<PetTargetInRangeCheck> searcher(pet, found, check);
-    Cell::VisitObjects(pet, searcher, ULDUAR_YOGG_SARON_PET_TARGET_RADIUS);
-
-    Unit* nearest = nullptr;
-    float best = 0.0f;
-    for (Unit* candidate : found)
-    {
-        if (pet->IsPet() && YoggSaronPetLeftoverSpent(botAI, candidate))
-            continue;
-
-        float const distance = pet->GetExactDist2d(candidate);
-        if (!nearest || distance < best)
-        {
-            nearest = candidate;
-            best = distance;
-        }
-    }
-
-    return nearest;
-}
-
-Unit* YoggSaronPhase3PetYogg(PlayerbotAI* botAI, Creature* pet)
-{
-    Player* bot = botAI->GetBot();
-    if (!pet || !pet->IsPet() || !pet->IsAlive() || YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(botAI) ||
-        YoggThorimKeeperActive(botAI))
-        return nullptr;
-
-    Creature* yogg = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
-    if (!yogg || !yogg->IsAlive() || yogg->HasAura(SPELL_SHADOW_BARRIER) || !bot->IsValidAttackTarget(yogg))
-        return nullptr;
-
-    float const back = Position::NormalizeOrientation(yogg->GetOrientation() + float(M_PI));
-    float const reach = yogg->GetCombatReach() + pet->GetCombatReach();
-    Position const behind(yogg->GetPositionX() + reach * std::cos(back), yogg->GetPositionY() + reach * std::sin(back),
-                          yogg->GetPositionZ());
-    bool const inReach = pet->IsWithinMeleeRange(yogg);
-
-    std::list<Creature*> crushers;
-    yogg->GetCreatureListWithEntryInGrid(crushers, NPC_CRUSHER_TENTACLE, ULDUAR_YOGG_SARON_PET_LEFTOVER_SEARCH_RADIUS);
-    for (Creature* crusher : crushers)
-    {
-        if (!crusher->IsAlive() || YoggSaronCrusherStunHolds(botAI, crusher))
-            continue;
-
-        if (crusher->GetExactDist2d(behind) <= ULDUAR_YOGG_SARON_CRUSH_RANGE ||
-            (inReach && crusher->GetExactDist2d(pet) <= ULDUAR_YOGG_SARON_CRUSH_RANGE))
-            return nullptr;
-    }
-
-    return yogg;
-}
-
-Unit* YoggSaronPhase3PetLeftover(PlayerbotAI* botAI)
-{
-    Player* bot = botAI->GetBot();
-    if (YoggSaronOnBrainLevel(bot) || !YoggSaronInPhase3(botAI))
-        return nullptr;
-
-    bool const thorim = YoggThorimKeeperActive(botAI);
-
-    Creature* yogg = YoggSaronNearestCreature(botAI, NPC_YOGG_SARON);
-    if (!yogg)
-        return nullptr;
-
-    std::list<Creature*> leftovers;
-    yogg->GetCreatureListWithEntryInGrid(leftovers, {NPC_CORRUPTOR_TENTACLE, NPC_CONSTRICTOR_TENTACLE},
-                                         ULDUAR_YOGG_SARON_PET_LEFTOVER_SEARCH_RADIUS);
-    if (leftovers.empty())
-        return nullptr;
-
-    std::list<Creature*> crushers;
-    yogg->GetCreatureListWithEntryInGrid(crushers, NPC_CRUSHER_TENTACLE, ULDUAR_YOGG_SARON_PET_LEFTOVER_SEARCH_RADIUS);
-
-    auto const rank = [thorim](Creature* tentacle)
-    {
-        return std::make_tuple(!YoggSaronConstrictorHolding(tentacle), thorim || !YoggSaronBeaconHealReaches(tentacle),
-                               tentacle->GetHealth(), tentacle->GetGUID());
-    };
-
-    Creature* best = nullptr;
-    for (Creature* leftover : leftovers)
-    {
-        if (!leftover->IsAlive() || (!thorim && PetLeftoverSpent(leftover)))
-            continue;
-
-        bool const nearCrusher = std::any_of(crushers.begin(), crushers.end(), [botAI, leftover](Creature* crusher)
-            {
-                return crusher->IsAlive() && !YoggSaronCrusherStunHolds(botAI, crusher) &&
-                       crusher->GetExactDist2d(leftover) <= ULDUAR_YOGG_SARON_CRUSH_RANGE;
-            });
-        if (nearCrusher)
-            continue;
-
-        if (!best || rank(leftover) < rank(best))
-            best = leftover;
-    }
-
-    return best;
+    Creature* guardian = GuardianToStrike(bot);
+    return guardian && TryCast(bot, "mortal strike", guardian);
 }
 }

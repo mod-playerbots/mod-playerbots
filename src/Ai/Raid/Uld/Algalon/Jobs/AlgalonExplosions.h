@@ -7,51 +7,41 @@
 #ifndef PLAYERBOTS_ULDALGALONEXPLOSIONS_H
 #define PLAYERBOTS_ULDALGALONEXPLOSIONS_H
 
-#include <algorithm>
-
 #include "AlgalonState.h"
-#include "Group.h"
-#include "Map.h"
-#include "Player.h"
-
-class PlayerbotAI;
+#include <algorithm>
 
 namespace UldAlgalon
 {
-template <typename Hit>
-uint32 RaidUnderExplosionLine(Player* bot, Group* group, Hit hit)
+inline bool UnderExplosionLine(Player* member, uint32 health)
 {
-    if (!group)
-        return 0;
+    return health < std::min(ExplosionMax(member), member->GetMaxHealth());
+}
 
-    uint32 const blast =
-        bot->GetMap()->Is25ManRaid() ? ULDUAR_ALGALON_STAR_EXPLOSION_MAX_25 : ULDUAR_ALGALON_STAR_EXPLOSION_MAX_10;
+template <typename Hit>
+uint32 RaidUnderExplosionLine(Group* group, Hit hit)
+{
     uint32 under = 0;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (hit(member) && member->GetHealth() < std::min(blast, member->GetMaxHealth()))
+    for (Player* member : Members(group))
+        if (hit(member) && UnderExplosionLine(member, member->GetHealth()))
             ++under;
-    }
 
     return under;
 }
 
-AlgalonScanUnit const* ExplodingStar(AlgalonEncounterState const& state, uint32 leadMs,
-                                     float lowPct = ULDUAR_ALGALON_EXPLOSION_LOW_PCT, Player* bot = nullptr);
 AlgalonScanUnit const* HealerFirstStar(AlgalonEncounterState const& state, Group* group, uint32 now);
 bool RaidHitWindow(AlgalonEncounterState const& state, uint32 now);
 void BreakSpentIceBlocks(Group* group, AlgalonEncounterState& state);
-void BreakPersonalCasts(Group* group, AlgalonEncounterState& state);
+void BreakPersonalCasts(Group* group, AlgalonEncounterState const& state);
 
 struct AlgalonExplosionCover
 {
+    Player* paladin = nullptr;
     char const* spell = nullptr;
     ObjectGuid star;
-    explicit operator bool() const { return spell != nullptr; }
 };
-Player* ExplosionCoverProvider(PlayerbotAI* botAI, AlgalonExplosionCover& cover);
-AlgalonExplosionCover GetAlgalonExplosionCover(PlayerbotAI* botAI);
+AlgalonExplosionCover NextExplosionCover(Player* bot);
+bool IsAlgalonExplosionCoverDue(Player* bot);
+bool UseExplosionCover(Player* bot);
 
 struct AlgalonPersonalPick
 {
@@ -60,7 +50,9 @@ struct AlgalonPersonalPick
     ObjectGuid star;
     explicit operator bool() const { return spellId || consumable; }
 };
-AlgalonPersonalPick GetAlgalonExplosionPersonal(PlayerbotAI* botAI);
+AlgalonPersonalPick GetAlgalonExplosionPersonal(Player* bot);
+bool UseExplosionPersonal(Player* bot);
+bool StopAndUsePersonal(Player* bot);
 }
 
 #endif

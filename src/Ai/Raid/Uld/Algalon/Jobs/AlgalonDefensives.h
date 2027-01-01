@@ -9,23 +9,18 @@
 
 #include "AlgalonState.h"
 
-class Creature;
-class Group;
-class Player;
-class PlayerbotAI;
-
 namespace UldAlgalon
 {
-void CallHumanTankCut(Group* group, PlayerbotAI* botAI, Creature* boss, AlgalonEncounterState const& state,
-                      uint32 now);
-
 struct AlgalonTankCut
 {
     Player* target = nullptr;
     uint32 spellId = 0;
     char const* why = nullptr;
 };
-AlgalonTankCut GetAlgalonTankCut(PlayerbotAI* botAI);
+
+void CallHumanTankCut(Player* bot, Creature* boss, AlgalonEncounterState const& state, uint32 now);
+AlgalonTankCut GetAlgalonTankCut(Player* bot);
+bool CastTankCut(Player* bot);
 }
 
 #endif

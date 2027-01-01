@@ -7,22 +7,20 @@
 #ifndef PLAYERBOTS_ULDFREYASPORES_H
 #define PLAYERBOTS_ULDFREYASPORES_H
 
-#include "FreyaCommon.h"
+#include "FreyaHazards.h"
 
 namespace UldFreya
 {
-Unit* GetFreyaConservatorSpore(Unit* conservator);
+inline constexpr float ULDUAR_FREYA_SPORE_WAY_RANGE = 53.0f;
 
-Unit* GetFreyaTargetSpore(PlayerbotAI* botAI);
+Creature* ConservatorSpore(Player* bot, Unit* conservator, Hazards const& pools);
+Position SporeStand(Position const& from, Position const& spore, float range);
 
-std::vector<Unit*> GetFreyaSpores(PlayerbotAI* botAI);
-
-Unit* GetFreyaNaturesFuryShelter(PlayerbotAI* botAI);
-
-std::vector<Position> GetFreyaAlliesNear(PlayerbotAI* botAI, float radius);
-
-bool IsFreyaHealingSporeDue(PlayerbotAI* botAI, Player* bot);
-bool IsFreyaNaturesFuryBailDue(PlayerbotAI* botAI, Player* bot);
+bool InCover(Player* bot, Position const& spot, float range);
+bool SporeWalkDue(Player* bot);
+bool WalkToSpore(RaidWalkAction& walk, Player* bot);
+bool FuryNearRaid(Player* bot);
+bool CarryFuryAway(RaidWalkAction& walk, Player* bot);
 }
 
 #endif

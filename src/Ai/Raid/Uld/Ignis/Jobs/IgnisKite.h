@@ -10,23 +10,21 @@
 #include "IgnisCommon.h"
 #include "IgnisState.h"
 
-class Player;
-
 namespace UldIgnis
 {
-void ElectIgnisDrivenConstruct(IgnisState& state, PlayerbotAI* botAI, Player* tank);
+class IgnisKiteAction : public AttackAction
+{
+public:
+    IgnisKiteAction(PlayerbotAI* botAI, std::string const& name) : AttackAction(botAI, name) {}
+    bool Execute(Event event) override;
+};
 
-Unit* GetIgnisHeldConstruct(PlayerbotAI* botAI, Player* tank);
+inline RowAction Kite() { return MakeRow<IgnisKiteAction>(); }
 
-Unit* GetIgnisAssignedScorchedGround(PlayerbotAI* botAI, WorldObject const* from, int8 tankIndex);
-
-int8 GetIgnisConstructTankIndex(Player* bot);
-
-Position const& GetIgnisAssignedWaterPool(int8 tankIndex);
-
-Position GetIgnisWaterApproach(Player* tank, Position const& pool);
-
-bool IsIgnisConstructTankDue(PlayerbotAI* botAI, Player* bot);
+int8 ConstructTankIndex(Player* bot);
+void ElectConstruct(IgnisState& state, Player* tank);
+Unit* HeldConstruct(Player* tank);
+Unit* ConstructToKite(Player* bot);
 }
 
 #endif

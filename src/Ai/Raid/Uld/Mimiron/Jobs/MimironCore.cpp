@@ -5,23 +5,15 @@
  */
 
 #include "MimironCore.h"
-
-#include <list>
-
 #include "Creature.h"
-#include "EncounterHelpers.h"
-#include "Group.h"
 #include "Item.h"
 #include "LootMgr.h"
-#include "MimironState.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "Opcodes.h"
 #include "Playerbots.h"
-#include "Timer.h"
-#include "UldTargets.h"
-#include "Unit.h"
-
-using namespace EncounterHelpers;
+#include "WorldPacket.h"
+#include "WorldSession.h"
+#include <algorithm>
+#include <list>
 
 namespace UldMimiron
 {
@@ -29,13 +21,13 @@ namespace
 {
 enum : int32
 {
-    MIMIRON_CORE_NOT_IN_LOOT = -1,
-    MIMIRON_CORE_ALREADY_TAKEN = -2
+    CORE_NOT_IN_LOOT = -1,
+    CORE_ALREADY_TAKEN = -2
 };
 
-int32 MimironCoreLootSlot(Creature* corpse)
+int32 CoreLootSlot(Creature* corpse)
 {
-    int32 result = MIMIRON_CORE_NOT_IN_LOOT;
+    int32 result = CORE_NOT_IN_LOOT;
     for (size_t i = 0; i < corpse->loot.items.size(); ++i)
     {
         LootItem const& item = corpse->loot.items[i];
@@ -45,123 +37,46 @@ int32 MimironCoreLootSlot(Creature* corpse)
         if (!item.is_looted)
             return static_cast<int32>(i);
 
-        result = MIMIRON_CORE_ALREADY_TAKEN;
+        result = CORE_ALREADY_TAKEN;
     }
 
     return result;
 }
-}
 
-Player* GetMimironCoreCarrier(PlayerbotAI* botAI)
+Player* PlayerCarrier(std::vector<Player*> const& raiders, ObjectGuid latched)
 {
-    if (!botAI)
-        return nullptr;
-
-    Player* bot = botAI->GetBot();
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    MimironState const* state = MimironStateOf(bot);
-    ObjectGuid const latched = state ? state->fight.playerCoreCarrier : ObjectGuid::Empty;
-
-    Player* melee = nullptr;
-    Player* fallback = nullptr;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || !member->IsInMap(bot))
-            continue;
-
-        if (IsRealPlayer(member))
+    auto const carrier = std::ranges::find_if(
+        raiders,
+        [latched](Player* member)
         {
-            if (member->GetGUID() == latched || member->HasItemCount(ITEM_MIMIRON_MAGNETIC_CORE, 1, false))
-                return member;
-
-            continue;
-        }
-
-        if (!fallback)
-            fallback = member;
-
-        if (!melee && !PlayerbotAI::IsRanged(member) && !PlayerbotAI::IsTank(member))
-            melee = member;
-    }
-
-    return melee ? melee : fallback;
+            return IsRealPlayer(member) && (member->GetGUID() == latched ||
+                                            member->HasItemCount(ITEM_MIMIRON_MAGNETIC_CORE, 1, false));
+        });
+    return carrier != raiders.end() ? *carrier : nullptr;
 }
 
-void LatchMimironCoreCarrier(MimironFightState& state, Player* bot)
+Creature* CoreCorpse(Player* bot)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || !member->IsInMap(bot) || !IsRealPlayer(member))
-            continue;
-
-        if (member->GetGUID() == state.playerCoreCarrier ||
-            member->HasItemCount(ITEM_MIMIRON_MAGNETIC_CORE, 1, false))
-        {
-            state.playerCoreCarrier = member->GetGUID();
-            return;
-        }
-    }
-}
-
-Creature* GetMimironCoreCorpse(Player* bot)
-{
-    if (!bot)
-        return nullptr;
-
     MimironState const* state = MimironStateOf(bot);
-
     std::list<Creature*> assaultBots;
     bot->GetCreatureListWithEntryInGrid(assaultBots, NPC_ASSAULT_BOT, ULDUAR_MIMIRON_CORE_SEARCH_RANGE);
-
-    Creature* nearest = nullptr;
-    float nearestDist = 0.0f;
-    for (Creature* corpse : assaultBots)
-    {
-        if (!corpse || corpse->IsAlive() || (state && state->fight.coreCorpses.count(corpse->GetGUID())) ||
-            MimironCoreLootSlot(corpse) == MIMIRON_CORE_ALREADY_TAKEN)
-            continue;
-
-        float const dist = bot->GetExactDist2d(corpse);
-        if (!nearest || dist < nearestDist)
-        {
-            nearest = corpse;
-            nearestDist = dist;
-        }
-    }
-
-    return nearest;
+    return NearestTo(bot, assaultBots,
+                     [&](Creature* corpse)
+                     {
+                         return !corpse->IsAlive() && !(state && state->fight.coreCorpses.count(corpse->GetGUID())) &&
+                                CoreLootSlot(corpse) != CORE_ALREADY_TAKEN;
+                     });
 }
 
-bool IsMimironCoreFetchDue(PlayerbotAI* botAI, Player* bot)
+bool TakeCore(Player* bot, Creature* corpse)
 {
-    if (!botAI || !bot || GetMimironCoreCarrier(botAI) != bot)
-        return false;
-
-    return bot->GetItemCount(ITEM_MIMIRON_MAGNETIC_CORE, false) < ULDUAR_MIMIRON_CORE_BANK &&
-           GetMimironCoreCorpse(bot);
-}
-
-bool TakeMimironCore(Player* bot, Creature* corpse)
-{
-    if (!bot || !corpse)
-        return false;
-
     ItemPosCountVec dest;
     if (bot->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, ITEM_MIMIRON_MAGNETIC_CORE, 1) != EQUIP_ERR_OK)
         return false;
 
     NoteMimironCoreCorpse(bot, corpse->GetGUID());
 
-    int32 const slot = MimironCoreLootSlot(corpse);
+    int32 const slot = CoreLootSlot(corpse);
     if (slot >= 0)
     {
         Loot& loot = corpse->loot;
@@ -182,35 +97,128 @@ bool TakeMimironCore(Player* bot, Creature* corpse)
     return true;
 }
 
-bool IsMimironCoreUseReady(PlayerbotAI* botAI, Player* bot)
+bool CoreUseReady(Player* bot)
 {
-    if (!botAI || !bot)
+    MimironView const& view = ViewOf(bot);
+    MimironState const* state = MimironStateOf(bot);
+    return view.acu && !view.AcuGrounded() && view.acu->HasUnitMovementFlag(MOVEMENTFLAG_HOVER) &&
+           (!state || ScanDue(state->fight.coreSpentMs, ULDUAR_MIMIRON_CORE_ARM_MS)) &&
+           !NearestUnit(bot, NPC_MAGNETIC_CORE, ULDUAR_MIMIRON_CORE_PENDING_RANGE);
+}
+
+bool WaitUnderAcu(MimironMover& mover, Player* bot)
+{
+    Unit* const acu = ViewOf(bot).acu;
+    return bot->GetExactDist2d(acu) > ULDUAR_MIMIRON_CORE_USE_RANGE && mover.Leg(Level(bot, At(acu)));
+}
+
+void SendUseItem(Player* bot, Item* core, uint32 spellId)
+{
+    constexpr uint8 castCount = 0;
+    constexpr uint32 glyphIndex = 0;
+    constexpr uint8 castFlags = 0;
+
+    WorldPacket packet(CMSG_USE_ITEM);
+    packet << core->GetBagSlot();
+    packet << core->GetSlot();
+    packet << castCount;
+    packet << spellId;
+    packet << core->GetGUID();
+    packet << glyphIndex;
+    packet << castFlags;
+    packet << static_cast<uint32>(TARGET_FLAG_NONE);
+    bot->GetSession()->HandleUseItemOpcode(packet);
+}
+
+bool UseCore(Player* bot, Item* core)
+{
+    auto const spell =
+        std::ranges::find_if(core->GetTemplate()->Spells, [](auto const& carried) { return carried.SpellId > 0; });
+    if (spell == std::end(core->GetTemplate()->Spells) || bot->CanUseItem(core) != EQUIP_ERR_OK ||
+        MidCast(bot))
         return false;
 
-    Unit* aerialCommandUnit = GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT);
-    if (!aerialCommandUnit || IsMimironAcuGrounded(botAI) ||
-        !aerialCommandUnit->HasUnitMovementFlag(MOVEMENTFLAG_HOVER))
+    SendUseItem(bot, core, spell->SpellId);
+    NoteMimironCoreSpent(bot);
+    return true;
+}
+}
+
+Player* CoreCarrier(Player* bot)
+{
+    MimironState const* state = MimironStateOf(bot);
+    std::vector<Player*> raiders = LivingRaiders(bot);
+    if (Player* player = PlayerCarrier(raiders, state ? state->fight.playerCoreCarrier : ObjectGuid::Empty))
+        return player;
+
+    std::erase_if(raiders, [](Player* member) { return IsRealPlayer(member); });
+    auto const melee = std::ranges::find_if(
+        raiders, [](Player* member) { return !PlayerbotAI::IsRanged(member) && !PlayerbotAI::IsTank(member); });
+    return melee != raiders.end() ? *melee : raiders.empty() ? nullptr : raiders.front();
+}
+
+void LatchCoreCarrier(MimironFightState& state, Player* bot)
+{
+    if (Player* player = PlayerCarrier(LivingRaiders(bot), state.playerCoreCarrier))
+        state.playerCoreCarrier = player->GetGUID();
+}
+
+bool CoreFetchDue(Player* bot)
+{
+    return CoreCarrier(bot) == bot &&
+           bot->GetItemCount(ITEM_MIMIRON_MAGNETIC_CORE, false) < ULDUAR_MIMIRON_CORE_BANK && CoreCorpse(bot);
+}
+
+bool CoreRunDue(Player* bot)
+{
+    return ViewOf(bot).acu && CoreCarrier(bot) == bot &&
+           (bot->HasItemCount(ITEM_MIMIRON_MAGNETIC_CORE, 1, false) || CoreCorpse(bot));
+}
+
+bool CoreLanding(Player* bot)
+{
+    if (!ViewOf(bot).AcuAirborne())
         return false;
 
     MimironState const* state = MimironStateOf(bot);
-    if (state && state->fight.coreSpentMs &&
-        GetMSTimeDiffToNow(state->fight.coreSpentMs) < ULDUAR_MIMIRON_CORE_ARM_MS)
-        return false;
-
-    return !bot->FindNearestCreature(NPC_MAGNETIC_CORE, ULDUAR_MIMIRON_CORE_PENDING_RANGE);
+    Creature* const core = NearestUnit(bot, NPC_MAGNETIC_CORE, ULDUAR_MIMIRON_CORE_PENDING_RANGE);
+    return (state && !ScanDue(state->fight.coreSpentMs, ULDUAR_MIMIRON_CORE_ARM_MS)) ||
+           (core && !core->HasAura(SPELL_MIMIRON_MAGNETIC_CORE_AURA));
 }
 
-bool IsMimironCoreRunDue(PlayerbotAI* botAI, Player* bot)
+bool RunCore(MimironMover& mover, Player* bot)
 {
-    if (GetMimironCoreCarrier(botAI) != bot)
+    if (!CoreRunDue(bot))
         return false;
 
-    if (!GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT))
-        return false;
+    Unit* const acu = ViewOf(bot).acu;
+    uint32 const held = bot->GetItemCount(ITEM_MIMIRON_MAGNETIC_CORE, false);
+    Item* const core = bot->GetItemByEntry(ITEM_MIMIRON_MAGNETIC_CORE);
+    uint32 const remaining = core ? core->GetUInt32Value(ITEM_FIELD_DURATION) : 0;
+    bool const expiring = remaining && remaining * IN_MILLISECONDS <= ULDUAR_MIMIRON_CORE_HOLD_EXPIRY_MS;
+    bool const acuLow = acu->GetHealthPct() <= ULDUAR_MIMIRON_CORE_HOLD_RELEASE_PCT;
+    bool const ready = CoreUseReady(bot);
+    if (!core && ready)
+        EndMimironCoreChain(bot);
 
-    if (bot->HasItemCount(ITEM_MIMIRON_MAGNETIC_CORE, 1, false))
+    MimironMine const* mine = MineOf(bot);
+    bool const chaining = mine && mine->coreChain;
+    bool const spendNow = core && (expiring || acuLow || (chaining && ready));
+    Creature* const corpse = held < ULDUAR_MIMIRON_CORE_BANK && !spendNow ? CoreCorpse(bot) : nullptr;
+    if (corpse && bot->GetExactDist2d(corpse) > ULDUAR_MIMIRON_CORE_LOOT_RANGE)
+        return mover.Leg(corpse->GetPosition());
+
+    if (corpse && TakeCore(bot, corpse))
         return true;
 
-    return GetMimironCoreCorpse(bot) != nullptr;
+    if (!core)
+        return false;
+
+    bool const holds = !chaining && held < ULDUAR_MIMIRON_CORE_BANK && !acuLow && !expiring &&
+                       !NearestUnit(bot, NPC_ASSAULT_BOT, ULDUAR_MIMIRON_CORE_SEARCH_RANGE) && !AssaultBeam(bot);
+    if (!ready || holds || bot->GetExactDist2d(acu) > ULDUAR_MIMIRON_CORE_USE_RANGE)
+        return WaitUnderAcu(mover, bot);
+
+    return UseCore(bot, core);
 }
 }

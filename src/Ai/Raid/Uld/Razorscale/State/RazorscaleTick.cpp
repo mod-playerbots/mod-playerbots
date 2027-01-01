@@ -4,25 +4,21 @@
  * or (at your option) any later version.
  */
 
+#include "Group.h"
 #include "RazorscaleState.h"
-
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "RazorscaleCommon.h"
-#include "Unit.h"
+#include "RazorscaleTanks.h"
+#include <algorithm>
 
 namespace UldRazorscale
 {
 void TickRazorscale(PlayerbotAI* botAI)
 {
-    if (botAI->GetBot()->GetMapId() != ULDUAR_MAP_ID)
+    Player* bot = botAI->GetBot();
+    if (bot->GetMapId() != ULDUAR_MAP_ID || !ViewOf(bot).boss || !bot->GetGroup())
         return;
 
-    Unit* boss = GetRazorscaleScan(botAI).Boss();
-    if (!boss || !boss->IsAlive())
-        return;
-
-    RazorscaleBossHelper razorscaleHelper(botAI);
-    razorscaleHelper.UpdateBossAI();
+    if (std::ranges::none_of(bot->GetGroup()->GetMemberSlots(),
+                             [](Group::MemberSlot const& slot) { return slot.flags & MEMBER_FLAG_MAINTANK; }))
+        PickMainTank(bot);
 }
 }

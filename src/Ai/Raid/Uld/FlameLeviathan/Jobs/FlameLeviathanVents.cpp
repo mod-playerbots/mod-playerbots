@@ -5,146 +5,117 @@
  */
 
 #include "FlameLeviathanVents.h"
-
-#include <limits>
-
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Timer.h"
+#include "FlameLeviathanHazards.h"
+#include "FlameLeviathanRam.h"
 #include "UldScripts.h"
-#include "Unit.h"
+#include <algorithm>
+#include <limits>
 
 namespace UldFlameLeviathan
 {
-static bool FlameLeviathanCanElectroshock(Unit* siegeEngine, Unit* boss)
+namespace
 {
-    return siegeEngine && boss && !siegeEngine->GetSpellHistory()->HasCooldown(SPELL_FL_ELECTROSHOCK) &&
-           siegeEngine->GetPower(POWER_ENERGY) >= ULDUAR_FL_ELECTROSHOCK_COST &&
-           FlameLeviathanInConeRange(siegeEngine, boss, ULDUAR_FL_ELECTROSHOCK_CONE_RADIUS);
+bool MayShock(Player* member, Unit* boss)
+{
+    Unit* hull = DrivenHull(member, NPC_SALVAGED_SIEGE_ENGINE);
+    return hull && !hull->GetSpellHistory()->HasCooldown(SPELL_FL_ELECTROSHOCK) &&
+           hull->GetPower(POWER_ENERGY) >= ULDUAR_FL_ELECTROSHOCK_COST &&
+           InConeRange(hull, boss, ULDUAR_FL_ELECTROSHOCK_CONE_RADIUS) && IsCrewUsable(member) && !IsPursued(member);
+}
 }
 
 void ElectVentReserve(FlameLeviathanState& state, Player* bot, Unit* boss)
 {
-    Group* group = bot->GetGroup();
-    if (!group || !boss->HasAura(SPELL_FL_TOWER_OF_LIFE))
-    {
-        state.ventReserve = ObjectGuid::Empty;
+    std::vector<Unit*> hulls;
+    if (boss->HasAura(SPELL_FL_TOWER_OF_LIFE))
+        for (Player* member : Raiders(bot))
+            if (Unit* hull = DrivenHull(member, NPC_SALVAGED_SIEGE_ENGINE);
+                hull && IsCrewUsable(member) && !IsPursued(member))
+                hulls.push_back(hull);
+
+    if (std::ranges::any_of(hulls, [&](Unit* hull) { return hull->GetGUID() == state.ventReserve; }))
         return;
-    }
 
-    Unit* best = nullptr;
-    float bestDist = 0.0f;
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member || !FlameLeviathanIsDriver(member))
-            continue;
-
-        Unit* hull = member->GetVehicleBase();
-        if (!hull || hull->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE)
-            continue;
-
-        if (!FlameLeviathanCrewUsable(member) || FlameLeviathanIsPursued(member))
-            continue;
-
-        if (hull->GetGUID() == state.ventReserve)
-            return;
-
-        float const dist = hull->GetExactDist2d(boss);
-        if (!best || dist < bestDist || (dist == bestDist && hull->GetGUID() < best->GetGUID()))
-        {
-            best = hull;
-            bestDist = dist;
-        }
-    }
-
-    state.ventReserve = best ? best->GetGUID() : ObjectGuid::Empty;
+    Unit* nearest = Lowest(
+        hulls, [](Unit*) { return true; },
+        [boss](Unit* hull) { return std::pair(hull->GetExactDist2d(boss), hull->GetGUID()); });
+    state.ventReserve = nearest ? nearest->GetGUID() : ObjectGuid::Empty;
 }
 
-bool FlameLeviathanIsVentInterrupter(PlayerbotAI* botAI, Player* bot)
+bool IsVentReserve(Player* member)
 {
-    Unit* base = bot ? bot->GetVehicleBase() : nullptr;
-    if (!base || base->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE)
+    Unit* hull = DrivenHull(member, NPC_SALVAGED_SIEGE_ENGINE);
+    FlameLeviathanState const* state = StateOf(member);
+    return hull && state && hull->GetGUID() == state->ventReserve;
+}
+
+bool IsVentInterrupter(Player* bot)
+{
+    Unit* boss = Boss(bot);
+    if (!boss || !MayShock(bot, boss))
         return false;
 
-    Unit* boss = FlameLeviathanBoss(botAI);
-    if (!FlameLeviathanCanElectroshock(base, boss))
-        return false;
-
-    if (!FlameLeviathanCrewUsable(bot) || FlameLeviathanIsPursued(bot))
-        return false;
-
-    FlameLeviathanState const* state = FlameLeviathanStateOf(bot);
-    ObjectGuid const claimed = state ? state->ventClaimedBy : ObjectGuid::Empty;
-    if (claimed)
+    FlameLeviathanState const* state = StateOf(bot);
+    if (ObjectGuid const claimed = state ? state->ventClaimedBy : ObjectGuid::Empty)
         return claimed == bot->GetGUID();
 
-    Group* group = bot->GetGroup();
-    if (!group)
-        return true;
-
-    uint32 const myEnergy = base->GetPower(POWER_ENERGY);
-    ObjectGuid const myGuid = bot->GetGUID();
-
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member || member == bot || !FlameLeviathanCrewUsable(member) || FlameLeviathanIsPursued(member))
-            continue;
-
-        Unit* memberBase = member->GetVehicleBase();
-        if (!memberBase || memberBase->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE)
-            continue;
-
-        if (!FlameLeviathanCanElectroshock(memberBase, boss))
-            continue;
-
-        uint32 const energy = memberBase->GetPower(POWER_ENERGY);
-
-        if (energy > myEnergy || (energy == myEnergy && member->GetGUID() < myGuid))
-            return false;
-    }
-
-    return true;
+    auto const rank = [](Player* member)
+    { return std::pair(-int32(member->GetVehicleBase()->GetPower(POWER_ENERGY)), member->GetGUID()); };
+    return std::ranges::none_of(
+        Raiders(bot),
+        [&](Player* member) { return AiOf(member) && MayShock(member, boss) && rank(member) < rank(bot); });
 }
 
-uint32 FlameLeviathanMsToNextVent(Player* bot, Unit* boss)
+uint32 MsToNextVent(Player* bot, Unit* boss)
 {
-    if (FlameLeviathanIsVentChanneling(boss))
+    if (IsVentChanneling(boss))
         return 0;
 
-    FlameLeviathanState const* state = bot ? FlameLeviathanStateOf(bot) : nullptr;
-    uint32 const start = state ? state->ventStartMs : 0;
-    if (!start)
+    FlameLeviathanState const* state = StateOf(bot);
+    if (!state || !state->pull.ventStartMs)
         return std::numeric_limits<uint32>::max();
 
-    return ULDUAR_FL_VENT_INTERVAL_MS - getMSTimeDiff(start, getMSTime()) % ULDUAR_FL_VENT_INTERVAL_MS;
+    return ULDUAR_FL_VENT_INTERVAL_MS -
+           getMSTimeDiff(state->pull.ventStartMs, getMSTime()) % ULDUAR_FL_VENT_INTERVAL_MS;
 }
 
-bool FlameLeviathanVentWindowOpen(Player* bot, Unit* boss)
-{
-    uint32 const toVent = FlameLeviathanMsToNextVent(bot, boss);
-    return toVent == 0 || toVent <= ULDUAR_FL_VENT_RUSH_LEAD_MS;
-}
+bool VentShotDue(Player* bot) { return IsVentChanneling(Boss(bot)) && IsVentInterrupter(bot); }
 
-bool FlameLeviathanIsVentReserve(Player* bot)
+bool ShockVents(Player* bot)
 {
-    Unit* hull = bot && FlameLeviathanIsDriver(bot) ? bot->GetVehicleBase() : nullptr;
-    FlameLeviathanState const* state = bot ? FlameLeviathanStateOf(bot) : nullptr;
-    ObjectGuid const reserve = state ? state->ventReserve : ObjectGuid::Empty;
-    return hull && reserve && hull->GetGUID() == reserve;
-}
-
-bool FlameLeviathanVentShotDue(PlayerbotAI* botAI, Player* bot)
-{
-    Unit* vehicleBase = bot->GetVehicleBase();
-    if (!vehicleBase || vehicleBase->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE)
+    Unit* boss = Boss(bot);
+    Unit* hull = bot->GetVehicleBase();
+    if (!hull || hull->GetEntry() != NPC_SALVAGED_SIEGE_ENGINE || !IsVentChanneling(boss))
         return false;
 
-    if (!FlameLeviathanIsVentChanneling(FlameLeviathanBoss(botAI)))
+    bool const dodging = MustClearRam(bot) || HazardAtHull(bot, IsVentReserve(bot) ? FL_TOWER_STORM : 0);
+    if (!hull->HasInArc(ULDUAR_FL_ELECTROSHOCK_CONE_HALF_ANGLE * 2.0f, boss))
+    {
+        if (dodging)
+            return false;
+
+        hull->StopMoving();
+    }
+
+    if (!FaceForCone(hull, boss, ULDUAR_FL_ELECTROSHOCK_CONE_HALF_ANGLE, ULDUAR_FL_ELECTROSHOCK_CONE_RADIUS))
+        return true;
+
+    if (!AiOf(bot)->CanCastVehicleSpell(SPELL_FL_ELECTROSHOCK, boss))
+    {
+        if (dodging || !OnGlobalCooldown(hull, SPELL_FL_ELECTROSHOCK))
+            return false;
+
+        hull->StopMoving();
+        return true;
+    }
+
+    if (!AiOf(bot)->CastVehicleSpell(SPELL_FL_ELECTROSHOCK, boss))
         return false;
 
-    return FlameLeviathanIsVentInterrupter(botAI, bot);
+    ClaimVentChannel(bot);
+    bool const missed = IsVentChanneling(boss);
+    StartCooldown(hull, SPELL_FL_ELECTROSHOCK,
+                  missed ? ULDUAR_FL_ELECTROSHOCK_RETRY_MS : ULDUAR_FL_ELECTROSHOCK_COOLDOWN_MS);
+    return true;
 }
 }

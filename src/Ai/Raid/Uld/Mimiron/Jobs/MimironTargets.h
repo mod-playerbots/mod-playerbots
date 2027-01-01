@@ -7,33 +7,27 @@
 #ifndef PLAYERBOTS_ULDMIMIRONTARGETS_H
 #define PLAYERBOTS_ULDMIMIRONTARGETS_H
 
-#include <string>
-#include <vector>
-
-#include "MimironCommon.h"
+#include "MimironActions.h"
+#include "MimironState.h"
 
 namespace UldMimiron
 {
-struct MimironFightState;
-
 std::vector<ObjectGuid> GetMimironKeptFireBots(PlayerbotAI* botAI, Player* bot);
-bool IsMimironFireBotProtected(PlayerbotAI* botAI, Player* bot, Unit* fireBot);
-bool IsMimironFireBotCullActive(PlayerbotAI* botAI, Player* bot);
-void UpdateMimironFireBots(MimironFightState& state, PlayerbotAI* botAI, Player* bot);
+void UpdateFireBots(MimironFightState& state, Player* bot);
+void UpdateRendezvous(MimironFightState& state, Player* bot);
+bool VetoSplashNearFireBots(Player* bot, Action* action, RaidSplashCache& splash);
 
-std::string GetMimironBombBotSnare(Player* bot);
+bool OwnsTargets(Player* bot);
+Unit* Phase4Focus(Player* bot, bool melee);
+bool DpsPriorityDue(Player* bot);
+bool AttackKillTarget(MimironFighter& fighter, Player* bot);
 
-float GetMimironBombBotApproach(Player* bot, Unit* bombBot);
+bool PetControlDue(Player* bot);
+bool CommandPet(Player* bot);
 
-Unit* GetMimironBombBotChasing(PlayerbotAI* botAI, Player* bot);
-
-Unit* GetMimironPhase4Focus(PlayerbotAI* botAI, Player* bot, bool melee);
-
-Unit* GetMimironDpsTarget(PlayerbotAI* botAI, Player* bot, Unit* currentTarget, bool allowFallback);
-
-bool IsMimironPetControlDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironBombBotSnareDue(PlayerbotAI* botAI, Player* bot);
-bool IsMimironDpsPriorityDue(PlayerbotAI* botAI, Player* bot);
+float BombBotApproach(Player* bot, Unit* bombBot);
+bool SnareDue(Player* bot);
+bool SnareBombBot(Player* bot);
 }
 
 #endif

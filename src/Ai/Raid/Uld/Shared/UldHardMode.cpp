@@ -5,18 +5,17 @@
  */
 
 #include "UldHardMode.h"
-
 #include "AiObjectContext.h"
+#include "EncounterHelpers.h"
 #include "InstanceScript.h"
+#include "IronAssembly.h"
 #include "Map.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
-#include "EncounterHelpers.h"
-#include "IronAssembly.h"
 #include "UldScripts.h"
-#include "XT002.h"
 #include "Unit.h"
+#include "XT002.h"
 
 using namespace EncounterHelpers;
 

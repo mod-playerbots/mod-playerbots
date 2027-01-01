@@ -5,189 +5,132 @@
  */
 
 #include "VezaxCommon.h"
-
 #include "Creature.h"
+#include "EncounterHelpers.h"
 #include "InstanceScript.h"
+#include "LastMovementValue.h"
 #include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "UldHardMode.h"
 #include "UldScripts.h"
-#include "VezaxState.h"
-
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace UldVezax
 {
 namespace
 {
-uint8 VezaxSlotRow(uint8 slotIndex)
+RaidTickViews<VezaxView> tickViews;
+
+VezaxView Look(Player* bot)
 {
-    return static_cast<uint8>((slotIndex % ULDUAR_VEZAX_GROUP_SLOTS) / ULDUAR_VEZAX_CAMP_FILES);
-}
-
-uint8 VezaxSlotFile(uint8 slotIndex)
-{
-    return static_cast<uint8>(slotIndex % ULDUAR_VEZAX_CAMP_FILES);
-}
-
-float VezaxSlotTangentialOffset(uint8 slotIndex)
-{
-    float const fromGroupCentre =
-        (static_cast<float>(VezaxSlotFile(slotIndex)) - 0.5f) * ULDUAR_VEZAX_CAMP_FILE_SPACING;
-    float const magnitude = ULDUAR_VEZAX_CAMP_GROUP_OFFSET + fromGroupCentre;
-
-    return VezaxSlotIsRightGroup(slotIndex) ? magnitude : -magnitude;
-}
-
-float VezaxSlotRadius(uint8 slotIndex)
-{
-    float const centred =
-        static_cast<float>(VezaxSlotRow(slotIndex)) - (ULDUAR_VEZAX_CAMP_ROWS - 1) * 0.5f;
-
-    return ULDUAR_VEZAX_CAMP_RADIUS + centred * ULDUAR_VEZAX_CAMP_ROW_SPACING;
+    VezaxView view;
+    InstanceScript* instance = bot->GetInstanceScript();
+    Creature* vezax = instance ? instance->GetCreature(ULD_DATA_VEZAX) : nullptr;
+    view.vezax = vezax && vezax->IsAlive() ? vezax : nullptr;
+    view.engaged = view.vezax && view.vezax->IsInCombat();
+    view.tank = PlayerbotAI::IsTank(bot);
+    view.mainTank = PlayerbotAI::IsMainTank(bot);
+    view.heal = PlayerbotAI::IsHeal(bot);
+    view.ranged = PlayerbotAI::IsRanged(bot);
+    return view;
 }
 }
 
 const Position ULDUAR_VEZAX_ANCHOR = Position(1852.78f, 81.3856f, 342.461f);
 
-Position VezaxCampPosition(Position const& boss, float radius, float tangentialOffset)
-{
-    float const forward = ULDUAR_VEZAX_ARC_ORIENTATION;
-    float const across = ULDUAR_VEZAX_ARC_ORIENTATION + static_cast<float>(M_PI) / 2.0f;
+VezaxView const& ViewOf(Player* bot) { return tickViews.Of(bot, &Look); }
 
-    return Position(
-        boss.GetPositionX() + std::cos(forward) * radius + std::cos(across) * tangentialOffset,
-        boss.GetPositionY() + std::sin(forward) * radius + std::sin(across) * tangentialOffset,
-        boss.GetPositionZ());
+void ForgetView(Player* bot) { tickViews.Forget(bot); }
+
+bool HardMode(Player* bot) { return IsVezaxHardModeActive(AiOf(bot)); }
+
+Unit* AnimusTarget(Player* bot)
+{
+    Unit* target = CurrentTargetOf(bot);
+    return target && target->IsAlive() && target->GetEntry() == NPC_VEZAX_SARONITE_ANIMUS ? target : nullptr;
 }
 
-bool VezaxSlotIsRightGroup(uint8 slotIndex) { return slotIndex >= ULDUAR_VEZAX_GROUP_SLOTS; }
-
-bool TryGetVezaxDodgeSlot(Player* bot, uint8& slotIndex)
+Position SpotAt(Position const& from, float bearing, float yards)
 {
-    VezaxEncounterState const* state = bot ? VezaxStateOf(GET_PLAYERBOT_AI(bot)) : nullptr;
-    if (!state)
-        return false;
-
-    auto const assignmentItr = state->slotAssignments.find(bot->GetGUID());
-    if (assignmentItr == state->slotAssignments.end())
-        return false;
-
-    slotIndex = assignmentItr->second;
-    return true;
+    return Position(from.GetPositionX() + std::cos(bearing) * yards, from.GetPositionY() + std::sin(bearing) * yards,
+                    from.GetPositionZ());
 }
 
-VezaxFloor CheckVezaxFloor(Player* bot, Position const& from, Position& point)
+Floor CheckFloor(Player* bot, Position const& from, Position& point)
 {
     float x = point.GetPositionX();
     float y = point.GetPositionY();
     float z = from.GetPositionZ();
-
     if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, from.GetPositionX(), from.GetPositionY(),
-                                                         from.GetPositionZ(), x, y, z) ||
+                                                        from.GetPositionZ(), x, y, z) ||
         std::fabs(z - bot->GetPositionZ()) > ULDUAR_VEZAX_FLOOR_STEP)
-        return VezaxFloor::Off;
+        return Floor::Off;
 
     bool const clipped = point.GetExactDist2d(x, y) > ULDUAR_VEZAX_FLOOR_CLIP;
     point.Relocate(x, y, z);
-    return clipped ? VezaxFloor::Edge : VezaxFloor::On;
+    return clipped ? Floor::Edge : Floor::On;
 }
 
-std::function<bool(float, float)> VezaxFloorFilter(Player* bot)
+bool PutOnFloor(Player* bot, Position& point)
+{
+    return CheckFloor(bot, bot->GetPosition(), point) != Floor::Off;
+}
+
+bool WalkNears(Player* bot, Position const& destination, Position const& point, float berth)
+{
+    float const dx = destination.GetPositionX() - bot->GetPositionX();
+    float const dy = destination.GetPositionY() - bot->GetPositionY();
+    float const lengthSq = dx * dx + dy * dy;
+    float const along = (point.GetPositionX() - bot->GetPositionX()) * dx +
+                        (point.GetPositionY() - bot->GetPositionY()) * dy;
+    float const share = lengthSq > 0.0f ? std::clamp(along / lengthSq, 0.0f, 1.0f) : 0.0f;
+    float const nearest = point.GetExactDist2d(bot->GetPositionX() + dx * share, bot->GetPositionY() + dy * share);
+    return nearest <= berth && nearest < bot->GetExactDist2d(point);
+}
+
+std::optional<Position> SpotClearOf(Player* bot, Position const& centre, float berth, float farthest)
 {
     float const height = bot->GetPositionZ();
-    return [bot, height](float x, float y)
+    auto const onFloor = [bot, height](float x, float y)
     {
         float const ground = bot->GetMapWaterOrGroundLevel(x, y, height);
         return ground > INVALID_HEIGHT && std::fabs(ground - height) <= ULDUAR_VEZAX_FLOOR_STEP;
     };
+    std::vector<EncounterHelpers::HazardCircle> const avoid = {{centre, berth}};
+    Position const spot = EncounterHelpers::FindNearestPositionClearOfHazards(
+        bot, avoid, farthest, 2.0f, static_cast<float>(M_PI) / 8.0f, nullptr, onFloor);
+    return spot == Position() ? std::nullopt : std::optional(spot);
 }
 
-Unit* VezaxAnimusTargetOf(PlayerbotAI* botAI)
+bool GoTo(RaidWalkAction& walker, Player* bot, Position const& spot, MovementPriority priority)
 {
-    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-    return target && target->IsAlive() && target->GetEntry() == NPC_VEZAX_SARONITE_ANIMUS ? target : nullptr;
+    return walker.MoveTo(bot->GetMapId(), spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ(), false, false,
+                         false, true, priority, true);
 }
 
-bool PullVezaxSpotIntoAnimusReach(PlayerbotAI* botAI, Unit* animus, Position& spot)
+void ReleaseOtherWalk(RaidWalkAction& walker, Position const& spot)
 {
-    Player* bot = botAI->GetBot();
-    float const reach = botAI->GetRange("spell") + bot->GetCombatReach() + animus->GetCombatReach() -
-                        2.0f * ULDUAR_VEZAX_SLOT_TOLERANCE;
-    float const toAnimusX = animus->GetPositionX() - spot.GetPositionX();
-    float const toAnimusY = animus->GetPositionY() - spot.GetPositionY();
-    float const apart = std::hypot(toAnimusX, toAnimusY);
-    if (apart <= reach)
-        return false;
-
-    float const step = (apart - reach) / apart;
-    spot.Relocate(spot.GetPositionX() + toAnimusX * step, spot.GetPositionY() + toAnimusY * step, spot.GetPositionZ());
-    return true;
+    LastMovement& last = walker.Booked();
+    if (last.lastMoveShort.GetExactDist(spot) > ULDUAR_VEZAX_MARK_SPOT_TOLERANCE)
+        last.clear();
 }
 
-void PullVezaxSlotIntoAnimusReach(Player* bot, Unit* vezax, Position& slot)
+SpellInfo const* SpellNamed(Player* bot, std::string const& spell)
 {
-    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-    if (!botAI || !vezax || PlayerbotAI::IsHeal(bot))
-        return;
-
-    Unit* animus = VezaxAnimusTargetOf(botAI);
-    if (!animus)
-        return;
-
-    PullVezaxSpotIntoAnimusReach(botAI, animus, slot);
+    uint32 const spellId = AiOf(bot)->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
+    return spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
 }
 
-Unit* GetVezax(PlayerbotAI* botAI)
+bool SpellInReach(Player* bot, char const* spell, Unit* target)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    InstanceScript* instance = bot ? bot->GetInstanceScript() : nullptr;
-    if (!instance)
-        return nullptr;
-
-    Creature* vezax = instance->GetCreature(ULD_DATA_VEZAX);
-    return vezax && vezax->IsAlive() ? vezax : nullptr;
-}
-
-bool VezaxEncounterActive(PlayerbotAI* botAI)
-{
-    Unit* vezax = GetVezax(botAI);
-    return vezax && vezax->IsInCombat();
-}
-
-bool TryGetVezaxSlotPosition(Player* bot, uint8 slotIndex, Position& position)
-{
-    if (slotIndex >= ULDUAR_VEZAX_TOTAL_SLOTS)
-        return false;
-
-    PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
-    Unit* vezax = botAI ? GetVezax(botAI) : nullptr;
-    if (!vezax)
-        return false;
-
-    position = VezaxCampPosition(vezax->GetPosition(), VezaxSlotRadius(slotIndex),
-                                 VezaxSlotTangentialOffset(slotIndex));
-    return true;
-}
-
-bool VezaxPlaceOnFloor(Player* bot, Position& point)
-{
-    if (!bot)
-        return false;
-
-    VezaxFloor const floor = CheckVezaxFloor(bot, bot->GetPosition(), point);
-    return floor != VezaxFloor::Off;
-}
-
-bool VezaxSpellInReach(PlayerbotAI* botAI, Player* bot, char const* spell, Unit* target)
-{
-    uint32 const spellId = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", spell)->Get();
-    SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!info || bot->GetSpellHistory()->HasCooldown(spellId) ||
+    SpellInfo const* info = SpellNamed(bot, spell);
+    if (!info || bot->GetSpellHistory()->HasCooldown(info->Id) ||
         info->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK)
         return false;
 

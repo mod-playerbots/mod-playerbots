@@ -5,7 +5,6 @@
  */
 
 #include "XT002State.h"
-
 #include "Player.h"
 #include "Timer.h"
 #include "XT002StateWrite.h"
@@ -19,30 +18,33 @@ constexpr uint32 XT002_STATE_STALE_MS = 1000;
 
 RaidInstanceState<XT002State> xt002States;
 
-XT002State const* XT002StateOf(Player* bot)
+XT002State const* StateOf(Player* bot)
 {
-    XT002State const* state = bot && bot->GetInstanceId() ? xt002States.Find(bot->GetInstanceId()) : nullptr;
-    if (!state || !state->refreshMs || getMSTimeDiff(state->refreshMs, getMSTime()) > XT002_STATE_STALE_MS)
-        return nullptr;
-
-    return state;
+    XT002State const* state = bot->GetInstanceId() ? xt002States.Find(bot->GetInstanceId()) : nullptr;
+    bool const fresh =
+        state && state->refreshMs && getMSTimeDiff(state->refreshMs, getMSTime()) <= XT002_STATE_STALE_MS;
+    return fresh ? state : nullptr;
 }
 
-void SetXT002Braked(Player* bot, bool braked)
+XT002Mine& MineOf(Player* bot) { return xt002States.For(bot->GetInstanceId()).mine[bot->GetGUID()]; }
+
+bool Latched(Player* bot, XT002Latch latch)
 {
-    XT002State& state = xt002States.For(bot->GetInstanceId());
-    if (braked)
-        state.braked.insert(bot->GetGUID());
-    else
-        state.braked.erase(bot->GetGUID());
+    XT002State const* state = StateOf(bot);
+    return state && (state->*latch).count(bot->GetGUID());
 }
 
-void SetXT002HomeWalk(Player* bot, bool walking)
+bool Relatch(Player* bot, XT002Latch latch, bool on)
 {
-    XT002State& state = xt002States.For(bot->GetInstanceId());
-    if (walking)
-        state.homeWalk.insert(bot->GetGUID());
+    if (on == Latched(bot, latch))
+        return on;
+
+    GuidUnorderedSet& held = xt002States.For(bot->GetInstanceId()).*latch;
+    if (on)
+        held.insert(bot->GetGUID());
     else
-        state.homeWalk.erase(bot->GetGUID());
+        held.erase(bot->GetGUID());
+
+    return on;
 }
 }

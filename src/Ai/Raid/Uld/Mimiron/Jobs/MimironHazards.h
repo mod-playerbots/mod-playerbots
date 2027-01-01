@@ -7,106 +7,79 @@
 #ifndef PLAYERBOTS_ULDMIMIRONHAZARDS_H
 #define PLAYERBOTS_ULDMIMIRONHAZARDS_H
 
-#include <vector>
-
 #include "MimironCommon.h"
+#include <limits>
 
 namespace UldMimiron
 {
-struct MimironBombBotMarker
-{
-    ObjectGuid victim;
-    MimironBombBotBlast blast;
-};
-
-struct MimironMarkers
-{
-    std::vector<Position> mines;
-    std::vector<Position> rockets;
-    std::vector<MimironBombBotMarker> bombBots;
-    bool shock = false;
-    Position shockCentre;
-};
-
 struct MimironLegBurn
 {
     float yards = 0.0f;
     uint32 overlap = 0;
 };
 
-bool IsMimironSpotMineSafe(Player* bot, Position const& dest,
-                           float clearance = ULDUAR_MIMIRON_MINE_CLEARANCE);
+struct MimironFirePick
+{
+    uint32 fire = std::numeric_limits<uint32>::max();
+    float cost = 0.0f;
 
-MimironFirefighterHazards GetMimironFirefighterHazards(PlayerbotAI* botAI);
+    bool Better(uint32 otherFire, float otherCost)
+    {
+        if (otherFire > fire || (otherFire == fire && otherCost >= cost))
+            return false;
 
-bool IsMimironSpotFireSafe(MimironFirefighterHazards const& hazards, Position const& dest);
-bool IsMimironSpotBombSafe(MimironFirefighterHazards const& hazards, Position const& dest);
+        fire = otherFire;
+        cost = otherCost;
+        return true;
+    }
+};
 
-bool IsMimironSpotBurning(MimironFirefighterHazards const& hazards, Position const& pos);
+struct MimironBlast
+{
+    Point from;
+    bool chased = false;
+};
 
-bool IsMimironSpotFireBotSafe(Player* bot, MimironFirefighterHazards const& hazards, Position const& dest,
-                              float sirenRadius, float sprayHalfWidth);
-bool IsMimironSpotInFireBotSpray(MimironFirefighterHazards const& hazards, Position const& dest,
-                                 float halfWidth);
+MimironFloor ReadFloor(Player* bot);
+MimironFloor const& FloorOf(Player* bot);
 
-bool IsMimironSpotShockSafe(PlayerbotAI* botAI, Position const& dest);
-bool IsMimironLegShockSafe(Position const& from, Unit* leviathanMkII, Position const& dest);
+std::optional<MimironBarrageWindow> const& BarrageOf(Player* bot);
+bool BarrageSafe(Unit* vx001, std::optional<MimironBarrageWindow> const& window, Point at, float travelSeconds);
+bool InBarrage(Player* bot);
+float TravelSeconds(Player* bot, Point to);
 
-float GetMimironHolderRadius(PlayerbotAI* botAI, Player* bot);
-bool IsMimironSpotHolderSafe(float holderRadius, Position const& dest);
+std::optional<MimironSector> const& BurstOf(Player* bot);
+bool InSector(Unit* vx001, std::optional<MimironSector> const& sector, Point at);
 
-bool IsMimironSpotOnFloor(Position const& dest);
+uint32 CountNear(std::vector<Point> const& nodes, Point at, float radius);
+bool AnyNear(std::vector<Point> const& nodes, Point at, float radius);
+std::optional<Point> ClosestTo(std::vector<Point> const& nodes, Point at, float within);
+bool BurningAt(MimironFloor const& floor, Point at);
+bool FireSafe(MimironFloor const& floor, Point at);
+bool BombSafe(MimironFloor const& floor, Point at);
+bool MineSafe(MimironFloor const& floor, Point at);
+bool RocketSafe(MimironFloor const& floor, Point at);
+bool ShockMelee(Player* bot);
+bool ShockSafe(MimironFloor const& floor, Point at);
+bool BlastSafe(Player* bot, MimironFloor const& floor, Point at);
+bool SprayedBy(Stance const& lane, Point at, float halfWidth);
+bool InSpray(MimironFloor const& floor, Point at, float halfWidth);
+bool FireBotSafe(Player* bot, MimironFloor const& floor, Point at, float sirenRadius, float sprayHalfWidth);
+bool Standable(Player* bot, MimironFloor const& floor, Point at);
+bool OnRoomFloor(Position const& at);
 
-Unit* GetMimironUnreachableMech(PlayerbotAI* botAI, Player* bot);
+uint32 LegHits(Point from, std::vector<Point> const& nodes, float radius, Point to);
+bool LegFireSafe(Point from, MimironFloor const& floor, Point to);
+bool LegMineSafe(Point from, MimironFloor const& floor, Point to);
+bool LegRocketSafe(Point from, MimironFloor const& floor, Point to);
+bool LegBombSafe(Point from, MimironFloor const& floor, Point to);
+MimironLegBurn LegBurn(Point from, MimironFloor const& floor, Point to);
+bool PathMineSafe(Player* bot, MimironFloor const& floor, Position const& to);
 
-bool IsMimironSpotRocketSafe(PlayerbotAI* botAI, Position const& dest);
+std::optional<MimironBlast> BlastNear(Player* bot, float within);
 
-MimironBombBotBlast GetMimironBombBotBlast(PlayerbotAI* botAI, Player* bot, float within);
-std::vector<MimironBombBotBlast> GetMimironBombBotBlasts(PlayerbotAI* botAI, Player* bot);
-Position GetMimironBombBotBlastNearest(MimironBombBotBlast const& blast, Position const& at);
-bool IsMimironSpotBombBotSafe(std::vector<MimironBombBotBlast> const& blasts, Position const& dest);
-
-bool IsMimironSpotSafe(Player* bot, Position const& dest);
-
-bool IsMimironWalkFireSafe(Player* bot, MimironFirefighterHazards const& hazards, Position const& dest);
-
-std::vector<Position> GetMimironMines(PlayerbotAI* botAI);
-
-bool GetMimironCloseMine(PlayerbotAI* botAI, Player* bot, Position& mine);
-
-bool IsMimironLegMineSafe(Position const& from, std::vector<Position> const& mines, Position const& dest);
-
-bool IsMimironLegBombSafe(Position const& from, MimironFirefighterHazards const& hazards, Position const& dest);
-
-bool IsMimironLegRocketSafe(Position const& from, std::vector<Position> const& rockets, Position const& dest);
-
-bool IsMimironWalkMineSafe(Player* bot, std::vector<Position> const& mines, Position const& dest);
-
-bool IsMimironPathMineSafe(Player* bot, std::vector<Position> const& mines, Position const& dest);
-
-MimironBarrageWindow GetMimironBarrageWindow(Player* bot, Unit* vx001);
-
-bool IsMimironSpotBarrageSafe(Unit* vx001, MimironBarrageWindow const& window, Position const& dest,
-                              float travelSeconds);
-
-MimironRapidBurstWindow GetMimironRapidBurstWindow(PlayerbotAI* botAI, Player* bot, Unit* vx001);
-
-bool IsMimironSpotRapidBurstSafe(Unit* vx001, MimironRapidBurstWindow const& window,
-                                 Position const& dest);
-
-MimironMarkers GetMimironMarkers(PlayerbotAI* botAI);
-
-bool IsMimironSpotStandable(Player* bot, Position const& dest, MimironMarkers const& markers,
-                            MimironFirefighterHazards const& hazards);
-
-uint32 CountMimironLegHazards(Position const& from, std::vector<Position> const& nodes, float radius,
-                              Position const& dest);
-
-bool IsMimironLegFireSafe(Position const& from, MimironFirefighterHazards const& hazards,
-                          Position const& dest);
-
-MimironLegBurn MeasureMimironLegBurn(Position const& from, MimironFirefighterHazards const& hazards,
-                                     Position const& dest);
+float HolderRadius(Player* bot);
+bool HolderSafe(float holderRadius, Point at);
 }
 
 #endif

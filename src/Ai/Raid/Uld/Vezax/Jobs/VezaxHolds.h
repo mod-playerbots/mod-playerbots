@@ -7,20 +7,44 @@
 #ifndef PLAYERBOTS_ULDVEZAXHOLDS_H
 #define PLAYERBOTS_ULDVEZAXHOLDS_H
 
-class Player;
-class PlayerbotAI;
-class Spell;
-class Unit;
+#include "RaidCombatHelpers.h"
+#include "VezaxCommon.h"
 
 namespace UldVezax
 {
-bool VezaxHardModePending(PlayerbotAI* botAI);
-bool VezaxDamageHeld(PlayerbotAI* botAI);
-bool VezaxVaporInAreaReach(PlayerbotAI* botAI);
-bool VezaxHarmfulCastOn(Spell const* spell, Unit* vezax);
+bool HardModePending(Player* bot);
+bool DamageHeld(Player* bot);
+bool AreaDamageHeld(Player* bot);
+bool LustWaitsForTankLead(Player* bot);
+bool LooksOffVictim(Player* bot);
 
-bool IsVezaxHoldTargetDue(PlayerbotAI* botAI);
-bool IsVezaxDamageHoldDue(PlayerbotAI* botAI, Player* bot);
+bool HushedPetOut(Player* bot);
+bool DamageHoldDue(Player* bot);
+bool HoldDamage(Player* bot);
+
+bool HoldTargetDue(Player* bot);
+bool AttackVezax(RaidTankAction& act, Player* bot);
+
+bool VetoLifeTap(Player* bot, Action* action, RaidSplashCache& splash);
+bool VetoCastOutsideField(Player* bot, Action* action, RaidSplashCache& splash);
+bool VetoPastHolder(Player* bot, Action* action, RaidSplashCache& splash);
+
+class VezaxDamageHoldMultiplier : public Multiplier
+{
+public:
+    VezaxDamageHoldMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "vezax damage hold multiplier") {}
+    float GetValue(Action* action) override;
+
+private:
+    enum class Reach : uint8
+    {
+        None,
+        CurrentTarget,
+        Area
+    };
+
+    RaidActionCache<Reach> _reaches;
+};
 }
 
 #endif

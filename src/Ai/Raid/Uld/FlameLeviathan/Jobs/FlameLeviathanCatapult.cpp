@@ -5,248 +5,204 @@
  */
 
 #include "FlameLeviathanCatapult.h"
-
-#include <algorithm>
-#include <cmath>
-#include <list>
-#include <tuple>
-
 #include "Creature.h"
+#include "FlameLeviathanFuel.h"
 #include "FlameLeviathanRam.h"
-#include "Group.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
-#include "Playerbots.h"
 #include "RaidDifficulty.h"
 #include "UldScripts.h"
-#include "Unit.h"
-#include "Vehicle.h"
+#include <algorithm>
+#include <list>
+#include <tuple>
 
 namespace UldFlameLeviathan
 {
 namespace
 {
-Unit* FlameLeviathanSeatTurret(Unit* seat)
+std::vector<Unit*> SeatsOn(Unit* boss)
 {
-    Vehicle* kit = seat && seat->GetEntry() == NPC_FL_SEAT ? seat->GetVehicleKit() : nullptr;
-    Unit* turret = kit ? kit->GetPassenger(ULDUAR_FL_SEAT_TURRET) : nullptr;
+    std::vector<Unit*> seats;
+    for (uint8 i = 0; i < ULDUAR_FL_LEVIATHAN_SEATS; ++i)
+    {
+        Unit* seat = PassengerOf(boss, i);
+        seats.push_back(seat && seat->GetEntry() == NPC_FL_SEAT ? seat : nullptr);
+    }
+    return seats;
+}
+
+Unit* LiveTurret(Unit* seat)
+{
+    Unit* turret = PassengerOf(seat, ULDUAR_FL_SEAT_TURRET);
     return turret && turret->IsAlive() ? turret : nullptr;
 }
 
-uint32 FlameLeviathanSeatsNeedingRider(Unit* boss)
+bool WantsRider(Unit* seat)
 {
-    Vehicle* kit = boss ? boss->GetVehicleKit() : nullptr;
-    if (!kit)
-        return 0;
-
-    uint32 needed = 0;
-    for (uint8 i = 0; i < ULDUAR_FL_LEVIATHAN_SEATS; ++i)
-    {
-        Unit* seat = kit->GetPassenger(i);
-        Vehicle* seatKit = seat && seat->GetEntry() == NPC_FL_SEAT ? seat->GetVehicleKit() : nullptr;
-        if (!seatKit || seatKit->GetPassenger(ULDUAR_FL_SEAT_RIDER) || !seatKit->GetPassenger(ULDUAR_FL_SEAT_DEVICE))
-            continue;
-
-        if (FlameLeviathanSeatTurret(seat))
-            ++needed;
-    }
-
-    return needed;
+    return LiveTurret(seat) && !PassengerOf(seat, ULDUAR_FL_SEAT_RIDER) && PassengerOf(seat, ULDUAR_FL_SEAT_DEVICE);
 }
 
-Unit* FlameLeviathanBossUnder(Player* rider)
-{
-    Unit* seat = rider ? rider->GetVehicleBase() : nullptr;
-    return seat && seat->GetEntry() == NPC_FL_SEAT ? seat->GetVehicleBase() : nullptr;
-}
-
-bool FlameLeviathanStackedDemolisher(Player* gunner, Unit* demolisher)
+bool IsStacked(Player* gunner, Unit* demolisher)
 {
     std::list<Creature*> nearby;
     gunner->GetCreatureListWithEntryInGrid(nearby, NPC_SALVAGED_DEMOLISHER, ULDUAR_FL_CATAPULT_STACK_YD);
-    return std::any_of(nearby.begin(), nearby.end(), [gunner, demolisher](Creature* other)
-                       {
-                           return other != demolisher && other->IsAlive() &&
-                                  gunner->GetExactDist2d(other) <= ULDUAR_FL_CATAPULT_STACK_YD;
-                       });
+    return std::ranges::any_of(nearby, [&](Creature* other)
+                               {
+                                   return other != demolisher && other->IsAlive() &&
+                                          gunner->GetExactDist2d(other) <= ULDUAR_FL_CATAPULT_STACK_YD;
+                               });
 }
 
-bool FlameLeviathanCatapultReady(Player* member, Unit* boss)
+bool MayRideNext(Player* member)
 {
-    if (FlameLeviathanSeatOf(member) != FlameLeviathanSeat::DemolisherGunner || !FlameLeviathanCanRide(member))
+    if (SeatOf(member) != Seat::DemolisherGunner || !CanRide(member) || !IsCrewUsable(member) || IsChased(member))
         return false;
 
-    if (member->GetSpellHistory()->HasCooldown(SPELL_FL_LOAD_INTO_CATAPULT))
-        return false;
-
-    Unit* demolisher = FlameLeviathanRiddenVehicle(member);
-    if (!demolisher || demolisher->GetEntry() != NPC_SALVAGED_DEMOLISHER || FlameLeviathanCatapultPassenger(demolisher))
-        return false;
-
-    if (!FlameLeviathanCrewUsable(member) || FlameLeviathanIsPursued(member) || FlameLeviathanIsRamTarget(member))
-        return false;
-
-    Player* driver = FlameLeviathanSeatedPlayer(demolisher, 0);
-    if (!driver || !FlameLeviathanCrewUsable(driver))
-        return false;
-
-    return demolisher->GetExactDist2d(boss) <= ULDUAR_FL_THROW_MAX_RANGE + ULDUAR_FL_ARRIVE_TOLERANCE &&
-           !FlameLeviathanStackedDemolisher(member, demolisher);
+    Unit* demolisher = HullOf(member);
+    Player* driver = demolisher->GetEntry() == NPC_SALVAGED_DEMOLISHER ? PlayerIn(demolisher, 0) : nullptr;
+    return driver && IsCrewUsable(driver);
 }
 
-std::tuple<uint32, uint32, ObjectGuid> FlameLeviathanTurnKey(FlameLeviathanState const& state, Player* member)
+bool IsCatapultReady(Player* member, Unit* boss)
 {
-    Unit* demolisher = FlameLeviathanRiddenVehicle(member);
-    ObjectGuid const guid = demolisher ? demolisher->GetGUID() : ObjectGuid::Empty;
-    auto const sends = state.catapultSends.find(guid);
-    auto const last = state.catapultLastSend.find(guid);
-    return {sends != state.catapultSends.end() ? sends->second : 0,
-            last != state.catapultLastSend.end() ? last->second : 0, member->GetGUID()};
+    if (!MayRideNext(member) || member->GetSpellHistory()->HasCooldown(SPELL_FL_LOAD_INTO_CATAPULT))
+        return false;
+
+    Unit* demolisher = HullOf(member);
+    return !CatapultPassenger(demolisher) &&
+           demolisher->GetExactDist2d(boss) <= ULDUAR_FL_THROW_MAX_RANGE + ULDUAR_FL_ARRIVE_TOLERANCE &&
+           !IsStacked(member, demolisher);
 }
 
-uint32 FlameLeviathanRidersAhead(FlameLeviathanState const& state, Player* bot, Unit* boss)
+bool HasSpareBeside(FlameLeviathanState const& state, Player* gunner)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
+    Unit* demolisher = HullOf(gunner);
+    return std::ranges::any_of(Raiders(gunner), [&](Player* member)
+                               {
+                                   auto const ferry = state.ferry.find(member->GetGUID());
+                                   return ferry != state.ferry.end() && ferry->second == demolisher->GetGUID() &&
+                                          SeatOf(member) == Seat::ChopperPassenger && RidesAsSpare(member) &&
+                                          member->GetVehicleBase()->GetExactDist2d(demolisher) <=
+                                              ULDUAR_FL_FERRY_HOP_DIST;
+                               });
+}
+
+template <class Counts>
+uint32 GunnersAhead(FlameLeviathanState const& state, Player* bot, Counts const& counts)
+{
+    auto const turn = [&state](Player* member)
+    {
+        Unit* demolisher = HullOf(member);
+        auto const it = state.pull.catapultSends.find(demolisher ? demolisher->GetGUID() : ObjectGuid::Empty);
+        FlameLeviathanSends const sends = it != state.pull.catapultSends.end() ? it->second : FlameLeviathanSends();
+        return std::tuple(sends.count, sends.last, member->GetGUID());
+    };
+    return std::ranges::count_if(Raiders(bot), [&, mine = turn(bot)](Player* member)
+                                 {
+                                     return AiOf(member) && !state.seatClaims.count(member->GetGUID()) &&
+                                            turn(member) < mine && counts(member);
+                                 });
+}
+
+uint32 RiderCap(Player* bot) { return IsRaid25Man(bot) ? ULDUAR_FL_RIDER_CAP_25 : ULDUAR_FL_RIDER_CAP_10; }
+
+uint32 OpenSlots(FlameLeviathanState const& state, Player* bot, Unit* boss)
+{
+    uint32 const cap = RiderCap(bot);
+    uint32 const claims = static_cast<uint32>(state.seatClaims.size());
+    uint32 const needed = static_cast<uint32>(std::ranges::count_if(SeatsOn(boss), WantsRider));
+    if (IsShutdown(boss) || state.pull.shutdownSoon || state.pull.riders + claims >= cap || needed <= claims)
         return 0;
 
-    auto const mine = FlameLeviathanTurnKey(state, bot);
-    uint32 ahead = 0;
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member || member == bot || !GET_PLAYERBOT_AI(member) || state.seatClaims.count(member->GetGUID()))
-            continue;
-
-        if (FlameLeviathanTurnKey(state, member) < mine && FlameLeviathanCatapultReady(member, boss))
-            ++ahead;
-    }
-
-    return ahead;
+    return std::min(cap - state.pull.riders - claims, needed - claims);
 }
+
+bool IsStranded(Player* bot, Unit* boss)
+{
+    std::vector<Unit*> const seats = SeatsOn(boss);
+    if (bot->HasAura(SPELL_FL_HOOKSHOT_AURA) || std::ranges::none_of(seats, LiveTurret))
+        return false;
+
+    std::vector<Player*> riders;
+    for (Unit* seat : seats)
+        if (Player* rider = PlayerIn(seat, ULDUAR_FL_SEAT_RIDER))
+            riders.push_back(rider);
+
+    return riders.size() >= RiderCap(bot) &&
+           Lowest(riders, [](Player* rider) { return AiOf(rider) != nullptr; },
+                  [](Player* rider) { return rider->GetGUID(); }) == bot;
+}
+}
+
+bool IsNextToThrow(FlameLeviathanState const& state, Player* gunner)
+{
+    return AiOf(gunner) && MayRideNext(gunner) && GunnersAhead(state, gunner, MayRideNext) < RiderCap(gunner);
 }
 
 void TickTurrets(FlameLeviathanState& state, Unit* boss)
 {
-    uint32 mask = 0;
-    uint32 riders = 0;
-    if (Vehicle* kit = boss->GetVehicleKit())
-    {
-        for (uint8 i = 0; i < ULDUAR_FL_LEVIATHAN_SEATS; ++i)
-        {
-            Unit* seat = kit->GetPassenger(i);
-            Vehicle* seatKit = seat && seat->GetEntry() == NPC_FL_SEAT ? seat->GetVehicleKit() : nullptr;
-            if (!seatKit)
-                continue;
-
-            if (seatKit->GetPassenger(ULDUAR_FL_SEAT_RIDER))
-                ++riders;
-
-            if (FlameLeviathanSeatTurret(seat))
-                mask |= 1u << i;
-        }
-    }
-
-    bool const down = FlameLeviathanShutdown(boss);
-    state.shutdown = down;
-    state.riders = riders;
-
-    uint32 live = 0;
-    for (uint32 bits = mask; bits; bits &= bits - 1)
-        ++live;
-
-    state.shutdownSoon = !down && riders > 0 && live <= 1;
+    std::vector<Unit*> const seats = SeatsOn(boss);
+    state.shutdown = IsShutdown(boss);
+    state.pull.riders = static_cast<uint32>(
+        std::ranges::count_if(seats, [](Unit* seat) { return PassengerOf(seat, ULDUAR_FL_SEAT_RIDER) != nullptr; }));
+    state.pull.shutdownSoon = !IsShutdown(boss) && state.pull.riders && std::ranges::count_if(seats, LiveTurret) <= 1;
 }
 
-bool FlameLeviathanShutdownSoon(Player* bot)
+void TickCatapultSlots(FlameLeviathanState& state, Player* bot, Unit* boss)
 {
-    FlameLeviathanState const* state = bot ? FlameLeviathanStateOf(bot) : nullptr;
-    return state && state->shutdownSoon;
+    uint32 const slots = OpenSlots(state, bot, boss);
+    state.catapultSlots = slots;
+    if (!slots)
+        state.pull.catapultOpenMs = 0;
+    else if (!state.pull.catapultOpenMs)
+        state.pull.catapultOpenMs = getMSTime();
 }
 
-FlameLeviathanCatapultCall FlameLeviathanCatapultTurn(PlayerbotAI* botAI, Player* bot)
+CatapultCall CatapultTurn(Player* bot)
 {
-    Unit* boss = FlameLeviathanBoss(botAI);
-    if (!boss || !boss->IsInCombat() || FlameLeviathanShutdown(boss) || !FlameLeviathanCatapultReady(bot, boss))
-        return FlameLeviathanCatapultCall::No;
-
-    FlameLeviathanState const* state = FlameLeviathanStateOf(bot);
-    if (!state)
-        return FlameLeviathanCatapultCall::No;
+    Unit* boss = Boss(bot);
+    FlameLeviathanState const* state = StateOf(bot);
+    if (!boss || !boss->IsInCombat() || !state || IsShutdown(boss) || !IsCatapultReady(bot, boss))
+        return CatapultCall::No;
 
     if (state->seatClaims.count(bot->GetGUID()))
-        return FlameLeviathanCatapultCall::Go;
+        return CatapultCall::Go;
 
-    uint32 const cap = IsRaid25Man(bot) ? ULDUAR_FL_RIDER_CAP_25 : ULDUAR_FL_RIDER_CAP_10;
-    uint32 const claims = static_cast<uint32>(state->seatClaims.size());
-    uint32 const needed = FlameLeviathanSeatsNeedingRider(boss);
-    if (state->shutdownSoon || state->riders + claims >= cap || needed <= claims)
-        return FlameLeviathanCatapultCall::No;
+    uint32 const openMs = state->pull.catapultOpenMs;
+    bool const anyFuel = openMs && getMSTimeDiff(openMs, getMSTime()) >= ULDUAR_FL_CATAPULT_FUEL_WAIT_MS;
+    auto const maySend = [&](Player* member)
+    { return anyFuel || IsFuelledForThrow(HullOf(member)) || HasSpareBeside(*state, member); };
+    uint32 const open = OpenSlots(*state, bot, boss);
+    if (!open || !maySend(bot))
+        return CatapultCall::No;
 
-    uint32 const open = std::min(cap - state->riders - claims, needed - claims);
-    return FlameLeviathanRidersAhead(*state, bot, boss) < open ? FlameLeviathanCatapultCall::Go
-                                                               : FlameLeviathanCatapultCall::Wait;
+    uint32 const ahead = GunnersAhead(*state, bot, [&](Player* member)
+                                      { return IsCatapultReady(member, boss) && maySend(member); });
+    return ahead < open ? CatapultCall::Go : CatapultCall::Wait;
 }
 
-Position FlameLeviathanThrowAim(Unit* boss)
+Position ThrowAim(Unit* boss)
 {
-    if (!boss->isMoving() || boss->HasUnitState(UNIT_STATE_STUNNED))
-        return boss->GetPosition();
-
-    float const lead = boss->GetSpeed(MOVE_RUN) * ULDUAR_FL_THROW_LEAD_S;
-    return Position(boss->GetPositionX() + std::cos(boss->GetOrientation()) * lead,
-                    boss->GetPositionY() + std::sin(boss->GetOrientation()) * lead, boss->GetPositionZ());
+    bool const walks = boss->isMoving() && !boss->HasUnitState(UNIT_STATE_STUNNED);
+    return SpotAt(*boss, boss->GetOrientation(), walks ? boss->GetSpeed(MOVE_RUN) * ULDUAR_FL_THROW_LEAD_S : 0.0f);
 }
 
-Unit* FlameLeviathanRiderTurret(Player* bot)
+bool FightTurrets(RaidTankAction& act, Player* bot)
 {
-    Unit* boss = FlameLeviathanBossUnder(bot);
-    Vehicle* kit = boss ? boss->GetVehicleKit() : nullptr;
-    if (!kit)
-        return nullptr;
-
-    Unit* best = nullptr;
-    for (uint8 i = 0; i < ULDUAR_FL_LEVIATHAN_SEATS; ++i)
-    {
-        Unit* turret = FlameLeviathanSeatTurret(kit->GetPassenger(i));
-        if (!turret || turret->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) || !bot->IsValidAttackTarget(turret))
-            continue;
-
-        if (!best || bot->GetExactDistSq(turret) < bot->GetExactDistSq(best))
-            best = turret;
-    }
-
-    return best;
-}
-
-bool FlameLeviathanRiderStranded(Player* bot)
-{
-    Unit* boss = FlameLeviathanBossUnder(bot);
-    Vehicle* kit = boss ? boss->GetVehicleKit() : nullptr;
-    if (!kit || bot->HasAura(SPELL_FL_HOOKSHOT_AURA) || FlameLeviathanRiderTurret(bot))
+    Unit* boss = SeatOf(bot) == Seat::LeviathanSeat ? bot->GetVehicleBase()->GetVehicleBase() : nullptr;
+    if (!boss)
         return false;
 
-    bool turretLeft = false;
-    uint32 riders = 0;
-    Player* leaver = nullptr;
-    for (uint8 i = 0; i < ULDUAR_FL_LEVIATHAN_SEATS; ++i)
-    {
-        Unit* seat = kit->GetPassenger(i);
-        if (FlameLeviathanSeatTurret(seat))
-            turretLeft = true;
+    if (IsShutdown(boss) || !boss->IsAlive() || !boss->IsInCombat())
+        return LeaveVehicle(bot);
 
-        Vehicle* seatKit = seat && seat->GetEntry() == NPC_FL_SEAT ? seat->GetVehicleKit() : nullptr;
-        Unit* passenger = seatKit ? seatKit->GetPassenger(ULDUAR_FL_SEAT_RIDER) : nullptr;
-        Player* rider = passenger ? passenger->ToPlayer() : nullptr;
-        if (!rider)
-            continue;
+    std::vector<Unit*> turrets;
+    for (Unit* seat : SeatsOn(boss))
+        turrets.push_back(LiveTurret(seat));
 
-        ++riders;
-        if (GET_PLAYERBOT_AI(rider) && (!leaver || rider->GetGUID() < leaver->GetGUID()))
-            leaver = rider;
-    }
-
-    uint32 const cap = IsRaid25Man(bot) ? ULDUAR_FL_RIDER_CAP_25 : ULDUAR_FL_RIDER_CAP_10;
-    return turretLeft && riders >= cap && leaver == bot;
+    Unit* turret = Lowest(
+        turrets,
+        [bot](Unit* each)
+        { return each && !each->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) && bot->IsValidAttackTarget(each); },
+        [bot](Unit* each) { return bot->GetExactDistSq(each); });
+    return turret ? act.Attack(turret) : IsStranded(bot, boss) && LeaveVehicle(bot);
 }
 }

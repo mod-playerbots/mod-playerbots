@@ -11,17 +11,10 @@
 
 namespace UldXT002
 {
-struct XT002TankRoles
-{
-    Player* holder = nullptr;
-    Player* pummeller = nullptr;
-};
-
-XT002TankRoles GetXT002TankRoles(Player* bot, Unit* xt002);
-
-bool IsXT002PummellerTank(Player* bot, Unit* xt002);
-
-bool IsXT002PummellerTauntDue(PlayerbotAI* botAI, Player* bot);
+XT002TankRoles TankRolesFor(Player* bot, Unit* xt002);
+XT002TankRoles const& TankRolesOf(Player* bot);
+Unit* PummellerToTaunt(Player* bot);
+bool TauntPummeller(Player* bot);
 }
 
 #endif

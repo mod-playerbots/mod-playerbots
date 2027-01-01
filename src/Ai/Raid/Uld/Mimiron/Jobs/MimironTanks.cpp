@@ -5,209 +5,132 @@
  */
 
 #include "MimironTanks.h"
-
-#include <algorithm>
-
-#include "AiObjectContext.h"
+#include "AttackersValue.h"
 #include "Creature.h"
 #include "EncounterHelpers.h"
-#include "Group.h"
 #include "Map.h"
-#include "MimironState.h"
 #include "MimironTargets.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
+#include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RaidTankDefensive.h"
-#include "RtiTargetValue.h"
 #include "ServerFacade.h"
 #include "Spell.h"
 #include "ThreatManager.h"
-#include "Timer.h"
-#include "UldTargets.h"
-#include "Unit.h"
+#include <algorithm>
 
 using namespace EncounterHelpers;
 
 namespace UldMimiron
 {
-bool IsMimironBombTank(PlayerbotAI* botAI, Player* bot)
+namespace
 {
-    return botAI && bot && PlayerbotAI::IsAssistTankOfIndex(bot, 0, true) && IsMimironPhase3(botAI) &&
-           !IsMimironPhase4(bot);
-}
+constexpr char const* HEALER_EXTERNALS[] = {"pain suppression", "guardian spirit", "hand of sacrifice"};
+constexpr char const* BEAR_FORMS[] = {"dire bear form", "bear form"};
 
-Unit* GetMimironBombBotToTaunt(PlayerbotAI* botAI, Player* bot)
+Unit* BombBotToTaunt(Player* bot)
 {
-    if (!IsMimironBombTank(botAI, bot))
+    if (!IsBombTank(bot))
         return nullptr;
 
-    Unit* pick = nullptr;
-    float pickApproach = 0.0f;
-    for (ObjectGuid const& guid : botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get())
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive() || unit->GetEntry() != NPC_BOMB_BOT ||
-            ServerFacade::instance().GetChaseTarget(unit) == bot ||
-            !bot->IsWithinDistInMap(unit, ULDUAR_MIMIRON_TAUNT_RANGE))
-            continue;
-
-        float const approach = GetMimironBombBotApproach(bot, unit);
-        if (!pick || approach < pickApproach)
+    return Lowest(
+        TargetsOf(bot, NPC_BOMB_BOT),
+        [bot](Unit* bombBot)
         {
-            pick = unit;
-            pickApproach = approach;
-        }
-    }
-
-    return pick;
+            return ServerFacade::instance().GetChaseTarget(bombBot) != bot &&
+                   bot->IsWithinDistInMap(bombBot, ULDUAR_MIMIRON_TAUNT_RANGE);
+        },
+        [bot](Unit* bombBot) { return BombBotApproach(bot, bombBot); });
 }
 
-bool IsMimironJunkBotHolder(PlayerbotAI* botAI, Player* bot)
+Unit* JunkBotToTaunt(Player* bot)
 {
-    return botAI && bot && !bot->GetMap()->Is25ManRaid() && PlayerbotAI::IsMainTank(bot) &&
-           IsMimironPhase3(botAI) && !IsMimironPhase4(bot);
-}
-
-Unit* GetMimironJunkBotHoldTarget(PlayerbotAI* botAI, Player* bot)
-{
-    if (!IsMimironJunkBotHolder(botAI, bot))
-        return nullptr;
-
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* const current = AI_VALUE(Unit*, "current target");
-    Unit* pick = nullptr;
-    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "possible targets no los"))
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive() || unit->GetEntry() != NPC_JUNK_BOT || unit->GetVictim() != bot)
-            continue;
-
-        if (unit == current)
-            return unit;
-
-        if (!pick || bot->GetExactDist2d(unit) < bot->GetExactDist2d(pick))
-            pick = unit;
-    }
-
-    return pick ? pick : GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT);
-}
-
-Unit* GetMimironJunkBotTaunt(PlayerbotAI* botAI, Player* bot)
-{
-    if (!IsMimironJunkBotHolder(botAI, bot))
+    if (!IsJunkBotHolder(bot))
         return nullptr;
 
     auto const tauntable = [bot](Unit* unit)
     {
-        return unit && unit->IsAlive() && unit->GetVictim() != bot && !unit->HasAuraType(SPELL_AURA_MOD_TAUNT) &&
+        return unit->GetVictim() != bot && !unit->HasAuraType(SPELL_AURA_MOD_TAUNT) &&
                bot->IsWithinDistInMap(unit, ULDUAR_MIMIRON_TAUNT_RANGE);
     };
+    auto const reach = [bot](Unit* unit)
+    { return Distance(At(unit), At(unit->GetVictim() ? unit->GetVictim() : bot)); };
 
-    Unit* onHealer = nullptr;
-    Unit* other = nullptr;
-    float onHealerReach = 0.0f;
-    float otherReach = 0.0f;
-    for (ObjectGuid const& guid : botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get())
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || unit->GetEntry() != NPC_JUNK_BOT || !tauntable(unit))
-            continue;
-
-        Unit* victim = unit->GetVictim();
-        Player* victimPlayer = victim ? victim->ToPlayer() : nullptr;
-        float const reach = unit->GetExactDist2d(victim ? victim : bot);
-        if (victimPlayer && PlayerbotAI::IsHeal(victimPlayer))
-        {
-            if (!onHealer || reach < onHealerReach)
-            {
-                onHealer = unit;
-                onHealerReach = reach;
-            }
-        }
-        else if (!other || reach < otherReach)
-        {
-            other = unit;
-            otherReach = reach;
-        }
-    }
-
-    if (onHealer)
+    std::vector<Unit*> const junkBots = TargetsOf(bot, NPC_JUNK_BOT);
+    if (Unit* onHealer = Lowest(
+            junkBots,
+            [&](Unit* junkBot)
+            { return tauntable(junkBot) && HeldBy(junkBot) && PlayerbotAI::IsHeal(HeldBy(junkBot)); },
+            reach))
         return onHealer;
 
-    Unit* aerialCommandUnit = GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT);
-    if (tauntable(aerialCommandUnit) && aerialCommandUnit->GetVictim() && !IsMimironAcuGrounded(botAI))
-        return aerialCommandUnit;
-
-    return other;
+    MimironView const& view = ViewOf(bot);
+    return tauntable(view.acu) && view.acu->GetVictim() && !view.AcuGrounded()
+               ? view.acu
+               : Lowest(junkBots, tauntable, reach);
 }
 
-bool IsMimironJunkBotHoldDue(PlayerbotAI* botAI, Player* bot)
+Unit* Phase4Pick(Player* bot)
 {
-    Unit* const target = GetMimironJunkBotHoldTarget(botAI, bot);
-    return target && botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() != target;
-}
-
-Unit* GetMimironPhase4TankFocus(PlayerbotAI* botAI, Player* bot)
-{
-    if (!botAI || !bot || !IsMimironPhase4(bot))
+    MimironView const& view = ViewOf(bot);
+    if (!view.phase4 || (!view.mainTank && !IsPhase4AcuTank(bot)))
         return nullptr;
 
-    if (Unit* leviathanMkII = GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII))
-        return leviathanMkII;
-
-    return GetMimironPhase4Focus(botAI, bot, true);
+    Unit* const own = view.mainTank ? view.mkII : view.acu;
+    return own ? own : Phase4Focus(bot, true);
 }
 
-bool IsMimironPhase4AcuTank(Player* bot)
+bool OffPhase4Pick(Player* bot)
 {
-    return bot && PlayerbotAI::IsAssistTankOfIndex(bot, 0, true) && IsMimironPhase4(bot);
+    Unit* const pick = Phase4Pick(bot);
+    return pick && CurrentTargetOf(bot) != pick;
 }
 
-Unit* GetMimironPhase4AcuTankFocus(PlayerbotAI* botAI, Player* bot)
+bool OffPhase4Spacing(Player* bot)
 {
-    if (!botAI || !IsMimironPhase4AcuTank(bot))
-        return nullptr;
-
-    if (Unit* aerialCommandUnit = GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT))
-        return aerialCommandUnit;
-
-    return GetMimironPhase4Focus(botAI, bot, true);
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    return !ViewOf(bot).mainTank && AI_VALUE(float, "disperse distance") != ULDUAR_MIMIRON_PHASE4_DISPERSE_DISTANCE;
 }
 
-Spell* GetMimironPlasmaBlastCast(Unit* cannon)
+Unit* PlasmaVictim(Player* bot)
 {
-    if (!cannon)
-        return nullptr;
+    Creature* cannon = NearestUnit(bot, NPC_LEVIATHAN_MKII_CANNON, ULDUAR_MIMIRON_ROOM_SEARCH_RANGE);
+    Spell* spell = cannon ? cannon->FindCurrentSpellBySpellId(SPELL_MIMIRON_PLASMA_BLAST) : nullptr;
+    if (cannon && !spell)
+        spell = cannon->FindCurrentSpellBySpellId(SPELL_MIMIRON_PLASMA_BLAST_25);
 
-    if (Spell* spell = cannon->FindCurrentSpellBySpellId(SPELL_MIMIRON_PLASMA_BLAST))
-        return spell;
-
-    return cannon->FindCurrentSpellBySpellId(SPELL_MIMIRON_PLASMA_BLAST_25);
+    Unit* victim =
+        spell ? ObjectAccessor::GetUnit(*cannon, spell->m_targets.GetUnitTargetGUID()) : nullptr;
+    return victim && victim->IsAlive() ? victim : nullptr;
 }
 
-bool IsMimironTankAnchorSlot(PlayerbotAI* botAI, Player* bot)
+bool HasTankDefensive(Unit* victim)
 {
-    return botAI && bot && PlayerbotAI::IsMainTank(bot) &&
-           GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII) != nullptr;
+    PlayerbotAI* tankAI = victim->ToPlayer() ? AiOf(victim->ToPlayer()) : nullptr;
+    return tankAI && NextTankDefensive(tankAI, victim->ToPlayer()) != 0;
+}
 }
 
-bool IsMimironTankDragReady(PlayerbotAI* botAI, Player* bot)
+bool MimironBombBotTaunt::Execute(Event /*event*/)
 {
-    if (!botAI || !bot)
+    Unit* const bombBot = BombBotToTaunt(bot);
+    if (!bombBot || !CastClassTaunt(botAI, bombBot))
         return false;
 
+    AttackDirect(bombBot);
+    return true;
+}
+
+bool TankAnchored(Player* bot) { return ViewOf(bot).mainTank && ViewOf(bot).mkII; }
+
+bool TankDragReady(Player* bot)
+{
     MimironState const* state = MimironStateOf(bot);
     return state && state->fight.tankDragReady;
 }
 
-void UpdateMimironTankDrag(MimironFightState& state, PlayerbotAI* botAI, Player* bot)
+void UpdateTankDrag(MimironFightState& state, Player* bot)
 {
     if (state.tankDragReady)
-        return;
-
-    Unit* leviathanMkII = GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII);
-    if (!leviathanMkII)
         return;
 
     if (!state.tankHoldStartedMs)
@@ -218,150 +141,192 @@ void UpdateMimironTankDrag(MimironFightState& state, PlayerbotAI* botAI, Player*
         return;
     }
 
-    if (leviathanMkII->GetVictim() != bot)
-        return;
-
-    ThreatManager& mgr = leviathanMkII->GetThreatMgr();
-    float const tankThreat = mgr.GetThreat(bot);
-    if (tankThreat <= 0.0f)
-        return;
-
-    Group* group = bot->GetGroup();
-    if (!group)
+    Unit* const mkII = ViewOf(bot).mkII;
+    float const threat = mkII->GetVictim() == bot ? mkII->GetThreatMgr().GetThreat(bot) : 0.0f;
+    if (threat <= 0.0f || !bot->GetGroup())
         return;
 
     float highest = 0.0f;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || member == bot || !member->IsAlive() || PlayerbotAI::IsTank(member))
-            continue;
+    for (Player* member : Raiders(bot))
+        if (member != bot && member->IsAlive() && !PlayerbotAI::IsTank(member))
+            highest = std::max(highest, mkII->GetThreatMgr().GetThreat(member));
 
-        highest = std::max(highest, mgr.GetThreat(member));
-    }
-
-    if (tankThreat >= highest * ULDUAR_MIMIRON_TANK_THREAT_LEAD)
-        state.tankDragReady = true;
+    state.tankDragReady = threat >= highest * ULDUAR_MIMIRON_TANK_THREAT_LEAD;
 }
 
-Unit* GetMimironPlasmaVictim(Player* bot)
+bool VetoTankMove(Player* bot, Action* action, RaidSplashCache& /*splash*/)
 {
-    Creature* cannon = bot->FindNearestCreature(NPC_LEVIATHAN_MKII_CANNON, ULDUAR_MIMIRON_ROOM_SEARCH_RANGE);
-    if (!cannon)
+    if (!action || !PlayerbotAI::IsMainTank(bot))
+        return false;
+
+    bool const reachMelee = action->getName() == "reach melee";
+    if (!reachMelee && !dynamic_cast<TankFaceAction*>(action))
+        return false;
+
+    MimironView const& view = ViewOf(bot);
+    return (reachMelee && view.AcuAirborne()) || (view.firefighter && view.Phase1() &&
+                                                  view.mkII->GetVictim() == bot && TankDragReady(bot));
+}
+
+bool IsBombTank(Player* bot)
+{
+    MimironView& view = ViewOf(bot);
+    return Once(view.bombTank, [&]
+                { return view.Phase3() && !view.phase4 && PlayerbotAI::IsAssistTankOfIndex(bot, 0, true); });
+}
+
+bool BombBotTauntDue(Player* bot) { return ClassTauntReady(AiOf(bot)) && BombBotToTaunt(bot); }
+
+bool BombTankHoldDue(Player* bot)
+{
+    Unit* const target = CurrentTargetOf(bot);
+    return target && target->GetEntry() != NPC_BOMB_BOT && IsBombTank(bot);
+}
+
+bool DropTarget(Player* bot)
+{
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    SET_AI_VALUE(Unit*, "current target", nullptr);
+    bot->AttackStop();
+    return true;
+}
+
+bool BombTankFormDue(Player* bot)
+{
+    return bot->getClass() == CLASS_DRUID && bot->GetShapeshiftForm() != FORM_BEAR &&
+           bot->GetShapeshiftForm() != FORM_DIREBEAR && IsBombTank(bot) &&
+           std::ranges::any_of(BEAR_FORMS, [bot](char const* form) { return AiOf(bot)->CanCastSpell(form, bot); });
+}
+
+bool TakeBearForm(Player* bot)
+{
+    return std::ranges::any_of(BEAR_FORMS,
+                               [bot](char const* form)
+                               { return AiOf(bot)->CanCastSpell(form, bot) && AiOf(bot)->CastSpell(form, bot); });
+}
+
+bool IsJunkBotHolder(Player* bot)
+{
+    MimironView const& view = ViewOf(bot);
+    return view.mainTank && view.Phase3() && !view.phase4 && !bot->GetMap()->Is25ManRaid();
+}
+
+bool JunkBotTauntDue(Player* bot) { return ClassTauntReady(AiOf(bot)) && JunkBotToTaunt(bot); }
+
+bool TauntJunkBot(Player* bot) { return CastClassTaunt(AiOf(bot), JunkBotToTaunt(bot)); }
+
+Unit* JunkBotToHold(Player* bot)
+{
+    if (!IsJunkBotHolder(bot))
         return nullptr;
 
-    Spell* spell = GetMimironPlasmaBlastCast(cannon);
-    if (!spell)
+    Unit* const current = CurrentTargetOf(bot);
+    Unit* const junkBot = Lowest(
+        TargetsOf(bot, NPC_JUNK_BOT), [bot](Unit* unit) { return unit->GetVictim() == bot; },
+        [&](Unit* unit) { return unit == current ? -1.0f : bot->GetExactDist2d(unit); });
+    return junkBot ? junkBot : ViewOf(bot).acu;
+}
+
+bool JunkBotHoldDue(Player* bot)
+{
+    Unit* const pick = JunkBotToHold(bot);
+    return pick && CurrentTargetOf(bot) != pick;
+}
+
+bool IsPhase4AcuTank(Player* bot)
+{
+    return ViewOf(bot).phase4 && PlayerbotAI::IsAssistTankOfIndex(bot, 0, true);
+}
+
+bool Phase4FocusDue(Player* bot) { return ViewOf(bot).phase4 && (OffPhase4Pick(bot) || OffPhase4Spacing(bot)); }
+
+bool HoldPhase4Focus(RaidTankAction& tank, Player* bot)
+{
+    if (!ViewOf(bot).phase4)
+        return false;
+
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    if (OffPhase4Spacing(bot))
+        SET_AI_VALUE(float, "disperse distance", ULDUAR_MIMIRON_PHASE4_DISPERSE_DISTANCE);
+
+    return OffPhase4Pick(bot) && tank.Attack(Phase4Pick(bot));
+}
+
+Unit* LooseAcuFocus(Player* bot)
+{
+    MimironView const& view = ViewOf(bot);
+    if (!view.Phase3() || view.phase4 || !PlayerbotAI::IsTank(bot) || IsBombTank(bot) || IsJunkBotHolder(bot))
         return nullptr;
 
-    Unit* victim = spell->m_targets.GetUnitTarget();
-    return victim && victim->IsAlive() ? victim : nullptr;
+    std::vector<Unit*> focus = TargetsOf(bot, NPC_ASSAULT_BOT);
+    if (focus.empty())
+        focus.push_back(view.acu);
+
+    return NearestTo(bot, focus,
+                     [bot](Unit* unit)
+                     {
+                         Player* const victim = HeldBy(unit);
+                         return victim && !PlayerbotAI::IsTank(victim) && AttackersValue::IsValidTarget(unit, bot);
+                     });
 }
 
-bool HasMimironTankDefensive(Unit* victim)
+bool HasLooseAcuFocus(Player* bot) { return LooseAcuFocus(bot) != nullptr; }
+
+bool PlasmaDue(Player* bot)
 {
-    Player* tank = victim ? victim->ToPlayer() : nullptr;
-    if (!tank)
+    bool const healer = PlayerbotAI::IsHeal(bot);
+    if ((!healer && !PlayerbotAI::IsTank(bot)) || !ViewOf(bot).MkIIAlone())
         return false;
 
-    PlayerbotAI* tankAI = GET_PLAYERBOT_AI(tank);
-    return tankAI && NextTankDefensive(tankAI, tank) != 0;
+    Unit* const victim = PlasmaVictim(bot);
+    return victim && (victim == bot || healer);
 }
 
-bool IsMimironAcuMarkDue(PlayerbotAI* botAI, Player* bot)
+bool CoverPlasma(Player* bot)
 {
-    UldTargetReadScope const share(botAI);
-    Unit* aerialCommandUnit = GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT);
-    if (!aerialCommandUnit || GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII) ||
-        GetUldUnitByEntry(botAI, NPC_VX001))
+    if (!PlasmaDue(bot))
         return false;
 
-    if (PlayerbotAI::IsMainTank(bot) || PlayerbotAI::IsAssistTankOfIndex(bot, 0))
+    PlayerbotAI* botAI = AiOf(bot);
+    Unit* const victim = PlasmaVictim(bot);
+    if (victim == bot)
     {
-        Group* group = bot->GetGroup();
-        if (!group)
-            return false;
-
-        Unit* assaultBot = GetUldUnitByEntry(botAI, NPC_ASSAULT_BOT);
-        Unit* focus = assaultBot ? assaultBot : aerialCommandUnit;
-
-        return group->GetTargetIcon(RtiTargetValue::skullIndex) != focus->GetGUID();
+        uint32 const defensive = NextTankDefensive(botAI, bot);
+        return defensive && ClaimMimironPlasmaWindow(bot) && botAI->CastSpell(defensive, bot);
     }
 
-    return false;
+    if (HasTankDefensive(victim))
+        return false;
+
+    auto const external = std::ranges::find_if(
+        HEALER_EXTERNALS, [&](char const* spell) { return botAI->CanCastSpell(spell, victim); });
+    if (external == std::end(HEALER_EXTERNALS) || !ClaimMimironPlasmaWindow(bot))
+        return false;
+
+    return botAI->CastSpell(*external, victim);
 }
 
-bool IsMimironPhase4FocusDue(PlayerbotAI* botAI, Player* bot)
+bool VetoTankDefensive(Player* bot, Action* action, RaidSplashCache& /*splash*/)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    if (!IsMimironPhase4(bot))
-        return false;
-
-    if (PlayerbotAI::IsMainTank(bot))
-    {
-        Unit* const focus = GetMimironPhase4TankFocus(botAI, bot);
-        return focus && AI_VALUE(Unit*, "current target") != focus;
-    }
-
-    Unit* const acuFocus = GetMimironPhase4AcuTankFocus(botAI, bot);
-    if (acuFocus && AI_VALUE(Unit*, "current target") != acuFocus)
-        return true;
-
-    return AI_VALUE(float, "disperse distance") != ULDUAR_MIMIRON_PHASE4_DISPERSE_DISTANCE;
+    return action && PlayerbotAI::IsMainTank(bot) && IsHeldTankDefensive(action->getName()) &&
+           ViewOf(bot).Engaged() && ViewOf(bot).Phase1();
 }
 
-bool IsMimironBombTankHoldDue(PlayerbotAI* botAI, Player* bot)
+bool RedirectDue(Player* bot)
 {
-    AiObjectContext* context = botAI->GetAiObjectContext();
-    Unit* target = AI_VALUE(Unit*, "current target");
-    return target && target->GetEntry() != NPC_BOMB_BOT && IsMimironBombTank(botAI, bot);
-}
-
-bool IsMimironBombTankFormDue(PlayerbotAI* botAI, Player* bot)
-{
-    if (bot->getClass() != CLASS_DRUID || bot->GetShapeshiftForm() == FORM_BEAR ||
-        bot->GetShapeshiftForm() == FORM_DIREBEAR || !IsMimironBombTank(botAI, bot))
-        return false;
-
-    return botAI->CanCastSpell("dire bear form", bot) || botAI->CanCastSpell("bear form", bot);
-}
-
-bool IsMimironPlasmaDefensiveDue(PlayerbotAI* botAI, Player* bot)
-{
-    if (!PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot))
-        return false;
-
-    UldTargetReadScope const share(botAI);
-    Unit* leviathanMkII = GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII);
-    if (!leviathanMkII || GetUldUnitByEntry(botAI, NPC_VX001) ||
-        GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT))
-        return false;
-
-    Creature* cannon = bot->FindNearestCreature(NPC_LEVIATHAN_MKII_CANNON, ULDUAR_MIMIRON_ROOM_SEARCH_RANGE);
-    if (!cannon)
-        return false;
-
-    Spell* spell = GetMimironPlasmaBlastCast(cannon);
-    if (!spell)
-        return false;
-
-    Unit* victim = spell->m_targets.GetUnitTarget();
-    return victim && victim->IsAlive() && (victim == bot || PlayerbotAI::IsHeal(bot));
-}
-
-bool IsMimironRedirectDue(PlayerbotAI* botAI, Player* bot)
-{
-    AiObjectContext* context = botAI->GetAiObjectContext();
     if (bot->getClass() != CLASS_HUNTER && bot->getClass() != CLASS_ROGUE)
         return false;
 
-    UldTargetReadScope const share(botAI);
-    if (!GetUldUnitByEntry(botAI, NPC_LEVIATHAN_MKII) ||
-        GetUldUnitByEntry(botAI, NPC_VX001) ||
-        GetUldUnitByEntry(botAI, NPC_AERIAL_COMMAND_UNIT))
-        return false;
-
-    Unit* mainTank = AI_VALUE(Unit*, "main tank");
-    return mainTank && mainTank != bot && mainTank->IsAlive();
+    Player* const tank = RedirectTank(bot);
+    return tank && tank != bot && tank->IsAlive();
 }
+
+Player* RedirectTank(Player* bot)
+{
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    Unit* const mainTank = ViewOf(bot).MkIIAlone() ? AI_VALUE(Unit*, "main tank") : nullptr;
+    return mainTank ? mainTank->ToPlayer() : nullptr;
+}
+
+Unit* RedirectDump(Player* bot) { return ViewOf(bot).mkII; }
 }

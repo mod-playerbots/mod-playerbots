@@ -7,23 +7,19 @@
 #ifndef PLAYERBOTS_ULDIRONASSEMBLYHAZARDS_H
 #define PLAYERBOTS_ULDIRONASSEMBLYHAZARDS_H
 
-#include <vector>
-
-#include "EncounterHelpers.h"
 #include "IronAssemblyCommon.h"
 
 namespace UldIronAssembly
 {
-bool IronAssemblyMemberMustMove(PlayerbotAI* botAI, Player* member);
+bool MustMove(Player* bot, Player* member);
 
-bool TryGetIronAssemblyEscapeSpot(PlayerbotAI* botAI, Player* bot,
-                                  std::vector<EncounterHelpers::HazardCircle> const& hazards, Position& spot);
-void AddIronAssemblyHazards(std::vector<Position> const& centres, float clearance,
-                            std::vector<EncounterHelpers::HazardCircle>& hazards);
+bool InTendrils(Player* bot);
+bool InOverload(Player* bot);
+bool NearRuneOfDeath(Player* bot);
 
-bool IsIronAssemblyTendrilsEscapeDue(PlayerbotAI* botAI, Player* bot);
-bool IsIronAssemblyOverloadEscapeDue(PlayerbotAI* botAI, Player* bot);
-bool IsIronAssemblyRuneOfDeathEscapeDue(PlayerbotAI* botAI, Player* bot);
+bool EscapeTendrils(RaidWalkAction& walker, Player* bot);
+bool EscapeOverload(RaidWalkAction& walker, Player* bot);
+bool EscapeRunes(RaidWalkAction& walker, Player* bot);
 }
 
 #endif

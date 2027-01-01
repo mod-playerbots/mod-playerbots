@@ -9,25 +9,18 @@
 
 #include "AlgalonState.h"
 
-class Creature;
-class Group;
-class Player;
-class PlayerbotAI;
-
 namespace UldAlgalon
 {
 void ReleaseMelee(Creature* boss, AlgalonEncounterState& state, uint32 now);
 void EnsureAlgalonSlotAssignments(Player* bot, AlgalonEncounterState& state);
-bool IsAlgalonRaidPositionDue(PlayerbotAI* botAI, Player* bot);
-bool IsAlgalonRebirthFormDue(PlayerbotAI* botAI, Player* bot);
-
 bool AlgalonHeadsForFarHole(Player* bot);
-bool AlgalonTakesRingSlot(Player* bot);
 bool AlgalonMeleeStaged(Player* bot);
-bool TryGetAlgalonSlotPosition(uint8 slotIndex, Position& position);
-bool TryGetAlgalonSlot(Player* bot, Position& position, bool* waypoint = nullptr);
-bool GetAlgalonSlotAnchor(Player* bot, Position& slot);
-bool GetAlgalonDodgeAnchor(Player* bot, Position& anchor);
+bool AlgalonFormationHolds(Player* bot);
+bool AlgalonWalkEndsInReach(Player* bot);
+std::optional<Position> GetAlgalonSlotAnchor(Player* bot);
+std::optional<Position> GetAlgalonDodgeAnchor(Player* bot);
+bool IsAlgalonRaidPositionDue(Player* bot);
+bool HoldSlot(RaidWalkAction& self, Player* bot, bool& reached);
 }
 
 #endif

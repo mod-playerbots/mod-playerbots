@@ -7,23 +7,27 @@
 #ifndef PLAYERBOTS_ULDTHORIMARENA_H
 #define PLAYERBOTS_ULDTHORIMARENA_H
 
-#include "Position.h"
 #include "ThorimCommon.h"
-
-class Player;
-class PlayerbotAI;
 
 namespace UldThorim
 {
-bool ThorimArenaLeashBreached(PlayerbotAI* botAI, Player* bot);
-bool GetThorimArenaAnchor(PlayerbotAI* botAI, Player* bot, Position& out);
-bool ThorimArenaAnchorNeedsMove(PlayerbotAI* botAI, Player* bot, Position const& spot);
-bool ThorimArenaAnchorSettled(PlayerbotAI* botAI, Player* bot);
-bool ThorimChargedOrbEscape(PlayerbotAI* botAI, Player* bot, Position& out);
-bool ThorimFleeClimbsRim(PlayerbotAI* botAI, Player* bot);
-bool ThorimRimDrop(PlayerbotAI* botAI, Player* bot, Position& out);
+bool ThorimArenaLeashBreached(Player* bot);
+bool ThorimArenaAnchorSettled(Player* bot);
+Spot ThorimArenaWalk(Player* bot);
+Spot ThorimChargedOrbEscape(Player* bot);
+bool ThorimOrbReachHeld(Player* bot);
+bool ThorimOrbBehindHeld(Player* bot);
+Spot ThorimOrbEdgeWalk(Player* bot);
+bool ThorimFleeClimbsRim(Player* bot);
+Spot ThorimRimDrop(Player* bot);
+bool ThorimFellThroughFloor(Player* bot);
 
-bool IsThorimArenaWalkDue(PlayerbotAI* botAI, Player* bot);
+bool WalkToArenaAnchor(RaidWalkAction& self, Player* bot);
+bool ReturnToArena(RaidWalkAction& self, Player* bot);
+bool LeaveOrbField(RaidWalkAction& self, Player* bot);
+bool WalkToOrbEdge(RaidWalkAction& self, Player* bot);
+bool DropFromRim(RaidWalkAction& self, Player* bot);
+bool ReturnToLeader(Player* bot);
 }
 
 #endif

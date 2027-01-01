@@ -5,50 +5,19 @@
  */
 
 #include "HodirState.h"
-
-#include "Player.h"
-#include "SpellAuras.h"
-#include "HodirCommon.h"
 #include "HodirStateWrite.h"
+#include "Player.h"
 
 namespace UldHodir
 {
 RaidInstanceState<HodirState> hodirStates;
 
-HodirState const* HodirStateOf(Player* bot)
+HodirState const& StateOf(Player* bot)
 {
-    return bot->GetInstanceId() ? hodirStates.Find(bot->GetInstanceId()) : nullptr;
+    static HodirState const none{};
+    HodirState const* state = bot->GetInstanceId() ? hodirStates.Find(bot->GetInstanceId()) : nullptr;
+    return state ? *state : none;
 }
 
-HodirMine& Mine(Player* self) { return hodirStates.For(self->GetInstanceId()).mine[self->GetGUID()]; }
-
-HodirMine const* MineOf(Player* self)
-{
-    HodirState const* state = HodirStateOf(self);
-    if (!state)
-        return nullptr;
-
-    auto const mine = state->mine.find(self->GetGUID());
-    return mine != state->mine.end() ? &mine->second : nullptr;
-}
-
-void NoteHodirTankDefensive(PlayerbotAI* botAI, Player* bot)
-{
-    if (Aura const* blows = HodirFrozenBlowsAura(botAI, bot))
-        Mine(bot).tankDefensive.spentWindow = blows->GetApplyTime();
-}
-
-void NoteHodirShedHop(Player* bot, Position const& to)
-{
-    HodirMine& mine = Mine(bot);
-    if (mine.shedHop)
-        mine.shedHop->to = to;
-}
-
-void ReleaseHodirShedHop(Player* bot)
-{
-    HodirMine& mine = Mine(bot);
-    if (mine.shedHop)
-        mine.shedHop->home = Position();
-}
+HodirMine& Mine(Player* bot) { return hodirStates.For(bot->GetInstanceId()).mine[bot->GetGUID()]; }
 }

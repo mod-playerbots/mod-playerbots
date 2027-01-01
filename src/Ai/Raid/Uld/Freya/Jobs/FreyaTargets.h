@@ -11,35 +11,11 @@
 
 namespace UldFreya
 {
-bool FreyaTrioSyncSuppress(FreyaWaveState const& state, Unit* target);
+bool TrioSuppressed(FreyaWave const& wave, Unit* target);
+Unit* LocalLasher(Player* bot, Unit* current, float range);
 
-Unit* GetFreyaTrioAssignment(PlayerbotAI* botAI, FreyaWaveState const& state);
-
-Unit* GetFreyaLocalLasherTarget(PlayerbotAI* botAI, FreyaWaveState const& state, Unit* currentTarget, float range);
-
-Unit* GetFreyaRangedLasherFocus(FreyaWaveState const& state);
-
-Unit* GetFreyaLowLasherOnPlayer(Player* bot, FreyaWaveState const& state, float range, bool backLineOnly = false);
-
-Unit* GetFreyaLowLasherChasing(Player* bot, FreyaWaveState const& state);
-
-bool IsFreyaLasherTail(FreyaWaveState const& state);
-
-bool IsFreyaGiftFiller(PlayerbotAI* botAI, Unit* gift);
-
-uint32 GetFreyaRangedDpsRank(PlayerbotAI* botAI);
-
-bool FreyaShedsSnaplasherThreat(PlayerbotAI* botAI, Unit* snaplasher, uint32 seenForMs, bool shedding);
-
-Unit* GetFreyaLasherPackFocus(FreyaWaveState const& state);
-
-bool IsFreyaLasherPackFinishing(FreyaWaveState const& state, Position const& centre);
-
-Unit* GetFreyaFinishingPackNear(PlayerbotAI* botAI, FreyaWaveState const& state, float radius);
-
-Unit* GetFreyaRangedLasherAim(FreyaWaveState const& state);
-
-bool IsFreyaDpsPriorityDue(PlayerbotAI* botAI, Player* bot);
+bool PicksTargets(Player* bot);
+bool AttackPriority(RaidTankAction& act, Player* bot);
 }
 
 #endif

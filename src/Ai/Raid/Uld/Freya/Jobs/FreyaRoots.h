@@ -11,13 +11,10 @@
 
 namespace UldFreya
 {
-bool IsFreyaRooted(Unit* unit);
-
-uint32 GetFreyaHazardsUnder(PlayerbotAI* botAI, Unit* unit, Position* centre = nullptr);
-
-Player* GetFreyaRootedAllyToFree(PlayerbotAI* botAI);
-
-bool IsFreyaFreeRootedDue(PlayerbotAI* botAI, Player* bot);
+bool Rooted(Player* player);
+bool BreakRoots(RaidTankAction& act, Player* bot);
+Player* AllyToFree(Player* bot);
+bool FreeAlly(Player* bot);
 }
 
 #endif

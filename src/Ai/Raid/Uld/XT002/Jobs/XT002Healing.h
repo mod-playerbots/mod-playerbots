@@ -7,40 +7,30 @@
 #ifndef PLAYERBOTS_ULDXT002HEALING_H
 #define PLAYERBOTS_ULDXT002HEALING_H
 
-#include <string>
-#include <vector>
-
 #include "XT002Common.h"
 #include "XT002State.h"
 
 namespace UldXT002
 {
-void ElectXT002BuffTank(XT002BuffTankState& state, Player* bot, Unit* xt002);
-
-Player* GetXT002BuffTank(Player* bot, Unit* xt002);
-
-Player* GetXT002BuffTarget(PlayerbotAI* botAI, std::string const& spell);
-
-struct XT002BombHealLatch
+struct HolderBuff
 {
-    Player* carrier = nullptr;
-    bool sent = false;
+    uint8 classId;
+    char const* spell;
+    bool ownCopy = false;
+    bool discShield = false;
+
+    Player* operator()(Player* bot) const;
 };
 
-void UpdateXT002BombHeals(XT002BombHealState& state, Player* bot);
+void ElectBuffTank(XT002BuffTankState& state, Player* bot);
+Player* BuffTankOf(Player* bot);
 
-XT002BombHealLatch GetXT002BombHealLatch(Player* bot);
-
-Player* GetXT002BombHealTarget(Player* bot);
-
-std::vector<Player*> GetXT002BombCarriers(Player* bot);
-
-bool IsXT002HolderBuffDue(PlayerbotAI* botAI, Player* bot, uint8 classId, std::string const& spell,
-                          char const* strategy);
-
-bool IsXT002BombHealWalkDue(Player* bot);
-
-bool IsXT002BombCarrierHealDue(Player* bot);
+void UpdateBombHeals(XT002BombHealState& state, Player* bot);
+bool SentToCarrier(Player* bot);
+Player* CarrierToReach(Player* bot);
+bool WalkToCarrier(RaidWalkAction& walker, Player* bot);
+Player* CarrierToHeal(Player* bot);
+bool HealCarrier(Player* bot);
 }
 
 #endif

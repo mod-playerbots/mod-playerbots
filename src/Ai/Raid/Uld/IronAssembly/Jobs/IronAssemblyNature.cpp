@@ -5,155 +5,130 @@
  */
 
 #include "IronAssemblyNature.h"
-
 #include "Creature.h"
-#include "Group.h"
-#include "IronAssemblyCommon.h"
 #include "IronAssemblyState.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
-#include "Player.h"
-#include "PlayerbotAI.h"
 #include "Playerbots.h"
-#include "RaidEncounter.h"
 #include "TotemsShamanStrategy.h"
 #include "UldEncounterGate.h"
-
+#include <algorithm>
 #include <string>
 #include <tuple>
-#include <vector>
 
 namespace UldIronAssembly
 {
-uint8 IronAssemblyResistWantedSchools(PlayerbotAI* botAI, uint8 /*previous*/)
+namespace
 {
-    return BossStateGateLive(botAI, ULD_BOSS_ASSEMBLY) ? RAID_RESIST_NATURE : 0;
+struct Shaman
+{
+    Player* player = nullptr;
+    std::string air;
+
+    auto Rank() const
+    {
+        return std::tuple(air != "nature resistance", !PlayerbotAI::IsRanged(player), player->GetGUID());
+    }
+};
+
+uint32 NatureTotemSpell(Player* bot)
+{
+    auto const known =
+        std::ranges::find_if(NATURE_RESISTANCE_TOTEM, [bot](uint32 spellId) { return bot->HasSpell(spellId); });
+    return known != std::end(NATURE_RESISTANCE_TOTEM) ? *known : 0;
 }
 
-bool IsIronAssemblyNatureHunter(PlayerbotAI* botAI)
+std::string AirTotemOf(PlayerbotAI* botAI)
 {
-    return botAI && IsRaidResistHunterHolding(botAI, ULD_IRON_ASSEMBLY_RESIST_AURA);
-}
-
-uint32 IronAssemblyNatureTotemSpell(Player* bot)
-{
-    if (!bot)
-        return 0;
-
-    for (uint32 spellId : NATURE_RESISTANCE_TOTEM)
-        if (bot->HasSpell(spellId))
-            return spellId;
-
-    return 0;
-}
-
-static std::string IronAssemblyAirTotemStrategy(PlayerbotAI* memberAI)
-{
-    static char const* const strategies[] = {"nature resistance", "wrath of air", "windfury", "grounding"};
-    for (char const* strategy : strategies)
-        if (memberAI->HasStrategy(strategy, BOT_STATE_COMBAT))
+    for (char const* strategy : {"nature resistance", "wrath of air", "windfury", "grounding"})
+        if (botAI->HasStrategy(strategy, BOT_STATE_COMBAT))
             return strategy;
 
     return "";
 }
 
-static Player* ElectIronAssemblyNatureTotemShaman(Player* bot)
+ObjectGuid PickShaman(Player* bot)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    struct Shaman
-    {
-        Player* player;
-        std::string air;
-    };
-
     std::vector<Shaman> shamans;
-    uint32 const instanceId = bot->GetInstanceId();
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        PlayerbotAI* memberAI = member ? GET_PLAYERBOT_AI(member) : nullptr;
-        if (memberAI && member->getClass() == CLASS_SHAMAN && IronAssemblyMemberCounts(member, instanceId) &&
-            IronAssemblyNatureTotemSpell(member))
-            shamans.push_back({member, IronAssemblyAirTotemStrategy(memberAI)});
-    }
-
-    auto const rank = [](Shaman const& shaman)
-    {
-        return std::make_tuple(shaman.air == "nature resistance" ? 0 : 1,
-                               PlayerbotAI::IsRanged(shaman.player) ? 0 : 1, shaman.player->GetGUID());
-    };
+    for (Player* member : Raid(bot))
+        if (member->getClass() == CLASS_SHAMAN && AiOf(member) && NatureTotemSpell(member))
+            shamans.push_back({member, AirTotemOf(AiOf(member))});
 
     Shaman const* best = nullptr;
     for (Shaman const& shaman : shamans)
     {
-        bool spare = shaman.air.empty() || shaman.air == "nature resistance";
-        for (Shaman const& other : shamans)
-            if (&other != &shaman && other.air == shaman.air)
-                spare = true;
-
-        if (spare && (!best || rank(shaman) < rank(*best)))
+        bool const spare = shaman.air.empty() || shaman.air == "nature resistance" ||
+                           std::ranges::count(shamans, shaman.air, &Shaman::air) > 1;
+        if (spare && (!best || shaman.Rank() < best->Rank()))
             best = &shaman;
     }
 
-    return best ? best->player : nullptr;
+    return best ? best->player->GetGUID() : ObjectGuid::Empty;
 }
 
-static Player* HeldIronAssemblyNatureTotemShaman(IronAssemblyEncounterState const& state, Player* bot)
+Player* HeldShaman(IronAssemblyEncounterState const& state, Player* bot)
 {
-    ObjectGuid const held = state.natureTotemShaman;
-    Player* holder = held ? ObjectAccessor::FindPlayer(held) : nullptr;
-    return holder && holder->GetGroup() == bot->GetGroup() &&
-                   IronAssemblyMemberCounts(holder, bot->GetInstanceId())
-               ? holder
-               : nullptr;
+    Player* holder = ObjectAccessor::FindPlayer(state.natureTotemShaman);
+    return holder && holder->GetGroup() == bot->GetGroup() && holder->IsAlive() && holder->IsInMap(bot) ? holder
+                                                                                                       : nullptr;
 }
 
-void ElectIronAssemblyNatureTotem(IronAssemblyEncounterState& state, Player* bot)
+bool ButtonSet(Player* bot, uint32 totem)
 {
-    if (HeldIronAssemblyNatureTotemShaman(state, bot) || FreshThisTick(state.natureTotemElectMs))
+    ActionButton const* button = bot->GetActionButton(TOTEM_BAR_SLOT_AIR);
+    return button && button->GetType() == ACTION_BUTTON_SPELL && button->GetAction() == totem;
+}
+}
+
+uint8 ResistWantedSchools(PlayerbotAI* botAI, uint8 /*previous*/)
+{
+    return BossStateGateLive(botAI, ULD_BOSS_ASSEMBLY) ? RAID_RESIST_NATURE : 0;
+}
+
+bool NatureHunter(PlayerbotAI* botAI)
+{
+    return botAI && IsRaidResistHunterHolding(botAI, ULD_IRON_ASSEMBLY_RESIST_AURA);
+}
+
+void ElectNatureTotem(IronAssemblyEncounterState& state, Player* bot)
+{
+    if (HeldShaman(state, bot) || state.natureTotemElectTick == WorldTick())
         return;
 
-    Player* holder = ElectIronAssemblyNatureTotemShaman(bot);
-    state.natureTotemShaman = holder ? holder->GetGUID() : ObjectGuid::Empty;
+    state.natureTotemElectTick = WorldTick();
+    state.natureTotemShaman = PickShaman(bot);
 }
 
-Player* IronAssemblyNatureTotemShaman(PlayerbotAI* botAI)
+Player* NatureTotemShaman(Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    IronAssemblyEncounterState const* state = bot ? IronAssemblyStateOf(bot) : nullptr;
-    return state ? HeldIronAssemblyNatureTotemShaman(*state, bot) : nullptr;
+    IronAssemblyEncounterState const* state = IronAssemblyStateOf(bot);
+    return state ? HeldShaman(*state, bot) : nullptr;
 }
 
-bool IsIronAssemblyNatureTotemShaman(PlayerbotAI* botAI)
+bool HoldsNatureTotem(Player* bot)
 {
-    Player* bot = botAI ? botAI->GetBot() : nullptr;
-    return bot && bot->getClass() == CLASS_SHAMAN && IronAssemblyFormationActive(botAI) &&
-           IronAssemblyNatureTotemShaman(botAI) == bot;
+    return bot->getClass() == CLASS_SHAMAN && ViewOf(bot).active && NatureTotemShaman(bot) == bot;
 }
 
-IronAssemblyNatureTotemStep IronAssemblyNatureTotemNext(PlayerbotAI* botAI)
+bool NatureTotemDue(Player* bot)
 {
-    if (!IsIronAssemblyNatureTotemShaman(botAI))
-        return IronAssemblyNatureTotemStep::None;
-
-    Player* bot = botAI->GetBot();
-    uint32 const spellId = IronAssemblyNatureTotemSpell(bot);
-    if (!spellId)
-        return IronAssemblyNatureTotemStep::None;
-
-    ActionButton const* button = bot->GetActionButton(TOTEM_BAR_SLOT_AIR);
-    if (!button || button->GetType() != ACTION_BUTTON_SPELL || button->GetAction() != spellId)
-        return IronAssemblyNatureTotemStep::SetButton;
-
-    if (bot->isMoving())
-        return IronAssemblyNatureTotemStep::None;
+    uint32 const spellId = HoldsNatureTotem(bot) ? NatureTotemSpell(bot) : 0;
+    if (!spellId || !ButtonSet(bot, spellId))
+        return spellId;
 
     Creature* totem = bot->GetMap()->GetCreature(bot->m_SummonSlot[SUMMON_SLOT_TOTEM_AIR]);
-    bool const placed = totem && totem->GetUInt32Value(UNIT_CREATED_BY_SPELL) == spellId &&
-                        totem->GetDistance(bot) <= ULDUAR_IRON_ASSEMBLY_NATURE_TOTEM_REDROP;
-    return placed ? IronAssemblyNatureTotemStep::None : IronAssemblyNatureTotemStep::Drop;
+    return !bot->isMoving() && (!totem || totem->GetUInt32Value(UNIT_CREATED_BY_SPELL) != spellId ||
+                                totem->GetDistance(bot) > ULDUAR_IRON_ASSEMBLY_NATURE_TOTEM_REDROP);
+}
+
+bool RaiseNatureTotem(Player* bot)
+{
+    if (!NatureTotemDue(bot))
+        return false;
+
+    PlayerbotAI* botAI = AiOf(bot);
+    uint32 const spellId = NatureTotemSpell(bot);
+    return ButtonSet(bot, spellId) ? botAI->CastSpell(spellId, bot)
+                                   : botAI->DoSpecificAction("set nature resistance totem", Event(), true);
 }
 }

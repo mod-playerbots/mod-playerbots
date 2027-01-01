@@ -9,8 +9,6 @@
 
 #include "Define.h"
 
-#include <vector>
-
 class Player;
 class PlayerbotAI;
 class Unit;

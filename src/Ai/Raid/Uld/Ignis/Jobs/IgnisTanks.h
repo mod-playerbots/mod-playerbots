@@ -10,19 +10,11 @@
 #include "IgnisCommon.h"
 #include "IgnisState.h"
 
-class Player;
-
 namespace UldIgnis
 {
-void UpdateIgnisTankArc(IgnisTankArcState& state, Unit* boss);
-
-Position GetIgnisMainTankPosition(Player* bot);
-
-Position GetIgnisMainTankLeg(Player* bot, Unit* boss, Position const& spot);
-
-bool IsIgnisScorchWindow(Unit const* boss);
-
-bool IsIgnisMainTankMoveDue(PlayerbotAI* botAI, Player* bot);
+void StepArc(IgnisArc& arc, Unit* boss);
+bool MainTankOffSpot(Player* bot);
+bool DragToSpot(RaidWalkAction& act, Player* bot);
 }
 
 #endif

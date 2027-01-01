@@ -5,18 +5,13 @@
  */
 
 #include "AlgalonState.h"
-
-#include <cstring>
-#include <string>
-
 #include "AlgalonDefensives.h"
 #include "AlgalonExplosions.h"
 #include "AlgalonStateWrite.h"
 #include "Player.h"
-#include "SpellInfo.h"
-#include "SpellMgr.h"
 #include "Timer.h"
 #include "UldData.h"
+#include <cstring>
 
 namespace UldAlgalon
 {
@@ -43,6 +38,12 @@ AlgalonEncounterState const* FindState(Player* bot)
 {
     AlgalonEncounterState const* state = WritableState(bot);
     return state && getMSTimeDiff(state->lastTickMs, getMSTime()) <= ULDUAR_ALGALON_STATE_STALE_MS ? state : nullptr;
+}
+
+AlgalonEncounterState const* EngagedState(Player* bot)
+{
+    AlgalonEncounterState const* state = FindState(bot);
+    return state && state->engaged ? state : nullptr;
 }
 
 void ClaimAlgalonTankCut(Player* bot, AlgalonTankCut const& cut)
@@ -116,6 +117,18 @@ void DropAlgalonKite(Player* bot)
         DropKite(*state, bot->GetGUID());
 }
 
+void KeepAlgalonDodge(Player* bot, AlgalonDodgeGoal const& goal)
+{
+    if (AlgalonEncounterState* state = WritableState(bot))
+        state->dodgeGoals[bot->GetGUID()] = goal;
+}
+
+void DropAlgalonDodge(Player* bot)
+{
+    if (AlgalonEncounterState* state = WritableState(bot))
+        state->dodgeGoals.erase(bot->GetGUID());
+}
+
 void RefuseAlgalonKiteHole(Player* bot, ObjectGuid const& hole)
 {
     AlgalonEncounterState* state = WritableState(bot);
@@ -124,5 +137,17 @@ void RefuseAlgalonKiteHole(Player* bot, ObjectGuid const& hole)
 
     state->kiteRefusedHoles.insert(hole);
     DropKite(*state, bot->GetGUID());
+}
+
+void AlgalonNoteHealAhead(Player* healer, PredictiveHealing::HealAhead const& plan)
+{
+    if (AlgalonEncounterState* state = WritableState(healer))
+        PredictiveHealing::NoteAheadCast(state->prediction, healer, plan);
+}
+
+void AlgalonNoteSpikeHeal(Player* healer)
+{
+    if (AlgalonEncounterState* state = WritableState(healer))
+        PredictiveHealing::NoteSpikeCast(state->prediction, healer);
 }
 }
