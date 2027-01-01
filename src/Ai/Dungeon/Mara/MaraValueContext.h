@@ -100,20 +100,11 @@ class VanillaDungeonMaraudonValueContext : public NamedObjectContext<UntypedValu
 public:
     VanillaDungeonMaraudonValueContext()
     {
-        creators["maraudon noxious clouds"] = &VanillaDungeonMaraudonValueContext::noxious_clouds;
-        creators["maraudon ranged dps near"] = &VanillaDungeonMaraudonValueContext::ranged_dps_near;
-        creators["maraudon idle enemies"] = &VanillaDungeonMaraudonValueContext::idle_enemies;
-        creators["maraudon pet hold since"] = &VanillaDungeonMaraudonValueContext::pet_hold_since;
+        Register<MaraudonNoxiousCloudsValue>("maraudon noxious clouds");
+        Register<MaraudonRangedDpsNearValue>("maraudon ranged dps near");
+        Register<MaraudonIdleEnemiesValue>("maraudon idle enemies");
+        Register<MaraudonPetHoldSinceValue>("maraudon pet hold since");
     }
-
-private:
-    static UntypedValue* noxious_clouds(PlayerbotAI* botAI) { return new MaraudonNoxiousCloudsValue(botAI); }
-
-    static UntypedValue* ranged_dps_near(PlayerbotAI* botAI) { return new MaraudonRangedDpsNearValue(botAI); }
-
-    static UntypedValue* idle_enemies(PlayerbotAI* botAI) { return new MaraudonIdleEnemiesValue(botAI); }
-
-    static UntypedValue* pet_hold_since(PlayerbotAI* botAI) { return new MaraudonPetHoldSinceValue(botAI); }
 };
 
 #endif

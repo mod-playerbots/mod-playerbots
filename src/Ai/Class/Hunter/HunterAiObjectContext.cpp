@@ -21,25 +21,15 @@ class HunterStrategyFactoryInternal : public NamedObjectContext<Strategy>
 public:
     HunterStrategyFactoryInternal()
     {
-        creators["nc"] = &HunterStrategyFactoryInternal::nc;
-        creators["pet"] = &HunterStrategyFactoryInternal::pet;
-        creators["cc"] = &HunterStrategyFactoryInternal::cc;
-        creators["trap weave"] = &HunterStrategyFactoryInternal::trap_weave;
-        creators["bm"] = &HunterStrategyFactoryInternal::beast_mastery;
-        creators["mm"] = &HunterStrategyFactoryInternal::marksmanship;
-        creators["surv"] = &HunterStrategyFactoryInternal::survival;
-        creators["aoe"] = &HunterStrategyFactoryInternal::aoe;
+        Register<GenericHunterNonCombatStrategy>("nc");
+        Register<HunterPetStrategy>("pet");
+        Register<HunterCcStrategy>("cc");
+        Register<HunterTrapWeaveStrategy>("trap weave");
+        Register<BeastMasteryHunterStrategy>("bm");
+        Register<MarksmanshipHunterStrategy>("mm");
+        Register<SurvivalHunterStrategy>("surv");
+        Register<AoEHunterStrategy>("aoe");
     }
-
-private:
-    static Strategy* nc(PlayerbotAI* botAI) { return new GenericHunterNonCombatStrategy(botAI); }
-    static Strategy* pet(PlayerbotAI* botAI) { return new HunterPetStrategy(botAI); }
-    static Strategy* cc(PlayerbotAI* botAI) { return new HunterCcStrategy(botAI); }
-    static Strategy* trap_weave(PlayerbotAI* botAI) { return new HunterTrapWeaveStrategy(botAI); }
-    static Strategy* beast_mastery(PlayerbotAI* botAI) { return new BeastMasteryHunterStrategy(botAI); }
-    static Strategy* marksmanship(PlayerbotAI* botAI) { return new MarksmanshipHunterStrategy(botAI); }
-    static Strategy* survival(PlayerbotAI* botAI) { return new SurvivalHunterStrategy(botAI); }
-    static Strategy* aoe(PlayerbotAI* botAI) { return new AoEHunterStrategy(botAI); }
 };
 
 class HunterBuffStrategyFactoryInternal : public NamedObjectContext<Strategy>
@@ -47,15 +37,10 @@ class HunterBuffStrategyFactoryInternal : public NamedObjectContext<Strategy>
 public:
     HunterBuffStrategyFactoryInternal() : NamedObjectContext<Strategy>(false, true)
     {
-        creators["bspeed"] = &HunterBuffStrategyFactoryInternal::bspeed;
-        creators["bdps"] = &HunterBuffStrategyFactoryInternal::bdps;
-        creators["rnature"] = &HunterBuffStrategyFactoryInternal::rnature;
+        Register<HunterBuffSpeedStrategy>("bspeed");
+        Register<HunterBuffDpsStrategy>("bdps");
+        Register<HunterNatureResistanceStrategy>("rnature");
     }
-
-private:
-    static Strategy* bspeed(PlayerbotAI* botAI) { return new HunterBuffSpeedStrategy(botAI); }
-    static Strategy* bdps(PlayerbotAI* botAI) { return new HunterBuffDpsStrategy(botAI); }
-    static Strategy* rnature(PlayerbotAI* botAI) { return new HunterNatureResistanceStrategy(botAI); }
 };
 
 class HunterTriggerFactoryInternal : public NamedObjectContext<Trigger>
@@ -63,69 +48,36 @@ class HunterTriggerFactoryInternal : public NamedObjectContext<Trigger>
 public:
     HunterTriggerFactoryInternal()
     {
-        creators["black arrow"] = &HunterTriggerFactoryInternal::black_arrow;
-        creators["no stings"] = &HunterTriggerFactoryInternal::NoStings;
-        creators["hunters pet dead"] = &HunterTriggerFactoryInternal::hunters_pet_dead;
-        creators["hunters pet low health"] = &HunterTriggerFactoryInternal::hunters_pet_low_health;
-        creators["hunters pet medium health"] = &HunterTriggerFactoryInternal::hunters_pet_medium_health;
-        creators["hunter's mark"] = &HunterTriggerFactoryInternal::hunters_mark;
-        creators["freezing trap"] = &HunterTriggerFactoryInternal::freezing_trap;
-        creators["rapid fire"] = &HunterTriggerFactoryInternal::rapid_fire;
-        creators["aspect of the pack"] = &HunterTriggerFactoryInternal::aspect_of_the_pack;
-        creators["aspect of the dragonhawk"] = &HunterTriggerFactoryInternal::aspect_of_the_dragonhawk;
-        creators["aspect of the wild"] = &HunterTriggerFactoryInternal::aspect_of_the_wild;
-        creators["aspect of the viper"] = &HunterTriggerFactoryInternal::aspect_of_the_viper;
-        creators["trueshot aura"] = &HunterTriggerFactoryInternal::trueshot_aura;
-        creators["no track"] = &HunterTriggerFactoryInternal::no_track;
-        creators["serpent sting on attacker"] = &HunterTriggerFactoryInternal::serpent_sting_on_attacker;
-        creators["pet not happy"] = &HunterTriggerFactoryInternal::pet_not_happy;
-        creators["concussive shot on snare target"] = &HunterTriggerFactoryInternal::concussive_shot_on_snare_target;
-        creators["scare beast"] = &HunterTriggerFactoryInternal::scare_beast;
-        creators["low ammo"] = &HunterTriggerFactoryInternal::low_ammo;
-        creators["misdirection on main tank"] = &HunterTriggerFactoryInternal::misdirection_on_main_tank;
-        creators["tranquilizing shot enrage"] = &HunterTriggerFactoryInternal::remove_enrage;
-        creators["tranquilizing shot magic"] = &HunterTriggerFactoryInternal::remove_magic;
-        creators["immolation trap no cd"] = &HunterTriggerFactoryInternal::immolation_trap_no_cd;
-        creators["kill command"] = &HunterTriggerFactoryInternal::kill_command;
-        creators["explosive shot"] = &HunterTriggerFactoryInternal::explosive_shot;
-        creators["lock and load"] = &HunterTriggerFactoryInternal::lock_and_load;
-        creators["silencing shot"] = &HunterTriggerFactoryInternal::silencing_shot;
-        creators["intimidation"] = &HunterTriggerFactoryInternal::intimidation;
-        creators["volley channel check"] = &HunterTriggerFactoryInternal::volley_channel_check;
+        Register<BlackArrowTrigger>("black arrow");
+        Register<HunterNoStingsActiveTrigger>("no stings");
+        Register<HuntersPetDeadTrigger>("hunters pet dead");
+        Register<HuntersPetLowHealthTrigger>("hunters pet low health");
+        Register<HuntersPetMediumHealthTrigger>("hunters pet medium health");
+        Register<HuntersMarkTrigger>("hunter's mark");
+        Register<FreezingTrapTrigger>("freezing trap");
+        Register<RapidFireTrigger>("rapid fire");
+        Register<HunterAspectOfThePackTrigger>("aspect of the pack");
+        Register<HunterAspectOfTheDragonhawkTrigger>("aspect of the dragonhawk");
+        Register<HunterAspectOfTheWildTrigger>("aspect of the wild");
+        Register<HunterAspectOfTheViperTrigger>("aspect of the viper");
+        Register<TrueshotAuraTrigger>("trueshot aura");
+        Register<NoTrackTrigger>("no track");
+        Register<SerpentStingOnAttackerTrigger>("serpent sting on attacker");
+        Register<HunterPetNotHappy>("pet not happy");
+        Register<ConcussiveShotOnSnareTargetTrigger>("concussive shot on snare target");
+        Register<ScareBeastTrigger>("scare beast");
+        Register<HunterLowAmmoTrigger>("low ammo");
+        Register<MisdirectionOnMainTankTrigger>("misdirection on main tank");
+        Register<TargetRemoveEnrageTrigger>("tranquilizing shot enrage");
+        Register<TargetRemoveMagicTrigger>("tranquilizing shot magic");
+        Register<ImmolationTrapNoCdTrigger>("immolation trap no cd");
+        Register<KillCommandTrigger>("kill command");
+        Register<ExplosiveShotTrigger>("explosive shot");
+        Register<LockAndLoadTrigger>("lock and load");
+        Register<SilencingShotTrigger>("silencing shot");
+        Register<IntimidationTrigger>("intimidation");
+        Register<VolleyChannelCheckTrigger>("volley channel check");
     }
-
-private:
-    static Trigger* auto_shot(PlayerbotAI* botAI) { return new AutoShotTrigger(botAI); }
-    static Trigger* scare_beast(PlayerbotAI* botAI) { return new ScareBeastTrigger(botAI); }
-    static Trigger* concussive_shot_on_snare_target(PlayerbotAI* botAI) {
-        return new ConcussiveShotOnSnareTargetTrigger(botAI); }
-    static Trigger* pet_not_happy(PlayerbotAI* botAI) { return new HunterPetNotHappy(botAI); }
-    static Trigger* serpent_sting_on_attacker(PlayerbotAI* botAI) { return new SerpentStingOnAttackerTrigger(botAI); }
-    static Trigger* trueshot_aura(PlayerbotAI* botAI) { return new TrueshotAuraTrigger(botAI); }
-    static Trigger* no_track(PlayerbotAI* botAI) { return new NoTrackTrigger(botAI); }
-    static Trigger* aspect_of_the_viper(PlayerbotAI* botAI) { return new HunterAspectOfTheViperTrigger(botAI); }
-    static Trigger* black_arrow(PlayerbotAI* botAI) { return new BlackArrowTrigger(botAI); }
-    static Trigger* NoStings(PlayerbotAI* botAI) { return new HunterNoStingsActiveTrigger(botAI); }
-    static Trigger* hunters_pet_dead(PlayerbotAI* botAI) { return new HuntersPetDeadTrigger(botAI); }
-    static Trigger* hunters_pet_low_health(PlayerbotAI* botAI) { return new HuntersPetLowHealthTrigger(botAI); }
-    static Trigger* hunters_pet_medium_health(PlayerbotAI* botAI) { return new HuntersPetMediumHealthTrigger(botAI); }
-    static Trigger* hunters_mark(PlayerbotAI* botAI) { return new HuntersMarkTrigger(botAI); }
-    static Trigger* freezing_trap(PlayerbotAI* botAI) { return new FreezingTrapTrigger(botAI); }
-    static Trigger* aspect_of_the_pack(PlayerbotAI* botAI) { return new HunterAspectOfThePackTrigger(botAI); }
-    static Trigger* rapid_fire(PlayerbotAI* botAI) { return new RapidFireTrigger(botAI); }
-    static Trigger* aspect_of_the_dragonhawk(PlayerbotAI* botAI) { return new HunterAspectOfTheDragonhawkTrigger(botAI); }
-    static Trigger* aspect_of_the_wild(PlayerbotAI* botAI) { return new HunterAspectOfTheWildTrigger(botAI); }
-    static Trigger* low_ammo(PlayerbotAI* botAI) { return new HunterLowAmmoTrigger(botAI); }
-    static Trigger* misdirection_on_main_tank(PlayerbotAI* botAI) { return new MisdirectionOnMainTankTrigger(botAI); }
-    static Trigger* remove_enrage(PlayerbotAI* botAI) { return new TargetRemoveEnrageTrigger(botAI); }
-    static Trigger* remove_magic(PlayerbotAI* botAI) { return new TargetRemoveMagicTrigger(botAI); }
-    static Trigger* immolation_trap_no_cd(PlayerbotAI* botAI) { return new ImmolationTrapNoCdTrigger(botAI); }
-    static Trigger* kill_command(PlayerbotAI* botAI) { return new KillCommandTrigger(botAI); }
-    static Trigger* explosive_shot(PlayerbotAI* botAI) { return new ExplosiveShotTrigger(botAI); }
-    static Trigger* lock_and_load(PlayerbotAI* botAI) { return new LockAndLoadTrigger(botAI); }
-    static Trigger* silencing_shot(PlayerbotAI* botAI) { return new SilencingShotTrigger(botAI); }
-    static Trigger* intimidation(PlayerbotAI* botAI) { return new IntimidationTrigger(botAI); }
-    static Trigger* volley_channel_check(PlayerbotAI* botAI) { return new VolleyChannelCheckTrigger(botAI); }
 };
 
 class HunterAiObjectContextInternal : public NamedObjectContext<Action>
@@ -133,118 +85,62 @@ class HunterAiObjectContextInternal : public NamedObjectContext<Action>
 public:
     HunterAiObjectContextInternal()
     {
-        creators["auto shot"] = &HunterAiObjectContextInternal::auto_shot;
-        creators["aimed shot"] = &HunterAiObjectContextInternal::aimed_shot;
-        creators["chimera shot"] = &HunterAiObjectContextInternal::chimera_shot;
-        creators["arcane shot"] = &HunterAiObjectContextInternal::arcane_shot;
-        creators["concussive shot"] = &HunterAiObjectContextInternal::concussive_shot;
-        creators["distracting shot"] = &HunterAiObjectContextInternal::distracting_shot;
-        creators["multi-shot"] = &HunterAiObjectContextInternal::multi_shot;
-        creators["volley"] = &HunterAiObjectContextInternal::volley;
-        creators["serpent sting"] = &HunterAiObjectContextInternal::serpent_sting;
-        creators["serpent sting on attacker"] = &HunterAiObjectContextInternal::serpent_sting_on_attacker;
-        creators["wyvern sting"] = &HunterAiObjectContextInternal::wyvern_sting;
-        creators["viper sting"] = &HunterAiObjectContextInternal::viper_sting;
-        creators["scorpid sting"] = &HunterAiObjectContextInternal::scorpid_sting;
-        creators["hunter's mark"] = &HunterAiObjectContextInternal::hunters_mark;
-        creators["mend pet"] = &HunterAiObjectContextInternal::mend_pet;
-        creators["kill command"] = &HunterAiObjectContextInternal::kill_command;
-        creators["revive pet"] = &HunterAiObjectContextInternal::revive_pet;
-        creators["call pet"] = &HunterAiObjectContextInternal::call_pet;
-        creators["black arrow"] = &HunterAiObjectContextInternal::black_arrow;
-        creators["freezing trap"] = &HunterAiObjectContextInternal::freezing_trap;
-        creators["rapid fire"] = &HunterAiObjectContextInternal::rapid_fire;
-        creators["boost"] = &HunterAiObjectContextInternal::rapid_fire;
-        creators["deterrence"] = &HunterAiObjectContextInternal::deterrence;
-        creators["readiness"] = &HunterAiObjectContextInternal::readiness;
-        creators["aspect of the hawk"] = &HunterAiObjectContextInternal::aspect_of_the_hawk;
-        creators["aspect of the dragonhawk"] = &HunterAiObjectContextInternal::aspect_of_the_dragonhawk;
-        creators["aspect of the monkey"] = &HunterAiObjectContextInternal::aspect_of_the_monkey;
-        creators["aspect of the wild"] = &HunterAiObjectContextInternal::aspect_of_the_wild;
-        creators["aspect of the viper"] = &HunterAiObjectContextInternal::aspect_of_the_viper;
-        creators["aspect of the pack"] = &HunterAiObjectContextInternal::aspect_of_the_pack;
-        creators["aspect of the cheetah"] = &HunterAiObjectContextInternal::aspect_of_the_cheetah;
-        creators["trueshot aura"] = &HunterAiObjectContextInternal::trueshot_aura;
-        creators["track humanoids"] = &HunterAiObjectContextInternal::track_humanoids;
-        creators["feign death"] = &HunterAiObjectContextInternal::feign_death;
-        creators["wing clip"] = &HunterAiObjectContextInternal::wing_clip;
-        creators["raptor strike"] = &HunterAiObjectContextInternal::raptor_strike;
-        creators["mongoose bite"] = &HunterAiObjectContextInternal::mongoose_bite;
-        creators["feed pet"] = &HunterAiObjectContextInternal::feed_pet;
-        creators["bestial wrath"] = &HunterAiObjectContextInternal::bestial_wrath;
-        creators["scare beast"] = &HunterAiObjectContextInternal::scare_beast;
-        creators["scare beast on cc"] = &HunterAiObjectContextInternal::scare_beast_on_cc;
-        creators["tranquilizing shot"] = &HunterAiObjectContextInternal::tranquilizing_shot;
-        creators["steady shot"] = &HunterAiObjectContextInternal::steady_shot;
-        creators["kill shot"] = &HunterAiObjectContextInternal::kill_shot;
-        creators["misdirection on main tank"] = &HunterAiObjectContextInternal::misdirection_on_main_tank;
-        creators["silencing shot"] = &HunterAiObjectContextInternal::silencing_shot;
-        creators["disengage"] = &HunterAiObjectContextInternal::disengage;
-        creators["immolation trap"] = &HunterAiObjectContextInternal::immolation_trap;
-        creators["explosive trap"] = &HunterAiObjectContextInternal::explosive_trap;
-        creators["explosive shot base"] = &HunterAiObjectContextInternal::explosive_shot_base;
-        creators["explosive shot rank 4"] = &HunterAiObjectContextInternal::explosive_shot_rank_4;
-        creators["explosive shot rank 3"] = &HunterAiObjectContextInternal::explosive_shot_rank_3;
-        creators["explosive shot rank 2"] = &HunterAiObjectContextInternal::explosive_shot_rank_2;
-        creators["explosive shot rank 1"] = &HunterAiObjectContextInternal::explosive_shot_rank_1;
-        creators["intimidation"] = &HunterAiObjectContextInternal::intimidation;
+        Register<CastAutoShotAction>("auto shot");
+        Register<CastAimedShotAction>("aimed shot");
+        Register<CastChimeraShotAction>("chimera shot");
+        Register<CastArcaneShotAction>("arcane shot");
+        Register<CastConcussiveShotAction>("concussive shot");
+        Register<CastDistractingShotAction>("distracting shot");
+        Register<CastMultiShotAction>("multi-shot");
+        Register<CastVolleyAction>("volley");
+        Register<CastSerpentStingAction>("serpent sting");
+        Register<CastSerpentStingOnAttackerAction>("serpent sting on attacker");
+        Register<CastWyvernStingAction>("wyvern sting");
+        Register<CastViperStingAction>("viper sting");
+        Register<CastScorpidStingAction>("scorpid sting");
+        Register<CastHuntersMarkAction>("hunter's mark");
+        Register<CastMendPetAction>("mend pet");
+        Register<CastKillCommandAction>("kill command");
+        Register<CastRevivePetAction>("revive pet");
+        Register<CastCallPetAction>("call pet");
+        Register<CastBlackArrowAction>("black arrow");
+        Register<CastFreezingTrap>("freezing trap");
+        Register<CastRapidFireAction>("rapid fire");
+        Register<CastRapidFireAction>("boost");
+        Register<CastDeterrenceAction>("deterrence");
+        Register<CastReadinessAction>("readiness");
+        Register<CastAspectOfTheHawkAction>("aspect of the hawk");
+        Register<CastAspectOfTheDragonhawkAction>("aspect of the dragonhawk");
+        Register<CastAspectOfTheMonkeyAction>("aspect of the monkey");
+        Register<CastAspectOfTheWildAction>("aspect of the wild");
+        Register<CastAspectOfTheViperAction>("aspect of the viper");
+        Register<CastAspectOfThePackAction>("aspect of the pack");
+        Register<CastAspectOfTheCheetahAction>("aspect of the cheetah");
+        Register<CastTrueshotAuraAction>("trueshot aura");
+        RegisterNamed<CastBuffSpellAction>("track humanoids");
+        Register<CastFeignDeathAction>("feign death");
+        Register<CastWingClipAction>("wing clip");
+        Register<CastRaptorStrikeAction>("raptor strike");
+        Register<CastMongooseBiteAction>("mongoose bite");
+        Register<FeedPetAction>("feed pet");
+        Register<CastBestialWrathAction>("bestial wrath");
+        Register<CastScareBeastAction>("scare beast");
+        Register<CastScareBeastCcAction>("scare beast on cc");
+        Register<CastTranquilizingShotAction>("tranquilizing shot");
+        Register<CastSteadyShotAction>("steady shot");
+        Register<CastKillShotAction>("kill shot");
+        Register<CastMisdirectionOnMainTankAction>("misdirection on main tank");
+        Register<CastSilencingShotAction>("silencing shot");
+        Register<CastDisengageAction>("disengage");
+        Register<CastImmolationTrapAction>("immolation trap");
+        Register<CastExplosiveTrapAction>("explosive trap");
+        Register<CastExplosiveShotBaseAction>("explosive shot base");
+        Register<CastExplosiveShotRank4Action>("explosive shot rank 4");
+        Register<CastExplosiveShotRank3Action>("explosive shot rank 3");
+        Register<CastExplosiveShotRank2Action>("explosive shot rank 2");
+        Register<CastExplosiveShotRank1Action>("explosive shot rank 1");
+        Register<CastIntimidationAction>("intimidation");
     }
-
-private:
-    static Action* scare_beast(PlayerbotAI* botAI) { return new CastScareBeastAction(botAI); }
-    static Action* scare_beast_on_cc(PlayerbotAI* botAI) { return new CastScareBeastCcAction(botAI); }
-    static Action* bestial_wrath(PlayerbotAI* botAI) { return new CastBestialWrathAction(botAI); }
-    static Action* feed_pet(PlayerbotAI* botAI) { return new FeedPetAction(botAI); }
-    static Action* feign_death(PlayerbotAI* botAI) { return new CastFeignDeathAction(botAI); }
-    static Action* trueshot_aura(PlayerbotAI* botAI) { return new CastTrueshotAuraAction(botAI); }
-    static Action* track_humanoids(PlayerbotAI* botAI) { return new CastBuffSpellAction(botAI, "track humanoids"); }
-    static Action* auto_shot(PlayerbotAI* botAI) { return new CastAutoShotAction(botAI); }
-    static Action* aimed_shot(PlayerbotAI* botAI) { return new CastAimedShotAction(botAI); }
-    static Action* chimera_shot(PlayerbotAI* botAI) { return new CastChimeraShotAction(botAI); }
-    static Action* arcane_shot(PlayerbotAI* botAI) { return new CastArcaneShotAction(botAI); }
-    static Action* concussive_shot(PlayerbotAI* botAI) { return new CastConcussiveShotAction(botAI); }
-    static Action* distracting_shot(PlayerbotAI* botAI) { return new CastDistractingShotAction(botAI); }
-    static Action* multi_shot(PlayerbotAI* botAI) { return new CastMultiShotAction(botAI); }
-    static Action* volley(PlayerbotAI* botAI) { return new CastVolleyAction(botAI); }
-    static Action* serpent_sting(PlayerbotAI* botAI) { return new CastSerpentStingAction(botAI); }
-    static Action* serpent_sting_on_attacker(PlayerbotAI* botAI) { return new CastSerpentStingOnAttackerAction(botAI); }
-    static Action* wyvern_sting(PlayerbotAI* botAI) { return new CastWyvernStingAction(botAI); }
-    static Action* viper_sting(PlayerbotAI* botAI) { return new CastViperStingAction(botAI); }
-    static Action* scorpid_sting(PlayerbotAI* botAI) { return new CastScorpidStingAction(botAI); }
-    static Action* hunters_mark(PlayerbotAI* botAI) { return new CastHuntersMarkAction(botAI); }
-    static Action* mend_pet(PlayerbotAI* botAI) { return new CastMendPetAction(botAI); }
-    static Action* kill_command(PlayerbotAI* botAI) { return new CastKillCommandAction(botAI); }
-    static Action* revive_pet(PlayerbotAI* botAI) { return new CastRevivePetAction(botAI); }
-    static Action* call_pet(PlayerbotAI* botAI) { return new CastCallPetAction(botAI); }
-    static Action* black_arrow(PlayerbotAI* botAI) { return new CastBlackArrowAction(botAI); }
-    static Action* freezing_trap(PlayerbotAI* botAI) { return new CastFreezingTrap(botAI); }
-    static Action* rapid_fire(PlayerbotAI* botAI) { return new CastRapidFireAction(botAI); }
-    static Action* deterrence(PlayerbotAI* botAI) { return new CastDeterrenceAction(botAI); }
-    static Action* readiness(PlayerbotAI* botAI) { return new CastReadinessAction(botAI); }
-    static Action* aspect_of_the_hawk(PlayerbotAI* botAI) { return new CastAspectOfTheHawkAction(botAI); }
-    static Action* aspect_of_the_dragonhawk(PlayerbotAI* botAI) { return new CastAspectOfTheDragonhawkAction(botAI); }
-    static Action* aspect_of_the_monkey(PlayerbotAI* botAI) { return new CastAspectOfTheMonkeyAction(botAI); }
-    static Action* aspect_of_the_wild(PlayerbotAI* botAI) { return new CastAspectOfTheWildAction(botAI); }
-    static Action* aspect_of_the_viper(PlayerbotAI* botAI) { return new CastAspectOfTheViperAction(botAI); }
-    static Action* aspect_of_the_pack(PlayerbotAI* botAI) { return new CastAspectOfThePackAction(botAI); }
-    static Action* aspect_of_the_cheetah(PlayerbotAI* botAI) { return new CastAspectOfTheCheetahAction(botAI); }
-    static Action* wing_clip(PlayerbotAI* botAI) { return new CastWingClipAction(botAI); }
-    static Action* raptor_strike(PlayerbotAI* botAI) { return new CastRaptorStrikeAction(botAI); }
-    static Action* mongoose_bite(PlayerbotAI* botAI) { return new CastMongooseBiteAction(botAI); }
-    static Action* tranquilizing_shot(PlayerbotAI* botAI) { return new CastTranquilizingShotAction(botAI); }
-    static Action* steady_shot(PlayerbotAI* botAI) { return new CastSteadyShotAction(botAI); }
-    static Action* kill_shot(PlayerbotAI* botAI) { return new CastKillShotAction(botAI); }
-    static Action* misdirection_on_main_tank(PlayerbotAI* botAI) { return new CastMisdirectionOnMainTankAction(botAI); }
-    static Action* silencing_shot(PlayerbotAI* botAI) { return new CastSilencingShotAction(botAI); }
-    static Action* disengage(PlayerbotAI* botAI) { return new CastDisengageAction(botAI); }
-    static Action* immolation_trap(PlayerbotAI* botAI) { return new CastImmolationTrapAction(botAI); }
-    static Action* explosive_trap(PlayerbotAI* botAI) { return new CastExplosiveTrapAction(botAI); }
-    static Action* explosive_shot_base(PlayerbotAI* botAI) { return new CastExplosiveShotBaseAction(botAI); }
-    static Action* explosive_shot_rank_4(PlayerbotAI* botAI) { return new CastExplosiveShotRank4Action(botAI); }
-    static Action* explosive_shot_rank_3(PlayerbotAI* botAI) { return new CastExplosiveShotRank3Action(botAI); }
-    static Action* explosive_shot_rank_2(PlayerbotAI* botAI) { return new CastExplosiveShotRank2Action(botAI); }
-    static Action* explosive_shot_rank_1(PlayerbotAI* botAI) { return new CastExplosiveShotRank1Action(botAI); }
-    static Action* intimidation(PlayerbotAI* botAI) { return new CastIntimidationAction(botAI); }
 };
 
 SharedNamedObjectContextList<Strategy> HunterAiObjectContext::sharedStrategyContexts;

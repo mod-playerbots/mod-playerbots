@@ -16,14 +16,8 @@ public:
     RaidZulGurubActionContext()
     {
         // Bloodlord Mandokir
-        creators["bloodlord mandokir stop causing threat"] =
-            &RaidZulGurubActionContext::bloodlord_mandokir_stop_causing_threat;
-    }
-
-private:
-    static Action* bloodlord_mandokir_stop_causing_threat(PlayerbotAI* botAI)
-    {
-        return new BloodlordMandokirStopCausingThreatAction(botAI);
+        Register<BloodlordMandokirStopCausingThreatAction>(
+            "bloodlord mandokir stop causing threat");
     }
 };
 

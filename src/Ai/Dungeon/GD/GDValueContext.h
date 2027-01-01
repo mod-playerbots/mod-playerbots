@@ -29,13 +29,7 @@ class WotlkDungeonGDValueContext : public NamedObjectContext<UntypedValue>
 public:
     WotlkDungeonGDValueContext()
     {
-        creators["slad'ran snake wrap target"] = &WotlkDungeonGDValueContext::sladran_snake_wrap_target;
-    }
-
-private:
-    static UntypedValue* sladran_snake_wrap_target(PlayerbotAI* botAI)
-    {
-        return new SladranAssignedSnakeWrapValue(botAI);
+        Register<SladranAssignedSnakeWrapValue>("slad'ran snake wrap target");
     }
 };
 

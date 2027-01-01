@@ -12,6 +12,8 @@
 #include "PlayerbotAI.h"
 #include "PvpValues.h"
 #include "QuestValues.h"
+#include <sstream>
+#include <string>
 
 class SharedValueContext : public NamedObjectContext<UntypedValue>
 {
@@ -54,8 +56,8 @@ public:
 private:
     SharedValueContext() : NamedObjectContext(true)
     {
-        creators["bg masters"] = &SharedValueContext::bg_masters;
-        creators["entry loot list"] = &SharedValueContext::entry_loot_list;
+        Register<BgMastersValue>("bg masters");
+        Register<EntryLootListValue>("entry loot list");
     }
     ~SharedValueContext() = default;
 
@@ -64,9 +66,6 @@ private:
 
     SharedValueContext(SharedValueContext&&) = delete;
     SharedValueContext& operator=(SharedValueContext&&) = delete;
-
-    static UntypedValue* bg_masters(PlayerbotAI* botAI) { return new BgMastersValue(botAI); }
-    static UntypedValue* entry_loot_list(PlayerbotAI* botAI) { return new EntryLootListValue(botAI); }
 };
 
 #define sSharedValueContext SharedValueContext::instance()
