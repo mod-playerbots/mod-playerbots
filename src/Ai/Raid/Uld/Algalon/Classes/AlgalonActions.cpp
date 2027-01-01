@@ -221,7 +221,12 @@ bool AlgalonExplosionPersonalAction::Execute(Event /*event*/)
 
 bool AlgalonShadowAuraAction::Execute(Event /*event*/) { return botAI->CastSpell("shadow resistance aura", bot); }
 
-bool AlgalonFireTotemAction::Execute(Event /*event*/) { return botAI->CastSpell("fire resistance totem", bot); }
+bool AlgalonFireTotemAction::Execute(Event /*event*/)
+{
+    // Other shamans read this totem bar to choose their water totem.
+    botAI->DoSpecificAction("set fire resistance totem", Event(), true);
+    return botAI->CastSpell("fire resistance totem", bot);
+}
 
 bool AlgalonLightJudgeAction::Execute(Event /*event*/)
 {
