@@ -11,6 +11,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "RaidFight.h"
 #include "Timer.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -18,6 +19,24 @@
 
 namespace RaidRows
 {
+namespace
+{
+struct WalkingPass
+{
+    Player const* bot = nullptr;
+    uint32 tick = 0;
+};
+
+thread_local WalkingPass walkingPass;
+}
+
+void RaidRowBuilder::KeepStandingWalk(char const* name) const
+{
+    namespace Rules = RaidEncounterRules;
+    _builder.Exclusive(name, Rules::Role::Any, Rule<&WalkGoesOn>, Rules::Family::Attack);
+    _builder.Block(name, Rules::Role::Any, Rule<&WalkGoesOn>, 0, _movers);
+}
+
 bool ResolveStand(Player* bot, Stand const& stand, float& x, float& y, float& z)
 {
     x = stand.at.x;
@@ -42,6 +61,26 @@ Unit* CurrentTargetOf(Player* bot)
     return AI_VALUE(Unit*, "current target");
 }
 
+bool WalkGoesOn(Player* bot) { return walkingPass.bot == bot && walkingPass.tick == WorldTick(); }
+
+uint32 StandingWalk::Booked(Player* bot)
+{
+    AiObjectContext* context = AiOf(bot)->GetAiObjectContext();
+    return AI_VALUE(LastMovement&, "last movement").msTime;
+}
+
+bool StandingWalk::Note(Player* bot, uint32 before, bool given)
+{
+    uint32 const booked = Booked(bot);
+    if (booked != before)
+        _order = booked;
+
+    if (!given && booked && booked == _order && bot->isMoving() && AiOf(bot)->CanMove())
+        walkingPass = {bot, WorldTick()};
+
+    return given;
+}
+
 bool RaidPickTrigger::IsActive()
 {
     Unit* pick = _pick(bot);
@@ -51,7 +90,12 @@ bool RaidPickTrigger::IsActive()
 bool RaidMoveAction::Execute(Event /*event*/)
 {
     std::optional<Stand> const stand = _where(bot);
-    return stand && Go(*stand);
+    return stand && _standing.Give(bot, [&] { return Go(*stand); });
+}
+
+bool RaidWalkAction::Execute(Event /*event*/)
+{
+    return bot->GetInstanceId() && _standing.Give(bot, [this] { return _walk(*this, bot); });
 }
 
 bool RaidWalkAction::WalkTo(Position const& dest, MovementPriority priority, bool lessDelay)
@@ -95,6 +139,12 @@ void RaidWalkAction::ReleaseStalledWalk(uint32 stallMs)
         last.clear();
 }
 
+bool RaidWalkAction::LetGo()
+{
+    _standing.Forget();
+    return false;
+}
+
 bool RaidPortalAction::Execute(Event /*event*/)
 {
     GameObject* portal = _portal(bot);
@@ -108,6 +158,11 @@ bool RaidPortalAction::Execute(Event /*event*/)
     data << portal->GetGUID();
     bot->GetSession()->HandleGameObjectUseOpcode(data);
     return true;
+}
+
+bool RaidTankAction::Execute(Event /*event*/)
+{
+    return _standing.Give(bot, [this] { return _hold(*this, bot); });
 }
 
 void RaidTankAction::Face(Unit* target)

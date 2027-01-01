@@ -14,12 +14,14 @@
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include <algorithm>
+#include <cmath>
 
 namespace RaidRows
 {
 namespace
 {
 constexpr float MELEE_STAND_BACK = 2.0f;
+constexpr float SET_BEHIND_DEGREES = 108.0f;
 }
 
 Point At(WorldObject const* object) { return {object->GetPositionX(), object->GetPositionY()}; }
@@ -33,6 +35,13 @@ Player* HeldBy(Unit const* unit) { return unit->GetVictim() ? unit->GetVictim()-
 float MeleeStandReach(Player* bot, Unit* target)
 {
     return std::max(bot->GetMeleeRange(target) - MELEE_STAND_BACK, 1.0f);
+}
+
+Point SetBehindSpot(Player* bot, Unit* target)
+{
+    auto const [at, facing] = StanceOf(target);
+    float const side = std::remainder(Bearing(at, At(bot)) - facing, 2.0f * RAID_PI) < 0.0f ? -1.0f : 1.0f;
+    return Ahead(at, facing + side * Radians(SET_BEHIND_DEGREES), EncounterHelpers::GetSetBehindRadius(bot, target));
 }
 
 std::vector<Player*> Raiders(Player* bot)

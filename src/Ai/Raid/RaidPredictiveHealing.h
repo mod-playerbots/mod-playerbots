@@ -116,6 +116,8 @@ struct Fight
     float floorPct = 40.0f;
 
     std::function<bool(Player*)> busy;
+    std::function<bool(Player*)> instantsOnly;
+    std::function<bool(Player*, uint32)> spellHeld;
     std::function<Player*(Player*)> beaconFeed;
     std::function<bool(Player*)> dying;
 };
@@ -134,7 +136,8 @@ bool CastAhead(PlayerbotAI* botAI, HealAhead const& plan, Player* target);
 void NoteAheadCast(Prediction& prediction, Player* healer, HealAhead const& plan);
 
 SpikeAnswer const* DueSpike(Prediction const& prediction, Player* healer);
-bool CastSpike(PlayerbotAI* botAI, SpikeAnswer const& answer, Player* tank);
+bool CastSpike(PlayerbotAI* botAI, SpikeAnswer const& answer, Player* tank, bool instantsOnly = false,
+               std::function<bool(uint32)> const& spellHeld = {});
 void NoteSpikeCast(Prediction& prediction, Player* healer);
 }
 

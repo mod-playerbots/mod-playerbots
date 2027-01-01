@@ -51,13 +51,18 @@ public:
     void Node(std::string const& trigger, RowTrigger makeTrigger, std::string const& action, RowAction makeAction,
               float priority, EncounterRow flag = EncounterRow::Plain)
     {
+        if (flag == EncounterRow::Mover)
+            _movers.push_back(action);
         _builder.Node(
             trigger, [=](PlayerbotAI* botAI) { return makeTrigger(botAI, trigger); }, action,
             [=](PlayerbotAI* botAI) { return makeAction(botAI, action); }, priority, flag);
     }
 
+    void KeepStandingWalk(char const* name) const;
+
 private:
     EncounterBuilder& _builder;
+    std::vector<std::string> _movers;
 };
 
 template <bool (*Holds)(Player*)>
@@ -69,6 +74,27 @@ bool Rule(PlayerbotAI* botAI)
 bool ResolveStand(Player* bot, Stand const& stand, float& x, float& y, float& z);
 PlayerbotAI* AiOf(Player* bot);
 Unit* CurrentTargetOf(Player* bot);
+
+bool WalkGoesOn(Player* bot);
+
+class StandingWalk
+{
+public:
+    template <class Order>
+    bool Give(Player* bot, Order const& order)
+    {
+        uint32 const before = Booked(bot);
+        return Note(bot, before, order());
+    }
+
+    void Forget() { _order = 0; }
+
+private:
+    static uint32 Booked(Player* bot);
+    bool Note(Player* bot, uint32 before, bool given);
+
+    uint32 _order = 0;
+};
 
 class RaidVeto : public Multiplier
 {
@@ -157,6 +183,7 @@ public:
 
 private:
     Where _where;
+    StandingWalk _standing;
 };
 
 class RaidWalkAction : public MovementAction
@@ -167,7 +194,7 @@ public:
     RaidWalkAction(PlayerbotAI* botAI, std::string const& name, Walk walk, bool onFreeLegs)
         : MovementAction(botAI, name), _walk(std::move(walk)), _onFreeLegs(onFreeLegs) {}
     bool isPossible() override { return !_onFreeLegs || bot->CanFreeMove(); }
-    bool Execute(Event /*event*/) override { return bot->GetInstanceId() && _walk(*this, bot); }
+    bool Execute(Event event) override;
 
     using MovementAction::JumpTo;
     using MovementAction::MoveInside;
@@ -180,10 +207,12 @@ public:
     void BreakPinningCast();
     LastMovement& Booked();
     void ReleaseStalledWalk(uint32 stallMs);
+    bool LetGo();
 
 private:
     Walk _walk;
     bool _onFreeLegs;
+    StandingWalk _standing;
 };
 
 class RaidPortalAction : public MovementAction
@@ -206,7 +235,7 @@ public:
 
     RaidTankAction(PlayerbotAI* botAI, std::string const& name, Hold hold)
         : RaidWalker(botAI, name), _hold(std::move(hold)) {}
-    bool Execute(Event /*event*/) override { return _hold(*this, bot); }
+    bool Execute(Event event) override;
 
     using AttackAction::Attack;
     void Face(Unit* target);
@@ -215,6 +244,7 @@ public:
 
 private:
     Hold _hold;
+    StandingWalk _standing;
 };
 
 class RaidPickAction : public RaidDirectAttackAction
@@ -271,20 +301,20 @@ RowAction MakeRow(Args... args)
     return [=](PlayerbotAI* botAI, std::string const& name) { return new Made(botAI, name, args...); };
 }
 
-using Button = uint32 (*)(Player* bot, char const* note);
+using Button = uint32 (*)(Player* bot);
 
 inline RowTrigger WhenReady(Button button)
 {
-    return When([button](Player* bot) { return button(bot, nullptr) != 0; });
+    return When([button](Player* bot) { return button(bot) != 0; });
 }
 
 inline RowAction Do(RaidDoAction::Act act) { return MakeRow<RaidDoAction>(act); }
-inline RowAction Press(Button button, char const* note)
+inline RowAction Press(Button button)
 {
     return Do(
         [=](Player* bot)
         {
-            uint32 const spellId = button(bot, note);
+            uint32 const spellId = button(bot);
             return spellId && AiOf(bot)->CastSpell(spellId, bot);
         });
 }

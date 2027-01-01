@@ -122,7 +122,7 @@ bool CanHeal(Fight const& fight, Player* healer)
            !healer->HasUnitFlag(UNIT_FLAG_SILENCED) && !(fight.busy && fight.busy(healer));
 }
 
-SpellInfo const* ReadyHeal(Player* healer, char const* name)
+SpellInfo const* ReadyHeal(Fight const& fight, Player* healer, char const* name)
 {
     PlayerbotAI* ai = GET_PLAYERBOT_AI(healer);
     uint32 const id = ai ? ai->GetAiObjectContext()->GetValue<uint32>("spell id", name)->Get() : 0;
@@ -131,7 +131,8 @@ SpellInfo const* ReadyHeal(Player* healer, char const* name)
         info->CheckShapeshift(healer->GetShapeshiftForm()) != SPELL_CAST_OK ||
         (info->PowerType < static_cast<uint32>(MAX_POWERS) &&
          static_cast<int32>(healer->GetPower(Powers(info->PowerType))) <
-             info->CalcPowerCost(healer, info->GetSchoolMask())))
+             info->CalcPowerCost(healer, info->GetSchoolMask())) ||
+        (fight.spellHeld && fight.spellHeld(healer, id)))
         return nullptr;
 
     return info;
@@ -467,7 +468,7 @@ bool MayBreak(Prediction const& prediction, Fight const& fight, Player* healer, 
     return !healed || !healed->IsAlive() || !IsDying(fight, healed);
 }
 
-bool CanAnswer(Player* healer, std::string_view name, SpellInfo const* info, Player* tank,
+bool CanAnswer(Fight const& fight, Player* healer, std::string_view name, SpellInfo const* info, Player* tank,
                TankForecast const& forecast)
 {
     if (name == SHIELD)
@@ -479,7 +480,7 @@ bool CanAnswer(Player* healer, std::string_view name, SpellInfo const* info, Pla
         return tank->GetAuraEffect(SPELL_AURA_PERIODIC_HEAL, SPELLFAMILY_DRUID, SWIFTMEND_HOTS, 0, 0) != nullptr;
 
     bool const still = name == PENANCE || info->CalcCastTime(healer) > 0;
-    return !still || !healer->isMoving();
+    return !still || (!healer->isMoving() && !(fight.instantsOnly && fight.instantsOnly(healer)));
 }
 
 int64 LeftAfter(TankForecast const& forecast, uint32 atMs)
@@ -510,8 +511,8 @@ bool OptionFor(Prediction const& prediction, Fight const& fight, Player* healer,
     best = {};
     for (char const* name : SPIKE_HEALS)
     {
-        SpellInfo const* info = ReadyHeal(healer, name);
-        if (!info || !CanAnswer(healer, name, info, tank, forecast))
+        SpellInfo const* info = ReadyHeal(fight, healer, name);
+        if (!info || !CanAnswer(fight, healer, name, info, tank, forecast))
             continue;
 
         uint32 const castMs = info->IsChanneled() ? 0 : info->CalcCastTime(healer);
@@ -600,10 +601,10 @@ void AssignSpikes(Prediction& prediction, Fight const& fight, Player* bot)
     prediction.spikes.swap(answers);
 }
 
-SpellInfo const* AheadHeal(Player* healer)
+SpellInfo const* AheadHeal(Fight const& fight, Player* healer)
 {
     for (char const* name : AHEAD_HEALS)
-        if (SpellInfo const* info = ReadyHeal(healer, name))
+        if (SpellInfo const* info = ReadyHeal(fight, healer, name))
             return info;
 
     return nullptr;
@@ -669,7 +670,7 @@ void PlanAhead(Prediction& prediction, Fight const& fight, Player* healer,
     SpellInfo const* info = CanHeal(fight, healer) && !healer->isMoving() &&
                                     !healer->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
                                     !healer->GetCurrentSpell(CURRENT_CHANNELED_SPELL)
-                                ? AheadHeal(healer)
+                                ? AheadHeal(fight, healer)
                                 : nullptr;
     if (!info || YieldsToDying(prediction, healer, dying))
         return;
@@ -867,10 +868,13 @@ SpikeAnswer const* DueSpike(Prediction const& prediction, Player* healer)
     return itr != prediction.spikes.end() ? &itr->second : nullptr;
 }
 
-bool CastSpike(PlayerbotAI* botAI, SpikeAnswer const& answer, Player* tank)
+bool CastSpike(PlayerbotAI* botAI, SpikeAnswer const& answer, Player* tank, bool instantsOnly,
+               std::function<bool(uint32)> const& spellHeld)
 {
+    auto const skipped = [botAI, &spellHeld](std::string const& heal)
+    { return spellHeld && spellHeld(botAI->GetAiObjectContext()->GetValue<uint32>("spell id", heal)->Get()); };
     bool const cast = botAI->CanCastSpell(answer.spell, tank) && botAI->CastSpell(answer.spell, tank);
-    if (!cast && !CastRaidThroughputHeal(botAI, tank))
+    if (!cast && (instantsOnly || !CastRaidThroughputHeal(botAI, tank, skipped)))
         return false;
 
     botAI->MarkHealAhead();

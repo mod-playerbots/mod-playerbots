@@ -26,6 +26,7 @@ Stance StanceOf(WorldObject const* object);
 bool Selectable(Unit const* unit);
 Player* HeldBy(Unit const* unit);
 float MeleeStandReach(Player* bot, Unit* target);
+Point SetBehindSpot(Player* bot, Unit* target);
 
 std::vector<Player*> Raiders(Player* bot);
 std::vector<Player*> LivingRaiders(Player* bot);
