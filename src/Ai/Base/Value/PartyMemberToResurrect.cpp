@@ -28,17 +28,27 @@ public:
 class FindDeadPlayer : public FindPlayerPredicate
 {
 public:
-    FindDeadPlayer(PartyMemberValue* value) : value(value) {}
+    FindDeadPlayer(PartyMemberValue* value, bool battleResurrect)
+        : value(value), _battleResurrect(battleResurrect)
+    {
+    }
 
     bool Check(Unit* unit) override
     {
         Player* player = unit->ToPlayer();
-        return player && !player->isResurrectRequested() && player->getDeathState() == DeathState::Corpse &&
-               !value->IsTargetOfSpellCast(player, predicate);
+        if (!player || player->isResurrectRequested() || player->getDeathState() != DeathState::Corpse)
+            return false;
+
+        bool const canSelfResurrect = player->GetUInt32Value(PLAYER_SELF_RES_SPELL) != 0;
+        if (_battleResurrect && canSelfResurrect)
+            return false;
+
+        return !value->IsTargetOfSpellCast(player, predicate);
     }
 
 private:
     PartyMemberValue* value;
+    bool _battleResurrect;
     IsTargetOfResurrectSpell predicate;
 };
 
@@ -48,6 +58,6 @@ Unit* PartyMemberToResurrect::Calculate()
     if (bg && !bg->isArena())  // Spirit healers revive the dead in battlegrounds; arenas have none
         return nullptr;
 
-    FindDeadPlayer finder(this);
+    FindDeadPlayer finder(this, _battleResurrect);
     return FindPartyMember(finder);
 }

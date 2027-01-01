@@ -144,6 +144,7 @@ public:
         Register<PartyMemberToShield>("party member to shield");
         Register<HealerLowMana>("healer low mana");
         Register<PartyMemberToResurrect>("party member to resurrect");
+        RegisterNamed<PartyMemberToResurrect>("party member to battle resurrect", true);
         Register<CurrentTargetValue>("current target");
         Register<SelfTargetValue>("self target");
         Register<GroupLeaderValue>("group leader");

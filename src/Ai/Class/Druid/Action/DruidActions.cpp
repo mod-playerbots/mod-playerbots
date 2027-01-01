@@ -9,6 +9,7 @@
 #include "Event.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "Spell.h"
 #include "TargetValue.h"
 
 constexpr uint32 SPELL_ECLIPSE_SOLAR = 48517;
@@ -27,6 +28,43 @@ namespace
 
         target->RemoveOwnedAura(existingThorns, AURA_REMOVE_BY_CANCEL);
         return true;
+    }
+
+    std::string FormToLeaveForRebirth(Player* bot)
+    {
+        switch (bot->GetShapeshiftForm())
+        {
+            case FORM_MOONKIN:
+                return "moonkin form";
+            case FORM_CAT:
+                return "cat form";
+            default:
+                return "";
+        }
+    }
+
+    bool CanRebirthOutOfForm(PlayerbotAI* botAI, Unit* corpse, std::string const& form)
+    {
+        Player* bot = botAI->GetBot();
+        AiObjectContext* context = botAI->GetAiObjectContext();
+        SpellInfo const* rebirth = sSpellMgr->GetSpellInfo(context->GetValue<uint32>("spell id", "rebirth")->Get());
+        SpellInfo const* shapeshift = sSpellMgr->GetSpellInfo(context->GetValue<uint32>("spell id", form)->Get());
+        if (!corpse || !rebirth || !shapeshift)
+            return false;
+
+        // The checks below cannot see low mana, because the cost is only set once the cast starts.
+        int32 const manaForBoth = rebirth->CalcPowerCost(bot, rebirth->GetSchoolMask()) +
+                                  shapeshift->CalcPowerCost(bot, shapeshift->GetSchoolMask());
+        if (int32(bot->GetPower(POWER_MANA)) < manaForBoth || !botAI->CanCastSpell(rebirth->Id, corpse))
+            return false;
+
+        // CanCastSpell accepts the error about the form and misses any later one, so check again without the form.
+        Spell* spell = new Spell(bot, rebirth, TRIGGERED_IGNORE_SHAPESHIFT);
+        spell->m_targets.SetUnitTarget(corpse);
+        SpellCastResult const result = spell->CheckCast(true);
+        delete spell;
+
+        return result == SPELL_CAST_OK;
     }
 }
 
@@ -202,14 +240,43 @@ std::vector<NextAction> CastReviveAction::getPrerequisites()
 
 std::vector<NextAction> CastRebirthAction::getPrerequisites()
 {
-    return NextAction::merge({ NextAction("caster form") },
-                             ResurrectPartyMemberAction::getPrerequisites());
+    if (!FormToLeaveForRebirth(bot).empty())
+        return {};
+
+    return { NextAction("caster form") };
+}
+
+std::vector<NextAction> CastRebirthAction::getContinuers()
+{
+    if (_formToReturnTo.empty())
+        return {};
+
+    return { NextAction(_formToReturnTo) };
+}
+
+bool CastRebirthAction::Execute(Event event)
+{
+    _formToReturnTo = FormToLeaveForRebirth(bot);
+    if (!_formToReturnTo.empty())
+        botAI->RemoveShapeshift();
+
+    return ResurrectPartyMemberAction::Execute(event);
 }
 
 bool CastRebirthAction::isUseful()
 {
+    // The "distance" value would measure to the formation spot when the target is the master.
     return CastSpellAction::isUseful() &&
-           AI_VALUE2(float, "distance", GetTargetName()) <= sPlayerbotAIConfig.SpellDistance;
+           ServerFacade::instance().GetDistance2d(bot, GetTarget()) <= sPlayerbotAIConfig.SpellDistance;
+}
+
+bool CastRebirthAction::isPossible()
+{
+    std::string const form = FormToLeaveForRebirth(bot);
+    if (!form.empty())
+        return CanRebirthOutOfForm(botAI, GetTarget(), form);
+
+    return ResurrectPartyMemberAction::isPossible();
 }
 
 bool CastInnervateOnHealerAction::isPossible()

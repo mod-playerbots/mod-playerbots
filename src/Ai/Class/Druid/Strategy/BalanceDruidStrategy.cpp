@@ -26,6 +26,9 @@ public:
         creators["hurricane"] = &hurricane;
         creators["force of nature"] = &force_of_nature;
         creators["cyclone on cc"] = &cyclone_on_cc;
+        creators["hibernate on cc"] = &hibernate_on_cc;
+        creators["remove curse on party"] = &remove_curse_on_party;
+        creators["abolish poison on party"] = &abolish_poison_on_party;
     }
 
 private:
@@ -163,6 +166,36 @@ private:
     {
         return new ActionNode(
             "cyclone on cc",
+            /*P*/ { NextAction("moonkin form") },
+            /*A*/ {},
+            /*C*/ {}
+        );
+    }
+
+    static ActionNode* hibernate_on_cc([[maybe_unused]] PlayerbotAI* botAI)
+    {
+        return new ActionNode(
+            "hibernate on cc",
+            /*P*/ { NextAction("moonkin form") },
+            /*A*/ {},
+            /*C*/ {}
+        );
+    }
+
+    static ActionNode* remove_curse_on_party([[maybe_unused]] PlayerbotAI* botAI)
+    {
+        return new ActionNode(
+            "remove curse on party",
+            /*P*/ { NextAction("moonkin form") },
+            /*A*/ {},
+            /*C*/ {}
+        );
+    }
+
+    static ActionNode* abolish_poison_on_party([[maybe_unused]] PlayerbotAI* botAI)
+    {
+        return new ActionNode(
+            "abolish poison on party",
             /*P*/ { NextAction("moonkin form") },
             /*A*/ {},
             /*C*/ {}
