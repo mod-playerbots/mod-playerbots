@@ -186,6 +186,7 @@ public:
         Register<CastStoneformAction>("stoneform");
         Register<CastEscapeArtistAction>("escape artist");
         Register<UseTrinketAction>("use trinket");
+        Register<UseTinkerAction>("use tinker");
         Register<AutoSetTalentsAction>("auto talents");
         Register<AutoShareQuestAction>("auto share quest");
         Register<AutoMaintenanceOnLevelupAction>("auto maintenance on levelup");
