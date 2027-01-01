@@ -1942,6 +1942,17 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         engines[BOT_STATE_NON_COMBAT]->removeStrategy(entry.second);
     }
 
+    engines[BOT_STATE_COMBAT]->removeStrategy("raid prepull");
+    engines[BOT_STATE_NON_COMBAT]->removeStrategy("raid prepull");
+
+    // keep this above the early return, or a raid with no strategy of its own gets no countdown
+    MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
+    if (mapEntry && mapEntry->IsRaid())
+    {
+        engines[BOT_STATE_COMBAT]->addStrategy("raid prepull");
+        engines[BOT_STATE_NON_COMBAT]->addStrategy("raid prepull");
+    }
+
     auto const it = instanceStrategies.find(mapId);
     if (it == instanceStrategies.end())
     {
@@ -7464,6 +7475,36 @@ void PlayerbotAI::AddTimedEvent(std::function<void()> callback, uint32 delayMs)
 
     // Every Player already owns an EventMap called m_Events
     bot->m_Events.AddEvent(new LambdaEvent(std::move(callback)), bot->m_Events.CalculateTime(delayMs));
+}
+
+std::vector<uint32> const& GetOffensivePotionLadder(Player* bot, bool bySpec)
+{
+    static std::vector<uint32> const spellPowerLadder = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
+                                                         ITEM_HASTE_POTION};
+    static std::vector<uint32> const strengthLadder = {ITEM_POTION_OF_SPEED, ITEM_INSANE_STRENGTH_POTION,
+                                                       ITEM_HASTE_POTION};
+    static std::vector<uint32> const hasteLadder = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+    static std::vector<uint32> const tankLadder = {ITEM_INDESTRUCTIBLE_POTION};
+
+    if (sPlayerbotAIConfig.RaidPrePull && PlayerbotAI::IsTank(bot, bySpec))
+        return tankLadder;
+
+    uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+        case CLASS_PALADIN:
+        case CLASS_DEATH_KNIGHT:
+            return strengthLadder;
+        case CLASS_MAGE:
+            return spellPowerLadder;
+        case CLASS_WARLOCK:
+            return tab == WARLOCK_TAB_AFFLICTION ? hasteLadder : spellPowerLadder;
+        case CLASS_SHAMAN:
+            return tab == SHAMAN_TAB_ELEMENTAL ? spellPowerLadder : hasteLadder;
+        default:
+            return hasteLadder;
+    }
 }
 
 void PlayerbotAI::EvaluateHealerDpsStrategy()
