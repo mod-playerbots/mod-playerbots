@@ -18,6 +18,7 @@
 #include "NamedObjectContext.h"
 #include "NewRpgStrategy.h"
 #include "NewRpgTriggers.h"
+#include "OffensivePotionTrigger.h"
 #include "PullTriggers.h"
 #include "PvpTriggers.h"
 #include "RangeTriggers.h"
@@ -71,6 +72,7 @@ public:
         Register<HealerLowManaTrigger>("healer low mana");
 
         Register<GenericBoostTrigger>("generic boost");
+        Register<OffensivePotionTrigger>("offensive potion");
         Register<LossOfControlTrigger>("loss of control");
         Register<FearCharmSleepTrigger>("fear charm sleep");
         Register<FearSleepSapTrigger>("fear sleep sap");

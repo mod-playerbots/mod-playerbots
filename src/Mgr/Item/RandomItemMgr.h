@@ -42,6 +42,16 @@ enum ItemSource
     ITEM_SOURCE_PVP
 };
 
+enum OffensivePotionId
+{
+    ITEM_HASTE_POTION         = 22838,
+    ITEM_DESTRUCTION_POTION   = 22839,
+    ITEM_POTION_OF_SPEED      = 40211,
+    ITEM_POTION_OF_WILD_MAGIC = 40212
+};
+
+constexpr uint32 ITEM_INDESTRUCTIBLE_POTION = 40093;
+
 struct WeightScaleInfo
 {
     uint32 id;
@@ -195,6 +205,8 @@ public:
     [[nodiscard]] uint32 GetRandomItem(uint32 level, RandomItemType type, RandomItemPredicate* predicate = nullptr) const;
     [[nodiscard]] uint32 GetAmmo(uint32 level, uint32 subClass) const;
     [[nodiscard]] uint32 GetRandomPotion(uint32 level, uint32 effect) const;
+    // The offensive potions that the bot's spec uses, best first.
+    [[nodiscard]] static std::vector<uint32> const& GetOffensivePotions(Player* bot, bool hasBloodlust);
     [[nodiscard]] uint32 GetRandomFood(uint32 level, uint32 category) const;
     [[nodiscard]] uint32 GetRandomTrade(uint32 level) const;
     [[nodiscard]] float GetItemRarity(uint32 itemId) const;
@@ -211,6 +223,7 @@ public:
     [[nodiscard]] std::vector<uint32> GetTokenRewardsFor(uint32 tokenId, Player const* bot) const;
     [[nodiscard]] bool IsRewardToken(ItemTemplate const* proto) const;
 
+    [[nodiscard]] static bool IsAllowedForLevelExpansion(uint32 itemId, uint32 level);
     [[nodiscard]] static bool IsInternalItem(ItemTemplate const* proto);
     [[nodiscard]] static bool IsValidItem(ItemTemplate const* proto);
     [[nodiscard]] static bool IsUsedBySkill(ItemTemplate const* proto, uint32 skillId);

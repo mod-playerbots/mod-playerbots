@@ -9,6 +9,8 @@
 #include "DBCStores.h"
 #include "ItemTemplate.h"
 #include "Playerbots.h"
+#include <algorithm>
+#include <iterator>
 
 std::unordered_set<uint32> RandomItemMgr::itemCache;
 
@@ -968,38 +970,91 @@ uint32 RandomItemMgr::GetAmmo(uint32 level, uint32 subClass) const
     if (subItr == levelItr->second.end() || subItr->second.empty())
         return 0;
 
-    std::vector<uint32> const& ammo = subItr->second;
-    if (!sPlayerbotAIConfig.LimitGearExpansion)
-        return ammo.front();
-
-    static constexpr uint32 EXPANSION_ITEM_ID_TBC   = 23728; // approx. first item in TBC content (patch 2.0)
-    static constexpr uint32 EXPANSION_ITEM_ID_WOTLK = 35570; // approx. first item in WotLK content (patch 3.0)
-    uint32 const maxEntryId = level <= 60 ? EXPANSION_ITEM_ID_TBC :
-                              level <= 70 ? EXPANSION_ITEM_ID_WOTLK :
-                              std::numeric_limits<uint32>::max();
-
-    for (uint32 entry : ammo)
+    for (uint32 entry : subItr->second)
     {
-        if (entry < maxEntryId)
+        if (IsAllowedForLevelExpansion(entry, level))
             return entry;
     }
 
     return 0;
 }
 
+bool RandomItemMgr::IsAllowedForLevelExpansion(uint32 itemId, uint32 level)
+{
+    if (!sPlayerbotAIConfig.LimitGearExpansion || level > 70)
+        return true;
+
+    static constexpr uint32 EXPANSION_ITEM_ID_TBC   = 23728; // approx. first item in TBC content (patch 2.0)
+    static constexpr uint32 EXPANSION_ITEM_ID_WOTLK = 35570; // approx. first item in WotLK content (patch 3.0)
+    if (itemId >= (level <= 60 ? EXPANSION_ITEM_ID_TBC : EXPANSION_ITEM_ID_WOTLK))
+        return false;
+
+    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+    if (!proto || !proto->IsPotion())
+        return true;
+
+    // Many TBC potions and the Runic potions have ids below these limits, but higher item levels than older potions.
+    static constexpr uint32 MAX_POTION_ITEM_LEVEL_CLASSIC = 60;
+    static constexpr uint32 MAX_POTION_ITEM_LEVEL_TBC     = 75;
+
+    return proto->ItemLevel <= (level <= 60 ? MAX_POTION_ITEM_LEVEL_CLASSIC : MAX_POTION_ITEM_LEVEL_TBC);
+}
+
 uint32 RandomItemMgr::GetRandomPotion(uint32 level, uint32 effect) const
 {
-    level = NormalizeLevel(level);
+    // At the last levels of an expansion, the cache can hold only potions of the next one.
+    // Then the bot gets a potion of a lower level.
+    for (uint32 potionLevel = NormalizeLevel(level); potionLevel > 0; --potionLevel)
+    {
+        auto const levelItr = potionCache.find(potionLevel);
+        if (levelItr == potionCache.end())
+            continue;
 
-    auto const levelItr = potionCache.find(level);
-    if (levelItr == potionCache.end())
-        return 0;
+        auto const effectItr = levelItr->second.find(effect);
+        if (effectItr == levelItr->second.end())
+            continue;
 
-    auto const effectItr = levelItr->second.find(effect);
-    if (effectItr == levelItr->second.end() || effectItr->second.empty())
-        return 0;
+        RandomItemList allowed;
+        std::copy_if(effectItr->second.begin(), effectItr->second.end(), std::back_inserter(allowed),
+                     [level](uint32 itemId) { return IsAllowedForLevelExpansion(itemId, level); });
+        if (!allowed.empty())
+            return Acore::Containers::SelectRandomContainerElement(allowed);
+    }
 
-    return Acore::Containers::SelectRandomContainerElement(effectItr->second);
+    return 0;
+}
+
+std::vector<uint32> const& RandomItemMgr::GetOffensivePotions(Player* bot, bool hasBloodlust)
+{
+    static std::vector<uint32> const hasteOnly = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+    static std::vector<uint32> const hasteFirst = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION, ITEM_POTION_OF_WILD_MAGIC,
+                                                   ITEM_DESTRUCTION_POTION};
+    static std::vector<uint32> const spellPowerFirst = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
+                                                        ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+
+    // With good gear, Bloodlust brings the main spell of these specs near its shortest cast time.
+    // Thus more haste adds little damage.
+    uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
+    bool wastesHasteInBloodlust = false;
+    switch (bot->getClass())
+    {
+        case CLASS_MAGE:
+            wastesHasteInBloodlust = tab != MAGE_TAB_FIRE;
+            break;
+        case CLASS_SHAMAN:
+            wastesHasteInBloodlust = tab == SHAMAN_TAB_ELEMENTAL;
+            break;
+        case CLASS_WARLOCK:
+            wastesHasteInBloodlust = tab == WARLOCK_TAB_DESTRUCTION;
+            break;
+        default:
+            break;
+    }
+
+    if (!wastesHasteInBloodlust)
+        return hasteOnly;
+
+    return hasBloodlust ? spellPowerFirst : hasteFirst;
 }
 
 uint32 RandomItemMgr::GetRandomFood(uint32 level, uint32 category) const
@@ -2666,6 +2721,15 @@ void RandomItemMgr::BuildCachePotion()
 
         SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(proto->Spells[0].SpellId);
         if (!spellInfo)
+            continue;
+
+        // skip potions that do not stack, a bot would get one of them or none
+        if (proto->GetMaxStackSize() == 1)
+            continue;
+
+        // skip potions that only work in some areas
+        SpellAreaMapBounds const areas = sSpellMgr->GetSpellAreaMapBounds(spellInfo->Id);
+        if (areas.first != areas.second)
             continue;
 
         // skip potions whose primary effect is not heal or energize
