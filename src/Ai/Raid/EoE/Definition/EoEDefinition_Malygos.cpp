@@ -3,6 +3,7 @@
  * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
  * or (at your option) any later version.
  */
+#include "EncounterHelpers.h"
 #include "EoEDefinitions.h"
 #include "EoEEncounter_Adds.h"
 #include "EoEEncounter_Drakes.h"
@@ -110,9 +111,8 @@ bool BehindIsPastEdge(Player* bot)
     Point const from = At(target);
     float const facing = target->GetOrientation();
     float const side = std::remainder(Bearing(from, At(bot)) - facing, 2.0f * RAID_PI) < 0.0f ? -1.0f : 1.0f;
-    float const apart =
-        std::max(bot->GetExactDist(target), bot->GetMeleeRange(target) / 2.0f) - bot->GetCombatReach();
-    Point const behind = Ahead(from, facing + side * Radians(SET_BEHIND_DEGREES), apart);
+    Point const behind = Ahead(from, facing + side * Radians(SET_BEHIND_DEGREES),
+                               EncounterHelpers::GetSetBehindRadius(bot, target));
     return Distance(behind, MALYGOS_CENTER_POSITION) > MALYGOS_ANTIFALL_RADIUS;
 }
 
