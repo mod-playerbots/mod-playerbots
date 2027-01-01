@@ -240,6 +240,8 @@ Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle
 // Shortest sidestep out of the cone at the bot's current distance. coneAngle is the full arc width
 Position GetPositionOutsideFrontalCone(Player* bot, Unit* source, float coneAngle, float margin = M_PI / 12.0f);
 bool IsBotInFrontalCone(Player* bot, Unit* source, float coneAngle, float range);
+// The distance from the target at which "set behind" puts the bot.
+float GetSetBehindRadius(Player* bot, Unit* target);
 
 // Spell Range
 

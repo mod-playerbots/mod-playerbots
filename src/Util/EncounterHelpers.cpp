@@ -23,6 +23,7 @@
 #include "GridNotifiersImpl.h"
 #include "HunterActions.h"
 #include "InstanceScript.h"
+#include "LastMovementValue.h"
 #include "MageActions.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -893,6 +894,23 @@ Position GetPositionOutsideFrontalCone(Player* bot, Unit* source, float coneAngl
 bool IsBotInFrontalCone(Player* bot, Unit* source, float coneAngle, float range)
 {
     return bot && source && source->GetExactDist2d(bot) <= range && source->HasInArc(coneAngle, bot);
+}
+
+// Keep in step with CombatFormationMoveAction::GetTurnDistance, or the raid guards watch spots no bot walks to.
+float GetSetBehindRadius(Player* bot, Unit* target)
+{
+    float const meleeRange = bot->GetMeleeRange(target);
+    float radius = bot->GetExactDist2d(target);
+    if (bot->isMoving())
+    {
+        LastMovement const& last =
+            GET_PLAYERBOT_AI(bot)->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
+        float const endRadius = target->GetExactDist2d(last.lastMoveShort);
+        if (endRadius <= meleeRange)
+            radius = std::max(radius, endRadius);
+    }
+
+    return std::max(radius, meleeRange / 2.0f);
 }
 
 // Spell Range
