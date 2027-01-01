@@ -11,51 +11,176 @@
 #include "GenericSpellActions.h"
 
 // seals
-BUFF_ACTION(CastSealOfRighteousnessAction, "seal of righteousness");
-BUFF_ACTION(CastSealOfJusticeAction, "seal of justice");
-BUFF_ACTION(CastSealOfLightAction, "seal of light");
-BUFF_ACTION(CastSealOfWisdomAction, "seal of wisdom");
-BUFF_ACTION(CastSealOfCommandAction, "seal of command");
-BUFF_ACTION(CastSealOfVengeanceAction, "seal of vengeance");
-BUFF_ACTION(CastSealOfCorruptionAction, "seal of corruption");
+class CastSealOfRighteousnessAction : public CastBuffSpellAction
+{
+public:
+    CastSealOfRighteousnessAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "seal of righteousness") {}
+};
+
+class CastSealOfJusticeAction : public CastBuffSpellAction
+{
+public:
+    CastSealOfJusticeAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "seal of justice") {}
+};
+
+class CastSealOfLightAction : public CastBuffSpellAction
+{
+public:
+    CastSealOfLightAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "seal of light") {}
+};
+
+class CastSealOfWisdomAction : public CastBuffSpellAction
+{
+public:
+    CastSealOfWisdomAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "seal of wisdom") {}
+};
+
+class CastSealOfCommandAction : public CastBuffSpellAction
+{
+public:
+    CastSealOfCommandAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "seal of command") {}
+};
+
+class CastSealOfVengeanceAction : public CastBuffSpellAction
+{
+public:
+    CastSealOfVengeanceAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "seal of vengeance") {}
+};
+
+class CastSealOfCorruptionAction : public CastBuffSpellAction
+{
+public:
+    CastSealOfCorruptionAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "seal of corruption") {}
+};
 
 // judgements
-SPELL_ACTION(CastJudgementAction, "judgement");
+class CastJudgementAction : public CastSpellAction
+{
+public:
+    CastJudgementAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "judgement") {}
+};
 
-SPELL_ACTION(CastJudgementOfLightAction, "judgement of light");
-SPELL_ACTION(CastJudgementOfWisdomAction, "judgement of wisdom");
-SPELL_ACTION(CastJudgementOfJusticeAction, "judgement of justice");
+class CastJudgementOfLightAction : public CastSpellAction
+{
+public:
+    CastJudgementOfLightAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "judgement of light") {}
+};
+
+class CastJudgementOfWisdomAction : public CastSpellAction
+{
+public:
+    CastJudgementOfWisdomAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "judgement of wisdom") {}
+};
+
+class CastJudgementOfJusticeAction : public CastSpellAction
+{
+public:
+    CastJudgementOfJusticeAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "judgement of justice") {}
+};
 
 // auras
-BUFF_ACTION(CastDevotionAuraAction, "devotion aura");
-BUFF_ACTION(CastRetributionAuraAction, "retribution aura");
-BUFF_ACTION(CastConcentrationAuraAction, "concentration aura");
-BUFF_ACTION(CastShadowResistanceAuraAction, "shadow resistance aura");
-BUFF_ACTION(CastFrostResistanceAuraAction, "frost resistance aura");
-BUFF_ACTION(CastFireResistanceAuraAction, "fire resistance aura");
-BUFF_ACTION(CastCrusaderAuraAction, "crusader aura");
-BUFF_ACTION(CastSanctityAuraAction, "sanctity aura");
+class CastDevotionAuraAction : public CastBuffSpellAction
+{
+public:
+    CastDevotionAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "devotion aura") {}
+};
 
-SPELL_ACTION(CastHolyShockAction, "holy shock");
+class CastRetributionAuraAction : public CastBuffSpellAction
+{
+public:
+    CastRetributionAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "retribution aura") {}
+};
+
+class CastConcentrationAuraAction : public CastBuffSpellAction
+{
+public:
+    CastConcentrationAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "concentration aura") {}
+};
+
+class CastShadowResistanceAuraAction : public CastBuffSpellAction
+{
+public:
+    CastShadowResistanceAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "shadow resistance aura") {}
+};
+
+class CastFrostResistanceAuraAction : public CastBuffSpellAction
+{
+public:
+    CastFrostResistanceAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "frost resistance aura") {}
+};
+
+class CastFireResistanceAuraAction : public CastBuffSpellAction
+{
+public:
+    CastFireResistanceAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "fire resistance aura") {}
+};
+
+class CastCrusaderAuraAction : public CastBuffSpellAction
+{
+public:
+    CastCrusaderAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "crusader aura") {}
+};
+
+class CastSanctityAuraAction : public CastBuffSpellAction
+{
+public:
+    CastSanctityAuraAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "sanctity aura") {}
+};
+
+class CastHolyShockAction : public CastSpellAction
+{
+public:
+    CastHolyShockAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "holy shock") {}
+};
 
 // consecration
-MELEE_ACTION(CastConsecrationAction, "consecration");
+class CastConsecrationAction : public CastMeleeSpellAction
+{
+public:
+    CastConsecrationAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "consecration") {}
+};
 
 // repentance
-SNARE_ACTION(CastRepentanceSnareAction, "repentance");
-DEBUFF_ACTION(CastRepentanceAction, "repentance");
-ENEMY_HEALER_ACTION(CastRepentanceOnHealerAction, "repentance");
+class CastRepentanceSnareAction : public CastSnareSpellAction
+{
+public:
+    CastRepentanceSnareAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "repentance") {}
+};
+
+class CastRepentanceAction : public CastDebuffSpellAction
+{
+public:
+    CastRepentanceAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "repentance") {}
+};
+
+class CastRepentanceOnHealerAction : public CastSpellOnEnemyHealerAction
+{
+public:
+    CastRepentanceOnHealerAction(PlayerbotAI* botAI) : CastSpellOnEnemyHealerAction(botAI, "repentance") {}
+};
 
 // hamme of wrath
-SPELL_ACTION(CastHammerOfWrathAction, "hammer of wrath");
+class CastHammerOfWrathAction : public CastSpellAction
+{
+public:
+    CastHammerOfWrathAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "hammer of wrath") {}
+};
 
 // buffs
-BUFF_ACTION(CastDivineFavorAction, "divine favor");
+class CastDivineFavorAction : public CastBuffSpellAction
+{
+public:
+    CastDivineFavorAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "divine favor") {}
+};
 
 // blessings
 
 // fury
-BUFF_ACTION(CastRighteousFuryAction, "righteous fury");
+class CastRighteousFuryAction : public CastBuffSpellAction
+{
+public:
+    CastRighteousFuryAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "righteous fury") {}
+};
 
 class CastDivineStormAction : public CastMeleeSpellAction
 {
@@ -243,11 +368,17 @@ public:
     std::string const getName() override { return "cleanse magic on party"; }
 };
 
-BEGIN_SPELL_ACTION(CastAvengersShieldAction, "avenger's shield")
-END_SPELL_ACTION()
+class CastAvengersShieldAction : public CastSpellAction
+{
+public:
+    CastAvengersShieldAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "avenger's shield") {}
+};
 
-BEGIN_SPELL_ACTION(CastExorcismAction, "exorcism")
-END_SPELL_ACTION()
+class CastExorcismAction : public CastSpellAction
+{
+public:
+    CastExorcismAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "exorcism") {}
+};
 
 class CastHolyShieldAction : public CastBuffSpellAction
 {
