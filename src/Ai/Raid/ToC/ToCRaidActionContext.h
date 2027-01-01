@@ -19,11 +19,8 @@ public:
         for (EncounterDefinition const* encounter : ToCEncounterDefinitions())
             encounter->RegisterActions(creators);
 
-        creators["faction champions chain request"] = &RaidTrialOfTheCrusaderActionContext::chain_request;
+        Register<FactionChampionsChainRequestAction>("faction champions chain request");
     }
-
-private:
-    static Action* chain_request(PlayerbotAI* botAI) { return new FactionChampionsChainRequestAction(botAI); }
 };
 
 #endif

@@ -59,58 +59,6 @@ LootTemplateAccess const* DropMapValue::GetLootTemplate(ObjectGuid guid, LootTyp
     return lTemplateA;
 }
 
-DropMap* DropMapValue::Calculate()
-{
-    DropMap* dropMap = new DropMap;
-
-    int32 sEntry = 0;
-
-    if (CreatureTemplateContainer const* creatures = sObjectMgr->GetCreatureTemplates())
-    {
-        for (CreatureTemplateContainer::const_iterator itr = creatures->begin(); itr != creatures->end(); ++itr)
-        {
-            sEntry = itr->first;
-
-            if (LootTemplateAccess const* lTemplateA =
-                    GetLootTemplate(ObjectGuid::Create<HighGuid::Unit>(sEntry, uint32(1)), LOOT_CORPSE))
-                for (auto const& lItem : lTemplateA->Entries)
-                    dropMap->insert(std::make_pair(lItem->itemid, sEntry));
-        }
-    }
-
-    if (GameObjectTemplateContainer const* gameobjects = sObjectMgr->GetGameObjectTemplates())
-    {
-        for (auto const& itr : *gameobjects)
-        {
-            sEntry = itr.first;
-
-            if (LootTemplateAccess const* lTemplateA =
-                    GetLootTemplate(ObjectGuid::Create<HighGuid::GameObject>(sEntry, uint32(1)), LOOT_CORPSE))
-                for (auto const& lItem : lTemplateA->Entries)
-                    dropMap->insert(std::make_pair(lItem->itemid, -sEntry));
-        }
-    }
-
-    return dropMap;
-}
-
-// What items does this entry have in its loot list?
-std::vector<int32> ItemDropListValue::Calculate()
-{
-    uint32 itemId = stoi(getQualifier());
-
-    DropMap* dropMap = GAI_VALUE(DropMap*, "drop map");
-
-    std::vector<int32> entries;
-
-    auto range = dropMap->equal_range(itemId);
-
-    for (auto itr = range.first; itr != range.second; ++itr)
-        entries.push_back(itr->second);
-
-    return entries;
-}
-
 // What items does this entry have in its loot list?
 std::vector<uint32> EntryLootListValue::Calculate()
 {

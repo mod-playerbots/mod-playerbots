@@ -285,8 +285,10 @@ Position GetBrutallusMainTankDestination(Player* bot, Unit& brutallus)
     {
         float const anchorAngle = brutallus.GetAbsoluteAngle(anchor);
         float const lineUpOffset = GetAngleOffset(brutallus.GetAbsoluteAngle(bot), anchorAngle);
+        float const dragDistance = CONTACT_DISTANCE + brutallus.GetCombatReach() +
+            bot->GetCombatReach() + BRUTALLUS_DRAG_MARGIN;
         float const radius = std::fabs(lineUpOffset) > BRUTALLUS_TANK_LINE_UP_ANGLE ?
-            BRUTALLUS_TANK_LINE_UP_RADIUS : BRUTALLUS_DRAG_DISTANCE;
+            BRUTALLUS_TANK_LINE_UP_RADIUS : dragDistance;
         destination = GetBrutallusPositionAtAngle(bot, brutallus, anchorAngle, radius);
     }
     else

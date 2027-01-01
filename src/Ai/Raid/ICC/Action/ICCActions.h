@@ -26,6 +26,7 @@
 #include "SharedDefines.h"
 #include "Trigger.h"
 #include "Vehicle.h"
+#include <chrono>
 #include <set>
 
 inline const Position ICC_LM_TANK_POSITION = Position(-391.0f, 2259.0f, 42.0f);
@@ -392,17 +393,22 @@ public:
 class IccRotfaceMoveAwayFromExplosionAction : public MovementAction
 {
 public:
-    IccRotfaceMoveAwayFromExplosionAction(PlayerbotAI* botAI, std::string const name = "icc rotface move away from explosion")
+    IccRotfaceMoveAwayFromExplosionAction(PlayerbotAI* botAI,
+                                          std::string const name = "icc rotface move away from explosion")
         : MovementAction(botAI, name),
           _escapePosition(0.0f, 0.0f, 0.0f),
           _hasEscape(false),
-          _holdUntil(0) {}
+          _holdActive(false),
+          _holdStart()
+    {
+    }
     bool Execute(Event event) override;
 
 private:
     Position _escapePosition;
     bool _hasEscape;
-    uint32 _holdUntil;
+    bool _holdActive;
+    std::chrono::steady_clock::time_point _holdStart;
 };
 
 class IccRotfaceAvoidVileGasAction : public MovementAction

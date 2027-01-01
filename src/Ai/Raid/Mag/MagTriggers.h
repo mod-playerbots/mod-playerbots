@@ -97,6 +97,16 @@ protected:
     bool IsActiveInEncounter() override;
 };
 
+class MagtheridonPetShouldSwitchTargetTrigger : public MagtheridonEncounterTrigger
+{
+public:
+    MagtheridonPetShouldSwitchTargetTrigger(PlayerbotAI* botAI)
+        : MagtheridonEncounterTrigger(botAI, "magtheridon pet should switch target") {}
+
+protected:
+    bool IsActiveInEncounter() override;
+};
+
 class MagtheridonShouldBeTankedTrigger : public MagtheridonEncounterTrigger
 {
 public:

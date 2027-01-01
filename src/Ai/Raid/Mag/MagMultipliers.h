@@ -29,6 +29,16 @@ protected:
     virtual float GetValueInEncounter(Action* action) = 0;
 };
 
+class MagtheridonDelayDpsCooldownsMultiplier : public MagtheridonEncounterMultiplier
+{
+public:
+    MagtheridonDelayDpsCooldownsMultiplier(PlayerbotAI* botAI)
+        : MagtheridonEncounterMultiplier(botAI, "magtheridon delay dps cooldowns") {}
+
+protected:
+    float GetValueInEncounter(Action* action) override;
+};
+
 class MagtheridonUseManticronCubeMultiplier : public MagtheridonEncounterMultiplier
 {
 public:

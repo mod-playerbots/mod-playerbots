@@ -15,17 +15,11 @@ class WotlkDungeonFoSTriggerContext : public NamedObjectContext<Trigger>
 public:
     WotlkDungeonFoSTriggerContext()
     {
-        creators["bronjahm position"] = &WotlkDungeonFoSTriggerContext::bronjahm_position;
-        creators["move from bronjahm"] = &WotlkDungeonFoSTriggerContext::move_from_bronjahm;
-        creators["switch to soul fragment"] = &WotlkDungeonFoSTriggerContext::switch_to_soul_fragment;
-        creators["devourer of souls"] = &WotlkDungeonFoSTriggerContext::devourer_of_souls;
+        Register<BronjahmPositionTrigger>("bronjahm position");
+        Register<MoveFromBronjahmTrigger>("move from bronjahm");
+        Register<SwitchToSoulFragment>("switch to soul fragment");
+        Register<DevourerOfSoulsTrigger>("devourer of souls");
     }
-
-private:
-    static Trigger* move_from_bronjahm(PlayerbotAI* botAI) { return new MoveFromBronjahmTrigger(botAI); }
-    static Trigger* switch_to_soul_fragment(PlayerbotAI* botAI) { return new SwitchToSoulFragment(botAI); }
-    static Trigger* bronjahm_position(PlayerbotAI* botAI) { return new BronjahmPositionTrigger(botAI); }
-    static Trigger* devourer_of_souls(PlayerbotAI* botAI) { return new DevourerOfSoulsTrigger(botAI); }
 };
 
 #endif
