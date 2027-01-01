@@ -388,7 +388,6 @@ std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
     if (!bot)
         return Text("raid_prepull_off", "There is no pull countdown here");
 
-    OpenRaidWaitingForCount(leader);
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     RaidPrePullArrival const arrival = config->arrival(botAI);
     if (!arrival.id)
