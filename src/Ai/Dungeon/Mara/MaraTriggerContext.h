@@ -15,14 +15,9 @@ class VanillaDungeonMaraudonTriggerContext : public NamedObjectContext<Trigger>
 public:
     VanillaDungeonMaraudonTriggerContext()
     {
-        creators["maraudon poison shock"] = &VanillaDungeonMaraudonTriggerContext::poison_shock;
-        creators["maraudon pet hazard"] = &VanillaDungeonMaraudonTriggerContext::pet_hazard;
+        Register<MaraudonPoisonShockTrigger>("maraudon poison shock");
+        Register<MaraudonPetHazardTrigger>("maraudon pet hazard");
     }
-
-private:
-    static Trigger* poison_shock(PlayerbotAI* botAI) { return new MaraudonPoisonShockTrigger(botAI); }
-
-    static Trigger* pet_hazard(PlayerbotAI* botAI) { return new MaraudonPetHazardTrigger(botAI); }
 };
 
 #endif
