@@ -1069,28 +1069,6 @@ Player* GuidPosition::GetPlayer()
 
 bool GuidPosition::HasNpcFlag(NPCFlags flag) { return IsCreature() && GetCreatureTemplate()->npcflag & flag; }
 
-bool GuidPosition::IsCreatureOrGOAccessible()
-{
-    Map* map = getMap();
-    if (!map || !map->IsGridLoaded(GetPositionX(), GetPositionY()))
-        return false;
-
-    if (IsCreature())
-    {
-        Creature* creature = GetCreature();
-        if (creature && creature->IsInWorld() && creature->IsAlive())
-            return true;
-    }
-    else if (IsGameObject())
-    {
-        GameObject* go = GetGameObject();
-        if (go && go->IsInWorld())
-            return true;
-    }
-
-    return false;
-}
-
 GuidPosition::GuidPosition(WorldObject* wo) : ObjectGuid(wo->GetGUID()), WorldPosition(wo), loadedFromDB(false) {}
 
 GuidPosition::GuidPosition(CreatureData const& creData)

@@ -13,6 +13,9 @@
 #include "EncounterHelpers.h"
 #include "MovementActions.h"
 #include "Unit.h"
+#include <ctime>
+#include <limits>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -35,7 +38,37 @@ public:
     bool Execute(Event event) override;
 };
 
-// Used for High Warlord Naj'entus, Supremus, Teron Gorefiend, Gurtogg Bloodboil and Mother
+class BlackTempleRecordBossPullAction : public Action
+{
+public:
+    BlackTempleRecordBossPullAction(PlayerbotAI* botAI)
+        : Action(botAI, "black temple record boss pull") {}
+    bool Execute(Event event) override;
+};
+
+// Used for the assist tank and DPS pull holds.
+class BlackTempleSelectTargetForHoldAction : public Action
+{
+public:
+    BlackTempleSelectTargetForHoldAction(PlayerbotAI* botAI)
+        : Action(botAI, "black temple select target for hold") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
+class BlackTempleSetPetStanceAction : public Action
+{
+public:
+    BlackTempleSetPetStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "black temple set pet stance") {}
+    bool Execute(Event event) override;
+    bool ResetPetStance();
+
+private:
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
+};
+
+// Used for High Warlord Naj'entus, Supremus, Teron Gorefiend, Gurtogg Bloodboil, and Mother
 // Shahraz.
 class BlackTempleMisdirectToMainTankAction : public Action
 {
@@ -49,9 +82,8 @@ private:
     BtHelpers::BtBosses const _boss;
 };
 
-// Used for High Warlord Naj'entus, Teron Gorefiend and Gurtogg Bloodboil, including his Fel Rage
-// target. The boss's victim walks it to the position. With _allTanks, every tank does while the
-// boss is on any tank. A tank walks only while in melee range; a non-tank leads from anywhere.
+// Used for High Warlord Naj'entus, Supremus, Teron Gorefiend, and Gurtogg Bloodboil, including his
+// Fel Rage target.
 class BlackTemplePositionBossAction : public AttackAction
 {
 public:
@@ -67,7 +99,7 @@ private:
     bool const _allTanks;
 };
 
-// Used for High Warlord Naj'entus, Supremus, and Illidari Council.
+// Used for High Warlord Naj'entus, Supremus, and the Illidari Council.
 class BlackTempleSpreadRangedAction : public MovementAction
 {
 public:
@@ -79,7 +111,7 @@ private:
     float const _distance;
 };
 
-// Used for Reliquary of Souls and Illidari Council.
+// Used for Reliquary of Souls and the Illidari Council.
 class BlackTempleCastSpellReflectionAction : public Action
 {
 public:
@@ -90,12 +122,33 @@ public:
 
 // Trash
 
+class SisterOfPleasureMarkWithSkullAction : public Action
+{
+public:
+    SisterOfPleasureMarkWithSkullAction(PlayerbotAI* botAI)
+        : Action(botAI, "sister of pleasure mark with skull") {}
+    bool Execute(Event event) override;
+};
+
 class SisterOfPleasureFocusDpsAction : public AttackAction
 {
 public:
     SisterOfPleasureFocusDpsAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "sister of pleasure focus dps") {}
     bool Execute(Event event) override;
+};
+
+class SisterOfPainControlPetAction : public Action
+{
+public:
+    SisterOfPainControlPetAction(PlayerbotAI* botAI)
+        : Action(botAI, "sister of pain control pet") {}
+    bool Execute(Event event) override;
+
+private:
+    // The Pain a passive pet was taken off. The hold ends once she is no longer held.
+    ObjectGuid _heldPain;
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
 };
 
 class ShadowmoonReaverStopWandAction : public Action
@@ -114,11 +167,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool RestoreReactState(Guardian* pet);
-
-    ReactStates _previousReactState = REACT_DEFENSIVE;
-    // Each summon is a new pet with a new GUID, so a stance saved for an earlier pet is dropped.
-    ObjectGuid _passivePet;
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
 };
 
 // High Warlord Naj'entus
@@ -139,21 +188,19 @@ public:
     bool Execute(Event event) override;
     bool ResetEncounterState()
     {
-        if (_spineGuid.IsEmpty() && !_usedSpine && !_reactionStartTime && !_reactionDelay)
+        if (_spineGuid.IsEmpty())
             return false;
 
         _spineGuid.Clear();
-        _usedSpine = false;
-        _reactionStartTime = 0;
-        _reactionDelay = 0;
+        _reactionStartMs.reset();
+        _reactionDelayMs = 0;
         return true;
     }
 
 private:
     ObjectGuid _spineGuid;
-    bool _usedSpine = false;
-    uint32 _reactionStartTime = 0;
-    uint32 _reactionDelay = 0;
+    std::optional<uint32> _reactionStartMs;
+    uint32 _reactionDelayMs = 0;
 };
 
 class HighWarlordNajentusAssignSpineThrowerAction : public Action
@@ -170,24 +217,14 @@ public:
     HighWarlordNajentusThrowImpalingSpineAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "high warlord naj'entus throw impaling spine") {}
     bool Execute(Event event) override;
-    bool ResetEncounterState()
-    {
-        if (!_throwDelay)
-            return false;
-
-        _throwDelay = 0;
-        return true;
-    }
+    bool ResetEncounterState() { return EncounterHelpers::ResetIfSet(_throwDelayMs); }
 
 private:
-    uint32 _throwDelay = 0;
+    std::optional<uint32> _throwDelayMs;
 };
 
 // Supremus
 
-// Each step, the fixated bot takes the heading he would take longest to catch it on, stopped by
-// walls, the open area's edge or fire. It runs through fire only when that is the one way to stay
-// out of his reach.
 class SupremusKiteBossAction : public MovementAction
 {
 public:
@@ -195,16 +232,19 @@ public:
     bool Execute(Event event) override;
     bool ResetEncounterState()
     {
-        if (_lastAngle == 0.0f && !_lastStepTime)
+        if (!_lastStepMs)
             return false;
 
+        _lastStepMs.reset();
         _lastAngle = 0.0f;
-        _lastStepTime = 0;
         return true;
     }
 
 private:
-    struct KitePlan
+    static constexpr float NEVER_CAUGHT = std::numeric_limits<float>::max();
+
+    // A direction the bot could run in and how long it could go before Supremus catches it.
+    struct KiteHeading
     {
         float angle;
         float runDistance;
@@ -212,42 +252,36 @@ private:
         float turn;
         float timeUntilCaught;
     };
+    float GetBoundaryDistance(float angle);
     float GetCollisionFreeDistance(float angle, float maxDistance);
+    void GetFireDistances(
+        std::vector<BtHelpers::SupremusHazard> const& hazards, float angle, float& entryDistance,
+        float& exitDistance);
     float SimulateChase(
-        Unit const& supremus, float timeRemaining, float catchDistance, float angle,
-        float runDistance);
+        Unit& supremus, float timeRemaining, float catchDistance, float angle, float runDistance);
     float _lastAngle = 0.0f;
-    uint32 _lastStepTime = 0;
+    std::optional<uint32> _lastStepMs;
 };
 
-// Runs straight to the nearest point a yard clear of the fire. A bot not yet burning takes only a
-// route that stays out of the fire, and otherwise waits at its edge; a burning bot takes the route
-// with the least fire on it.
 class SupremusMoveAwayFromFireAction : public MovementAction
 {
 public:
     SupremusMoveAwayFromFireAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "supremus move away from fire") {}
     bool Execute(Event event) override;
-    bool ResetEncounterState()
-    {
-        if (!_lastFailedSearchTime)
-            return false;
-
-        _lastFailedSearchTime = 0;
-        return true;
-    }
+    bool isUseful() override;
+    bool ResetEncounterState() { return EncounterHelpers::ResetIfSet(_lastFailedSearchMs); }
 
 private:
     bool FindSafestNearbyPosition(
-        std::vector<BtHelpers::SupremusHazard> const& hazards, Position& destination);
+        std::vector<BtHelpers::SupremusHazard> const& hazards, bool isBurning,
+        Position& destination);
+    std::vector<Position> GetHealersToStayNear(Unit* supremus);
     bool CanRunStraightTo(Position const& destination);
 
-    uint32 _lastFailedSearchTime = 0;
+    std::optional<uint32> _lastFailedSearchMs;
 };
 
-// Steps toward the target, turning as little as it must to keep each step clear of fire, so the
-// bot slides round a volcano or a trail in its way. With nothing clear it waits.
 class SupremusReachAroundFireAction : public MovementAction
 {
 public:
@@ -256,28 +290,26 @@ public:
     bool Execute(Event event) override;
     bool ResetEncounterState()
     {
-        if (_lastSide == 1 && !_lastStepTime)
+        if (!_lastStepMs)
             return false;
 
+        _lastStepMs.reset();
         _lastSide = 1;
-        _lastStepTime = 0;
         return true;
     }
 
 private:
     int8 _lastSide = 1;
-    uint32 _lastStepTime = 0;
+    std::optional<uint32> _lastStepMs;
 };
 
 // Shade of Akama
 
-// Channelers stand on a platform out of sight from below, and Attack refuses a target out of
-// sight, so a bot walks the path toward its target until it can see it.
-class ShadeOfAkamaAttackChannelersAndSorcerersAction : public AttackAction
+class ShadeOfAkamaAttackAndMarkChannelersAndSorcerersAction : public AttackAction
 {
 public:
-    ShadeOfAkamaAttackChannelersAndSorcerersAction(PlayerbotAI* botAI)
-        : AttackAction(botAI, "shade of akama attack channelers and sorcerers") {}
+    ShadeOfAkamaAttackAndMarkChannelersAndSorcerersAction(PlayerbotAI* botAI)
+        : AttackAction(botAI, "shade of akama attack and mark channelers and sorcerers") {}
     bool Execute(Event event) override;
 };
 
@@ -307,15 +339,16 @@ public:
     bool Execute(Event event) override;
 };
 
-class TeronGorefiendDestroyShadowyConstructsAction : public MovementAction
+class TeronGorefiendDestroyShadowyConstructsAction : public Action
 {
 public:
     TeronGorefiendDestroyShadowyConstructsAction(PlayerbotAI* botAI)
-        : MovementAction(botAI, "teron gorefiend destroy shadowy constructs") {}
+        : Action(botAI, "teron gorefiend destroy shadowy constructs") {}
     bool Execute(Event event) override;
 
 private:
-    std::vector<Unit*> GetConstructs(Unit* gorefiend) const;
+    void MoveSpiritTowards(Unit* spirit, Unit* target, float stopDistance) const;
+    std::vector<Unit*> GetConstructs() const;
     Unit* GetLeadConstruct(Unit* gorefiend, std::vector<Unit*> const& constructs) const;
     Unit* GetLanceTarget(Unit* gorefiend, std::vector<Unit*> const& constructs) const;
 };
@@ -338,8 +371,6 @@ public:
     bool Execute(Event event) override;
 };
 
-// Steps sideways off his line to the Fel Rage target, the axis of Arcing Smash, so a bot ahead
-// of a walking target isn't pushed along in front of it.
 class GurtoggBloodboilRangedMoveOutOfFrontalConeAction : public MovementAction
 {
 public:
@@ -372,10 +403,6 @@ public:
     ReliquaryOfSoulsAdjustDistanceFromSufferingAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "reliquary of souls adjust distance from suffering") {}
     bool Execute(Event event) override;
-
-private:
-    bool MoveToDistanceFromSuffering(Unit* suffering, float distance);
-    bool RangedMoveAwayFromBoss(Unit* suffering);
 };
 
 class ReliquaryOfSoulsHealersDpsSufferingAction : public Action
@@ -384,6 +411,10 @@ public:
     ReliquaryOfSoulsHealersDpsSufferingAction(PlayerbotAI* botAI)
         : Action(botAI, "reliquary of souls healers dps suffering") {}
     bool Execute(Event event) override;
+
+private:
+    bool CastOnSuffering(Unit* suffering, uint32 spellId);
+    bool CastOnSuffering(Unit* suffering, char const* spell);
 };
 
 class ReliquaryOfSoulsSpellstealRuneShieldAction : public Action
@@ -396,48 +427,50 @@ public:
 
 // Mother Shahraz
 
-class MotherShahrazTanksPositionBossUnderPillarAction : public AttackAction
+class MotherShahrazTanksPositionBossAction : public AttackAction
 {
 public:
-    MotherShahrazTanksPositionBossUnderPillarAction(PlayerbotAI* botAI)
-        : AttackAction(botAI, "mother shahraz tanks position boss under pillar") {}
+    MotherShahrazTanksPositionBossAction(PlayerbotAI* botAI)
+        : AttackAction(botAI, "mother shahraz tanks position boss") {}
     bool Execute(Event event) override;
 };
 
-class MotherShahrazMeleeDpsWaitAtSafePositionAction : public MovementAction
+// Used for ranged all fight, and for melee DPS until the tank has Shahraz in position.
+class MotherShahrazMoveUnderSouthStatueAction : public MovementAction
 {
 public:
-    MotherShahrazMeleeDpsWaitAtSafePositionAction(PlayerbotAI* botAI)
-        : MovementAction(botAI, "mother shahraz melee dps wait at safe position") {}
+    MotherShahrazMoveUnderSouthStatueAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "mother shahraz move under south statue") {}
     bool Execute(Event event) override;
 };
 
-class MotherShahrazPositionRangedUnderStatueAction : public MovementAction
+class MotherShahrazMoveUnderNorthStatueAction : public MovementAction
 {
 public:
-    MotherShahrazPositionRangedUnderStatueAction(PlayerbotAI* botAI)
-        : MovementAction(botAI, "mother shahraz position ranged under statue") {}
+    MotherShahrazMoveUnderNorthStatueAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "mother shahraz move under north statue") {}
     bool Execute(Event event) override;
 };
 
-// Holders run away from the ranged position, in GUID order: with two, one to each side; with
-// three, the first straight away and the other two to each side.
 class MotherShahrazBreakFatalAttractionAction : public MovementAction
 {
 public:
     MotherShahrazBreakFatalAttractionAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "mother shahraz break fatal attraction") {}
     bool Execute(Event event) override;
+    bool ResetEncounterState() { return EncounterHelpers::ResetIfSet(_debuffStart); }
 
 private:
+    std::optional<float> PickRunAngle();
     std::vector<Player*> GetAttractedPlayers();
+
+    // The Fatal Attraction that _runAngle was picked for.
+    std::optional<time_t> _debuffStart;
+    float _runAngle = 0.0f;
 };
 
 // Illidari Council
 
-// Hunter bots in group order: the first, and any after the fourth, misdirect Zerevor to the mage
-// tank; the second, Malande to the first assist tank; the third, Gathios to the main tank; and the
-// fourth, Veras to the second assist tank.
 class IllidariCouncilMisdirectToTanksAction : public Action
 {
 public:
@@ -473,6 +506,7 @@ public:
     bool Execute(Event event) override;
 
 private:
+    bool CastInterrupt(Unit* malande, uint32 spellId);
     bool CastWarriorInterrupt(Unit* malande);
 };
 
@@ -519,6 +553,14 @@ public:
     bool Execute(Event event) override;
 };
 
+class IllidariCouncilHealMageTankAction : public Action
+{
+public:
+    IllidariCouncilHealMageTankAction(PlayerbotAI* botAI)
+        : Action(botAI, "illidari council heal mage tank") {}
+    bool Execute(Event event) override;
+};
+
 class IllidariCouncilPositionToInterruptMalandeAction : public MovementAction
 {
 public:
@@ -535,11 +577,31 @@ public:
     bool Execute(Event event) override;
 };
 
-class IllidariCouncilCommandPetTargetAction : public AttackAction
+class IllidariCouncilMoveAroundZerevorAction : public MovementAction
+{
+public:
+    IllidariCouncilMoveAroundZerevorAction(PlayerbotAI* botAI)
+        : MovementAction(botAI, "illidari council move around zerevor") {}
+    bool Execute(Event event) override;
+};
+
+class IllidariCouncilSetPetStanceAction : public Action
+{
+public:
+    IllidariCouncilSetPetStanceAction(PlayerbotAI* botAI)
+        : Action(botAI, "illidari council set pet stance") {}
+    bool Execute(Event event) override;
+    bool ResetPetStance();
+
+private:
+    std::vector<EncounterHelpers::SavedMinionStance> _previousReactStates;
+};
+
+class IllidariCouncilCommandPetTargetAction : public Action
 {
 public:
     IllidariCouncilCommandPetTargetAction(PlayerbotAI* botAI)
-        : AttackAction(botAI, "illidari council command pet target") {}
+        : Action(botAI, "illidari council command pet target") {}
     bool Execute(Event event) override;
 };
 
@@ -568,6 +630,7 @@ public:
     IllidariCouncilAnnounceClassRolesAction(PlayerbotAI* botAI)
         : Action(botAI, "illidari council announce class roles") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 // Illidan Stormrage <The Betrayer>
@@ -588,7 +651,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    bool TryMisdirectToFlameTanks(Group* group);
+    bool TryMisdirectToFlameTanks();
     bool TryMisdirectToWarlockTank(Unit* illidan);
 };
 
@@ -600,13 +663,13 @@ public:
     bool Execute(Event event) override;
     bool ResetEncounterState()
     {
-        if (!_phaseStartTime && _lastFlameCrash.IsEmpty() && _leadPosition == Position() &&
+        if (!_phaseStartMs && _lastFlameCrash.IsEmpty() && _leadPosition == Position() &&
             _lead == BtHelpers::IllidanTankLead::None && !_isOpeningLeadDone)
         {
             return false;
         }
 
-        _phaseStartTime = 0;
+        _phaseStartMs.reset();
         _lastFlameCrash.Clear();
         _leadPosition = Position();
         _lead = BtHelpers::IllidanTankLead::None;
@@ -615,12 +678,13 @@ public:
     }
 
 private:
-    bool FindDemonFormPosition(Unit* illidan, Position& position);
-    bool FindRingPosition(Unit* illidan, BtHelpers::IllidanPhase phase, Position& position);
+    bool FindDemonFormPosition(Unit* illidan, bool isMoveIn, Position& position);
+    bool UpdateRingLead(Unit* illidan, BtHelpers::IllidanPhase phase, Position& position);
     void StartRingLead(Unit* illidan, BtHelpers::IllidanPhase phase);
-    void RouteRoundIllidan(Unit const& illidan, Position& position);
+    bool IsIllidanShortOfLead(Unit& illidan);
+    void RouteRoundIllidan(Unit& illidan, Position& position);
 
-    uint32 _phaseStartTime = 0;
+    std::optional<uint32> _phaseStartMs;
     ObjectGuid _lastFlameCrash;
     Position _leadPosition;
     BtHelpers::IllidanTankLead _lead = BtHelpers::IllidanTankLead::None;
@@ -658,20 +722,24 @@ public:
     IllidanStormrageAssistTanksHandleFlamesAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "illidan stormrage assist tanks handle flames") {}
     bool Execute(Event event) override;
-    bool ResetTankStep()
+    bool ResetEncounterState()
     {
-        if (_tankStep == 0)
+        if (_tankStep == 0 && !_isCrossingBeam)
             return false;
 
         _tankStep = 0;
+        _isCrossingBeam = false;
         return true;
     }
 
 private:
-    bool RepositionToAvoidEyeBlast(BtHelpers::EyeBlastDangerArea const& dangerArea);
+    bool RepositionToAvoidEyeBlast(
+        BtHelpers::EyeBlastDangerArea const& dangerArea, bool wasCrossingBeam);
     bool RepositionToAvoidBlaze(Unit* flame, BtHelpers::EyeBlastDangerArea const* dangerArea);
+    bool IsNearBlaze();
 
     uint8 _tankStep = 0;
+    bool _isCrossingBeam = false;
 };
 
 class IllidanStormrageSetPetStanceAction : public Action
@@ -785,7 +853,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    Unit* FindSeedTarget();
+    Unit* FindSeedTarget(uint32 seed);
 };
 
 class IllidanStormrageAssignTargetPriorityAction : public AttackAction
@@ -799,13 +867,14 @@ private:
     std::vector<Unit*> GetTargetsInPriorityOrder(Unit* illidan, BtHelpers::IllidanPhase phase);
     Unit* FindShadowfiendForMelee();
     Unit* FindShadowfiendForRanged(BtHelpers::IllidanPhase phase);
+    void StopChannelForShadowDemon(Unit* target);
 };
 
-class IllidanStormrageManageDpsTimersAction : public Action
+class IllidanStormrageTrackPhasesAction : public Action
 {
 public:
-    IllidanStormrageManageDpsTimersAction(PlayerbotAI* botAI)
-        : Action(botAI, "illidan stormrage manage dps timers") {}
+    IllidanStormrageTrackPhasesAction(PlayerbotAI* botAI)
+        : Action(botAI, "illidan stormrage track phases") {}
     bool Execute(Event event) override;
 };
 
@@ -823,6 +892,7 @@ public:
     IllidanStormrageAnnounceClassRolesAction(PlayerbotAI* botAI)
         : Action(botAI, "illidan stormrage announce class roles") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 #endif

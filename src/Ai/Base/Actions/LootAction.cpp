@@ -12,6 +12,7 @@
 #include "GuildMgr.h"
 #include "GuildTaskMgr.h"
 #include "ItemUsageValue.h"
+#include "LockpickTargetValue.h"
 #include "LootObjectStack.h"
 #include "LootStrategyValue.h"
 #include "PlayerbotAIConfig.h"
@@ -20,6 +21,9 @@
 #include "ServerFacade.h"
 #include "UseItemAction.h"
 #include <algorithm>
+#include <set>
+#include <unordered_set>
+#include <vector>
 
 namespace
 {
@@ -500,10 +504,17 @@ bool StoreLootAction::Execute(Event event)
 
     availableLoot->LootOpened(guid);
 
+    // A chest that is not consumed is closed again right after the loot, so its state does not end "pick lock target".
+    LockpickTarget& lockpickTarget = AI_VALUE(LockpickTarget&, "lockpick target");
+    if (lockpickTarget.Guid == guid)
+        lockpickTarget.Clear();
+
     if (!currentLoot)
         bot->SetLootGUID(guid);
 
     std::vector<Player*> const questLootReceivers = LootObject::GetQuestLootReceivers(bot, guid.IsCreatureOrVehicle());
+    bool const isOrdered = availableLoot->IsOrdered(guid);
+    bool hasGroupItem = false;
 
     if (gold > 0)
     {
@@ -528,7 +539,10 @@ bool StoreLootAction::Execute(Event event)
         p >> lootslot_type;     // 0 = can get, 1 = look only, 2 = master get
 
         if (lootslot_type != LOOT_SLOT_TYPE_ALLOW_LOOT && lootslot_type != LOOT_SLOT_TYPE_OWNER)
+        {
+            hasGroupItem = true;
             continue;
+        }
 
         if (loot_type != LOOT_SKINNING && !IsLootAllowed(itemid, botAI))
             continue;
@@ -538,7 +552,7 @@ bool StoreLootAction::Execute(Event event)
             continue;
 
         // Opening spells deliver gameobject loot as LOOT_SKINNING, which skips IsLootAllowed above.
-        if (loot_type == LOOT_SKINNING && ShouldLeaveForReceivers(proto, questLootReceivers))
+        if (loot_type == LOOT_SKINNING && !isOrdered && ShouldLeaveForReceivers(proto, questLootReceivers))
             continue;
 
         // Skip loot that isn't useful when bags are nearly full.
@@ -610,7 +624,12 @@ bool StoreLootAction::Execute(Event event)
     // Nothing storable: defer instead of reopening the window in a loop. Corpses too: a key
     // left for a human stays on the corpse, and a removed corpse is re-added at once.
     if (autostored == 0)
+    {
+        if (isOrdered && (gold > 0 || hasGroupItem))
+            availableLoot->EndOrder();
+
         availableLoot->DeferLoot(guid);
+    }
     else
         availableLoot->Remove(guid);
 

@@ -14,30 +14,157 @@
 
 class PlayerbotAI;
 
-DEBUFF_CHECKISOWNER_TRIGGER(HolyFireTrigger, "holy fire");
-DEBUFF_CHECKISOWNER_TRIGGER(ShadowWordPainTrigger, "shadow word: pain");
-DEBUFF_ENEMY_TRIGGER(ShadowWordPainOnAttackerTrigger, "shadow word: pain");
-DEBUFF_CHECKISOWNER_TRIGGER(VampiricTouchTrigger, "vampiric touch");
-DEBUFF_ENEMY_TRIGGER(VampiricTouchOnAttackerTrigger, "vampiric touch on attacker");
-BUFF_TRIGGER(VampiricEmbraceTrigger, "vampiric embrace");
-CURE_TRIGGER(DispelMagicTrigger, "dispel magic", DISPEL_MAGIC);
-CURE_PARTY_TRIGGER(DispelMagicPartyMemberTrigger, "dispel magic", DISPEL_MAGIC);
-CURE_TRIGGER(CureDiseaseTrigger, "cure disease", DISPEL_DISEASE);
-CURE_PARTY_TRIGGER(PartyMemberCureDiseaseTrigger, "cure disease", DISPEL_DISEASE);
-BUFF_TRIGGER_A(InnerFireTrigger, "inner fire");
-BUFF_TRIGGER_A(ShadowformTrigger, "shadowform");
-BOOST_TRIGGER(PowerInfusionTrigger, "power infusion");
-BUFF_TRIGGER(InnerFocusTrigger, "inner focus");
-CC_TRIGGER(ShackleUndeadTrigger, "shackle undead");
-INTERRUPT_TRIGGER(SilenceTrigger, "silence");
-INTERRUPT_HEALER_TRIGGER(SilenceEnemyHealerTrigger, "silence");
-DEBUFF_CHECKISOWNER_TRIGGER(DevouringPlagueTrigger, "devouring plague");
-BUFF_TRIGGER(TouchOfWeaknessTrigger, "touch of weakness");
-DEBUFF_TRIGGER(HexOfWeaknessTrigger, "hex of weakness");
-BUFF_TRIGGER(ShadowguardTrigger, "shadowguard");
-DEFLECT_TRIGGER(FeedbackTrigger, "feedback");
-SNARE_TRIGGER(ChastiseTrigger, "chastise");
-BOOST_TRIGGER_A(ShadowfiendTrigger, "shadowfiend");
+class HolyFireTrigger : public DebuffTrigger
+{
+public:
+    HolyFireTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "holy fire", 1, true) {}
+};
+
+class ShadowWordPainTrigger : public DebuffTrigger
+{
+public:
+    ShadowWordPainTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "shadow word: pain", 1, true) {}
+};
+
+class ShadowWordPainOnAttackerTrigger : public DebuffOnAttackerTrigger
+{
+public:
+    ShadowWordPainOnAttackerTrigger(PlayerbotAI* botAI) : DebuffOnAttackerTrigger(botAI, "shadow word: pain") {}
+};
+
+class VampiricTouchTrigger : public DebuffTrigger
+{
+public:
+    VampiricTouchTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "vampiric touch", 1, true) {}
+};
+
+class VampiricTouchOnAttackerTrigger : public DebuffOnAttackerTrigger
+{
+public:
+    VampiricTouchOnAttackerTrigger(PlayerbotAI* botAI) : DebuffOnAttackerTrigger(botAI, "vampiric touch on attacker") {}
+};
+
+class VampiricEmbraceTrigger : public BuffTrigger
+{
+public:
+    VampiricEmbraceTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "vampiric embrace") {}
+};
+
+class DispelMagicTrigger : public NeedCureTrigger
+{
+public:
+    DispelMagicTrigger(PlayerbotAI* botAI) : NeedCureTrigger(botAI, "dispel magic", DISPEL_MAGIC) {}
+};
+
+class DispelMagicPartyMemberTrigger : public PartyMemberNeedCureTrigger
+{
+public:
+    DispelMagicPartyMemberTrigger(PlayerbotAI* botAI)
+        : PartyMemberNeedCureTrigger(botAI, "dispel magic", DISPEL_MAGIC) {}
+};
+
+class CureDiseaseTrigger : public NeedCureTrigger
+{
+public:
+    CureDiseaseTrigger(PlayerbotAI* botAI) : NeedCureTrigger(botAI, "cure disease", DISPEL_DISEASE) {}
+};
+
+class PartyMemberCureDiseaseTrigger : public PartyMemberNeedCureTrigger
+{
+public:
+    PartyMemberCureDiseaseTrigger(PlayerbotAI* botAI)
+        : PartyMemberNeedCureTrigger(botAI, "cure disease", DISPEL_DISEASE) {}
+};
+
+class InnerFireTrigger : public BuffTrigger
+{
+public:
+    InnerFireTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "inner fire") {}
+
+    bool IsActive() override;
+};
+
+class ShadowformTrigger : public BuffTrigger
+{
+public:
+    ShadowformTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "shadowform") {}
+
+    bool IsActive() override;
+};
+
+class PowerInfusionTrigger : public BoostTrigger
+{
+public:
+    PowerInfusionTrigger(PlayerbotAI* botAI) : BoostTrigger(botAI, "power infusion") {}
+};
+
+class InnerFocusTrigger : public BuffTrigger
+{
+public:
+    InnerFocusTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "inner focus") {}
+};
+
+class ShackleUndeadTrigger : public HasCcTargetTrigger
+{
+public:
+    ShackleUndeadTrigger(PlayerbotAI* botAI) : HasCcTargetTrigger(botAI, "shackle undead") {}
+};
+
+class SilenceTrigger : public InterruptSpellTrigger
+{
+public:
+    SilenceTrigger(PlayerbotAI* botAI) : InterruptSpellTrigger(botAI, "silence") {}
+};
+
+class SilenceEnemyHealerTrigger : public InterruptEnemyHealerTrigger
+{
+public:
+    SilenceEnemyHealerTrigger(PlayerbotAI* botAI) : InterruptEnemyHealerTrigger(botAI, "silence") {}
+};
+
+class DevouringPlagueTrigger : public DebuffTrigger
+{
+public:
+    DevouringPlagueTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "devouring plague", 1, true) {}
+};
+
+class TouchOfWeaknessTrigger : public BuffTrigger
+{
+public:
+    TouchOfWeaknessTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "touch of weakness") {}
+};
+
+class HexOfWeaknessTrigger : public DebuffTrigger
+{
+public:
+    HexOfWeaknessTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "hex of weakness") {}
+};
+
+class ShadowguardTrigger : public BuffTrigger
+{
+public:
+    ShadowguardTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "shadowguard") {}
+};
+
+class FeedbackTrigger : public DeflectSpellTrigger
+{
+public:
+    FeedbackTrigger(PlayerbotAI* botAI) : DeflectSpellTrigger(botAI, "feedback") {}
+};
+
+class ChastiseTrigger : public SnareTargetTrigger
+{
+public:
+    ChastiseTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "chastise") {}
+};
+
+class ShadowfiendTrigger : public BoostTrigger
+{
+public:
+    ShadowfiendTrigger(PlayerbotAI* botAI) : BoostTrigger(botAI, "shadowfiend") {}
+
+    bool IsActive() override;
+};
 
 class ShadowProtectionTrigger : public BuffTrigger
 {

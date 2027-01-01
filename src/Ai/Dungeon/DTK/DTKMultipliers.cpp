@@ -37,7 +37,7 @@ float TharonjaMultiplier::GetValue(Action* action)
     // Still allow non-ability actions such as movement
     if (dynamic_cast<CastSpellAction*>(action)
         && !dynamic_cast<CastSlayingStrikeAction*>(action)
-        && !dynamic_cast<CastTauntAction*>(action)
+        && !dynamic_cast<CastTharonjaTauntAction*>(action)
         && !dynamic_cast<CastBoneArmorAction*>(action)
         && !dynamic_cast<CastTouchOfLifeAction*>(action))
     {
@@ -60,7 +60,7 @@ float TharonjaMultiplier::GetValue(Action* action)
     // Dps & healer should not taunt
     else
     {
-        if (dynamic_cast<CastTauntAction*>(action))
+        if (dynamic_cast<CastTharonjaTauntAction*>(action))
         {
             return 0.0f;
         }

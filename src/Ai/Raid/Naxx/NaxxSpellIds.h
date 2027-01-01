@@ -8,6 +8,7 @@
 #define PLAYERBOTS_NAXXSPELLIDS_H
 
 #include "PlayerbotAI.h"
+#include "SpellInfo.h"
 #include <initializer_list>
 
 // use src/server/scripts/Northrend/Naxxramas/naxxramas.h for CreatureId, NaxxramasSay, NaxxramasEvent, NaxxramasMisc

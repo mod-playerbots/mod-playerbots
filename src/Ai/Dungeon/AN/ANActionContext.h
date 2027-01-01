@@ -15,14 +15,10 @@ class WotlkDungeonANActionContext : public NamedObjectContext<Action>
 public:
     WotlkDungeonANActionContext()
     {
-        creators["attack web wrap"] = &WotlkDungeonANActionContext::attack_web_wrap;
-        creators["krik'thir priority"] = &WotlkDungeonANActionContext::krikthir_priority;
-        creators["dodge pound"] = &WotlkDungeonANActionContext::dodge_pound;
+        Register<AttackWebWrapAction>("attack web wrap");
+        Register<WatchersTargetAction>("krik'thir priority");
+        Register<AnubarakDodgePoundAction>("dodge pound");
     }
-private:
-    static Action* attack_web_wrap(PlayerbotAI* botAI) { return new AttackWebWrapAction(botAI); }
-    static Action* krikthir_priority(PlayerbotAI* botAI) { return new WatchersTargetAction(botAI); }
-    static Action* dodge_pound(PlayerbotAI* botAI) { return new AnubarakDodgePoundAction(botAI); }
 };
 
 #endif

@@ -15,12 +15,9 @@ class WotlkDungeonPoSActionContext : public NamedObjectContext<Action>
 public:
     WotlkDungeonPoSActionContext()
     {
-        creators["ick and krick"] = &WotlkDungeonPoSActionContext::ick_and_krick;
-        creators["tyrannus"] = &WotlkDungeonPoSActionContext::tyrannus;
+        Register<IckAndKrickAction>("ick and krick");
+        Register<TyrannusAction>("tyrannus");
     }
-private:
-    static Action* ick_and_krick(PlayerbotAI* botAI) { return new IckAndKrickAction(botAI); }
-    static Action* tyrannus(PlayerbotAI* botAI) { return new TyrannusAction(botAI); }
 };
 
 #endif

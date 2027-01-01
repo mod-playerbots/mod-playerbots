@@ -243,7 +243,7 @@ float ZulAmanAvoidWhirlwindMultiplier::GetValueInEncounter(Action* action)
 // The gong ringer must continuously channel Zul'Aman Object Visual (45222) for 5s.
 float ZulAmanContinueRingingGongMultiplier::GetValue(Action* action)
 {
-    Spell const* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    Spell* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
     if (!channel || channel->GetSpellInfo()->Id != Id(ZaSpells::SPELL_ZULAMAN_OBJECT_VISUAL))
         return 1.0f;
 
