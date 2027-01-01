@@ -23,6 +23,7 @@ constexpr uint32 SPELL_ESCAPE_ARTIST = 20589;
 
 void CombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    triggers.push_back(new TriggerNode("drowning", { NextAction("swim to surface", ACTION_EMERGENCY) }));
     triggers.push_back(
         new TriggerNode(
             "enemy out of spell",

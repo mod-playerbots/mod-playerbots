@@ -460,6 +460,15 @@ public:
     bool isUseful() override;
 };
 
+class SwimToSurfaceAction : public MovementAction
+{
+public:
+    SwimToSurfaceAction(PlayerbotAI* botAI) : MovementAction(botAI, "swim to surface") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
 class MoveOutOfDarkWaterAction : public MovementAction
 {
 public:
