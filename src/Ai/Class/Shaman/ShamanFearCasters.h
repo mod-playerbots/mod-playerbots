@@ -64,7 +64,7 @@ inline std::unordered_set<uint32> const FEAR_CASTERS = {
     34928, 36497,                              // Trial of the Champion: Paletress; Forge of Souls: Bronjahm
     38175,                                     // Halls of Reflection: Ghostly Priest
     // Wrath of the Lich King raids
-    33515, 33818,                              // Ulduar: Auriaya, Twilight Adherent
+    33818,                                     // Ulduar: Twilight Adherent
     34441, 34447, 34448, 34450, 34453,         // Trial of the Crusader, Horde: priests, hunter, warlock, warrior
     34466, 34467, 34473, 34474, 34475,         // Trial of the Crusader, Alliance: the same classes
     37534, 37955, 38472, 38485,                // Icecrown: Spinestalker, Lana'thel, Darnavan
@@ -76,7 +76,6 @@ inline std::unordered_set<uint32> const WIDE_FEAR_CASTERS = {
     11982, 10184, 11583,                       // Magmadar, Onyxia, Nefarian
     15311, 15543,                              // Temple of Ahn'Qiraj: Warder, Yauj
     22855,                                     // Black Temple: Nightlord
-    33515,                                     // Ulduar: Auriaya
     37534, 37955                               // Icecrown: Spinestalker, Lana'thel
 };
 

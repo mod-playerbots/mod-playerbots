@@ -27,6 +27,7 @@
 #include "PlayerbotGuildMgr.h"
 #include "PlayerbotSpellRepository.h"
 #include "PlayerbotWorldThreadProcessor.h"
+#include "RaidPrePull.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
 #include "ServerScript.h"
@@ -329,6 +330,10 @@ public:
     {
         // Addon traffic (DBM, Carbonite, ...) is no bot command; its text used to trigger item commands like trade.
         if (lang == LANG_ADDON)
+            return true;
+
+        // must come before the bots hear it, they read 'pull 10' as 'pull' and attack at once
+        if (HandleRaidPrePullChat(player, group, msg))
             return true;
 
         for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
@@ -658,6 +663,7 @@ void AddPlayerbotsSelfBotAfkScripts();
 void AddSC_Aq40BotScripts();
 void AddSC_BlackTempleBotScripts();
 void AddSC_HyjalBotScripts();
+void AddSC_UlduarBotScripts();
 void AddSC_IcecrownBotScripts();
 void AddSC_MagtheridonBotScripts();
 void AddSC_RubySanctumBotScripts();
@@ -666,6 +672,9 @@ void AddSC_TempestKeepBotScripts();
 void AddSC_SunwellBotScripts();
 void AddSC_ZulGurubBotScripts();
 void AddSC_randombot_level_mgr();
+void AddSC_RaidInstanceStateScripts();
+void AddNaxxWaitingBosses();
+void AddUldWaitingBosses();
 
 void AddPlayerbotsScripts()
 {
@@ -686,6 +695,7 @@ void AddPlayerbotsScripts()
     AddSC_Aq40BotScripts();
     AddSC_BlackTempleBotScripts();
     AddSC_HyjalBotScripts();
+    AddSC_UlduarBotScripts();
     AddSC_IcecrownBotScripts();
     AddSC_MagtheridonBotScripts();
     AddSC_RubySanctumBotScripts();
@@ -694,4 +704,7 @@ void AddPlayerbotsScripts()
     AddSC_SunwellBotScripts();
     AddSC_ZulGurubBotScripts();
     AddSC_randombot_level_mgr();
+    AddSC_RaidInstanceStateScripts();
+    AddNaxxWaitingBosses();
+    AddUldWaitingBosses();
 }

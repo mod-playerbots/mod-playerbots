@@ -16,6 +16,7 @@
 #include "AttackerWithoutAuraTargetValue.h"
 #include "AttackersValue.h"
 #include "AvailableLootValue.h"
+#include "BossTankHoldValue.h"
 #include "BudgetValues.h"
 #include "CcTargetValue.h"
 #include "ChatValue.h"
@@ -222,6 +223,7 @@ public:
         Register<ThreatValue>("threat");
 
         Register<BalancePercentValue>("balance");
+        Register<BossTankHoldValue>("boss tank hold");
         Register<AttackersValue>("attackers");
         Register<InvalidTargetValue>("invalid target");
         Register<IsInCombatValue>("combat");

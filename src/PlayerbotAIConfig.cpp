@@ -486,6 +486,11 @@ bool PlayerbotAIConfig::Initialize()
     ReactStrategies = sConfigMgr->GetOption<std::string>("Playerbots.ReactStrategies", "");
     RandomBotReactStrategies = sConfigMgr->GetOption<std::string>("Playerbots.RandomBotReactStrategies", "");
     ApplyInstanceStrategies = sConfigMgr->GetOption<bool>("Playerbots.ApplyInstanceStrategies", true);
+    UlduarVezaxHardMode = sConfigMgr->GetOption<bool>("Playerbots.UlduarVezaxHardMode", false);
+    UlduarIronAssemblyHardMode = sConfigMgr->GetOption<bool>("Playerbots.UlduarIronAssemblyHardMode", false);
+    UlduarMimironHardMode = sConfigMgr->GetOption<bool>("Playerbots.UlduarMimironHardMode", false);
+    UlduarXT002HardMode = sConfigMgr->GetOption<bool>("Playerbots.UlduarXT002HardMode", false);
+    RaidPrePull = ApplyInstanceStrategies && sConfigMgr->GetOption<bool>("Playerbots.RaidPrePull", true);
 
     CommandPrefix = sConfigMgr->GetOption<std::string>("Playerbots.CommandPrefix", "");
     CommandSeparator = sConfigMgr->GetOption<std::string>("Playerbots.CommandSeparator", "\\\\");
@@ -675,6 +680,8 @@ bool PlayerbotAIConfig::Initialize()
     AddClassAccountPoolSize = sConfigMgr->GetOption<int32>("Playerbots.AddClassAccountPoolSize", 50);
     AddClassRandomCharacter = sConfigMgr->GetOption<bool>("Playerbots.AddClassRandomCharacter", false);
     MaintenanceCommand = sConfigMgr->GetOption<int32>("Playerbots.MaintenanceCommand", 1);
+
+    OffensivePotions = sConfigMgr->GetOption<bool>("Playerbots.OffensivePotions", true);
 
     AltMaintenanceAttunementQs = sConfigMgr->GetOption<bool>("Playerbots.AltMaintenanceAttunementQuests", true);
     AltMaintenanceBags = sConfigMgr->GetOption<bool>("Playerbots.AltMaintenanceBags", true);

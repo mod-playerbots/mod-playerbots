@@ -9,8 +9,13 @@
 
 #include "PartyMemberValue.h"
 
+class Player;
 class PlayerbotAI;
 class Unit;
+
+// True when raising dead brings it back Insane: Yogg-Saron charms anyone without Sanity (63050), which an
+// Insane death has already lost. Keyed on living carrying Sanity, so it's false outside that fight.
+bool ResurrectBringsBackInsane(Player* dead, Player* living);
 
 class PartyMemberToResurrect : public PartyMemberValue
 {

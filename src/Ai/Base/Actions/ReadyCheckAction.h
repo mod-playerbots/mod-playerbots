@@ -9,7 +9,10 @@
 
 #include "InventoryAction.h"
 
+class Player;
 class PlayerbotAI;
+
+void SendReadyCheckReply(Player* bot, bool ready);
 
 class ReadyCheckAction : public InventoryAction
 {

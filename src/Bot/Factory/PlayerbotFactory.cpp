@@ -4348,6 +4348,31 @@ void PlayerbotFactory::InitPotions()
         if (Item* newItem = StoreNewItemInInventorySlot(bot, itemId, urand(maxCount / 2, maxCount)))
             newItem->AddToUpdateQueueOf(bot);
     }
+
+    InitOffensivePotions();
+}
+
+void PlayerbotFactory::InitOffensivePotions()
+{
+    bool const drinksBeforePull = sPlayerbotAIConfig.RaidPrePull && PlayerbotAI::IsTank(bot, true);
+    if (!sPlayerbotAIConfig.OffensivePotions || (!PlayerbotAI::IsDps(bot, true) && !drinksBeforePull))
+        return;
+
+    for (uint32 itemId : GetOffensivePotionLadder(bot, true))
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+        if (!proto || proto->RequiredLevel > level || !RandomItemMgr::IsAllowedForLevelExpansion(itemId, level))
+            continue;
+
+        if (bot->HasItemCount(itemId))
+            return;
+
+        uint32 const maxCount = proto->GetMaxStackSize();
+        if (Item* newItem = StoreNewItemInInventorySlot(bot, itemId, urand(maxCount / 2, maxCount)))
+            newItem->AddToUpdateQueueOf(bot);
+
+        return;
+    }
 }
 
 std::vector<uint32> PlayerbotFactory::GetCurrentGemsCount()

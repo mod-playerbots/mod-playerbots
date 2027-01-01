@@ -8,6 +8,16 @@
 #include "Battleground.h"
 #include "Playerbots.h"
 
+namespace
+{
+constexpr uint32 SPELL_YOGG_SARON_SANITY = 63050;
+}
+
+bool ResurrectBringsBackInsane(Player* dead, Player* living)
+{
+    return dead && living && living->HasAura(SPELL_YOGG_SARON_SANITY) && !dead->HasAura(SPELL_YOGG_SARON_SANITY);
+}
+
 class IsTargetOfResurrectSpell : public SpellEntryPredicate
 {
 public:
