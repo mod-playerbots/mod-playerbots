@@ -259,15 +259,7 @@ float KalecgosSuppressAssistTankPullThreatMultiplier::GetValueInEncounter(Action
     if (!dynamic_cast<CastSpellAction*>(action) && !dynamic_cast<AttackAction*>(action))
         return 1.0f;
 
-    if (!PlayerbotAI::IsAssistTank(bot))
-        return 1.0f;
-
-    KalecgosEncounterState const* state = FindKalecgosState(bot->GetInstanceId());
-    if (!state || !state->encounterStartMs)
-        return 0.0f;
-
-    return getMSTimeDiff(*state->encounterStartMs, getMSTime()) <
-        KALECGOS_PULL_THREAT_SUPPRESSION_MS ? 0.0f : 1.0f;
+    return IsKalecgosAssistTankPullHoldActive(bot) ? 0.0f : 1.0f;
 }
 
 float KalecgosEnterSpectralRiftMultiplier::GetValueInEncounter(Action* action)

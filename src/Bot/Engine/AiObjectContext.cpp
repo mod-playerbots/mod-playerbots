@@ -37,7 +37,7 @@ AiObjectContext::AiObjectContext(PlayerbotAI* botAI, SharedNamedObjectContextLis
 
 void AiObjectContext::BuildAllSharedContexts()
 {
-    // Contexts only map names to compile-time creators, so a reload has nothing to refresh.
+    // Contexts are built once, so a reload does not update config values passed to Register.
     static std::once_flag built;
     std::call_once(
         built,

@@ -16,257 +16,66 @@ public:
     RaidZulAmanTriggerContext()
     {
         // Shared
-        creators["zul'aman no encounter in progress"] =
-            &RaidZulAmanTriggerContext::zulaman_no_encounter_in_progress;
-
-        creators["zul'aman strange gong can be rung"] =
-            &RaidZulAmanTriggerContext::zulaman_strange_gong_can_be_rung;
+        Register<ZulAmanNoEncounterInProgressTrigger>("zul'aman no encounter in progress");
+        Register<ZulAmanStrangeGongCanBeRungTrigger>("zul'aman strange gong can be rung");
 
         // Trash
-        creators["amani'shi medicine man summoned ward"] =
-            &RaidZulAmanTriggerContext::amanishi_medicine_man_summoned_ward;
+        Register<AmanishiMedicineManSummonedWardTrigger>("amani'shi medicine man summoned ward");
 
         // Akil'zon <Eagle Avatar>
-        creators["akil'zon hunter should misdirect"] =
-            &RaidZulAmanTriggerContext::akilzon_hunter_should_misdirect;
-
-        creators["akil'zon should be tanked"] =
-            &RaidZulAmanTriggerContext::akilzon_should_be_tanked;
-
-        creators["akil'zon spread for static disruption"] =
-            &RaidZulAmanTriggerContext::akilzon_spread_for_static_disruption;
-
-        creators["akil'zon electrical storm incoming"] =
-            &RaidZulAmanTriggerContext::akilzon_electrical_storm_incoming;
-
-        creators["akil'zon should track electrical storm"] =
-            &RaidZulAmanTriggerContext::akilzon_should_track_electrical_storm;
+        RegisterNamed<ZulAmanHunterShouldMisdirectTrigger>(
+            "akil'zon hunter should misdirect", ZaHelpers::ZaBosses::DATA_AKILZON);
+        Register<AkilzonShouldBeTankedTrigger>("akil'zon should be tanked");
+        Register<AkilzonSpreadForStaticDisruptionTrigger>("akil'zon spread for static disruption");
+        Register<AkilzonElectricalStormIncomingTrigger>("akil'zon electrical storm incoming");
+        Register<AkilzonShouldTrackElectricalStormTrigger>(
+            "akil'zon should track electrical storm");
 
         // Nalorakk <Bear Avatar>
-        creators["nalorakk hunter should misdirect"] =
-            &RaidZulAmanTriggerContext::nalorakk_hunter_should_misdirect;
-
-        creators["nalorakk both forms should be tanked"] =
-            &RaidZulAmanTriggerContext::nalorakk_both_forms_should_be_tanked;
-
-        creators["nalorakk spread for surge"] =
-            &RaidZulAmanTriggerContext::nalorakk_spread_for_surge;
+        RegisterNamed<ZulAmanHunterShouldMisdirectTrigger>(
+            "nalorakk hunter should misdirect", ZaHelpers::ZaBosses::DATA_NALORAKK);
+        Register<NalorakkBothFormsShouldBeTankedTrigger>("nalorakk both forms should be tanked");
+        Register<NalorakkSpreadForSurgeTrigger>("nalorakk spread for surge");
 
         // Jan'alai <Dragonhawk Avatar>
-        creators["jan'alai hunter should misdirect"] =
-            &RaidZulAmanTriggerContext::janalai_hunter_should_misdirect;
-
-        creators["jan'alai should be tanked"] =
-            &RaidZulAmanTriggerContext::janalai_should_be_tanked;
-
-        creators["jan'alai spread for flame breath"] =
-            &RaidZulAmanTriggerContext::janalai_spread_for_flame_breath;
-
-        creators["jan'alai fire bombing"] = &RaidZulAmanTriggerContext::janalai_fire_bombing;
-
-        creators["jan'alai amani'shi hatchers spawned"] =
-            &RaidZulAmanTriggerContext::janalai_amanishi_hatchers_spawned;
+        RegisterNamed<ZulAmanHunterShouldMisdirectTrigger>(
+            "jan'alai hunter should misdirect", ZaHelpers::ZaBosses::DATA_JANALAI);
+        Register<JanalaiShouldBeTankedTrigger>("jan'alai should be tanked");
+        Register<JanalaiSpreadForFlameBreathTrigger>("jan'alai spread for flame breath");
+        Register<JanalaiFireBombingTrigger>("jan'alai fire bombing");
+        Register<JanalaiAmanishiHatchersSpawnedTrigger>("jan'alai amani'shi hatchers spawned");
 
         // Halazzi <Lynx Avatar>
-        creators["halazzi hunter should misdirect"] =
-            &RaidZulAmanTriggerContext::halazzi_hunter_should_misdirect;
-
-        creators["halazzi should be tanked"] = &RaidZulAmanTriggerContext::halazzi_should_be_tanked;
-
-        creators["halazzi spirit lynx has appeared"] =
-            &RaidZulAmanTriggerContext::halazzi_spirit_lynx_has_appeared;
-
-        creators["halazzi should focus attacks"] =
-            &RaidZulAmanTriggerContext::halazzi_should_focus_attacks;
+        RegisterNamed<ZulAmanHunterShouldMisdirectTrigger>(
+            "halazzi hunter should misdirect", ZaHelpers::ZaBosses::DATA_HALAZZI);
+        Register<HalazziShouldBeTankedTrigger>("halazzi should be tanked");
+        Register<HalazziSpiritLynxHasAppearedTrigger>("halazzi spirit lynx has appeared");
+        Register<HalazziShouldFocusAttacksTrigger>("halazzi should focus attacks");
 
         // Hex Lord Malacrass
-        creators["hex lord malacrass hunter should misdirect"] =
-            &RaidZulAmanTriggerContext::hex_lord_malacrass_hunter_should_misdirect;
-
-        creators["hex lord malacrass should prioritize adds"] =
-            &RaidZulAmanTriggerContext::hex_lord_malacrass_should_prioritize_adds;
-
-        creators["hex lord malacrass channeling whirlwind"] =
-            &RaidZulAmanTriggerContext::hex_lord_malacrass_channeling_whirlwind;
-
-        creators["hex lord malacrass freezing trap placed"] =
-            &RaidZulAmanTriggerContext::hex_lord_malacrass_freezing_trap_placed;
+        RegisterNamed<ZulAmanHunterShouldMisdirectTrigger>(
+            "hex lord malacrass hunter should misdirect",
+            ZaHelpers::ZaBosses::DATA_HEX_LORD_MALACRASS);
+        Register<HexLordMalacrassShouldPrioritizeAddsTrigger>(
+            "hex lord malacrass should prioritize adds");
+        Register<HexLordMalacrassChannelingWhirlwindTrigger>(
+            "hex lord malacrass channeling whirlwind");
+        Register<HexLordMalacrassFreezingTrapPlacedTrigger>(
+            "hex lord malacrass freezing trap placed");
 
         // Zul'jin
-        creators["zul'jin hunter should misdirect"] =
-            &RaidZulAmanTriggerContext::zuljin_hunter_should_misdirect;
-
-        creators["zul'jin should be tanked"] = &RaidZulAmanTriggerContext::zuljin_should_be_tanked;
-
-        creators["zul'jin channeling whirlwind in troll form"] =
-            &RaidZulAmanTriggerContext::zuljin_channeling_whirlwind_in_troll_form;
-
-        creators["zul'jin grievous throw on group member"] =
-            &RaidZulAmanTriggerContext::zuljin_grievous_throw_on_group_member;
-
-        creators["zul'jin grievous throw on bot"] =
-            &RaidZulAmanTriggerContext::zuljin_grievous_throw_on_bot;
-
-        creators["zul'jin creeping paralysis in bear form"] =
-            &RaidZulAmanTriggerContext::zuljin_creeping_paralysis_in_bear_form;
-
-        creators["zul'jin summoning cyclones in eagle form"] =
-            &RaidZulAmanTriggerContext::zuljin_summoning_cyclones_in_eagle_form;
-
-        creators["zul'jin spread for dragonhawk aoe"] =
-            &RaidZulAmanTriggerContext::zuljin_spread_for_dragonhawk_aoe;
-    }
-
-private:
-    // Shared
-    static Trigger* zulaman_no_encounter_in_progress(PlayerbotAI* botAI)
-    {
-        return new ZulAmanNoEncounterInProgressTrigger(botAI);
-    }
-    static Trigger* zulaman_strange_gong_can_be_rung(PlayerbotAI* botAI)
-    {
-        return new ZulAmanStrangeGongCanBeRungTrigger(botAI);
-    }
-
-    // Trash
-    static Trigger* amanishi_medicine_man_summoned_ward(PlayerbotAI* botAI)
-    {
-        return new AmanishiMedicineManSummonedWardTrigger(botAI);
-    }
-
-    // Akil'zon <Eagle Avatar>
-    static Trigger* akilzon_hunter_should_misdirect(PlayerbotAI* botAI)
-    {
-        return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "akil'zon hunter should misdirect", ZaHelpers::ZaBosses::DATA_AKILZON);
-    }
-    static Trigger* akilzon_should_be_tanked(PlayerbotAI* botAI)
-    {
-        return new AkilzonShouldBeTankedTrigger(botAI);
-    }
-    static Trigger* akilzon_spread_for_static_disruption(PlayerbotAI* botAI)
-    {
-        return new AkilzonSpreadForStaticDisruptionTrigger(botAI);
-    }
-    static Trigger* akilzon_electrical_storm_incoming(PlayerbotAI* botAI)
-    {
-        return new AkilzonElectricalStormIncomingTrigger(botAI);
-    }
-    static Trigger* akilzon_should_track_electrical_storm(PlayerbotAI* botAI)
-    {
-        return new AkilzonShouldTrackElectricalStormTrigger(botAI);
-    }
-
-    // Nalorakk <Bear Avatar>
-    static Trigger* nalorakk_hunter_should_misdirect(PlayerbotAI* botAI)
-    {
-        return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "nalorakk hunter should misdirect", ZaHelpers::ZaBosses::DATA_NALORAKK);
-    }
-    static Trigger* nalorakk_both_forms_should_be_tanked(PlayerbotAI* botAI)
-    {
-        return new NalorakkBothFormsShouldBeTankedTrigger(botAI);
-    }
-    static Trigger* nalorakk_spread_for_surge(PlayerbotAI* botAI)
-    {
-        return new NalorakkSpreadForSurgeTrigger(botAI);
-    }
-
-    // Jan'alai <Dragonhawk Avatar>
-    static Trigger* janalai_hunter_should_misdirect(PlayerbotAI* botAI)
-    {
-        return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "jan'alai hunter should misdirect", ZaHelpers::ZaBosses::DATA_JANALAI);
-    }
-    static Trigger* janalai_should_be_tanked(PlayerbotAI* botAI)
-    {
-        return new JanalaiShouldBeTankedTrigger(botAI);
-    }
-    static Trigger* janalai_spread_for_flame_breath(PlayerbotAI* botAI)
-    {
-        return new JanalaiSpreadForFlameBreathTrigger(botAI);
-    }
-    static Trigger* janalai_fire_bombing(PlayerbotAI* botAI)
-    {
-        return new JanalaiFireBombingTrigger(botAI);
-    }
-    static Trigger* janalai_amanishi_hatchers_spawned(PlayerbotAI* botAI)
-    {
-        return new JanalaiAmanishiHatchersSpawnedTrigger(botAI);
-    }
-
-    // Halazzi <Lynx Avatar>
-    static Trigger* halazzi_hunter_should_misdirect(PlayerbotAI* botAI)
-    {
-        return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "halazzi hunter should misdirect", ZaHelpers::ZaBosses::DATA_HALAZZI);
-    }
-    static Trigger* halazzi_should_be_tanked(PlayerbotAI* botAI)
-    {
-        return new HalazziShouldBeTankedTrigger(botAI);
-    }
-    static Trigger* halazzi_spirit_lynx_has_appeared(PlayerbotAI* botAI)
-    {
-        return new HalazziSpiritLynxHasAppearedTrigger(botAI);
-    }
-    static Trigger* halazzi_should_focus_attacks(PlayerbotAI* botAI)
-    {
-        return new HalazziShouldFocusAttacksTrigger(botAI);
-    }
-
-    // Hex Lord Malacrass
-    static Trigger* hex_lord_malacrass_hunter_should_misdirect(PlayerbotAI* botAI)
-    {
-        return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "hex lord malacrass hunter should misdirect",
-            ZaHelpers::ZaBosses::DATA_HEX_LORD_MALACRASS);
-    }
-    static Trigger* hex_lord_malacrass_should_prioritize_adds(PlayerbotAI* botAI)
-    {
-        return new HexLordMalacrassShouldPrioritizeAddsTrigger(botAI);
-    }
-    static Trigger* hex_lord_malacrass_channeling_whirlwind(PlayerbotAI* botAI)
-    {
-        return new HexLordMalacrassChannelingWhirlwindTrigger(botAI);
-    }
-    static Trigger* hex_lord_malacrass_freezing_trap_placed(PlayerbotAI* botAI)
-    {
-        return new HexLordMalacrassFreezingTrapPlacedTrigger(botAI);
-    }
-
-    // Zul'jin
-    static Trigger* zuljin_hunter_should_misdirect(PlayerbotAI* botAI)
-    {
-        return new ZulAmanHunterShouldMisdirectTrigger(
-            botAI, "zul'jin hunter should misdirect", ZaHelpers::ZaBosses::DATA_ZULJIN);
-    }
-    static Trigger* zuljin_should_be_tanked(PlayerbotAI* botAI)
-    {
-        return new ZuljinShouldBeTankedTrigger(botAI);
-    }
-    static Trigger* zuljin_channeling_whirlwind_in_troll_form(PlayerbotAI* botAI)
-    {
-        return new ZuljinChannelingWhirlwindInTrollFormTrigger(botAI);
-    }
-    static Trigger* zuljin_grievous_throw_on_group_member(PlayerbotAI* botAI)
-    {
-        return new ZuljinGrievousThrowOnGroupMemberTrigger(botAI);
-    }
-    static Trigger* zuljin_grievous_throw_on_bot(PlayerbotAI* botAI)
-    {
-        return new ZuljinGrievousThrowOnBotTrigger(botAI);
-    }
-    static Trigger* zuljin_creeping_paralysis_in_bear_form(PlayerbotAI* botAI)
-    {
-        return new ZuljinCreepingParalysisInBearFormTrigger(botAI);
-    }
-    static Trigger* zuljin_summoning_cyclones_in_eagle_form(PlayerbotAI* botAI)
-    {
-        return new ZuljinSummoningCyclonesInEagleFormTrigger(botAI);
-    }
-    static Trigger* zuljin_spread_for_dragonhawk_aoe(PlayerbotAI* botAI)
-    {
-        return new ZuljinSpreadForDragonhawkAoeTrigger(botAI);
+        RegisterNamed<ZulAmanHunterShouldMisdirectTrigger>(
+            "zul'jin hunter should misdirect", ZaHelpers::ZaBosses::DATA_ZULJIN);
+        Register<ZuljinShouldBeTankedTrigger>("zul'jin should be tanked");
+        Register<ZuljinChannelingWhirlwindInTrollFormTrigger>(
+            "zul'jin channeling whirlwind in troll form");
+        Register<ZuljinGrievousThrowOnGroupMemberTrigger>("zul'jin grievous throw on group member");
+        Register<ZuljinGrievousThrowOnBotTrigger>("zul'jin grievous throw on bot");
+        Register<ZuljinCreepingParalysisInBearFormTrigger>(
+            "zul'jin creeping paralysis in bear form");
+        Register<ZuljinSummoningCyclonesInEagleFormTrigger>(
+            "zul'jin summoning cyclones in eagle form");
+        Register<ZuljinSpreadForDragonhawkAoeTrigger>("zul'jin spread for dragonhawk aoe");
     }
 };
 

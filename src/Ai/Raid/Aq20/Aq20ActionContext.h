@@ -16,11 +16,8 @@ class RaidAq20ActionContext : public NamedObjectContext<Action>
 public:
     RaidAq20ActionContext()
     {
-        creators["aq20 use crystal"] = &RaidAq20ActionContext::use_crystal;
+        Register<Aq20UseCrystalAction>("aq20 use crystal");
     }
-
-private:
-    static Action* use_crystal(PlayerbotAI* botAI) { return new Aq20UseCrystalAction(botAI); }
 };
 
 #endif
