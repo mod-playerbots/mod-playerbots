@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace RaidWaitingGeometry
@@ -28,6 +29,7 @@ inline constexpr float RING_SLACK = 1.1f;
 inline constexpr float RING_INNER_SLACK = 1.06f;
 inline constexpr float RING_STEP_DEGREES = 40.0f;
 inline constexpr float EDGE_SLACK = 0.25f;
+inline constexpr float AT_STOP = 1.5f;
 
 struct KeepOut
 {
@@ -79,6 +81,23 @@ inline KeepOut CoverRouteAhead(KeepOut const& keepOut, float bearing, std::vecto
                                         (point.y - keepOut.centre.y) * std::sin(bearing));
 
     return {keepOut.centre, keepOut.radius + ahead};
+}
+
+inline std::optional<float> YardsToStop(Point from, std::vector<Point> const& route, std::size_t next, Point stop,
+                                        float atLeast)
+{
+    float yards = 0.0f;
+    for (std::size_t i = 0; i < 2 * route.size(); ++i)
+    {
+        Point const node = route[(next + i) % route.size()];
+        yards += Distance(from, node);
+        if (yards >= atLeast && Distance(node, stop) <= AT_STOP)
+            return yards;
+
+        from = node;
+    }
+
+    return std::nullopt;
 }
 
 inline float NoticedAhead(Point from, KeepOut const& boss, std::vector<Point> const& company)
@@ -156,7 +175,8 @@ enum class Seat : std::uint8_t
 {
     Tank,
     Melee,
-    Caster
+    Caster,
+    Army
 };
 
 inline constexpr float TANK_GAP = 1.0f;
@@ -165,6 +185,10 @@ inline constexpr float MELEE_BEHIND_TANKS = 4.0f;
 inline constexpr float SEAT_SPACING = 3.0f;
 inline constexpr std::size_t MELEE_PER_ROW = 5;
 inline constexpr std::size_t CASTERS_PER_ROW = 9;
+inline constexpr std::size_t BLOCK_TANKS = 3;
+inline constexpr float BLOCK_OTHER_TANKS = 1.0f;
+inline constexpr float BLOCK_CASTERS = 10.0f;
+inline constexpr float BLOCK_ARMY = 20.0f;
 
 inline float SideStep(std::size_t index)
 {
@@ -188,6 +212,23 @@ inline Point DefaultPlace(KeepOut const& keepOut, float bearing, float castRadiu
     float const radius =
         std::max(castRadius, front) + static_cast<float>(index / CASTERS_PER_ROW) * SEAT_SPACING;
     return Ahead(keepOut.centre, bearing + SideStep(index % CASTERS_PER_ROW) * SEAT_SPACING / radius, radius);
+}
+
+inline Point BlockPlace(Point front, float bearing, Seat seat, std::size_t index)
+{
+    float const aside = bearing + RAID_PI / 2.0f;
+    if (seat == Seat::Tank && index >= BLOCK_TANKS)
+        return BlockPlace(front, bearing, Seat::Melee, index - BLOCK_TANKS);
+
+    if (seat == Seat::Tank)
+        return Ahead(Ahead(front, bearing, index ? BLOCK_OTHER_TANKS : 0.0f), aside, SideStep(index) * TANK_SPACING);
+
+    std::size_t const perRow = seat == Seat::Melee ? MELEE_PER_ROW : CASTERS_PER_ROW;
+    float const firstRow = seat == Seat::Melee    ? MELEE_BEHIND_TANKS
+                           : seat == Seat::Caster ? BLOCK_CASTERS
+                                                  : BLOCK_ARMY;
+    float const behind = firstRow + static_cast<float>(index / perRow) * SEAT_SPACING;
+    return Ahead(Ahead(front, bearing, behind), aside, SideStep(index % perRow) * SEAT_SPACING);
 }
 }  // namespace RaidWaitingGeometry
 

@@ -7,11 +7,13 @@
 #include "RaidWaitingPlaces.h"
 #include "CellImpl.h"
 #include "Creature.h"
+#include "CreatureGroups.h"
 #include "EncounterHelpers.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
 #include "Map.h"
+#include "MoveSpline.h"
 #include "ObjectAccessor.h"
 #include "PathGenerator.h"
 #include "PetDefines.h"
@@ -22,6 +24,7 @@
 #include "RaidWaitingGeometry.h"
 #include "ReadyCheckAction.h"
 #include "Timer.h"
+#include "WaypointMgr.h"
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -49,6 +52,10 @@ constexpr float LEAVE_SLACK = 15.0f;
 constexpr float AREA_HEIGHT = 10.0f;
 constexpr float ENEMY_CLEARANCE = 25.0f;
 constexpr float SELECTED_BOSS_RANGE = 60.0f;
+constexpr float ROUTE_SEARCH = 250.0f;
+constexpr uint32 STOP_MARGIN_MS = 2000;
+constexpr uint32 STEP_BACK_MARGIN_MS = RaidPrePullSchedule::EXPIRE_AFTER_ZERO_MS + 3000;
+constexpr int32 TANKS_STEP_UP_MS = 1000;
 constexpr std::size_t SEATS_TRIED = 30;
 constexpr uint8 PATHS_TRIED = 4;
 constexpr uint32 SAME_CHECK_MS = 5000;
@@ -66,12 +73,16 @@ enum class PlaceState : uint8
     Blocked
 };
 
+std::vector<Point> const NO_ROUTE;
+
 struct WaitingBot
 {
     PlaceState state = PlaceState::Unset;
     Position place;
     Position leg;
     bool legSet = false;
+    bool steppedUp = false;
+    bool fallsBack = false;
     bool owesReply = false;
     std::optional<Position> wanted;
     uint32 lookedMs = 0;
@@ -93,6 +104,9 @@ struct WaitingState
     std::unordered_map<ObjectGuid, WaitingBot> bots;
 
     std::vector<Point> route;
+    uint32 stopLastsMs = 0;
+    bool seenAway = false;
+    uint32 stoppedMs = 0;
 
     uint32 check = 0;
     uint32 askedMs = 0;
@@ -124,19 +138,17 @@ float WanderOf(Creature* boss)
     return boss->GetDefaultMovementType() == RANDOM_MOTION_TYPE ? boss->GetWanderDistance() : 0.0f;
 }
 
-Position CentreOf(Creature* boss)
+Position CentreOf(RaidWaitingBoss const& row, Creature* boss)
 {
-    return WanderOf(boss) > 0.0f ? boss->GetHomePosition() : boss->GetPosition();
-}
+    if (row.stop)
+        return *row.stop;
 
-float ClearanceOf(Creature* boss, Player* bot)
-{
-    return boss->GetAggroRange(bot) + boss->m_CombatDistance + AGGRO_MARGIN;
+    return WanderOf(boss) > 0.0f ? boss->GetHomePosition() : boss->GetPosition();
 }
 
 bool IsInArea(Player* player, Creature* boss, RaidWaitingBoss const& row, float slack)
 {
-    Position const centre = CentreOf(boss);
+    Position const centre = CentreOf(row, boss);
     return player->GetExactDist2d(centre) <= row.leaderRange + slack &&
            std::fabs(player->GetPositionZ() - centre.GetPositionZ()) <= AREA_HEIGHT + slack;
 }
@@ -187,6 +199,38 @@ std::vector<Unit*> CompanyOf(Player* viewer, Creature* boss, Position const& cen
     return company;
 }
 
+bool ReadRoute(WaitingState& state, Creature* boss, RaidWaitingBoss const& row)
+{
+    state.route.clear();
+    state.stopLastsMs = 0;
+    WaypointPath const* path = sWaypointMgr->GetPath(boss->GetWaypointPath());
+    if (!path)
+        return false;
+
+    for (WaypointNode const& node : path->Nodes)
+    {
+        state.route.push_back({node.X, node.Y});
+        if (row.stop->GetExactDist2d(node.X, node.Y) <= AT_STOP)
+            state.stopLastsMs = std::max(state.stopLastsMs, node.Delay);
+    }
+
+    return row.neverStops || state.stopLastsMs > 0;
+}
+
+void WatchStop(WaitingState& state, Creature* boss)
+{
+    if (!state.row.stop || state.row.neverStops)
+        return;
+
+    if (boss->GetExactDist2d(*state.row.stop) > AT_STOP || !boss->movespline->Finalized())
+    {
+        state.seenAway = true;
+        state.stoppedMs = 0;
+    }
+    else if (state.seenAway && !state.stoppedMs)
+        state.stoppedMs = state.memoMs;
+}
+
 struct Found
 {
     RaidWaitingBoss row;
@@ -213,17 +257,18 @@ Found SelectedBoss(Player* leader, Creature* selected)
     return IsInArea(leader, selected, row, 0.0f) ? Found{row, selected} : Found{};
 }
 
-Found FindBossNear(Player* leader)
+Found FindBossNear(Player* leader, bool ownPlaceOnly)
 {
     Unit* target = leader->GetSelectedUnit();
     Creature* selected = target ? target->ToCreature() : nullptr;
     Found nearest;
     for (RaidWaitingBoss const& row : BossesOf(leader->GetMapId()))
     {
-        if (row.noCountdown)
+        if (row.noCountdown || (ownPlaceOnly && !row.ownPlaceReady))
             continue;
 
-        Creature* boss = leader->FindNearestCreature(row.entry, row.leaderRange);
+        Creature* boss =
+            leader->FindNearestCreature(row.entry, row.leaderRange + (row.stop ? ROUTE_SEARCH : 0.0f));
         if (!IsIdle(boss) || !IsInArea(leader, boss, row, 0.0f))
             continue;
 
@@ -234,13 +279,13 @@ Found FindBossNear(Player* leader)
             nearest = {row, boss};
     }
 
-    Found const chosen = SelectedBoss(leader, selected);
+    Found const chosen = ownPlaceOnly ? Found{} : SelectedBoss(leader, selected);
     return chosen.boss ? chosen : nearest;
 }
 
-KeepOut KeepOutOf(Player* bot, Creature* boss)
+KeepOut KeepOutOf(RaidWaitingBoss const& row, Player* bot, Creature* boss)
 {
-    return {At(CentreOf(boss)), RaidWaitingPathClearance(boss, bot) + WanderOf(boss)};
+    return {At(CentreOf(row, boss)), RaidWaitingPathClearance(boss, bot) + WanderOf(boss) + row.packRadius};
 }
 
 float CastRadius(Player* bot, Creature* boss)
@@ -248,17 +293,25 @@ float CastRadius(Player* bot, Creature* boss)
     return std::min(CAST_RANGE + boss->GetCombatReach() + bot->GetCombatReach(), FARTHEST_CASTER);
 }
 
-bool IsCleared(Player* leader, Creature* boss, float facing, GuidSet const& company, std::vector<Point> const& route)
+Point SeatPlace(RaidWaitingBoss const& row, bool steppedUp, KeepOut const& keepOut, float facing, float castRadius,
+                Seat seat, std::size_t index)
 {
-    Position const centre = CentreOf(boss);
-    KeepOut const keepOut = CoverRouteAhead(KeepOutOf(leader, boss), facing, route);
+    return row.block && !steppedUp ? BlockPlace(At(*row.block), facing, seat, index)
+                                   : DefaultPlace(keepOut, facing, castRadius, seat, index);
+}
+
+bool IsCleared(Player* leader, RaidWaitingBoss const& row, Creature* boss, float facing, GuidSet const& company,
+               std::vector<Point> const& route)
+{
+    Position const centre = CentreOf(row, boss);
+    KeepOut const keepOut = CoverRouteAhead(KeepOutOf(row, leader, boss), facing, route);
     float const castRadius = CastRadius(leader, boss);
-    if (EnemyNear(leader, boss, company, centre))
+    if ((row.roomReady && !row.roomReady(boss)) || EnemyNear(leader, boss, company, centre))
         return false;
 
     for (std::size_t const seat : {std::size_t{0}, CASTERS_PER_ROW - 2, CASTERS_PER_ROW - 1})
     {
-        Point const place = DefaultPlace(keepOut, facing, castRadius, Seat::Caster, seat);
+        Point const place = SeatPlace(row, false, keepOut, facing, castRadius, Seat::Caster, seat);
         if (EnemyNear(leader, boss, company, Position(place.x, place.y, centre.GetPositionZ())))
             return false;
     }
@@ -266,17 +319,17 @@ bool IsCleared(Player* leader, Creature* boss, float facing, GuidSet const& comp
     return true;
 }
 
-bool OpenNear(Player* leader)
+bool OpenNear(Player* leader, bool ownPlaceOnly)
 {
     if (!leader || !leader->IsInWorld() || !IsRaidPrePullOn(leader->GetInstanceId()) ||
         RaidPrePullConfigFor(leader->GetMapId()) != &RAID_WAITING_PRE_PULL)
         return false;
 
-    Found const found = FindBossNear(leader);
+    Found const found = FindBossNear(leader, ownPlaceOnly);
     if (!found.boss)
         return false;
 
-    Position const centre = CentreOf(found.boss);
+    Position const centre = CentreOf(found.row, found.boss);
     float const facing = found.row.facing.value_or(Bearing(At(centre), At(*leader)));
     GuidSet company;
     std::vector<Point> companyAt;
@@ -287,19 +340,33 @@ bool OpenNear(Player* leader)
             companyAt.push_back(At(*member));
         }
 
+    if (found.row.packRadius > 0.0f && found.boss->GetFormation())
+        for (auto const& [member, place] : found.boss->GetFormation()->GetMembers())
+            company.insert(member->GetGUID());
+
     for (Position const& stop : found.row.companyStops)
         companyAt.push_back(At(stop));
 
     std::vector<Point> const companyRoute = CompanyRoute(At(centre), companyAt);
-    if (!IsCleared(leader, found.boss, facing, company, companyRoute))
+    if (!found.row.ownPlaceReady && !IsCleared(leader, found.row, found.boss, facing, company, companyRoute))
         return false;
 
     WaitingState& state = states.For(leader->GetInstanceId());
     if (!state.open || state.boss != found.boss->GetGUID())
+    {
+        state.open = false;
         state.bots.clear();
+        state.route.clear();
+        state.seenAway = false;
+        state.stoppedMs = 0;
+        if (found.row.stop && !ReadRoute(state, found.boss, found.row))
+            return false;
+    }
+
+    if (found.row.company)
+        state.route = companyRoute;
 
     state.open = true;
-    state.route = companyRoute;
     state.row = found.row;
     state.boss = found.boss->GetGUID();
     state.company = company;
@@ -334,7 +401,11 @@ WaitingState* OpenState(Player* bot)
     if (!IsIdle(boss) || (!GetRaidPrePullClock(bot) && LeaderLeft(bot, *state, boss)))
         state->open = false;
 
-    return state->open ? state : nullptr;
+    if (!state->open)
+        return nullptr;
+
+    WatchStop(*state, boss);
+    return state;
 }
 
 bool IsPathClear(Player* bot, Point leg, float z, KeepOut keepOut, std::vector<Point> const& route)
@@ -394,24 +465,29 @@ bool IsInSight(Player* bot, Position const& from, Position const& to)
                                           VMAP::ModelIgnoreFlags::Nothing);
 }
 
-bool SetLeg(Player* bot, WaitingBot& record, KeepOut const& keepOut, std::vector<Point> const& route)
+std::vector<Point> const& RouteNow(WaitingState const& state, WaitingBot const& record)
+{
+    return record.steppedUp ? NO_ROUTE : state.route;
+}
+
+bool SetLeg(Player* bot, WaitingState const& state, WaitingBot& record, KeepOut const& keepOut)
 {
     Point const from = At(*bot);
     Point const next = NextLeg(from, At(record.place), keepOut);
     float const ground = bot->GetMapWaterOrGroundLevel(next.x, next.y, bot->GetPositionZ());
     float const z = ground > INVALID_HEIGHT ? ground : record.place.GetPositionZ();
     record.leg = Position(next.x, next.y, z);
-    record.legSet = IsPathClear(bot, next, z, keepOut, route);
+    record.legSet = IsPathClear(bot, next, z, keepOut, record.fallsBack ? NO_ROUTE : RouteNow(state, record));
     return record.legSet;
 }
 
 bool TakePlace(Player* bot, Creature* boss, WaitingState const& state, WaitingBot& record, Point point,
-               KeepOut const& keepOut, uint8& paths)
+               KeepOut const& keepOut, bool inSight, uint8& paths)
 {
-    Position const centre = CentreOf(boss);
+    Position const centre = CentreOf(state.row, boss);
     std::optional<Position> const place = Grounded(bot, centre, point);
-    if (!place || RouteGap(point, point, state.route) < keepOut.radius ||
-        !IsInSight(bot, centre, *place))
+    if (!place || RouteGap(point, point, RouteNow(state, record)) < keepOut.radius ||
+        (inSight && !IsInSight(bot, centre, *place)))
         return false;
 
     ++paths;
@@ -419,7 +495,7 @@ bool TakePlace(Player* bot, Creature* boss, WaitingState const& state, WaitingBo
         return false;
 
     record.place = *place;
-    if (Distance(At(*bot), point) > PARK && !SetLeg(bot, record, keepOut, state.route))
+    if (Distance(At(*bot), point) > PARK && !SetLeg(bot, state, record, keepOut))
         return false;
 
     record.state = PlaceState::Walking;
@@ -445,8 +521,7 @@ Seat SeatOf(Player* bot)
 
 bool StepsBackForArmy(Player* bot, RaidWaitingBoss const& row)
 {
-    return bot->getClass() == CLASS_DEATH_KNIGHT && !PlayerbotAI::IsTank(bot) &&
-           !(row.stepsOff & RaidPrePullSchedule::StepBit(RaidPrePullSchedule::Step::Army));
+    return RaidWaitsWithArmy(bot) && !(row.stepsOff & RaidPrePullSchedule::StepBit(RaidPrePullSchedule::Step::Army));
 }
 
 bool IsPullingBot(Player* tank) { return tank && GET_PLAYERBOT_AI(tank) && !IsSelfBot(tank); }
@@ -462,28 +537,30 @@ void Look(PlayerbotAI* botAI, WaitingState const& state, WaitingBot& record, Cre
           std::optional<Position> const& wanted)
 {
     Player* bot = botAI->GetBot();
-    KeepOut const keepOut = KeepOutOf(bot, boss);
+    KeepOut const keepOut = KeepOutOf(state.row, bot, boss);
     uint8 paths = 0;
     record.state = PlaceState::Unset;
     record.legSet = false;
     record.wanted = wanted;
     if (wanted &&
-        TakePlace(bot, boss, state, record, PlaceOnWay(At(*bot), At(*wanted), keepOut), keepOut, paths))
+        TakePlace(bot, boss, state, record, PlaceOnWay(At(*bot), At(*wanted), keepOut), keepOut,
+                  state.row.openingInSight, paths))
         return;
 
     bool const stepsBack = StepsBackForArmy(bot, state.row);
-    Seat const seat = stepsBack ? Seat::Caster : SeatOf(bot);
-    KeepOut const seatsKeepOut = CoverRouteAhead(keepOut, state.facing, state.route);
+    Seat const seat = stepsBack ? Seat::Army : SeatOf(bot);
+    std::vector<Point> const& route = RouteNow(state, record);
+    KeepOut const seatsKeepOut = CoverRouteAhead(keepOut, state.facing, route);
     float const armyClearance = RaidWaitingArmyClearance(boss, bot) + WanderOf(boss);
     float const companyAhead = state.row.company ? seatsKeepOut.radius - keepOut.radius : 0.0f;
-    float const companyGap = stepsBack && state.row.company ? armyClearance : 0.0f;
+    float const routeGap = stepsBack && (state.row.company || state.row.block) ? armyClearance : 0.0f;
     float const castRadius = stepsBack ? armyClearance + ARMY_MARGIN + companyAhead : CastRadius(bot, boss);
     bool const keepsFront = seat == Seat::Tank && PullerOf(state, bot) != bot;
     for (std::size_t i = keepsFront ? 1 : 0; i < SEATS_TRIED && paths < PATHS_TRIED; ++i)
     {
-        Point const point = DefaultPlace(seatsKeepOut, state.facing, castRadius, seat, i);
-        if (!IsTaken(state, bot, point) && RouteGap(point, point, state.route) >= companyGap &&
-            TakePlace(bot, boss, state, record, point, keepOut, paths))
+        Point const point = SeatPlace(state.row, record.steppedUp, seatsKeepOut, state.facing, castRadius, seat, i);
+        if (!IsTaken(state, bot, point) && RouteGap(point, point, route) >= routeGap &&
+            TakePlace(bot, boss, state, record, point, keepOut, true, paths))
             return;
     }
 
@@ -506,7 +583,9 @@ bool RunsAlong(Player* bot, Player* tank) { return tank != bot && IsPullingBot(t
 
 bool RunsAtZero(WaitingState const& state, Player* bot)
 {
-    if (!GetRaidPrePullClock(bot))
+    std::optional<RaidPrePullClock> const clock = GetRaidPrePullClock(bot);
+    if (!clock || state.row.tanksStay || (state.row.stepsUp && clock->untilZeroMs > TANKS_STEP_UP_MS) ||
+        (state.row.zeroAtStop && clock->untilZeroMs > RaidPrePullSchedule::REST_ENDS_MS))
         return false;
 
     Player* tank = PullerOf(state, bot);
@@ -517,7 +596,7 @@ WaitingBot const* HeldRecord(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     WaitingState const* state = bot->IsInCombat() ? nullptr : OpenState(bot);
-    if (!state)
+    if (!state || state->row.ownPlaceReady)
         return nullptr;
 
     auto const found = state->bots.find(bot->GetGUID());
@@ -538,11 +617,48 @@ float CompanyNoticesAhead(Player* bot, WaitingState const& state)
     return NoticedAhead(At(*bot), {At(*boss), boss->GetAggroRange(bot)}, company);
 }
 
+RaidPrePullArrival ScriptArrival(PlayerbotAI* botAI)
+{
+    RaidPrePullArrival arrival;
+    for (RaidWaitingBoss const& row : BossesOf(botAI->GetBot()->GetMapId()))
+    {
+        arrival.scriptZeroMs = row.scriptZeroMs ? row.scriptZeroMs(botAI) : std::nullopt;
+        if (!arrival.scriptZeroMs)
+            continue;
+
+        arrival.id = row.entry;
+        arrival.scriptStarts = true;
+        break;
+    }
+
+    return arrival;
+}
+
+RaidPrePullJob ScriptJob(PlayerbotAI* botAI, uint32 arrival)
+{
+    RaidPrePullJob job;
+    for (RaidWaitingBoss const& row : BossesOf(botAI->GetBot()->GetMapId()))
+    {
+        if (row.entry != arrival || !row.scriptJob)
+            continue;
+
+        job.ready = true;
+        job.stepsOff = row.stepsOff;
+        row.scriptJob(botAI, job);
+        break;
+    }
+
+    return job;
+}
+
 RaidPrePullArrival WaitingArrival(PlayerbotAI* botAI)
 {
     WaitingState const* state = OpenState(botAI->GetBot());
+    if (!state)
+        return ScriptArrival(botAI);
+
     RaidPrePullArrival arrival;
-    arrival.id = state ? state->row.entry : 0;
+    arrival.id = state->row.entry;
     return arrival;
 }
 
@@ -551,17 +667,21 @@ RaidPrePullJob WaitingJob(PlayerbotAI* botAI, uint32 arrival, ObjectGuid /*selec
     Player* bot = botAI->GetBot();
     WaitingState const* state = OpenState(bot);
     if (!state || state->row.entry != arrival)
-        return {};
+        return ScriptJob(botAI, arrival);
 
     RaidPrePullJob job;
     job.boss = state->boss;
     job.stepsOff = state->row.stepsOff;
     job.tankWalkHeld = state->row.tankWalkHeld;
+    if (state->row.zeroAtStop)
+        job.bossAtZero = state->row.stop;
+
     if (Player* tank = PullerOf(*state, bot))
     {
         job.tank = tank->GetGUID();
         job.takesBoss = tank == bot;
-        job.runsAlong = RunsAlong(bot, tank);
+        job.runsAlong = !state->row.tanksStay && RunsAlong(bot, tank);
+        job.pullsFromPlace = state->row.tanksStay;
     }
 
     bool const counting = GetRaidPrePullClock(bot).has_value();
@@ -572,24 +692,71 @@ RaidPrePullJob WaitingJob(PlayerbotAI* botAI, uint32 arrival, ObjectGuid /*selec
         return job;
     }
 
+    if (state->row.ownPlaceReady)
+    {
+        job.ready = counting || state->row.ownPlaceReady(botAI);
+        return job;
+    }
+
     auto const found = state->bots.find(bot->GetGUID());
     job.ready = found != state->bots.end() &&
                 (counting ? Placed(found->second) : found->second.state == PlaceState::Parked);
     return job;
 }
 
+std::optional<uint32> WaitingWalksOff(Player* leader, uint32 seconds)
+{
+    WaitingState const* state = OpenState(leader);
+    if (!state || !state->row.stop || state->row.neverStops)
+        return std::nullopt;
+
+    uint32 const zeroMs = getMSTimeDiff(state->stoppedMs, state->memoMs) + seconds * IN_MILLISECONDS;
+    uint32 const marginMs = state->row.stepsUp ? STEP_BACK_MARGIN_MS : STOP_MARGIN_MS;
+    if (state->stoppedMs && zeroMs + marginMs <= state->stopLastsMs)
+        return std::nullopt;
+
+    return state->stopLastsMs / IN_MILLISECONDS;
+}
+
+std::optional<uint32> WaitingZeroInMs(Player* player, uint32 atLeastMs)
+{
+    WaitingState const* state = OpenState(player);
+    Creature* boss = state && state->row.zeroAtStop ? ObjectAccessor::GetCreature(*player, state->boss) : nullptr;
+    WaypointPath const* path = boss ? sWaypointMgr->GetPath(boss->GetWaypointPath()) : nullptr;
+    float const speed = boss ? boss->GetSpeed(MOVE_WALK) : 0.0f;
+    if (!path || speed <= 0.0f)
+        return std::nullopt;
+
+    auto const passed = std::ranges::find(path->Nodes, boss->GetCurrentWaypointInfo().first, &WaypointNode::Id);
+    std::size_t const next = passed == path->Nodes.end() ? 0 : passed - path->Nodes.begin() + 1;
+    std::optional<float> const yards = YardsToStop(At(*boss), state->route, next, At(*state->row.stop),
+                                                   static_cast<float>(atLeastMs) / IN_MILLISECONDS * speed);
+    if (!yards)
+        return std::nullopt;
+
+    return static_cast<uint32>(*yards / speed * IN_MILLISECONDS);
+}
 }  // namespace
 
-RaidPrePullConfig const RAID_WAITING_PRE_PULL{.mapId = 0, .arrival = &WaitingArrival, .job = &WaitingJob};
+RaidPrePullConfig const RAID_WAITING_PRE_PULL{.mapId = 0,
+                                              .arrival = &WaitingArrival,
+                                              .job = &WaitingJob,
+                                              .walksOff = &WaitingWalksOff,
+                                              .zeroInMs = &WaitingZeroInMs};
 
 void RegisterRaidWaitingBosses(uint32 mapId, RaidWaitingBosses const& bosses)
 {
     raidBosses.insert_or_assign(mapId, bosses);
 }
 
+float RaidWaitingClearance(Creature* boss, Player* bot)
+{
+    return boss->GetAggroRange(bot) + boss->m_CombatDistance + AGGRO_MARGIN;
+}
+
 float RaidWaitingPathClearance(Creature* boss, Player* bot)
 {
-    float clearance = ClearanceOf(boss, bot);
+    float clearance = RaidWaitingClearance(boss, bot);
     for (Unit* minion : bot->m_Controlled)
     {
         if (!minion || !minion->IsAlive() || !minion->IsCreature() || minion->IsTotem() ||
@@ -603,7 +770,12 @@ float RaidWaitingPathClearance(Creature* boss, Player* bot)
     return clearance;
 }
 
-float RaidWaitingArmyClearance(Creature* boss, Player* bot) { return ClearanceOf(boss, bot) + ARMY_SPREAD; }
+float RaidWaitingArmyClearance(Creature* boss, Player* bot) { return RaidWaitingClearance(boss, bot) + ARMY_SPREAD; }
+
+bool RaidWaitsWithArmy(Player* player)
+{
+    return player->getClass() == CLASS_DEATH_KNIGHT && !PlayerbotAI::IsTank(player);
+}
 
 std::optional<Position> RaidWaitingRowPlace(Player* bot, Creature* boss, float bearing, float firstRow,
                                             RaidWaitingRank const& rank)
@@ -630,12 +802,19 @@ std::optional<Position> RaidWaitingRowPlace(Player* bot, Creature* boss, float b
     return Position(place.x, place.y, boss->GetPositionZ());
 }
 
-bool RaidPrePullGather(Player* leader) { return OpenNear(leader); }
+bool RaidPrePullGather(Player* leader) { return OpenNear(leader, false); }
+
+void OpenRaidWaitingForCount(Player* leader)
+{
+    WaitingState const* state = leader ? OpenState(leader) : nullptr;
+    if (!state)
+        OpenNear(leader, true);
+}
 
 bool CloseRaidWaiting(Player* leader)
 {
     WaitingState* state = OpenState(leader);
-    if (!state)
+    if (!state || state->row.ownPlaceReady)
         return false;
 
     state->open = false;
@@ -659,7 +838,7 @@ void OnRaidReadyCheck(Player* bot, Player* caller)
         ++state.check;
         state.asker = caller->GetGUID();
         state.askedMs = now;
-        RaidPrePullGather(caller);
+        OpenNear(caller, false);
     }
 
     heard = state.check;
@@ -669,7 +848,8 @@ bool AnswerRaidReadyCheck(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     WaitingState* state = OpenState(bot);
-    if (!state || IsSelfBot(bot) || !botAI->HasStrategy("raid prepull", BOT_STATE_NON_COMBAT))
+    if (!state || state->row.ownPlaceReady || IsSelfBot(bot) ||
+        !botAI->HasStrategy("raid prepull", BOT_STATE_NON_COMBAT))
         return false;
 
     if (bot->IsAlive() && !bot->IsInCombat())
@@ -684,7 +864,7 @@ void TickRaidWaiting(PlayerbotAI* botAI)
 {
     Player* bot = botAI->GetBot();
     WaitingState* state = bot->IsInCombat() || !bot->IsAlive() ? nullptr : OpenState(bot);
-    if (!state || IsSelfBot(bot))
+    if (!state || state->row.ownPlaceReady || IsSelfBot(bot))
         return;
 
     WaitingBot& record = state->bots[bot->GetGUID()];
@@ -692,11 +872,21 @@ void TickRaidWaiting(PlayerbotAI* botAI)
     if (!boss || botAI->forceRebuff.IsPending() || RunsAtZero(*state, bot))
         return;
 
+    bool const stepsUp = state->row.stepsUp && GetRaidPrePullClock(bot);
+    if (record.steppedUp != stepsUp)
+    {
+        record.steppedUp = stepsUp;
+        record.fallsBack = !stepsUp;
+        record.state = PlaceState::Unset;
+        record.lookedMs = 0;
+        record.failedLooks = 0;
+    }
+
     if (!record.lookedMs || getMSTimeDiff(record.lookedMs, state->memoMs) >= LOOK_AGAIN_MS << record.failedLooks)
     {
         record.lookedMs = state->memoMs;
         std::optional<Position> const wanted =
-            state->row.opening ? state->row.opening(botAI, boss) : std::nullopt;
+            state->row.opening && stepsUp == state->row.stepsUp ? state->row.opening(botAI, boss) : std::nullopt;
         bool const moved = wanted.has_value() != record.wanted.has_value() ||
                            (wanted && wanted->GetExactDist2d(*record.wanted) > SPOT_MOVED);
         if (!Placed(record) || moved)
@@ -712,10 +902,13 @@ void TickRaidWaiting(PlayerbotAI* botAI)
         bool const parked = distance <= (record.state == PlaceState::Parked ? UNPARK : PARK);
         record.state = parked ? PlaceState::Parked : PlaceState::Walking;
         if (parked)
+        {
             record.legSet = false;
+            record.fallsBack = false;
+        }
         else if (!record.legSet || bot->GetExactDist2d(record.leg) <= PARK)
         {
-            if (!SetLeg(bot, record, KeepOutOf(bot, boss), state->route))
+            if (!SetLeg(bot, *state, record, KeepOutOf(state->row, bot, boss)))
                 record.state = PlaceState::Blocked;
         }
     }
@@ -745,5 +938,5 @@ bool IsRaidWaitingHeld(PlayerbotAI* botAI) { return HeldRecord(botAI) != nullptr
 bool IsRaidWaitingWalking(PlayerbotAI* botAI)
 {
     WaitingBot const* record = HeldRecord(botAI);
-    return record && record->state == PlaceState::Walking;
+    return record && (record->steppedUp || record->state == PlaceState::Walking);
 }

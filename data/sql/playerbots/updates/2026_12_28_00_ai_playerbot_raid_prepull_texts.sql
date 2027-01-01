@@ -11,6 +11,7 @@ DELETE FROM ai_playerbot_texts WHERE name IN (
     'raid_prepull_no_places',
     'raid_prepull_no_boss',
     'raid_prepull_script',
+    'raid_prepull_walks_off',
     'raid_prepull_not_ready',
     'raid_prepull_places_left',
     'raid_prepull_none',
@@ -31,6 +32,7 @@ DELETE FROM ai_playerbot_texts_chance WHERE name IN (
     'raid_prepull_no_places',
     'raid_prepull_no_boss',
     'raid_prepull_script',
+    'raid_prepull_walks_off',
     'raid_prepull_not_ready',
     'raid_prepull_places_left',
     'raid_prepull_none',
@@ -57,7 +59,8 @@ VALUES
     (2021, 'raid_prepull_places_left', 'The bots leave their places', 0, 0, '봇들이 자리를 떠납니다', 'Les bots quittent leur place', 'Die Bots verlassen ihre Plätze', '机器人离开了各自的位置', '機器人離開了各自的位置', 'Los bots dejan sus puestos', 'Los bots dejan sus puestos', 'Боты покидают свои места'),
     (2022, 'raid_prepull_none', 'No countdown is running', 0, 0, '진행 중인 초읽기가 없습니다', 'Aucun compte à rebours n''est en cours', 'Es läuft kein Countdown', '当前没有倒计时', '目前沒有倒數', 'No hay ninguna cuenta atrás en marcha', 'No hay ninguna cuenta regresiva en marcha', 'Отсчёт не запущен'),
     (2023, 'raid_prepull_cancelled', 'Pull cancelled', 0, 0, '풀링 취소', 'Pull annulé', 'Pull abgebrochen', '开怪已取消', '開怪已取消', 'Pull cancelado', 'Pull cancelado', 'Пулл отменён'),
-    (2024, 'raid_prepull_usage', 'Say ''pull 10'' to count down from 10 (3 to 30), ''pull 10 force'' to pull with bots that aren''t ready, ''pull 0'' to cancel', 0, 0, '''pull 10''은 10부터 초읽기를 시작합니다 (3~30). ''pull 10 force''는 준비되지 않은 봇이 있어도 풀링하고, ''pull 0''은 취소합니다', 'Dites ''pull 10'' pour un compte à rebours de 10 (3 à 30), ''pull 10 force'' pour pull avec des bots qui ne sont pas prêts, ''pull 0'' pour annuler', 'Schreibt ''pull 10'' für einen Countdown ab 10 (3 bis 30), ''pull 10 force'', um auch mit Bots zu pullen, die nicht bereit sind, ''pull 0'' zum Abbrechen', '输入 ''pull 10'' 从10开始倒数（3到30）， 输入 ''pull 10 force'' 在有机器人未就绪时仍然开怪， 输入 ''pull 0'' 取消', '輸入 ''pull 10'' 從10開始倒數（3到30）， 輸入 ''pull 10 force'' 在有機器人未就緒時仍然開怪， 輸入 ''pull 0'' 取消', 'Decid ''pull 10'' para una cuenta atrás desde 10 (3 a 30), ''pull 10 force'' para hacer pull con bots que no están listos, ''pull 0'' para cancelar', 'Digan ''pull 10'' para una cuenta regresiva desde 10 (3 a 30), ''pull 10 force'' para hacer pull con bots que no están listos, ''pull 0'' para cancelar', 'Напишите ''pull 10'' для отсчёта с 10 (от 3 до 30), ''pull 10 force'', чтобы начать пулл с неготовыми ботами, ''pull 0'' для отмены');
+    (2024, 'raid_prepull_usage', 'Say ''pull 10'' to count down from 10 (3 to 30), ''pull 10 force'' to pull with bots that aren''t ready, ''pull 0'' to cancel', 0, 0, '''pull 10''은 10부터 초읽기를 시작합니다 (3~30). ''pull 10 force''는 준비되지 않은 봇이 있어도 풀링하고, ''pull 0''은 취소합니다', 'Dites ''pull 10'' pour un compte à rebours de 10 (3 à 30), ''pull 10 force'' pour pull avec des bots qui ne sont pas prêts, ''pull 0'' pour annuler', 'Schreibt ''pull 10'' für einen Countdown ab 10 (3 bis 30), ''pull 10 force'', um auch mit Bots zu pullen, die nicht bereit sind, ''pull 0'' zum Abbrechen', '输入 ''pull 10'' 从10开始倒数（3到30）， 输入 ''pull 10 force'' 在有机器人未就绪时仍然开怪， 输入 ''pull 0'' 取消', '輸入 ''pull 10'' 從10開始倒數（3到30）， 輸入 ''pull 10 force'' 在有機器人未就緒時仍然開怪， 輸入 ''pull 0'' 取消', 'Decid ''pull 10'' para una cuenta atrás desde 10 (3 a 30), ''pull 10 force'' para hacer pull con bots que no están listos, ''pull 0'' para cancelar', 'Digan ''pull 10'' para una cuenta regresiva desde 10 (3 a 30), ''pull 10 force'' para hacer pull con bots que no están listos, ''pull 0'' para cancelar', 'Напишите ''pull 10'' для отсчёта с 10 (от 3 до 30), ''pull 10 force'', чтобы начать пулл с неготовыми ботами, ''pull 0'' для отмены'),
+    (2030, 'raid_prepull_walks_off', 'The boss would walk off before zero. Start the count right after he stops near the raid, he stands there for %seconds seconds', 0, 0, '초읽기가 끝나기 전에 우두머리가 떠납니다. 우두머리가 공격대 근처에 멈춘 직후 초읽기를 시작하세요. 그곳에 %seconds초 동안 서 있습니다', 'Le boss repartirait avant la fin du compte à rebours. Lancez le compte juste après son arrêt près du raid, il y reste %seconds secondes', 'Der Boss würde vor dem Ende des Countdowns weitergehen. Startet den Countdown, sobald er in der Nähe des Schlachtzugs anhält, er steht dort %seconds Sekunden', '首领会在倒计时结束前走开。 请在他停在团队附近后立刻开始倒计时， 他会在那里停留%seconds秒', '首領會在倒數結束前走開。 請在他停在團隊附近後立刻開始倒數， 他會在那裡停留%seconds秒', 'El jefe se marcharía antes de que acabe la cuenta atrás. Empezad la cuenta justo cuando se pare cerca de la banda, se queda ahí %seconds segundos', 'El jefe se iría antes de que termine la cuenta regresiva. Empiecen la cuenta justo cuando se detenga cerca de la banda, se queda ahí %seconds segundos', 'Босс уйдёт до конца отсчёта. Начните отсчёт сразу после того, как он остановится рядом с рейдом, он стоит там %seconds сек.');
 
 INSERT INTO ai_playerbot_texts_chance (name, probability) VALUES
     ('raid_prepull_count', 100),
@@ -72,6 +75,7 @@ INSERT INTO ai_playerbot_texts_chance (name, probability) VALUES
     ('raid_prepull_no_places', 100),
     ('raid_prepull_no_boss', 100),
     ('raid_prepull_script', 100),
+    ('raid_prepull_walks_off', 100),
     ('raid_prepull_not_ready', 100),
     ('raid_prepull_places_left', 100),
     ('raid_prepull_none', 100),

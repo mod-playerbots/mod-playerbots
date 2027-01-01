@@ -31,6 +31,7 @@ constexpr float READY_HEALTH_PCT = 80.0f;
 constexpr float READY_MANA_PCT = 80.0f;
 constexpr uint32 REST_AFTER_REFUSAL_MS = 30 * IN_MILLISECONDS;
 constexpr uint32 ENGAGED_PHASE_MS = 3000;
+constexpr int32 ZERO_SETTLED_MS = REST_ENDS_MS + 1000;
 constexpr size_t WHISPER_LINE_LENGTH = 240;
 
 RaidInstanceState<RaidPrePullState> states;
@@ -178,6 +179,11 @@ void Begin(RaidPrePullState& state, uint32 arrival, bool scripted, uint32 zeroMs
     state.zeroMs = zeroMs;
 }
 
+uint32 ZeroInMs(RaidPrePullConfig const& config, Player* player, uint32 atLeastMs, uint32 otherwiseMs)
+{
+    return (config.zeroInMs ? config.zeroInMs(player, atLeastMs) : std::nullopt).value_or(otherwiseMs);
+}
+
 void Engage(RaidPrePullState& state, uint32 now)
 {
     state.phase = RaidPrePullPhase::Engaged;
@@ -191,9 +197,12 @@ void Advance(PlayerbotAI* botAI, RaidPrePullConfig const& config, RaidPrePullSta
     switch (state.phase)
     {
         case RaidPrePullPhase::Idle:
-            if (arrival.id && arrival.scriptZeroMs && UntilZeroMs(now, *arrival.scriptZeroMs) > 0)
+        {
+            int32 const until = arrival.id && arrival.scriptZeroMs ? UntilZeroMs(now, *arrival.scriptZeroMs) : 0;
+            if (until > 0 && until <= static_cast<int32>(MAX_SECONDS * IN_MILLISECONDS))
                 Begin(state, arrival.id, true, *arrival.scriptZeroMs);
             return;
+        }
         case RaidPrePullPhase::Counting:
         {
             int32 const until = UntilZeroMs(now, state.zeroMs);
@@ -209,6 +218,9 @@ void Advance(PlayerbotAI* botAI, RaidPrePullConfig const& config, RaidPrePullSta
                 Reset(state);
                 return;
             }
+
+            if (!state.scripted && until > ZERO_SETTLED_MS)
+                state.zeroMs = now + ZeroInMs(config, bot, until - REST_ENDS_MS, until);
 
             if (!state.restEnded && until <= REST_ENDS_MS)
                 EndRest(bot, state);
@@ -376,6 +388,7 @@ std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
     if (!bot)
         return Text("raid_prepull_off", "There is no pull countdown here");
 
+    OpenRaidWaitingForCount(leader);
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     RaidPrePullArrival const arrival = config->arrival(botAI);
     if (!arrival.id)
@@ -393,6 +406,12 @@ std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
     if (!missing.empty())
         return missing;
 
+    if (std::optional<uint32> const stands = config->walksOff ? config->walksOff(leader, seconds) : std::nullopt)
+        return Text("raid_prepull_walks_off",
+                    "The boss would walk off before zero. Start the count right after he stops near the raid, he "
+                    "stands there for %seconds seconds",
+                    {{"%seconds", std::to_string(*stands)}});
+
     if (!force)
     {
         std::string const notReady = NotReadyList(*config, arrival.id, leader);
@@ -408,10 +427,12 @@ std::string RaidPrePullStart(Player* leader, uint32 seconds, bool force)
     if (state.phase == RaidPrePullPhase::Counting)
         StandDown(bot, state);
 
-    Begin(state, arrival.id, false, getMSTime() + seconds * IN_MILLISECONDS);
+    uint32 const askedMs = seconds * IN_MILLISECONDS;
+    uint32 const zeroInMs = ZeroInMs(*config, leader, askedMs, askedMs);
+    Begin(state, arrival.id, false, getMSTime() + zeroInMs);
     state.selected = leader->GetTarget();
     state.tank = config->job(botAI, arrival.id, state.selected).tank;
-    SayNumber(bot, state, seconds);
+    SayNumber(bot, state, zeroInMs / IN_MILLISECONDS);
     return {};
 }
 
