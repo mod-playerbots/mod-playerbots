@@ -172,11 +172,22 @@ bool HasCreatureSpawnRow(uint32 entry)
         for (auto const& itr : sObjectMgr->GetAllCreatureData())
         {
             CreatureData const& data = itr.second;
-            entries.insert(data.id);
-            if (data.id2)
-                entries.insert(data.id2);
-            if (data.id3)
-                entries.insert(data.id3);
+
+            // A group's entry list replaces the entries of its members
+            SpawnGroupRollData const* groupRoll =
+                sObjectMgr->GetSpawnGroupRollData(data.spawnGroupId, SPAWN_TYPE_CREATURE);
+            if (groupRoll && !groupRoll->entries.empty())
+            {
+                for (SpawnGroupEntryLimit const& limit : groupRoll->entries)
+                    entries.insert(limit.entry);
+            }
+            else if (SpawnEntryList const* choices = sObjectMgr->GetSpawnEntries(SPAWN_TYPE_CREATURE, data.spawnId))
+            {
+                for (SpawnEntryChoice const& choice : *choices)
+                    entries.insert(choice.entry);
+            }
+            else
+                entries.insert(data.id);
         }
         return entries;
     }();
@@ -913,8 +924,12 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
+        std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
+        bool const keepsTalents = tabs[0] + tabs[1] + tabs[2] != 0;
         uint32 specIndex = InitTalentsTree();
-        sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
+        // Below Cat Form only the saved spec tells a cat from a bear, so it must stay with the talents.
+        if (bot->getClass() != CLASS_DRUID || !keepsTalents)
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
     }
     if (botAI)
     {
@@ -1748,7 +1763,8 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
         /// @todo: match current talent with template
         specTab = AiFactory::GetPlayerSpecTab(bot);
         /// @todo: fix cat druid hardcode
-        if (bot->getClass() == CLASS_DRUID && specTab == DRUID_TAB_FERAL && bot->GetLevel() >= 20)
+        if (bot->getClass() == CLASS_DRUID && specTab == DRUID_TAB_FERAL &&
+            (bot->GetLevel() >= 20 || AiFactory::IsCatWithoutCatForm(bot)))
         {
             bool isCat = !bot->HasAura(SPELL_DRUID_THICK_HIDE);
             if (!isCat && bot->GetLevel() == 20)
@@ -2940,11 +2956,13 @@ void PlayerbotFactory::InitBags(bool destroyOld)
         if (!CanEquipUnseenItem(slot, dest, newItemId))
             continue;
 
-        if (old_bag && destroyOld)
-            bot->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
-
         if (old_bag)
-            continue;
+        {
+            if (!destroyOld)
+                continue;
+
+            bot->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
+        }
 
         bot->EquipNewItem(dest, newItemId, true);
         // if (newItem)

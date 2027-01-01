@@ -252,6 +252,12 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 info.ChangeToWanderRandom();
                 return true;
             }
+
+            if (!bot->IsInFlight() && info.HasStatusPersisted(StatusTravelDuration))
+            {
+                info.ChangeToIdle();
+                return true;
+            }
             break;
         }
         case RPG_GO_CAMP:
@@ -265,12 +271,18 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 info.ChangeToWanderNpc();
                 return true;
             }
+
+            if (!bot->IsInFlight() && info.HasStatusPersisted(StatusTravelDuration))
+            {
+                info.ChangeToIdle();
+                return true;
+            }
             break;
         }
         case RPG_WANDER_RANDOM:
         {
             // WANDER_RANDOM -> IDLE
-            if (info.HasStatusPersisted(statusWanderRandomDuration))
+            if (info.HasStatusPersisted(StatusWanderRandomDuration))
             {
                 info.ChangeToIdle();
                 return true;
@@ -279,7 +291,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         }
         case RPG_WANDER_NPC:
         {
-            if (info.HasStatusPersisted(statusWanderNpcDuration))
+            if (info.HasStatusPersisted(StatusWanderNpcDuration))
             {
                 info.ChangeToIdle();
                 return true;
@@ -289,7 +301,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         case RPG_DO_QUEST:
         {
             // DO_QUEST -> IDLE
-            if (info.HasStatusPersisted(statusDoQuestDuration))
+            if (info.HasStatusPersisted(StatusDoQuestDuration))
             {
                 info.ChangeToIdle();
                 return true;
@@ -307,12 +319,18 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                     return true;
                 }
             }
+
+            if (!bot->IsInFlight() && info.HasStatusPersisted(StatusTravelDuration))
+            {
+                info.ChangeToIdle();
+                return true;
+            }
             break;
         }
         case RPG_REST:
         {
             // REST -> IDLE
-            if (info.HasStatusPersisted(statusRestDuration))
+            if (info.HasStatusPersisted(StatusRestDuration))
             {
                 info.ChangeToIdle();
                 return true;
@@ -321,7 +339,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         }
         case RPG_OUTDOOR_PVP:
         {
-            if (info.HasStatusPersisted(statusOutDoorPvPDuration))
+            if (info.HasStatusPersisted(StatusOutDoorPvPDuration))
             {
                 info.ChangeToIdle();
                 return true;
@@ -331,7 +349,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         case RPG_DO_GATHER:
         {
             // DO_GATHER -> IDLE
-            if (info.HasStatusPersisted(statusDoGatherDuration))
+            if (info.HasStatusPersisted(StatusDoGatherDuration))
             {
                 info.ChangeToIdle();
                 return true;

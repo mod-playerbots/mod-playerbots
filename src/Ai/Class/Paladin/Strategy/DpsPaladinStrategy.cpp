@@ -18,7 +18,6 @@ public:
         creators["repentance"] = &repentance;
         creators["repentance on enemy healer"] = &repentance_on_enemy_healer;
         creators["repentance on snare target"] = &repentance_on_snare_target;
-        creators["repentance of shield"] = &repentance_or_shield;
     }
 
 private:
@@ -68,16 +67,6 @@ private:
             "retribution aura",
             /*P*/ {},
             /*A*/ { NextAction("devotion aura") },
-            /*C*/ {}
-        );
-    }
-
-    static ActionNode* repentance_or_shield([[maybe_unused]] PlayerbotAI* botAI)
-    {
-        return new ActionNode(
-            "repentance",
-            /*P*/ {},
-            /*A*/ { NextAction("divine shield") },
             /*C*/ {}
         );
     }

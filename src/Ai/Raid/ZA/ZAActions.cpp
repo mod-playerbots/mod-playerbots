@@ -250,10 +250,6 @@ bool JanalaiSpreadRangedInCircleAction::Execute(Event /*event*/)
 
 bool JanalaiAvoidFireBombsAction::Execute(Event /*event*/)
 {
-    constexpr MovementPriority priority = MovementPriority::MOVEMENT_FORCED;
-    if (IsWaitingForLastMove(priority))
-        return false;
-
     std::vector<Unit*> const bombs = GetFireBombs(bot);
     if (IsClearOfFireBombs(bombs, bot->GetPositionX(), bot->GetPositionY()))
         return false;
@@ -270,7 +266,8 @@ bool JanalaiAvoidFireBombsAction::Execute(Event /*event*/)
 
     bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAP_ZUL_AMAN, stepX, stepY, stepZ, false, false, false, false, priority, true, false);
+        MAP_ZUL_AMAN, stepX, stepY, stepZ, false, false, false, false,
+        MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
 // Bots kill the Hatcher marked with skull and leave the one marked with moon alone, so eggs do not

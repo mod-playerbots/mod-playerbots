@@ -8,6 +8,7 @@
 
 #include <algorithm>
 
+#include "AiFactory.h"
 #include "BattleGroundTactics.h"
 #include "BattlegroundEY.h"
 #include "BattlegroundMgr.h"
@@ -132,6 +133,8 @@ WsgTeamAssignment WsgTeamAssignmentValue::Calculate()
             if (!player || !player->IsInWorld() || !player->IsAlive() || player->GetMap() != bot->GetMap() ||
                 player->GetTeamId() != bot->GetTeamId() || !player->GetSession() || !player->GetSession()->IsHeadless())
                 continue;
+            if (AiFactory::FollowsMasterInBattleground(player, GET_PLAYERBOT_AI(player)))
+                continue;
             if (guid < bot->GetGUID())
                 ++assignment.Role;
         }
@@ -157,6 +160,9 @@ WsgTeamAssignment WsgTeamAssignmentValue::Calculate()
             player->GetTeamId() != bot->GetTeamId())
             continue;
         if (!player->GetSession() || !player->GetSession()->IsHeadless())
+            continue;
+        // A bot that follows its player does not take a role slot from the team.
+        if (AiFactory::FollowsMasterInBattleground(player, GET_PLAYERBOT_AI(player)))
             continue;
         allBots.push_back(guid);
         if (guid == bot->GetGUID())

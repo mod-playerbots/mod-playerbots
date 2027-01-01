@@ -17,15 +17,53 @@ public:
     bool IsActive() override;
 };
 
-BUFF_TRIGGER(BattleStanceTrigger, "battle stance");
-BUFF_TRIGGER(DefensiveStanceTrigger, "defensive stance");
-BUFF_TRIGGER(BerserkerStanceTrigger, "berserker stance");
-BUFF_TRIGGER(ShieldBlockTrigger, "shield block");
-BUFF_TRIGGER(CommandingShoutTrigger, "commanding shout");
-DEBUFF_TRIGGER(DisarmDebuffTrigger, "disarm");
-DEBUFF_TRIGGER(SunderArmorDebuffTrigger, "sunder armor");
-DEBUFF_TRIGGER(MortalStrikeDebuffTrigger, "mortal strike");
-// DEBUFF_ENEMY_TRIGGER(RendDebuffOnAttackerTrigger, "rend");
+class BattleStanceTrigger : public BuffTrigger
+{
+public:
+    BattleStanceTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "battle stance") {}
+};
+
+class DefensiveStanceTrigger : public BuffTrigger
+{
+public:
+    DefensiveStanceTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "defensive stance") {}
+};
+
+class BerserkerStanceTrigger : public BuffTrigger
+{
+public:
+    BerserkerStanceTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "berserker stance") {}
+};
+
+class ShieldBlockTrigger : public BuffTrigger
+{
+public:
+    ShieldBlockTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "shield block") {}
+};
+
+class CommandingShoutTrigger : public BuffTrigger
+{
+public:
+    CommandingShoutTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "commanding shout") {}
+};
+
+class DisarmDebuffTrigger : public DebuffTrigger
+{
+public:
+    DisarmDebuffTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "disarm") {}
+};
+
+class SunderArmorDebuffTrigger : public DebuffTrigger
+{
+public:
+    SunderArmorDebuffTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "sunder armor") {}
+};
+
+class MortalStrikeDebuffTrigger : public DebuffTrigger
+{
+public:
+    MortalStrikeDebuffTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "mortal strike") {}
+};
 
 class RendDebuffOnAttackerTrigger : public DebuffOnMeleeAttackerTrigger
 {
@@ -33,37 +71,194 @@ public:
     RendDebuffOnAttackerTrigger(PlayerbotAI* botAI) : DebuffOnMeleeAttackerTrigger(botAI, "rend") {}
 };
 
-CAN_CAST_TRIGGER(RevengeAvailableTrigger, "revenge");
-CAN_CAST_TRIGGER(OverpowerAvailableTrigger, "overpower");
-BUFF_TRIGGER(RampageAvailableTrigger, "rampage");
-BUFF_TRIGGER_A(BloodrageBuffTrigger, "bloodrage");
-CAN_CAST_TRIGGER(VictoryRushTrigger, "victory rush");
-HAS_AURA_TRIGGER(SwordAndBoardTrigger, "sword and board");
-SNARE_TRIGGER(ConcussionBlowTrigger, "concussion blow");
-SNARE_TRIGGER(HamstringTrigger, "hamstring");
-SNARE_TRIGGER(MockingBlowTrigger, "mocking blow");
-SNARE_TRIGGER(ThunderClapSnareTrigger, "thunder clap");
-DEBUFF_TRIGGER(ThunderClapTrigger, "thunder clap");
-SNARE_TRIGGER(TauntSnareTrigger, "taunt");
-SNARE_TRIGGER(InterceptSnareTrigger, "intercept");
-CD_TRIGGER(InterceptCanCastTrigger, "intercept");
-SNARE_TRIGGER(ShockwaveSnareTrigger, "shockwave");
-DEBUFF_TRIGGER(ShockwaveTrigger, "shockwave");
-BOOST_TRIGGER(DeathWishTrigger, "death wish");
-BOOST_TRIGGER(RecklessnessTrigger, "recklessness");
-BUFF_TRIGGER(BloodthirstBuffTrigger, "bloodthirst");
-BUFF_TRIGGER(WhirlwindTrigger, "whirlwind");
-BUFF_TRIGGER(BerserkerRageBuffTrigger, "berserker rage");
-INTERRUPT_HEALER_TRIGGER(ShieldBashInterruptEnemyHealerSpellTrigger, "shield bash");
-INTERRUPT_TRIGGER(ShieldBashInterruptSpellTrigger, "shield bash");
-INTERRUPT_HEALER_TRIGGER(PummelInterruptEnemyHealerSpellTrigger, "pummel");
-INTERRUPT_TRIGGER(PummelInterruptSpellTrigger, "pummel");
-INTERRUPT_HEALER_TRIGGER(InterceptInterruptEnemyHealerSpellTrigger, "intercept");
-INTERRUPT_TRIGGER(InterceptInterruptSpellTrigger, "intercept");
-DEFLECT_TRIGGER(SpellReflectionTrigger, "spell reflection");
-HAS_AURA_TRIGGER(SuddenDeathTrigger, "sudden death");
-HAS_AURA_TRIGGER(SlamInstantTrigger, "slam!");
-HAS_AURA_TRIGGER(TasteForBloodTrigger, "taste for blood");
+class RevengeAvailableTrigger : public SpellCanBeCastTrigger
+{
+public:
+    RevengeAvailableTrigger(PlayerbotAI* botAI) : SpellCanBeCastTrigger(botAI, "revenge") {}
+};
+
+class OverpowerAvailableTrigger : public SpellCanBeCastTrigger
+{
+public:
+    OverpowerAvailableTrigger(PlayerbotAI* botAI) : SpellCanBeCastTrigger(botAI, "overpower") {}
+};
+
+class RampageAvailableTrigger : public BuffTrigger
+{
+public:
+    RampageAvailableTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "rampage") {}
+};
+
+class BloodrageBuffTrigger : public BuffTrigger
+{
+public:
+    BloodrageBuffTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "bloodrage") {}
+
+    bool IsActive() override;
+};
+
+class VictoryRushTrigger : public SpellCanBeCastTrigger
+{
+public:
+    VictoryRushTrigger(PlayerbotAI* botAI) : SpellCanBeCastTrigger(botAI, "victory rush") {}
+};
+
+class SwordAndBoardTrigger : public HasAuraTrigger
+{
+public:
+    SwordAndBoardTrigger(PlayerbotAI* botAI) : HasAuraTrigger(botAI, "sword and board") {}
+};
+
+class ConcussionBlowTrigger : public SnareTargetTrigger
+{
+public:
+    ConcussionBlowTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "concussion blow") {}
+};
+
+class HamstringTrigger : public SnareTargetTrigger
+{
+public:
+    HamstringTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "hamstring") {}
+};
+
+class MockingBlowTrigger : public SnareTargetTrigger
+{
+public:
+    MockingBlowTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "mocking blow") {}
+};
+
+class ThunderClapSnareTrigger : public SnareTargetTrigger
+{
+public:
+    ThunderClapSnareTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "thunder clap") {}
+};
+
+class ThunderClapTrigger : public DebuffTrigger
+{
+public:
+    ThunderClapTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "thunder clap") {}
+};
+
+class TauntSnareTrigger : public SnareTargetTrigger
+{
+public:
+    TauntSnareTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "taunt") {}
+};
+
+class InterceptSnareTrigger : public SnareTargetTrigger
+{
+public:
+    InterceptSnareTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "intercept") {}
+};
+
+class InterceptCanCastTrigger : public SpellNoCooldownTrigger
+{
+public:
+    InterceptCanCastTrigger(PlayerbotAI* botAI) : SpellNoCooldownTrigger(botAI, "intercept") {}
+};
+
+class ShockwaveSnareTrigger : public SnareTargetTrigger
+{
+public:
+    ShockwaveSnareTrigger(PlayerbotAI* botAI) : SnareTargetTrigger(botAI, "shockwave") {}
+};
+
+class ShockwaveTrigger : public DebuffTrigger
+{
+public:
+    ShockwaveTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "shockwave") {}
+};
+
+class DeathWishTrigger : public BoostTrigger
+{
+public:
+    DeathWishTrigger(PlayerbotAI* botAI) : BoostTrigger(botAI, "death wish") {}
+};
+
+class RecklessnessTrigger : public BoostTrigger
+{
+public:
+    RecklessnessTrigger(PlayerbotAI* botAI) : BoostTrigger(botAI, "recklessness") {}
+};
+
+class BloodthirstBuffTrigger : public BuffTrigger
+{
+public:
+    BloodthirstBuffTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "bloodthirst") {}
+};
+
+class WhirlwindTrigger : public BuffTrigger
+{
+public:
+    WhirlwindTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "whirlwind") {}
+};
+
+class BerserkerRageBuffTrigger : public BuffTrigger
+{
+public:
+    BerserkerRageBuffTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "berserker rage") {}
+};
+
+class ShieldBashInterruptEnemyHealerSpellTrigger : public InterruptEnemyHealerTrigger
+{
+public:
+    ShieldBashInterruptEnemyHealerSpellTrigger(PlayerbotAI* botAI)
+        : InterruptEnemyHealerTrigger(botAI, "shield bash") {}
+};
+
+class ShieldBashInterruptSpellTrigger : public InterruptSpellTrigger
+{
+public:
+    ShieldBashInterruptSpellTrigger(PlayerbotAI* botAI) : InterruptSpellTrigger(botAI, "shield bash") {}
+};
+
+class PummelInterruptEnemyHealerSpellTrigger : public InterruptEnemyHealerTrigger
+{
+public:
+    PummelInterruptEnemyHealerSpellTrigger(PlayerbotAI* botAI) : InterruptEnemyHealerTrigger(botAI, "pummel") {}
+};
+
+class PummelInterruptSpellTrigger : public InterruptSpellTrigger
+{
+public:
+    PummelInterruptSpellTrigger(PlayerbotAI* botAI) : InterruptSpellTrigger(botAI, "pummel") {}
+};
+
+class InterceptInterruptEnemyHealerSpellTrigger : public InterruptEnemyHealerTrigger
+{
+public:
+    InterceptInterruptEnemyHealerSpellTrigger(PlayerbotAI* botAI) : InterruptEnemyHealerTrigger(botAI, "intercept") {}
+};
+
+class InterceptInterruptSpellTrigger : public InterruptSpellTrigger
+{
+public:
+    InterceptInterruptSpellTrigger(PlayerbotAI* botAI) : InterruptSpellTrigger(botAI, "intercept") {}
+};
+
+class SpellReflectionTrigger : public DeflectSpellTrigger
+{
+public:
+    SpellReflectionTrigger(PlayerbotAI* botAI) : DeflectSpellTrigger(botAI, "spell reflection") {}
+};
+
+class SuddenDeathTrigger : public HasAuraTrigger
+{
+public:
+    SuddenDeathTrigger(PlayerbotAI* botAI) : HasAuraTrigger(botAI, "sudden death") {}
+};
+
+class SlamInstantTrigger : public HasAuraTrigger
+{
+public:
+    SlamInstantTrigger(PlayerbotAI* botAI) : HasAuraTrigger(botAI, "slam!") {}
+};
+
+class TasteForBloodTrigger : public HasAuraTrigger
+{
+public:
+    TasteForBloodTrigger(PlayerbotAI* botAI) : HasAuraTrigger(botAI, "taste for blood") {}
+};
 
 class RendDebuffTrigger : public DebuffTrigger
 {

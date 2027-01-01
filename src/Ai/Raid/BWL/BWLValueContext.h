@@ -49,13 +49,9 @@ class RaidBwlValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidBwlValueContext()
     {
-        creators["bwl wyrmguard owners"] = &RaidBwlValueContext::bwl_wyrmguard_owners;
-        creators["bwl wyrmguard tanks"] = &RaidBwlValueContext::bwl_wyrmguard_tanks;
+        Register<BwlWyrmguardOwnersValue>("bwl wyrmguard owners");
+        Register<BwlWyrmguardTanksValue>("bwl wyrmguard tanks");
     }
-
-private:
-    static UntypedValue* bwl_wyrmguard_owners(PlayerbotAI* botAI) { return new BwlWyrmguardOwnersValue(botAI); }
-    static UntypedValue* bwl_wyrmguard_tanks(PlayerbotAI* botAI) { return new BwlWyrmguardTanksValue(botAI); }
 };
 
 #endif

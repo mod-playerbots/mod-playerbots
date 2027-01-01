@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PLAYERBOTS_H
 
 #include "AiObjectContext.h"
+#include "DBCStores.h"
 #include "Group.h"
 #include "Pet.h"
 #include "PlayerbotAI.h"
@@ -18,6 +19,7 @@
 #include "Spell.h"
 #include "SpellMgr.h"
 #include "TravelNode.h"
+#include "WorldConfig.h"
 
 std::vector<std::string> split(std::string const s, char delim);
 void split(std::vector<std::string>& dest, std::string const str, char const* delim);

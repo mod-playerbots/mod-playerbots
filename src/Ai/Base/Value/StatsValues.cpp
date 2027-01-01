@@ -6,7 +6,9 @@
 
 #include "StatsValues.h"
 #include "AiObjectContext.h"
+#include "Bag.h"
 #include "Group.h"
+#include "ObjectAccessor.h"
 #include "Pet.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"

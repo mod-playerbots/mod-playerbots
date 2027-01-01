@@ -46,6 +46,12 @@ public:
         if (!target)
             return;
 
+        if (!target->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+            !target->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+        {
+            return;
+        }
+
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(target);
         if (!botAI || !botAI->HasStrategy("hyjal", BOT_STATE_COMBAT))
             return;
@@ -77,6 +83,12 @@ public:
             Player* player = it->GetSource();
             if (!player || !player->IsAlive())
                 continue;
+
+            if (!player->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+                !player->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            {
+                continue;
+            }
 
             if (!ShouldMoveFromAirBurst(player, caster, target))
                 continue;
@@ -114,6 +126,12 @@ public:
 
             if (creature->GetExactDist2d(player) > DOOMFIRE_CLEARANCE)
                 continue;
+
+            if (!player->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+                !player->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            {
+                continue;
+            }
 
             PlayerbotAI* botAI = GET_PLAYERBOT_AI(player);
             if (!botAI || !botAI->HasStrategy("hyjal", BOT_STATE_COMBAT))

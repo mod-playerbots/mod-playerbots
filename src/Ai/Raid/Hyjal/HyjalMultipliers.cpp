@@ -330,6 +330,10 @@ float ArchimondeControlDoomfireAvoidanceMultiplier::GetValueInEncounter(Action* 
         return 1.0f;
     }
 
+    // A healer may cross Doomfire to reach a heal target out of range.
+    if (PlayerbotAI::IsHeal(bot) && dynamic_cast<ReachPartyMemberToHealAction*>(action))
+        return 1.0f;
+
     // An attack only faces the target, except the tank's positioning, which moves Archimonde.
     if (dynamic_cast<AttackAction*>(action) &&
         !dynamic_cast<HyjalMainTankPositionBossAction*>(action))
@@ -351,10 +355,14 @@ float ArchimondeKeepTremorTotemMultiplier::GetValueInEncounter(Action* action)
     if (bot->getClass() != CLASS_SHAMAN)
         return 1.0f;
 
+    // The totem bar has to keep Tremor Totem too, because Call of the Elements drops what it holds.
     if (!dynamic_cast<CastStrengthOfEarthTotemAction*>(action) &&
+        !dynamic_cast<SetStrengthOfEarthTotemAction*>(action) &&
         !dynamic_cast<CastStoneskinTotemAction*>(action) &&
+        !dynamic_cast<SetStoneskinTotemAction*>(action) &&
         !dynamic_cast<CastStoneclawTotemAction*>(action) &&
-        !dynamic_cast<CastEarthbindTotemAction*>(action))
+        !dynamic_cast<CastEarthbindTotemAction*>(action) &&
+        !dynamic_cast<SetEarthbindTotemAction*>(action))
     {
         return 1.0f;
     }

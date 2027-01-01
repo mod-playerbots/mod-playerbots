@@ -51,38 +51,18 @@ class RaidHyjalValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidHyjalValueContext()
     {
-        creators["hyjal death and decay"] = &RaidHyjalValueContext::hyjal_death_and_decay;
-        creators["hyjal rain of fire"] = &RaidHyjalValueContext::hyjal_rain_of_fire;
-        creators["hyjal doomfire trail"] = &RaidHyjalValueContext::hyjal_doomfire_trail;
-        creators["kaz'rogal healer reach target"] =
-            &RaidHyjalValueContext::kazrogal_healer_reach_target;
-    }
-
-private:
-    static UntypedValue* hyjal_death_and_decay(PlayerbotAI* botAI)
-    {
-        return new HyjalHazardPositionsValue(
-            botAI, "hyjal death and decay",
+        RegisterNamed<HyjalHazardPositionsValue>(
+            "hyjal death and decay",
             HyjalHelpers::Id(HyjalHelpers::HyjalSpells::SPELL_DEATH_AND_DECAY),
             HyjalHelpers::DEATH_AND_DECAY_SEARCH_RADIUS);
-    }
-    static UntypedValue* hyjal_rain_of_fire(PlayerbotAI* botAI)
-    {
-        return new HyjalHazardPositionsValue(
-            botAI, "hyjal rain of fire",
-            HyjalHelpers::Id(HyjalHelpers::HyjalSpells::SPELL_RAIN_OF_FIRE),
+        RegisterNamed<HyjalHazardPositionsValue>(
+            "hyjal rain of fire", HyjalHelpers::Id(HyjalHelpers::HyjalSpells::SPELL_RAIN_OF_FIRE),
             HyjalHelpers::RAIN_OF_FIRE_SEARCH_RADIUS);
-    }
-    static UntypedValue* hyjal_doomfire_trail(PlayerbotAI* botAI)
-    {
-        return new HyjalHazardPositionsValue(
-            botAI, "hyjal doomfire trail",
+        RegisterNamed<HyjalHazardPositionsValue>(
+            "hyjal doomfire trail",
             HyjalHelpers::Id(HyjalHelpers::HyjalSpells::SPELL_DOOMFIRE_TRAIL),
             HyjalHelpers::DOOMFIRE_SEARCH_RADIUS);
-    }
-    static UntypedValue* kazrogal_healer_reach_target(PlayerbotAI* botAI)
-    {
-        return new KazrogalHealerReachTargetValue(botAI);
+        Register<KazrogalHealerReachTargetValue>("kaz'rogal healer reach target");
     }
 };
 
