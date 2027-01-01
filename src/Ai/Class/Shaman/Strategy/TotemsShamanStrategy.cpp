@@ -16,6 +16,8 @@ constexpr uint32 SPELL_MANA_SPRING_TOTEM = 5675;
 constexpr uint32 SPELL_WRATH_OF_AIR_TOTEM = 3738;
 constexpr uint32 SPELL_GROUNDING_TOTEM = 8177;
 constexpr uint32 SPELL_WINDFURY_TOTEM = 8512;
+// Above Call of the Elements (60), which places what the bar holds.
+constexpr float SET_BAR_RELEVANCE = ACTION_RAID + 1.0f;
 }
 
 // These combat strategies are used to set the corresponding totems on the bar, and cast the totem when it's missing.
@@ -27,32 +29,48 @@ StrengthOfEarthTotemStrategy::StrengthOfEarthTotemStrategy(PlayerbotAI* botAI) :
 void StrengthOfEarthTotemStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     GenericShamanStrategy::InitTriggers(triggers);
-    triggers.push_back(new TriggerNode("set strength of earth totem", { NextAction("set strength of earth totem", 60.0f) }));
+    triggers.push_back(new TriggerNode("set strength of earth totem",
+        { NextAction("set strength of earth totem", SET_BAR_RELEVANCE) }));
     triggers.push_back(new TriggerNode("no earth totem", { NextAction("strength of earth totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("tremor totem duty",
+        { NextAction("set tremor totem", SET_BAR_RELEVANCE), NextAction("tremor totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("other earth totem",
+        { NextAction("set stoneskin totem", SET_BAR_RELEVANCE), NextAction("stoneskin totem", 55.0f) }));
 }
 
 StoneskinTotemStrategy::StoneskinTotemStrategy(PlayerbotAI* botAI) : GenericShamanStrategy(botAI) {}
 void StoneskinTotemStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     GenericShamanStrategy::InitTriggers(triggers);
-    triggers.push_back(new TriggerNode("set stoneskin totem", { NextAction("set stoneskin totem", 60.0f) }));
+    triggers.push_back(new TriggerNode("set stoneskin totem",
+        { NextAction("set stoneskin totem", SET_BAR_RELEVANCE) }));
     triggers.push_back(new TriggerNode("no earth totem", { NextAction("stoneskin totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("tremor totem duty",
+        { NextAction("set tremor totem", SET_BAR_RELEVANCE), NextAction("tremor totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("other earth totem",
+        { NextAction("set strength of earth totem", SET_BAR_RELEVANCE),
+          NextAction("strength of earth totem", 55.0f) }));
 }
 
 EarthTotemStrategy::EarthTotemStrategy(PlayerbotAI* botAI) : GenericShamanStrategy(botAI) {}
 void EarthTotemStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     GenericShamanStrategy::InitTriggers(triggers);
-    triggers.push_back(new TriggerNode("set tremor totem", { NextAction("set tremor totem", 60.0f) }));
+    triggers.push_back(new TriggerNode("set tremor totem", { NextAction("set tremor totem", SET_BAR_RELEVANCE) }));
     triggers.push_back(new TriggerNode("no earth totem", { NextAction("tremor totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("tremor totem duty",
+        { NextAction("set tremor totem", SET_BAR_RELEVANCE), NextAction("tremor totem", 55.0f) }));
 }
 
 EarthbindTotemStrategy::EarthbindTotemStrategy(PlayerbotAI* botAI) : GenericShamanStrategy(botAI) {}
 void EarthbindTotemStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     GenericShamanStrategy::InitTriggers(triggers);
-    triggers.push_back(new TriggerNode("set earthbind totem", { NextAction("set earthbind totem", 60.0f) }));
+    triggers.push_back(new TriggerNode("set earthbind totem",
+        { NextAction("set earthbind totem", SET_BAR_RELEVANCE) }));
     triggers.push_back(new TriggerNode("no earth totem", { NextAction("earthbind totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("tremor totem duty",
+        { NextAction("set tremor totem", SET_BAR_RELEVANCE), NextAction("tremor totem", 55.0f) }));
 }
 
 // Fire Totems
@@ -114,8 +132,11 @@ ManaSpringTotemStrategy::ManaSpringTotemStrategy(PlayerbotAI* botAI) : GenericSh
 void ManaSpringTotemStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     GenericShamanStrategy::InitTriggers(triggers);
-    triggers.push_back(new TriggerNode("set mana spring totem", { NextAction("set mana spring totem", 60.0f) }));
+    triggers.push_back(new TriggerNode("set mana spring totem",
+        { NextAction("set mana spring totem", SET_BAR_RELEVANCE) }));
     triggers.push_back(new TriggerNode("no water totem", { NextAction("mana spring totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("other water totem",
+        { NextAction("set healing stream totem", SET_BAR_RELEVANCE), NextAction("healing stream totem", 55.0f) }));
 }
 
 CleansingTotemStrategy::CleansingTotemStrategy(PlayerbotAI* botAI) : GenericShamanStrategy(botAI) {}
@@ -147,10 +168,13 @@ void WrathOfAirTotemStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // If the bot hasn't learned Wrath of Air Totem yet, set Grounding Totem instead.
     Player* bot = botAI->GetBot();
     if (bot->HasSpell(SPELL_WRATH_OF_AIR_TOTEM))
-        triggers.push_back(new TriggerNode("set wrath of air totem", { NextAction("set wrath of air totem", 60.0f) }));
+        triggers.push_back(new TriggerNode("set wrath of air totem",
+            { NextAction("set wrath of air totem", SET_BAR_RELEVANCE) }));
     else if (bot->HasSpell(SPELL_GROUNDING_TOTEM))
         triggers.push_back(new TriggerNode("set grounding totem", { NextAction("set grounding totem", 60.0f) }));
     triggers.push_back( new TriggerNode("no air totem", { NextAction("wrath of air totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("other air totem",
+        { NextAction("set windfury totem", SET_BAR_RELEVANCE), NextAction("windfury totem", 55.0f) }));
 }
 
 WindfuryTotemStrategy::WindfuryTotemStrategy(PlayerbotAI* botAI) : GenericShamanStrategy(botAI) {}
@@ -160,10 +184,13 @@ void WindfuryTotemStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // If the bot hasn't learned Windfury Totem yet, set Grounding Totem instead.
     Player* bot = botAI->GetBot();
     if (bot->HasSpell(SPELL_WINDFURY_TOTEM))
-        triggers.push_back(new TriggerNode("set windfury totem", { NextAction("set windfury totem", 60.0f) }));
+        triggers.push_back(new TriggerNode("set windfury totem",
+            { NextAction("set windfury totem", SET_BAR_RELEVANCE) }));
     else if (bot->HasSpell(SPELL_GROUNDING_TOTEM))
         triggers.push_back(new TriggerNode("set grounding totem", { NextAction("set grounding totem", 60.0f) }));
     triggers.push_back(new TriggerNode("no air totem", { NextAction("windfury totem", 55.0f) }));
+    triggers.push_back(new TriggerNode("other air totem",
+        { NextAction("set wrath of air totem", SET_BAR_RELEVANCE), NextAction("wrath of air totem", 55.0f) }));
 }
 
 NatureResistanceTotemStrategy::NatureResistanceTotemStrategy(PlayerbotAI* botAI) : GenericShamanStrategy(botAI) {}

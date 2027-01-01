@@ -275,7 +275,7 @@ bool IsAoeThreatAction(Player* bot, Action* action);
 // Attacks and casts a dps hold covers: any AttackAction or CastSpellAction, except a non-tank's
 // heals.
 bool IsDpsHoldCandidate(Player* bot, Action* action);
-// Healing, buffs etc. go through a dps hold. Totems don't because some are offensive.
+// Healing, buffs etc. go through a dps hold. Totems do not, as some are offensive. Tremor Totem is the exception.
 float GetDpsHoldValue(Player* bot, Action* action);
 
 // Stopping Attacks and Offensive Channels

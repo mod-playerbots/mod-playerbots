@@ -75,6 +75,11 @@ void WorldPacketHandlerStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
     // This strategy runs in and out of combat, so the bot leaves lava in both states.
     triggers.push_back(
         new TriggerNode("harmful liquid", { NextAction("move out of harmful liquid", ACTION_EMERGENCY + 5) }));
+
+    // Dark water (fatigue) is lethal in every strategy: leave it before anything else.
+    // Survival actions stay eligible in minimal-mode ticks through the action flag.
+    triggers.push_back(new TriggerNode("dark water", {NextAction("move out of dark water", ACTION_EMERGENCY + 9),
+                                                      NextAction("relocate out of dark water", ACTION_EMERGENCY + 8)}));
 }
 
 WorldPacketHandlerStrategy::WorldPacketHandlerStrategy(PlayerbotAI* botAI) : PassThroughStrategy(botAI)

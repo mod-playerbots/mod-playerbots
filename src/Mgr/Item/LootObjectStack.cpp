@@ -8,17 +8,19 @@
 #include "LootMgr.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "Unit.h"
 #include <algorithm>
-
-#include <set>
+#include <cmath>
+#include <limits>
 
 #define MAX_LOOT_OBJECT_COUNT 200
 
 constexpr uint8 MAX_LOOT_RETRY_ATTEMPTS = 5;
 constexpr std::chrono::seconds LOOT_RETRY_MIN_DELAY(1);
 constexpr std::chrono::seconds LOOT_RETRY_MAX_DELAY(16);
+constexpr std::chrono::seconds LOOT_ORDER_TIME(30);
 
 namespace
 {
@@ -102,7 +104,9 @@ void LootObject::Refresh(Player* bot, ObjectGuid lootGUID)
 
         // Releasing a consumable chest despawns it even with the quest item still inside.
         std::vector<Player*> const questLootReceivers = GetQuestLootReceivers(bot);
-        bool const leavesQuestLoot = !questLootReceivers.empty();
+        bool const leavesQuestLoot =
+            !questLootReceivers.empty() &&
+            !botAI->GetAiObjectContext()->GetValue<LootObjectStack*>("available loot")->Get()->IsOrdered(lootGUID);
         if (leavesQuestLoot &&
             (go->ActivateToQuest(bot) || std::any_of(questLootReceivers.begin(), questLootReceivers.end(),
                                                      [go](Player* receiver) { return go->ActivateToQuest(receiver); })))
@@ -454,11 +458,15 @@ void LootObjectStack::Remove(ObjectGuid guid)
     LootTargetList::iterator i = availableLoot.find(guid);
     if (i != availableLoot.end())
         availableLoot.erase(i);
+
+    if (guid == _orderedLoot)
+        EndOrder();
 }
 
 void LootObjectStack::Clear()
 {
     availableLoot.clear();
+    EndOrder();
     CancelLoot(_pendingLoot);
 }
 
@@ -519,6 +527,9 @@ void LootObjectStack::RetryLoot(ObjectGuid guid)
 
 void LootObjectStack::DeferLoot(ObjectGuid guid)
 {
+    if (guid == _orderedLoot)
+        FailOrder();
+
     LootTargetList::iterator itr = availableLoot.find(guid);
     if (itr == availableLoot.end())
     {
@@ -540,10 +551,49 @@ bool LootObjectStack::CanAttemptLoot(ObjectGuid guid) const
     return itr == availableLoot.end() || itr->IsReady();
 }
 
+void LootObjectStack::OrderLoot(ObjectGuid guid)
+{
+    // Clear the retry delay and the pending loot of an earlier failure, or the new order fails at once.
+    Remove(guid);
+    CancelLoot(_pendingLoot);
+    _orderedLoot = guid;
+    _orderUntil = std::chrono::steady_clock::now() + LOOT_ORDER_TIME;
+}
+
+void LootObjectStack::EndOrder() { _orderedLoot.Clear(); }
+
+bool LootObjectStack::IsOrdered(ObjectGuid guid) const
+{
+    return guid && guid == _orderedLoot && std::chrono::steady_clock::now() < _orderUntil;
+}
+
+// An order is good for one attempt, so tell the player to repeat it.
+void LootObjectStack::FailOrder()
+{
+    if (!_orderedLoot)
+        return;
+
+    bool const opened = _awaitingRelease && _pendingLoot == _orderedLoot;
+    EndOrder();
+
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    if (!botAI)
+        return;
+
+    botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+        opened ? "gameobject_cannot_loot_error" : "gameobject_open_failed_error",
+        opened ? "Cannot loot this object: check quest, skill, tools, key, and object state"
+               : "Could not approach or open the game object",
+        {}));
+}
+
 LootObject LootObjectStack::GetLoot(float maxDistance) { return GetNearest(maxDistance); }
 
 LootObject LootObjectStack::GetNearest(float maxDistance)
 {
+    if (_orderedLoot && std::chrono::steady_clock::now() >= _orderUntil)
+        FailOrder();
+
     availableLoot.shrink(time(nullptr) - 30);
 
     LootObject nearest;

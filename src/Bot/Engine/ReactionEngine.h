@@ -41,8 +41,6 @@ public:
     ReactionEngine(PlayerbotAI* botAI, AiObjectContext* factory);
 
     void Init() override;
-    // Applies a strategy change made with init = false. Unlike Init(), keeps the queued reactions.
-    void RefreshStrategies();
     void ResetReactions();
     bool Update(uint32 elapsed, bool minimal, bool canControlSelf, bool& reactionFound);
     bool IsReacting() const { return ongoingReaction.IsValid(); }
@@ -51,7 +49,6 @@ public:
     Reaction const* GetReaction() const;
 
 private:
-    void CollectStrategyData();
     bool FindReaction(bool minimal, bool canControlSelf);
     float ApplyMainEngineMultipliers(Action* reaction, float relevance);
     bool StartReaction();

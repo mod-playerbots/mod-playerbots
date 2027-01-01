@@ -15,17 +15,10 @@ class TbcDungeonUnderbogActionContext : public NamedObjectContext<Action>
 public:
     TbcDungeonUnderbogActionContext()
     {
-        creators["ub retreat from foul spores"] = &TbcDungeonUnderbogActionContext::ub_retreat_from_foul_spores;
-        creators["ub vacate spore cloud"] = &TbcDungeonUnderbogActionContext::ub_vacate_spore_cloud;
-        creators["ub clear underbat back"] = &TbcDungeonUnderbogActionContext::ub_clear_underbat_back;
+        Register<UBRetreatFromFoulSporesAction>("ub retreat from foul spores");
+        Register<UBVacateSporeCloudAction>("ub vacate spore cloud");
+        Register<UBClearUnderbatBackAction>("ub clear underbat back");
     }
-
-private:
-    static Action* ub_retreat_from_foul_spores(PlayerbotAI* botAI) { return new UBRetreatFromFoulSporesAction(botAI); }
-
-    static Action* ub_vacate_spore_cloud(PlayerbotAI* botAI) { return new UBVacateSporeCloudAction(botAI); }
-
-    static Action* ub_clear_underbat_back(PlayerbotAI* botAI) { return new UBClearUnderbatBackAction(botAI); }
 };
 
 #endif

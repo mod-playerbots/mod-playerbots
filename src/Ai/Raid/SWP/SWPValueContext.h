@@ -44,18 +44,8 @@ class RaidSwpValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidSwpValueContext()
     {
-        creators["kalecgos spectral rift"] = &RaidSwpValueContext::kalecgos_spectral_rift;
-        creators["eredar twins threat holds"] = &RaidSwpValueContext::eredar_twins_threat_holds;
-    }
-
-private:
-    static UntypedValue* kalecgos_spectral_rift(PlayerbotAI* botAI)
-    {
-        return new KalecgosSpectralRiftValue(botAI);
-    }
-    static UntypedValue* eredar_twins_threat_holds(PlayerbotAI* botAI)
-    {
-        return new EredarTwinsThreatHoldsValue(botAI);
+        Register<KalecgosSpectralRiftValue>("kalecgos spectral rift");
+        Register<EredarTwinsThreatHoldsValue>("eredar twins threat holds");
     }
 };
 

@@ -15,14 +15,10 @@ class WotlkDungeonOKTriggerContext : public NamedObjectContext<Trigger>
 public:
     WotlkDungeonOKTriggerContext()
     {
-        creators["nadox guardian"] = &WotlkDungeonOKTriggerContext::nadox_guardian;
-        creators["jedoga volunteer"] = &WotlkDungeonOKTriggerContext::jedoga_volunteer;
-        creators["shadow crash"] = &WotlkDungeonOKTriggerContext::shadow_crash;
+        Register<NadoxGuardianTrigger>("nadox guardian");
+        Register<JedogaVolunteerTrigger>("jedoga volunteer");
+        Register<ShadowCrashTrigger>("shadow crash");
     }
-private:
-    static Trigger* nadox_guardian(PlayerbotAI* botAI) { return new NadoxGuardianTrigger(botAI); }
-    static Trigger* jedoga_volunteer(PlayerbotAI* botAI) { return new JedogaVolunteerTrigger(botAI); }
-    static Trigger* shadow_crash(PlayerbotAI* botAI) { return new ShadowCrashTrigger(botAI); }
 };
 
 #endif

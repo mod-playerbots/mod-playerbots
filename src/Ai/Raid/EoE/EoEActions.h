@@ -46,14 +46,6 @@ public:
 //    bool isPossible() override;
 //};
 
-class KillPowerSparkAction : public AttackAction
-{
-public:
-    KillPowerSparkAction(PlayerbotAI* botAI, std::string const name = "kill power spark") : AttackAction(botAI, name) {}
-
-    bool Execute(Event event) override;
-};
-
 class EoEFlyDrakeAction : public MovementAction
 {
 public:
