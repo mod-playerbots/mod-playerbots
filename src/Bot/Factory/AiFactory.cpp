@@ -36,6 +36,14 @@ constexpr uint32 SPELL_CAT_FORM = 768;
 constexpr uint32 SPELL_DRUID_THICK_HIDE = 16931;
 }
 
+// Without Cat Form the talents of a cat and a bear can be equal, so only the chosen spec tells them apart.
+bool AiFactory::IsCatWithoutCatForm(Player* player)
+{
+    // The session test also works before the bot has its AI. It leaves out player characters, selfbots too.
+    return player->getClass() == CLASS_DRUID && player->GetSession()->IsHeadless() &&
+           !player->HasSpell(SPELL_CAT_FORM) && sRandomPlayerbotMgr.IsSpecCat(player->GetGUID().GetCounter());
+}
+
 AiObjectContext* AiFactory::createAiObjectContext(Player* player, PlayerbotAI* botAI)
 {
     switch (player->getClass())
@@ -281,6 +289,11 @@ std::string AiFactory::GetPlayerSpecName(Player* player)
     return specName;
 }
 
+bool AiFactory::FollowsMasterInBattleground(Player* player, PlayerbotAI* const facade)
+{
+    return sPlayerbotAIConfig.BattlegroundBotsFollowMaster && !player->InArena() && facade && facade->IsAltBot();
+}
+
 void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const facade, Engine* engine)
 {
     uint8 tab = GetPlayerSpecTab(player);
@@ -357,7 +370,8 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
                 engine->addStrategiesNoInit("resto", "cure", "dps assist", "tranquility", nullptr);
             else
             {
-                if (player->HasSpell(SPELL_CAT_FORM) && !player->HasAura(SPELL_DRUID_THICK_HIDE))
+                if ((player->HasSpell(SPELL_CAT_FORM) && !player->HasAura(SPELL_DRUID_THICK_HIDE)) ||
+                    IsCatWithoutCatForm(player))
                     engine->addStrategiesNoInit("cat", "aoe", "cc", "dps assist", "feral charge", nullptr);
                 else
                     engine->addStrategiesNoInit("bear", "tank assist", "pull", "pull back", "feral charge", nullptr);
@@ -464,24 +478,27 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
     // Battleground switch
     if (player->InBattleground() && player->GetBattleground())
     {
-        BattlegroundTypeId bgType = player->GetBattlegroundTypeId();
-        if (bgType == BATTLEGROUND_RB)
-            bgType = player->GetBattleground()->GetBgTypeID(true);
+        if (!FollowsMasterInBattleground(player, facade))
+        {
+            BattlegroundTypeId bgType = player->GetBattlegroundTypeId();
+            if (bgType == BATTLEGROUND_RB)
+                bgType = player->GetBattleground()->GetBgTypeID(true);
 
-        if (bgType == BATTLEGROUND_WS)
-            engine->addStrategy("warsong", false);
+            if (bgType == BATTLEGROUND_WS)
+                engine->addStrategy("warsong", false);
 
-        if (bgType == BATTLEGROUND_AB)
-            engine->addStrategy("arathi", false);
+            if (bgType == BATTLEGROUND_AB)
+                engine->addStrategy("arathi", false);
 
-        if (bgType == BATTLEGROUND_AV)
-            engine->addStrategy("alterac", false);
+            if (bgType == BATTLEGROUND_AV)
+                engine->addStrategy("alterac", false);
 
-        if (bgType == BATTLEGROUND_EY)
-            engine->addStrategy("eye", false);
+            if (bgType == BATTLEGROUND_EY)
+                engine->addStrategy("eye", false);
 
-        if (bgType == BATTLEGROUND_IC)
-            engine->addStrategy("isle", false);
+            if (bgType == BATTLEGROUND_IC)
+                engine->addStrategy("isle", false);
+        }
 
         if (player->InArena())
         {
@@ -542,7 +559,8 @@ void AiFactory::AddDefaultNonCombatStrategies(Player* player, PlayerbotAI* const
         case CLASS_DRUID:
             if (tab == DRUID_TAB_FERAL)
             {
-                if (player->GetLevel() >= 20 && !player->HasAura(SPELL_DRUID_THICK_HIDE))
+                if ((player->GetLevel() >= 20 && !player->HasAura(SPELL_DRUID_THICK_HIDE)) ||
+                    IsCatWithoutCatForm(player))
                     nonCombatEngine->addStrategy("dps assist", false);
                 else
                     nonCombatEngine->addStrategiesNoInit("tank assist", "pull", nullptr);
@@ -678,28 +696,33 @@ void AiFactory::AddDefaultNonCombatStrategies(Player* player, PlayerbotAI* const
         nonCombatEngine->removeStrategy("rpg", false);
         nonCombatEngine->removeStrategy("grind", false);
 
-        BattlegroundTypeId bgType = player->GetBattlegroundTypeId();
-        if (bgType == BATTLEGROUND_RB)
-            bgType = player->GetBattleground()->GetBgTypeID(true);
+        if (FollowsMasterInBattleground(player, facade))
+            nonCombatEngine->addStrategy("follow", false);
+        else
+        {
+            BattlegroundTypeId bgType = player->GetBattlegroundTypeId();
+            if (bgType == BATTLEGROUND_RB)
+                bgType = player->GetBattleground()->GetBgTypeID(true);
 
-        if ((bgType <= BATTLEGROUND_EY || bgType == BATTLEGROUND_IC) &&
-            !player->InArena())  // do not add for not supported bg or arena
-            nonCombatEngine->addStrategy("battleground", false);
+            if ((bgType <= BATTLEGROUND_EY || bgType == BATTLEGROUND_IC) &&
+                !player->InArena())  // do not add for not supported bg or arena
+                nonCombatEngine->addStrategy("battleground", false);
 
-        if (bgType == BATTLEGROUND_WS)
-            nonCombatEngine->addStrategy("warsong", false);
+            if (bgType == BATTLEGROUND_WS)
+                nonCombatEngine->addStrategy("warsong", false);
 
-        if (bgType == BATTLEGROUND_AV)
-            nonCombatEngine->addStrategy("alterac", false);
+            if (bgType == BATTLEGROUND_AV)
+                nonCombatEngine->addStrategy("alterac", false);
 
-        if (bgType == BATTLEGROUND_AB)
-            nonCombatEngine->addStrategy("arathi", false);
+            if (bgType == BATTLEGROUND_AB)
+                nonCombatEngine->addStrategy("arathi", false);
 
-        if (bgType == BATTLEGROUND_EY)
-            nonCombatEngine->addStrategy("eye", false);
+            if (bgType == BATTLEGROUND_EY)
+                nonCombatEngine->addStrategy("eye", false);
 
-        if (bgType == BATTLEGROUND_IC)
-            nonCombatEngine->addStrategy("isle", false);
+            if (bgType == BATTLEGROUND_IC)
+                nonCombatEngine->addStrategy("isle", false);
+        }
 
         if (player->InArena())
         {

@@ -949,7 +949,7 @@ bool IsFelmystPetHoldActive(Player* bot)
     Pet* pet = bot->GetPet();
     bool const isRangedPet = pet &&
         (pet->GetEntry() == Id(SwpNpcs::NPC_IMP) ||
-         pet->GetEntry() == Id(SwpNpcs::NPC_WATER_ELEMENTAL) ||
+         pet->GetEntry() == Id(SwpNpcs::NPC_WATER_ELEMENTAL_TEMP) ||
          pet->GetEntry() == Id(SwpNpcs::NPC_WATER_ELEMENTAL_PERM));
 
     return !isRangedPet || !IsFelmystTakeoffFocusActive(felmyst);

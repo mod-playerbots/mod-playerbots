@@ -25,6 +25,7 @@
 #include "SpellHistory.h"
 #include "Util.h"
 #include "WorldPacket.h"
+#include <bitset>
 #include <stack>
 #include <unordered_set>
 
@@ -361,6 +362,7 @@ public:
 
 private:
     std::map<uint16, std::string> handlers;
+    std::bitset<NUM_MSG_TYPES> _handledOpcodes;
     std::stack<WorldPacket> queue;
 };
 
@@ -418,6 +420,7 @@ public:
     void HandleBotOutgoingPacket(WorldPacket const& packet);
     void HandleMasterIncomingPacket(WorldPacket const& packet);
     void HandleMasterOutgoingPacket(WorldPacket const& packet);
+    static bool HandlesMasterOutgoingPacket(uint16 opcode);
     void HandleTeleportAck();
     void TeleportTo(WorldLocation loc, bool resetAI = false);
     void ChangeEngine(BotState type);
@@ -509,7 +512,6 @@ public:
     bool PlayEmote(uint32 emote);
     void Ping(float x, float y);
     Item* FindPoison() const;
-    Item* FindAmmo() const;
     Item* FindBandage() const;
     Item* FindOpenableItem() const;
     Item* FindOpenJunkItem() const;
@@ -545,7 +547,7 @@ public:
                   int checkStack = -1);
     bool CastSpell(uint32 spellId, Unit* target, Item* itemTarget = nullptr);
     bool CastSpell(uint32 spellId, float x, float y, float z, Item* itemTarget = nullptr);
-    bool canDispel(SpellInfo const* spellInfo, uint32 dispelType);
+    bool canDispel(SpellInfo const* spellInfo);
 
     bool CanCastVehicleSpell(uint32 spellid, Unit* target);
     bool CastVehicleSpell(uint32 spellId, Unit* target);
@@ -576,7 +578,7 @@ public:
     bool HasPlayerNearby(float range = sPlayerbotAIConfig.ReactDistance);
     bool AllowActive(ActivityType activityType);
     bool AllowActivity(ActivityType activityType = ALL_ACTIVITY, bool checkNow = false);
-    bool IsActivityAllowedCached() const { return allowActive[ALL_ACTIVITY]; }
+    bool IsActivityAllowedCached() const { return AllowActiveCached[ALL_ACTIVITY]; }
     uint32 AutoScaleActivity(uint32 mod);
 
     // Check if player is safe to use.
@@ -646,6 +648,27 @@ public:
     time_t bgReleaseAttemptTime = 0;
     ForceRebuffState forceRebuff;
 
+    // Dark-water escape: survival state shared by the general trigger/action in every engine.
+    struct WaterEscapeState
+    {
+        WorldPosition Target;  // nearest safe water/land point, cached while escaping
+        WorldPosition Step;    // current <=50 yd step, kept until reached
+        std::vector<std::pair<WorldPosition, uint32>> BlockedTargets;  // rejected targets and expiry
+        uint32 TargetCheckMs{0};                                       // last target search timestamp
+        uint32 WaterCheckMs{0};                                        // last liquid query timestamp
+        uint32 RelocateCheckMs{0};                                     // last relocation attempt timestamp
+        uint32 StepSplineId{0};                                        // accepted escape spline
+        bool InDarkWater{false};                                       // throttled liquid query result
+        bool Searched{false};                                          // a search has run since entering dark water
+        bool EnteredDarkWater{false};                                  // consumed once by the update hook
+    };
+    WaterEscapeState WaterEscape;
+    bool IsInDarkWater();
+    bool IsPositionInDarkWater(WorldObject const* object);
+    bool IsCorpseInDarkWater();
+    bool ConsumeDarkWaterEntry();
+    WorldPosition FindDarkWaterEscapeTarget();
+
     // Schedules a callback to run once after <delayMs> milliseconds.
     void AddTimedEvent(std::function<void()> callback, uint32 delayMs);
 
@@ -689,8 +712,9 @@ protected:
     std::map<std::string, time_t> whispers;
     std::pair<ChatMsg, time_t> currentChat;
     static std::set<std::string> unsecuredCommands;
-    bool allowActive[MAX_ACTIVITY_TYPE];
-    time_t allowActiveCheckTimer[MAX_ACTIVITY_TYPE];
+    bool AllowActiveCached[MAX_ACTIVITY_TYPE];
+    bool AllowActiveCheckStarted[MAX_ACTIVITY_TYPE];
+    uint32 AllowActiveCheckTimer[MAX_ACTIVITY_TYPE];
     ReactionEngine* reactionEngine = nullptr;
     bool inCombat = false;
     BotCheatMask cheatMask = BotCheatMask::none;

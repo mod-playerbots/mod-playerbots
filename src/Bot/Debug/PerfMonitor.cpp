@@ -15,8 +15,10 @@
 #include "PerfMonitor.h"
 #include "JsonUtils.h"
 #include "Playerbots.h"
+#include <array>
 #include <ctime>
 #include <sstream>
+#include <unordered_map>
 
 namespace
 {
@@ -52,19 +54,23 @@ std::chrono::microseconds Now()
 
 void RecordSample(PerformanceData* data, uint64 elapsed)
 {
-    std::lock_guard<std::mutex> guard(data->lock);
     if (elapsed > 0)
     {
-        if (!data->minTime || data->minTime > elapsed)
-            data->minTime = elapsed;
+        uint64_t seen = data->minTime.load(std::memory_order_relaxed);
+        while ((!seen || seen > elapsed) &&
+               !data->minTime.compare_exchange_weak(seen, elapsed, std::memory_order_relaxed))
+        {
+        }
 
-        if (!data->maxTime || data->maxTime < elapsed)
-            data->maxTime = elapsed;
+        seen = data->maxTime.load(std::memory_order_relaxed);
+        while (seen < elapsed && !data->maxTime.compare_exchange_weak(seen, elapsed, std::memory_order_relaxed))
+        {
+        }
 
-        data->totalTime += elapsed;
+        data->totalTime.fetch_add(elapsed, std::memory_order_relaxed);
     }
 
-    ++data->count;
+    data->count.fetch_add(1, std::memory_order_relaxed);
 }
 }  // namespace
 
@@ -72,19 +78,18 @@ bool PerfMonitor::IsEnabled() { return sPlayerbotAIConfig.PerfMonEnabled; }
 
 PerformanceData* PerfMonitor::GetOrCreate(PerformanceMetric metric, std::string const& name)
 {
+    thread_local std::array<std::unordered_map<std::string, PerformanceData*>, PERF_MON_TOTAL + 1> known;
+    PerformanceData*& cached = known[metric][name];
+    if (cached)
+        return cached;
+
     std::lock_guard<std::mutex> guard(lock);
     PerformanceData*& pd = data[metric][name];
     if (!pd)
-    {
         pd = new PerformanceData();
-        pd->minTime = 0;
-        pd->maxTime = 0;
-        pd->totalTime = 0;
-        pd->count = 0;
-        pd->blocks = 0;
-    }
 
-    return pd;
+    cached = pd;
+    return cached;
 }
 
 PerformanceData* PerfMonitor::acquire(PerformanceMetric metric, std::string const& name)
@@ -100,8 +105,7 @@ void PerfMonitor::CountBlock(PerformanceData* data)
     if (!data)
         return;
 
-    std::lock_guard<std::mutex> guard(data->lock);
-    ++data->blocks;
+    data->blocks.fetch_add(1, std::memory_order_relaxed);
 }
 
 PerfMonitorOperation* PerfMonitor::start(PerformanceMetric metric, std::string const name,
@@ -116,15 +120,15 @@ PerfMonitorOperation* PerfMonitor::start(PerformanceMetric metric, std::string c
     {
         if (!stack->empty())
         {
-            std::ostringstream out;
-            out << stackName << " [";
+            stackName += " [";
+            for (auto i = stack->rbegin(); i != stack->rend(); ++i)
+            {
+                if (i != stack->rbegin())
+                    stackName += '|';
 
-            for (std::vector<std::string>::reverse_iterator i = stack->rbegin(); i != stack->rend(); ++i)
-                out << *i << (std::next(i) == stack->rend() ? "" : "|");
-
-            out << "]";
-
-            stackName = out.str().c_str();
+                stackName += *i;
+            }
+            stackName += ']';
         }
 
         stack->push_back(name);
@@ -212,7 +216,7 @@ void PerfMonitor::PrintStats(bool perTick, bool fullStack)
                 {
                     LOG_INFO("playerbots",
                              "{:7.3f}% {:10.3f}s | {:7.1f} .. {:7.1f} ({:10.3f} of {:10d}) - {:6}    : {}", perc, time,
-                             minTime, maxTime, avg, pd->count, key.c_str(), disName.c_str());
+                             minTime, maxTime, avg, pd->count.load(), key.c_str(), disName.c_str());
                 }
             }
             float tPerc = (float)typeTotalTime / (float)updateAITotalTime * 100.0f;
@@ -352,7 +356,6 @@ void PerfMonitor::DumpJson(bool perTick)
             if (!pd)
                 continue;
 
-            std::lock_guard<std::mutex> guard(pd->lock);
             rows.push_back({entry.first, pd->totalTime, pd->minTime, pd->maxTime, pd->count, pd->blocks});
         }
 
@@ -486,7 +489,6 @@ void PerfMonitor::Reset()
         for (std::map<std::string, PerformanceData*>::iterator j = pdMap.begin(); j != pdMap.end(); ++j)
         {
             PerformanceData* pd = j->second;
-            std::lock_guard<std::mutex> guard(pd->lock);
             pd->minTime = 0;
             pd->maxTime = 0;
             pd->totalTime = 0;

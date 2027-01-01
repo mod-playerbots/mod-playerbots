@@ -86,12 +86,14 @@ public:
     virtual std::vector<NextAction> getContinuers() { return {}; }
     virtual ActionThreatType getThreatType() { return ActionThreatType::None; }
     virtual bool isUsefulWithoutControl() { return false; }
+    // Survival actions ignore relevance multipliers and stay eligible in minimal mode.
+    virtual bool IsSurvivalAction() const { return false; }
     void Update() {}
     void Reset() {}
     virtual Unit* GetTarget();
     virtual Value<Unit*>* GetTargetValue();
     virtual std::string const GetTargetName() { return "self target"; }
-    void MakeVerbose() { verbose = true; }
+    void SetVerbose(bool inVerbose) { verbose = inVerbose; }
     void setRelevance(uint32 relevance1) { relevance = relevance1; };
     virtual float getRelevance() { return relevance; }
 

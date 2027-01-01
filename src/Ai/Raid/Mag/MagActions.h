@@ -68,6 +68,14 @@ public:
     bool Execute(Event event) override;
 };
 
+class MagtheridonCommandPetTargetAction : public Action
+{
+public:
+    MagtheridonCommandPetTargetAction(PlayerbotAI* botAI)
+        : Action(botAI, "magtheridon command pet target") {}
+    bool Execute(Event event) override;
+};
+
 class MagtheridonMainTankPositionBossAction : public AttackAction
 {
 public:

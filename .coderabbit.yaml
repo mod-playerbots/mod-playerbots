@@ -182,7 +182,7 @@ reviews:
           fallback and a translation SQL update under data/sql/playerbots/updates/.
 
         AI wiring (unregistered names compile but silently never run; check these first):
-        - Every new action name is registered in src/Ai/Base/ActionContext.h (creators["name"])
+        - Every new action name is registered in src/Ai/Base/ActionContext.h (Register<Class>("name"))
           or the class's *AiObjectContext.cpp; every new trigger in TriggerContext.h; every
           new strategy in StrategyContext.h or the class context.
         - Chat-driven features are registered in ChatActionContext.h / ChatTriggerContext.h and

@@ -6,6 +6,7 @@
 
 #include "StatsAction.h"
 #include "ChatHelper.h"
+#include "DBCStores.h"
 #include "Event.h"
 #include "PlayerbotAI.h"
 

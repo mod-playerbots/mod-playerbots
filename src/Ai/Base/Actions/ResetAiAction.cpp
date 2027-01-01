@@ -7,6 +7,7 @@
 #include "ResetAiAction.h"
 #include "Event.h"
 #include "Group.h"
+#include "LastMovementValue.h"
 #include "ObjectGuid.h"
 #include "PlayerbotRepository.h"
 #include "Playerbots.h"
@@ -59,6 +60,10 @@ bool ResetAiAction::Execute(Event event)
                 botAI->SetMaster(newMaster);
         }
     }
+
+    // PlayerbotAI::Reset() keeps the hold, because it also runs when the bot arrives on another map.
+    AI_VALUE(LastMovement&, "last movement").FollowHoldUntil = 0;
+
     PlayerbotRepository::instance().Reset(botAI);
     botAI->ResetStrategies(false);
     botAI->TellMaster("AI was reset to defaults");

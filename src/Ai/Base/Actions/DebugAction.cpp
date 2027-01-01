@@ -17,6 +17,11 @@
 
 bool DebugAction::Execute(Event event)
 {
+    // The node and path commands change the travel graph that all bots share.
+    Player* const owner = event.getOwner();
+    if (!owner || !owner->CanBeGameMaster())
+        return false;
+
     Player* master = GetMaster();
     if (!master)
         return false;
