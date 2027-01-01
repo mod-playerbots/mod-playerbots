@@ -544,6 +544,24 @@ Playerbots.ForceRebuffOnReadyCheck = 0
 # Default: 60
 Playerbots.ForceRebuffMarginSecs = 60
 
+# Let raid bots prepare in the last seconds before a boss fight. They use Army of the Dead, Mirror Image,
+# Misdirection, Tricks of the Trade, a potion and their own buffs, and put shields and heals on the main tank.
+# Long casts hit the boss just after the tank has him. The raid leader or an assistant starts it with a raid
+# warning. Raid chat and party chat work too:
+#   /rw pull 10          count down from 10 seconds (3 to 30), the main tank bot pulls at zero
+#   /rw pull 10 force    count down although some bots are not ready
+#   /rw pull 0           cancel the countdown
+# First, kill the enemies around the boss. Then select the boss and do a ready check within 60 yards of him.
+# The bots walk to their waiting places and answer the ready check when they stand there. When no countdown
+# runs, /rw pull 0 lets them leave these places.
+# Before the bots are in place, there is no countdown. At a boss that walks a route, do the ready check where he
+# stops near the raid, and start the countdown right after he stops there.
+# Some bosses have no countdown. Gluth and Kel'Thuzad, for example, attack all players within 50 yards. When the
+# raid can't attack a boss right after he starts the fight, the bots prepare on their own, without a countdown.
+# The setting has no effect when Playerbots.ApplyInstanceStrategies is off.
+# Default: 1 (enabled)
+Playerbots.RaidPrePull = 1
+
 #
 #
 ####################################################################################################
@@ -585,6 +603,19 @@ Playerbots.AltMaintenancePetTalents = 1
 Playerbots.AltMaintenanceReputation = 1
 Playerbots.AltMaintenanceAttunementQuests = 1
 Playerbots.AltMaintenanceKeyring = 1
+
+# Enable/Disable offensive potions for DPS bots
+# When a bot gets potions, a DPS bot also gets the best offensive potion for its spec and level.
+# The bot drinks one in each dungeon boss or world boss fight.
+# With Playerbots.RaidPrePull, it also drinks one just before zero when the raid counts down a pull. The cooldown
+# of that potion starts at once, so the bot can still drink one in the fight. Tanks also get a potion for the
+# countdown, the Indestructible Potion.
+# The core does not flag some dungeon bosses as bosses. The bot does not drink in those fights.
+# The potion is a DPS cooldown: a raid strategy that holds DPS cooldowns also holds the potion.
+# The game permits one potion per fight. Thus the bot cannot drink a mana or healing potion in the same fight.
+# While a DPS bot has an offensive potion, it does not drink mana potions in boss fights.
+# Default: 1 (enabled)
+Playerbots.OffensivePotions = 1
 
 # Enable/Disable autogear command, which automatically upgrades bots' gear
 # The quality is limited by AutoGearQualityLimit and AutoGearScoreLimit
@@ -1222,6 +1253,7 @@ Playerbots.LimitEnchantExpansion = 1
 
 # Enable expansion limitation for gear
 # If enabled, bots will not equip TBC gear until level 61 or WotLK gear until level 71
+# Bots also do not get WotLK offensive potions until level 71. TBC offensive potions have no such limit.
 # Default: 1 (enabled)
 Playerbots.LimitGearExpansion = 1
 
