@@ -404,10 +404,14 @@ bool RaidPrePullRunTrigger::IsActive()
         return HoldsBossFirst(*state, *record) && boss->IsAlive() && !bot->IsWithinMeleeRange(boss);
 
     float const arriveYd =
-        BOSS_AGGRO_RANGE + record->job.noticedAheadYd + (record->job.takesBoss ? 0.0f : RUN_ALONG_BEHIND);
+        record->job.waitsAtBoss
+            ? boss->GetCombatReach() + RUN_STOP_DISTANCE
+            : BOSS_AGGRO_RANGE + record->job.noticedAheadYd + (record->job.takesBoss ? 0.0f : RUN_ALONG_BEHIND);
     int32 const leadMs =
-        record->job.leavesAtZero ? 0
-                                 : DepartMs(bot->GetExactDist2d(boss), arriveYd, bot->GetSpeed(MOVE_RUN));
+        record->job.leavesAtZero || record->job.pullsFromPlace
+            ? 0
+            : DepartMs(bot->GetExactDist2d(record->job.bossAtZero.value_or(boss->GetPosition())), arriveYd,
+                       bot->GetSpeed(MOVE_RUN));
     return state->UntilZeroMs() <= leadMs;
 }
 
@@ -430,6 +434,9 @@ bool RaidPrePullRunAction::Execute(Event /*event*/)
         Attack(boss);
     }
 
+    if (record->job.pullsFromPlace && record->taunted)
+        return true;
+
     record->running = true;
     float const stopYd = state->phase == RaidPrePullPhase::Engaged ? 0.0f : RUN_STOP_DISTANCE;
     if (bot->GetExactDist2d(boss) > boss->GetCombatReach() + stopYd)
@@ -443,7 +450,8 @@ bool RaidPrePullRestTrigger::IsActive() { return IsRaidPrePullRestDue(botAI); }
 float RaidPrePullGuardMultiplier::GetValue(Action* action)
 {
     static std::unordered_set<std::string> const rest = {"eat", "drink"};
-    static std::unordered_set<std::string> const everyone = {"mount", "check mount state"};
+    static std::unordered_set<std::string> const everyone = {"mount", "check mount state", "ritual of souls",
+                                                             "join ritual of souls", "use soulwell"};
 
     Guard const guard = _guards.Get(action,
                                     [this, action]
@@ -503,7 +511,8 @@ RaidWaitingWalkAction::RaidWaitingWalkAction(PlayerbotAI* botAI)
 float RaidWaitingHoldMultiplier::GetValue(Action* action)
 {
     namespace Family = RaidEncounterRules::Family;
-    static std::unordered_set<std::string> const everyone = {"return to stay position", "return", "loot",
+    static std::unordered_set<std::string> const everyone = {"return to stay position", "return", "ritual of souls",
+                                                             "join ritual of souls", "use soulwell", "loot",
                                                              "move to loot"};
     static std::unordered_set<std::string> const walking = {"eat", "drink"};
     constexpr RaidEncounterRules::FamilyMask HELD = Family::Follow | Family::CombatFormationMove | Family::SetBehind |

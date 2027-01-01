@@ -601,8 +601,10 @@ Playerbots.ForceRebuffMarginSecs = 60
 # First, kill the enemies around the boss. Then select the boss and do a ready check within 60 yards of him.
 # The bots walk to their waiting places and answer the ready check when they stand there. When no countdown
 # runs, /rw pull 0 lets them leave these places.
-# This works at bosses that stand still and that the raid can attack. Before the bots are in place, there is no
-# countdown. Gluth and Kel'Thuzad have no countdown, because they attack all players within 50 yards.
+# Before the bots are in place, there is no countdown. At a boss that walks a route, do the ready check where he
+# stops near the raid, and start the countdown right after he stops there.
+# Some bosses have no countdown. Gluth and Kel'Thuzad, for example, attack all players within 50 yards. When the
+# raid can't attack a boss right after he starts the fight, the bots prepare on their own, without a countdown.
 # The setting has no effect when Playerbots.ApplyInstanceStrategies is off.
 # Default: 1 (enabled)
 Playerbots.RaidPrePull = 1

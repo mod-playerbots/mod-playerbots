@@ -9,6 +9,7 @@
 
 #include "Define.h"
 #include "ObjectGuid.h"
+#include "Position.h"
 #include "RaidPrePullSchedule.h"
 #include <optional>
 #include <string>
@@ -32,7 +33,10 @@ struct RaidPrePullJob
     bool takesBoss = false;
     bool runsAlong = false;
     bool leavesAtZero = false;
+    bool waitsAtBoss = false;
+    bool pullsFromPlace = false;
     float noticedAheadYd = 0.0f;
+    std::optional<Position> bossAtZero;
     char const* tankWalkHeld = nullptr;
     uint8 stepsOff = 0;
     ObjectGuid boss;
@@ -45,6 +49,8 @@ struct RaidPrePullConfig
     RaidPrePullArrival (*arrival)(PlayerbotAI* botAI);
     RaidPrePullJob (*job)(PlayerbotAI* botAI, uint32 arrival, ObjectGuid selected);
     std::string (*missing)(PlayerbotAI* botAI, uint32 arrival, Unit* selected) = nullptr;
+    std::optional<uint32> (*walksOff)(Player* leader, uint32 seconds) = nullptr;
+    std::optional<uint32> (*zeroInMs)(Player* player, uint32 atLeastMs) = nullptr;
 };
 
 enum class RaidPrePullPhase : uint8
