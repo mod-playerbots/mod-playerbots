@@ -33,13 +33,10 @@ struct RaidWaitingBoss
     bool stepsUp = false;
     bool company = false;
     std::vector<Position> companyStops = {};
-    bool openingInSight = true;
     bool tanksStay = false;
     char const* tankWalkHeld = nullptr;
     Player* (*puller)(Player* bot) = nullptr;
     std::optional<Position> (*opening)(PlayerbotAI* botAI, Creature* boss) = nullptr;
-    bool (*ownPlaceReady)(PlayerbotAI* botAI) = nullptr;
-    bool (*roomReady)(Creature* boss) = nullptr;
     std::optional<uint32> (*scriptZeroMs)(PlayerbotAI* botAI) = nullptr;
     void (*scriptJob)(PlayerbotAI* botAI, RaidPrePullJob& job) = nullptr;
 };
@@ -61,7 +58,6 @@ std::optional<Position> RaidWaitingRowPlace(Player* bot, Creature* boss, float b
                                             RaidWaitingRank const& rank);
 
 bool RaidPrePullGather(Player* leader);
-void OpenRaidWaitingForCount(Player* leader);
 bool CloseRaidWaiting(Player* leader);
 
 void OnRaidReadyCheck(Player* bot, Player* caller);
