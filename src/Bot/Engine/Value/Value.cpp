@@ -5,6 +5,7 @@
  */
 
 #include "Value.h"
+#include "ObjectAccessor.h"
 #include "PerfMonitor.h"
 #include "Playerbots.h"
 #include "Timer.h"
@@ -125,7 +126,7 @@ Unit* UnitCalculatedValue::Get()
     {
         PerfMonitorOperation* pmo = sPerfMonitor.start(
             PERF_MON_VALUE, this->getName(), this->context ? &this->context->performanceStack : nullptr);
-        value = Calculate();
+        Set(Calculate());
         if (pmo)
             pmo->finish();
     }
@@ -138,15 +139,49 @@ Unit* UnitCalculatedValue::Get()
             lastCheckTime = now;
             PerfMonitorOperation* pmo = sPerfMonitor.start(
                 PERF_MON_VALUE, this->getName(), this->context ? &this->context->performanceStack : nullptr);
-            value = Calculate();
+            Set(Calculate());
             if (pmo)
                 pmo->finish();
         }
+        else
+            value = FindCached();
     }
     // Prevent crashing by InWorld check
     if (value && value->IsInWorld())
         return value;
     return nullptr;
+}
+
+Unit* UnitCalculatedValue::LazyGet()
+{
+    if (!lastCheckTime)
+        return Get();
+
+    return value = FindCached();
+}
+
+Unit*& UnitCalculatedValue::RefGet()
+{
+    Get();
+    return value;
+}
+
+void UnitCalculatedValue::Set(Unit* unit)
+{
+    value = unit;
+    _cachedGuid = unit ? unit->GetGUID() : ObjectGuid::Empty;
+}
+
+Unit* UnitCalculatedValue::FindCached()
+{
+    if (!_cachedGuid)
+        return nullptr;
+
+    // A player is found on any map (group leader, party members); other units only on the bot's map.
+    if (_cachedGuid.IsPlayer())
+        return ObjectAccessor::FindPlayer(_cachedGuid);
+
+    return bot->FindMap() ? ObjectAccessor::GetUnit(*bot, _cachedGuid) : nullptr;
 }
 
 Unit* UnitManualSetValue::Get()

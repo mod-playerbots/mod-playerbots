@@ -63,31 +63,13 @@ class RaidSscValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidSscValueContext()
     {
-        creators["ssc toxic pool"] = &RaidSscValueContext::ssc_toxic_pool;
-        creators["ssc water elemental totem"] = &RaidSscValueContext::ssc_water_elemental_totem;
-        creators["ssc lurker guardian tanks"] = &RaidSscValueContext::ssc_lurker_guardian_tanks;
-        creators["ssc toxic spores"] = &RaidSscValueContext::ssc_toxic_spores;
-    }
-
-private:
-    static UntypedValue* ssc_toxic_pool(PlayerbotAI* botAI)
-    {
-        return new SscHazardPositionsValue(
-            botAI, "ssc toxic pool", SscHelpers::Id(SscHelpers::SscSpells::SPELL_TOXIC_POOL),
+        RegisterNamed<SscHazardPositionsValue>(
+            "ssc toxic pool", SscHelpers::Id(SscHelpers::SscSpells::SPELL_TOXIC_POOL),
             SscHelpers::TOXIC_POOL_SEARCH_RADIUS);
-    }
-    static UntypedValue* ssc_water_elemental_totem(PlayerbotAI* botAI)
-    {
-        return new SscWaterElementalTotemValue(botAI);
-    }
-    static UntypedValue* ssc_lurker_guardian_tanks(PlayerbotAI* botAI)
-    {
-        return new SscLurkerGuardianTanksValue(botAI);
-    }
-    static UntypedValue* ssc_toxic_spores(PlayerbotAI* botAI)
-    {
-        return new SscHazardPositionsValue(
-            botAI, "ssc toxic spores", SscHelpers::Id(SscHelpers::SscSpells::SPELL_TOXIC_SPORES),
+        Register<SscWaterElementalTotemValue>("ssc water elemental totem");
+        Register<SscLurkerGuardianTanksValue>("ssc lurker guardian tanks");
+        RegisterNamed<SscHazardPositionsValue>(
+            "ssc toxic spores", SscHelpers::Id(SscHelpers::SscSpells::SPELL_TOXIC_SPORES),
             SscHelpers::TOXIC_SPORES_SEARCH_RADIUS);
     }
 };

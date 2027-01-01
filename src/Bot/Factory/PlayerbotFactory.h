@@ -193,6 +193,7 @@ private:
     void SetRandomSkill(uint16 id);
     void ClearSpells();
     void ClearSkills();
+    void RestoreTalents();
     void InitTalents(uint32 specNo);
     void InitTalentsByTemplate(uint32 specNo);
     void InitQuests(std::list<uint32>& questMap, bool withRewardItem = true);

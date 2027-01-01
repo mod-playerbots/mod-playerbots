@@ -15,18 +15,12 @@ class WotlkDungeonGDActionContext : public NamedObjectContext<Action>
 public:
     WotlkDungeonGDActionContext()
     {
-        creators["avoid poison nova"] = &WotlkDungeonGDActionContext::avoid_poison_nova;
-        creators["attack snake wrap"] = &WotlkDungeonGDActionContext::attack_snake_wrap;
-        creators["slad'ran stack on tank"] = &WotlkDungeonGDActionContext::sladran_stack_on_tank;
-        creators["slad'ran tank hold"] = &WotlkDungeonGDActionContext::sladran_tank_hold;
-        creators["avoid whirling slash"] = &WotlkDungeonGDActionContext::avoid_whirling_slash;
+        Register<AvoidPoisonNovaAction>("avoid poison nova");
+        Register<AttackSnakeWrapAction>("attack snake wrap");
+        Register<SladranStackOnTankAction>("slad'ran stack on tank");
+        Register<SladranTankHoldAction>("slad'ran tank hold");
+        Register<AvoidWhirlingSlashAction>("avoid whirling slash");
     }
-private:
-    static Action* avoid_poison_nova(PlayerbotAI* botAI) { return new AvoidPoisonNovaAction(botAI); }
-    static Action* attack_snake_wrap(PlayerbotAI* botAI) { return new AttackSnakeWrapAction(botAI); }
-    static Action* sladran_stack_on_tank(PlayerbotAI* botAI) { return new SladranStackOnTankAction(botAI); }
-    static Action* sladran_tank_hold(PlayerbotAI* botAI) { return new SladranTankHoldAction(botAI); }
-    static Action* avoid_whirling_slash(PlayerbotAI* botAI) { return new AvoidWhirlingSlashAction(botAI); }
 };
 
 #endif

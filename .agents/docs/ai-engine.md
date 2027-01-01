@@ -82,19 +82,26 @@ run between pulls.
 Unregistered names compile but never run. Before finishing any strategy, action, or trigger
 change, confirm:
 
-- New action names are registered in `src/Ai/Base/ActionContext.h` (`creators["name"]`) or the
-  class's `src/Ai/Class/<Class>/<Class>AiObjectContext.cpp`.
+- New action names are registered in `src/Ai/Base/ActionContext.h` (`Register<Class>("name")`) or
+  the class's `src/Ai/Class/<Class>/<Class>AiObjectContext.cpp`. Use `RegisterNamed<Class>("name")`
+  when the constructor takes the registered name. `ActionNode` factories still assign to
+  `creators["name"]`.
 - New trigger names are registered in `src/Ai/Base/TriggerContext.h` or the class context; new
   strategy names in `src/Ai/Base/StrategyContext.h` or the class context. `getName()` is unique.
 - Chat-driven features are registered in `src/Ai/Base/ChatActionContext.h` and
   `ChatTriggerContext.h` and handled in `ChatCommandHandlerStrategy.cpp`.
 - Every `NextAction("...")`, `TriggerNode("...")`, and `engine->addStrategy("...")` matches a
   registered creator exactly. Default strategy sets live in `src/Bot/Factory/AiFactory.cpp`;
-  instance strategies are added and removed in balance by `ApplyInstanceStrategies()`.
+  instance strategies are added and removed in balance by `ApplyInstanceStrategies()` in the
+  combat, non-combat and reaction engines. The reaction engine takes most chat commands first and
+  resets the shared chat trigger, so an instance strategy that answers a chat command adds its
+  nodes in `InitReactionTriggers` as well as `InitTriggers`. The reaction engine has an instance
+  strategy as long as the combat or non-combat engine has it, so a player removes it with both `co`
+  and `nc`. If those two have different raid (or dungeon) strategies, it has only one of them.
 - A strategy that overrides `InitTriggers()` chains the parent's, or intentionally replaces it and
   says so.
-- Removed features leave no orphaned `creators[]` entries behind, and a new primitive is not added
-  next to an existing one (registered but unused) that already covers the same ground.
+- Removed features leave no orphaned registrations behind, and a new primitive is not added next to
+  an existing one (registered but unused) that already covers the same ground.
 - A change that needs core edits belongs in a companion PR to
   `mod-playerbots/azerothcore-wotlk` and the module PR says so.
 

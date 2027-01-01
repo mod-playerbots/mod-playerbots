@@ -548,6 +548,8 @@ inline constexpr float VASHJ_PHASE_3_RANGED_STEP_STOP_DISTANCE =
     VASHJ_PHASE_3_RANGED_CLEARANCE + 0.5f;
 // Ranged also stay this far apart in phase 3, so a Toxic Spore pool lands on fewer of them.
 inline constexpr float VASHJ_PHASE_3_RANGED_SPREAD_DISTANCE = 4.0f;
+// Grounding Totem Effect has a 30 yd range, but totems are dropped 3 yd away from the shaman.
+inline constexpr float VASHJ_GROUNDING_MAX_DISTANCE_FROM_TANK = 27.0f;
 
 bool HasVashjStaticCharge(Player* player);
 bool IsVashjPhase3RangedTooClose(Player* bot, Unit* vashj);

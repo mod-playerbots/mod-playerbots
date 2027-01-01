@@ -104,11 +104,6 @@ bool HunterLowAmmoTrigger::IsActive()
     return bot->GetGroup() && ammoCount > 0 && ammoCount < 100;
 }
 
-bool HunterHasAmmoTrigger::IsActive()
-{
-    return !AmmoCountTrigger::IsActive();
-}
-
 // Valid targets for "Improved Tracking".
 // Optional/Utility targets (uncomment for SelfBot).
 bool NoTrackTrigger::IsActive()
