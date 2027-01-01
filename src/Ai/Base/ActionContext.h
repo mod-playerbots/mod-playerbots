@@ -93,6 +93,8 @@ public:
         Register<MoveToGoTravelDestinationAction>("move to go travel destination");
         Register<EndGoTravelAction>("end go travel");
         Register<MoveOutOfCollisionAction>("move out of collision");
+        Register<MoveOutOfDarkWaterAction>("move out of dark water");
+        Register<RelocateOutOfDarkWaterAction>("relocate out of dark water");
         Register<MoveRandomAction>("move random");
         Register<MeleeAction>("attack");
         Register<MeleeAction>("melee");

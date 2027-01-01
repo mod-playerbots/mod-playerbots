@@ -11,10 +11,24 @@
 
 class PlayerbotAI;
 
-BUFF_TRIGGER(HornOfWinterTrigger, "horn of winter");
-BUFF_TRIGGER(BoneShieldTrigger, "bone shield");
-BUFF_TRIGGER(ImprovedIcyTalonsTrigger, "improved icy talons");
-// DEBUFF_CHECKISOWNER_TRIGGER(PlagueStrikeDebuffTrigger, "blood plague");
+class HornOfWinterTrigger : public BuffTrigger
+{
+public:
+    HornOfWinterTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "horn of winter") {}
+};
+
+class BoneShieldTrigger : public BuffTrigger
+{
+public:
+    BoneShieldTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "bone shield") {}
+};
+
+class ImprovedIcyTalonsTrigger : public BuffTrigger
+{
+public:
+    ImprovedIcyTalonsTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "improved icy talons") {}
+};
+
 class PlagueStrikeDebuffTrigger : public DebuffTrigger
 {
 public:
@@ -27,7 +41,6 @@ public:
     PlagueStrike3sDebuffTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "blood plague", 1, true, .0f, 3000) {}
 };
 
-// DEBUFF_CHECKISOWNER_TRIGGER(IcyTouchDebuffTrigger, "frost fever");
 class IcyTouchDebuffTrigger : public DebuffTrigger
 {
 public:
@@ -40,7 +53,12 @@ public:
     IcyTouch3sDebuffTrigger(PlayerbotAI* botAI) : DebuffTrigger(botAI, "frost fever", 1, true, .0f, 3000) {}
 };
 
-BUFF_TRIGGER(UnbreakableArmorTrigger, "unbreakable armor");
+class UnbreakableArmorTrigger : public BuffTrigger
+{
+public:
+    UnbreakableArmorTrigger(PlayerbotAI* botAI) : BuffTrigger(botAI, "unbreakable armor") {}
+};
+
 class PlagueStrikeDebuffOnAttackerTrigger : public DebuffOnMeleeAttackerTrigger
 {
 public:

@@ -139,6 +139,10 @@ public:
         Register<NoFireTotemTrigger>("no fire totem");
         Register<NoWaterTotemTrigger>("no water totem");
         Register<NoAirTotemTrigger>("no air totem");
+        RegisterNamed<AssignedTotemTrigger>("tremor totem duty", SUMMON_SLOT_TOTEM_EARTH, true);
+        RegisterNamed<AssignedTotemTrigger>("other earth totem", SUMMON_SLOT_TOTEM_EARTH);
+        RegisterNamed<AssignedTotemTrigger>("other water totem", SUMMON_SLOT_TOTEM_WATER);
+        RegisterNamed<AssignedTotemTrigger>("other air totem", SUMMON_SLOT_TOTEM_AIR);
         Register<SetStrengthOfEarthTotemTrigger>("set strength of earth totem");
         Register<SetStoneskinTotemTrigger>("set stoneskin totem");
         Register<SetTremorTotemTrigger>("set tremor totem");
@@ -254,6 +258,12 @@ public:
     }
 };
 
+class ShamanValueContextInternal : public NamedObjectContext<UntypedValue>
+{
+public:
+    ShamanValueContextInternal() { Register<AssignedTotemValue>("assigned totem"); }
+};
+
 SharedNamedObjectContextList<Strategy> ShamanAiObjectContext::sharedStrategyContexts;
 SharedNamedObjectContextList<Action> ShamanAiObjectContext::sharedActionContexts;
 SharedNamedObjectContextList<Trigger> ShamanAiObjectContext::sharedTriggerContexts;
@@ -298,4 +308,5 @@ void ShamanAiObjectContext::BuildSharedTriggerContexts(SharedNamedObjectContextL
 void ShamanAiObjectContext::BuildSharedValueContexts(SharedNamedObjectContextList<UntypedValue>& valueContexts)
 {
     AiObjectContext::BuildSharedValueContexts(valueContexts);
+    valueContexts.Add(new ShamanValueContextInternal());
 }

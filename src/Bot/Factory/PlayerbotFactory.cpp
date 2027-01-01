@@ -924,8 +924,12 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
+        std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
+        bool const keepsTalents = tabs[0] + tabs[1] + tabs[2] != 0;
         uint32 specIndex = InitTalentsTree();
-        sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
+        // Below Cat Form only the saved spec tells a cat from a bear, so it must stay with the talents.
+        if (bot->getClass() != CLASS_DRUID || !keepsTalents)
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
     }
     if (botAI)
     {
@@ -1759,7 +1763,8 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
         /// @todo: match current talent with template
         specTab = AiFactory::GetPlayerSpecTab(bot);
         /// @todo: fix cat druid hardcode
-        if (bot->getClass() == CLASS_DRUID && specTab == DRUID_TAB_FERAL && bot->GetLevel() >= 20)
+        if (bot->getClass() == CLASS_DRUID && specTab == DRUID_TAB_FERAL &&
+            (bot->GetLevel() >= 20 || AiFactory::IsCatWithoutCatForm(bot)))
         {
             bool isCat = !bot->HasAura(SPELL_DRUID_THICK_HIDE);
             if (!isCat && bot->GetLevel() == 20)
