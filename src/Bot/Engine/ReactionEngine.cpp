@@ -39,17 +39,7 @@ ReactionEngine::ReactionEngine(PlayerbotAI* botAI, AiObjectContext* factory)
 void ReactionEngine::Init()
 {
     Reset();
-    CollectStrategyData();
-}
 
-void ReactionEngine::RefreshStrategies()
-{
-    ClearStrategyData();
-    CollectStrategyData();
-}
-
-void ReactionEngine::CollectStrategyData()
-{
     for (auto& pair : strategies)
     {
         Strategy* strategy = pair.second;
