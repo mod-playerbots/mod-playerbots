@@ -62,6 +62,13 @@ public:
      */
     void RemoveExpired();
 
+    /**
+     * @brief Removes the actions that a chat command queued and returns them in queue order
+     *
+     * Only the event of a chat command has an owner. The caller owns the baskets.
+     */
+    std::list<ActionBasket*> TakeCommands();
+
 private:
     /**
      * @brief Updates existing basket with new relevance and cleans up new basket

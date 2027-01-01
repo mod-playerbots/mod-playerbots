@@ -176,6 +176,10 @@ public:
         creators["no fire totem"] = &ShamanATriggerFactoryInternal::no_fire_totem;
         creators["no water totem"] = &ShamanATriggerFactoryInternal::no_water_totem;
         creators["no air totem"] = &ShamanATriggerFactoryInternal::no_air_totem;
+        creators["tremor totem duty"] = &ShamanATriggerFactoryInternal::tremor_totem_duty;
+        creators["other earth totem"] = &ShamanATriggerFactoryInternal::other_earth_totem;
+        creators["other water totem"] = &ShamanATriggerFactoryInternal::other_water_totem;
+        creators["other air totem"] = &ShamanATriggerFactoryInternal::other_air_totem;
         creators["set strength of earth totem"] = &ShamanATriggerFactoryInternal::set_strength_of_earth_totem;
         creators["set stoneskin totem"] = &ShamanATriggerFactoryInternal::set_stoneskin_totem;
         creators["set tremor totem"] = &ShamanATriggerFactoryInternal::set_tremor_totem;
@@ -236,6 +240,22 @@ private:
     static Trigger* no_fire_totem(PlayerbotAI* botAI) { return new NoFireTotemTrigger(botAI); }
     static Trigger* no_water_totem(PlayerbotAI* botAI) { return new NoWaterTotemTrigger(botAI); }
     static Trigger* no_air_totem(PlayerbotAI* botAI) { return new NoAirTotemTrigger(botAI); }
+    static Trigger* tremor_totem_duty(PlayerbotAI* botAI)
+    {
+        return new AssignedTotemTrigger(botAI, "tremor totem duty", SUMMON_SLOT_TOTEM_EARTH, true);
+    }
+    static Trigger* other_earth_totem(PlayerbotAI* botAI)
+    {
+        return new AssignedTotemTrigger(botAI, "other earth totem", SUMMON_SLOT_TOTEM_EARTH);
+    }
+    static Trigger* other_water_totem(PlayerbotAI* botAI)
+    {
+        return new AssignedTotemTrigger(botAI, "other water totem", SUMMON_SLOT_TOTEM_WATER);
+    }
+    static Trigger* other_air_totem(PlayerbotAI* botAI)
+    {
+        return new AssignedTotemTrigger(botAI, "other air totem", SUMMON_SLOT_TOTEM_AIR);
+    }
     static Trigger* set_strength_of_earth_totem(PlayerbotAI* botAI) { return new SetStrengthOfEarthTotemTrigger(botAI); }
     static Trigger* set_stoneskin_totem(PlayerbotAI* botAI) { return new SetStoneskinTotemTrigger(botAI); }
     static Trigger* set_tremor_totem(PlayerbotAI* botAI) { return new SetTremorTotemTrigger(botAI); }
@@ -441,6 +461,15 @@ private:
     static Action* set_grounding_totem(PlayerbotAI* botAI) { return new SetGroundingTotemAction(botAI); }
 };
 
+class ShamanValueContextInternal : public NamedObjectContext<UntypedValue>
+{
+public:
+    ShamanValueContextInternal() { creators["assigned totem"] = &ShamanValueContextInternal::assigned_totem; }
+
+private:
+    static UntypedValue* assigned_totem(PlayerbotAI* botAI) { return new AssignedTotemValue(botAI); }
+};
+
 SharedNamedObjectContextList<Strategy> ShamanAiObjectContext::sharedStrategyContexts;
 SharedNamedObjectContextList<Action> ShamanAiObjectContext::sharedActionContexts;
 SharedNamedObjectContextList<Trigger> ShamanAiObjectContext::sharedTriggerContexts;
@@ -485,4 +514,5 @@ void ShamanAiObjectContext::BuildSharedTriggerContexts(SharedNamedObjectContextL
 void ShamanAiObjectContext::BuildSharedValueContexts(SharedNamedObjectContextList<UntypedValue>& valueContexts)
 {
     AiObjectContext::BuildSharedValueContexts(valueContexts);
+    valueContexts.Add(new ShamanValueContextInternal());
 }
