@@ -8,27 +8,8 @@
 #include "PlayerbotsDatabase.h"
 #include "Playerbots.h"
 #include <regex>
-#include <stdexcept>
 
 std::map<std::string, std::string> CustomStrategy::actionLinesCache;
-
-NextAction toNextAction(std::string const action)
-{
-    std::vector<std::string> tokens = split(action, '!');
-
-    if (tokens[0].empty())
-        throw std::invalid_argument("Invalid action");
-
-    if (tokens.size() == 2)
-        return NextAction(tokens[0], atof(tokens[1].c_str()));
-
-    if (tokens.size() == 1)
-        return NextAction(tokens[0], ACTION_NORMAL);
-
-    LOG_ERROR("playerbots", "Invalid action {}", action.c_str());
-
-    throw std::invalid_argument("Invalid action");
-}
 
 std::vector<NextAction> toNextActionArray(const std::string actions)
 {
@@ -36,7 +17,19 @@ std::vector<NextAction> toNextActionArray(const std::string actions)
     std::vector<NextAction> res = {};
 
     for (std::string const& token : tokens)
-        res.push_back(toNextAction(token));
+    {
+        std::vector<std::string> const parts = split(token, '!');
+
+        // The line is whatever a player typed: skip a bad action, a throw here stops the worldserver.
+        if (parts.empty() || parts[0].empty() || parts.size() > 2)
+        {
+            LOG_ERROR("playerbots", "Invalid action {}", token.c_str());
+            continue;
+        }
+
+        float const relevance = parts.size() == 2 ? atof(parts[1].c_str()) : ACTION_NORMAL;
+        res.push_back(NextAction(parts[0], relevance));
+    }
 
     return res;
 }
