@@ -14,6 +14,7 @@
 #include "SpellAuraDefines.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "TinkerDefines.h"
 #include "Util.h"
 #include <map>
 #include <mutex>
@@ -566,6 +567,14 @@ void StatsCollector::CollectEnchantStats(SpellItemEnchantmentEntry const* enchan
             case ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL:
             {
                 CollectSpellStats(enchant_spell_id, 1.0f);
+                break;
+            }
+            case ITEM_ENCHANTMENT_TYPE_USE_SPELL:
+            {
+                // Score only the tinker that UseTinkerAction uses. The others would do nothing for the bot.
+                SpellInfo const* tinker = sSpellMgr->GetSpellInfo(enchant_spell_id);
+                if (tinker && enchant_spell_id == SPELL_HYPERSPEED_ACCELERATION)
+                    CollectSpellStats(enchant_spell_id, 1.0f, Milliseconds(tinker->RecoveryTime));
                 break;
             }
             case ITEM_ENCHANTMENT_TYPE_STAT:

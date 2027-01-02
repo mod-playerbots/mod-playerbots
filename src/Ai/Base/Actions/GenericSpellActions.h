@@ -368,6 +368,16 @@ private:
     std::unordered_map<uint32, std::pair<std::chrono::steady_clock::time_point, uint32>> _trinketCategoryCooldownStarts;
 };
 
+class UseTinkerAction : public Action
+{
+public:
+    UseTinkerAction(PlayerbotAI* botAI) : Action(botAI, "use tinker") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool isPossible() override;
+};
+
 class CastSpellOnEnemyHealerAction : public CastSpellAction
 {
 public:

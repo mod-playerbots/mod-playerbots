@@ -23,6 +23,7 @@
 #include "GridNotifiersImpl.h"
 #include "HunterActions.h"
 #include "InstanceScript.h"
+#include "LastMovementValue.h"
 #include "MageActions.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -38,6 +39,8 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "Timer.h"
+#include "UseItemAction.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
 #include <algorithm>
@@ -46,6 +49,7 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <unordered_set>
 
 namespace EncounterHelpers
 {
@@ -675,6 +679,241 @@ bool GetPathStepTowardUnit(
         bot, target->GetPosition(), stopDistance, stepDistance, stepX, stepY);
 }
 
+Position ValidateFloorPoint(Player* bot, Position const& point)
+{
+    float x = point.GetPositionX();
+    float y = point.GetPositionY();
+
+    float z = bot->GetMapWaterOrGroundLevel(x, y, point.GetPositionZ());
+    if (z <= INVALID_HEIGHT)
+        z = point.GetPositionZ();
+
+    bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                                                   bot->GetPositionZ(), x, y, z, false);
+
+    return Position(x, y, z);
+}
+
+Position ValidateStaticFloorPoint(Player* bot, Position const& point)
+{
+    float x = point.GetPositionX();
+    float y = point.GetPositionY();
+
+    float z = bot->GetMapWaterOrGroundLevel(x, y, point.GetPositionZ());
+    if (z <= INVALID_HEIGHT)
+        z = point.GetPositionZ();
+
+    // the navmesh raycast and path type filter CheckCollisionAndGetValidCoords runs first, so an off-mesh
+    // point still lands back on the floor
+    PathGenerator path(bot);
+    path.SetUseRaycast(true);
+    if (path.CalculatePath(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), x, y, z, false) &&
+        !(path.GetPathType() & ~(PATHFIND_NORMAL | PATHFIND_SHORTCUT | PATHFIND_INCOMPLETE | PATHFIND_FARFROMPOLY_END)))
+    {
+        G3D::Vector3 const& end = path.GetPath().back();
+        x = end.x;
+        y = end.y;
+
+        float const ground = bot->GetMapWaterOrGroundLevel(x, y, end.z);
+        z = ground > INVALID_HEIGHT ? ground : end.z;
+    }
+
+    return Position(x, y, z);
+}
+
+bool SegmentCrossesCircle(Position const& from, Position const& to, HazardCircle const& circle)
+{
+    float const ax = from.GetPositionX();
+    float const ay = from.GetPositionY();
+    float const dx = to.GetPositionX() - ax;
+    float const dy = to.GetPositionY() - ay;
+    float const cx = circle.first.GetPositionX() - ax;
+    float const cy = circle.first.GetPositionY() - ay;
+
+    float const lengthSq = dx * dx + dy * dy;
+    float t = 0.0f;
+    if (lengthSq > 0.0f)
+        t = std::clamp((cx * dx + cy * dy) / lengthSq, 0.0f, 1.0f);
+
+    float const px = t * dx - cx;
+    float const py = t * dy - cy;
+    return px * px + py * py < circle.second * circle.second;
+}
+
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius,
+                                           float distanceStep, float angleStep, Position const* preferNear,
+                                           std::function<bool(float, float)> const& accept, HazardSweepCache* cache)
+{
+    if (hazards.empty() || distanceStep <= 0.0f || angleStep <= 0.0f)
+        return Position();
+
+    // a cache filled from another spot or for another grid shape describes other points
+    if (cache && (cache->distanceStep != distanceStep || cache->angleStep != angleStep ||
+                  cache->originX != bot->GetPositionX() || cache->originY != bot->GetPositionY() ||
+                  cache->originZ != bot->GetPositionZ()))
+    {
+        cache->tested.clear();
+        cache->distanceStep = distanceStep;
+        cache->angleStep = angleStep;
+        cache->originX = bot->GetPositionX();
+        cache->originY = bot->GetPositionY();
+        cache->originZ = bot->GetPositionZ();
+    }
+
+    auto const clearOf = [&hazards](float x, float y)
+    {
+        for (HazardCircle const& hazard : hazards)
+            if (hazard.first.GetExactDist2d(x, y) < hazard.second)
+                return false;
+
+        return true;
+    };
+
+    // Rings outward, so the first hit is the shortest walk. The path isn't checked: crossing a hazard to
+    // get out of one still beats standing in it.
+    uint32 const ringCount = static_cast<uint32>(std::max(maxRadius, 0.0f) / distanceStep);
+    uint32 const angleCount = static_cast<uint32>(std::ceil(2.0f * static_cast<float>(M_PI) / angleStep));
+    for (uint32 ringIndex = 0; ringIndex < ringCount; ++ringIndex)
+    {
+        float const distance = distanceStep * static_cast<float>(ringIndex + 1);
+        Position best;
+        float bestScore = 0.0f;
+        bool found = false;
+
+        for (uint32 angleIndex = 0; angleIndex < angleCount; ++angleIndex)
+        {
+            float const angle = angleStep * static_cast<float>(angleIndex);
+            float x = bot->GetPositionX() + distance * std::cos(angle);
+            float y = bot->GetPositionY() + distance * std::sin(angle);
+            float z = bot->GetPositionZ();
+
+            if (!clearOf(x, y))
+                continue;
+
+            // ring and angle name the point, the grid is the same for every call of a chain
+            uint32 const key = (ringIndex << 16) | angleIndex;
+
+            bool passable = false;
+            bool remembered = false;
+            if (cache)
+            {
+                auto const answer = cache->tested.find(key);
+                if (answer != cache->tested.end())
+                {
+                    passable = answer->second.first;
+                    x = answer->second.second.GetPositionX();
+                    y = answer->second.second.GetPositionY();
+                    z = answer->second.second.GetPositionZ();
+                    remembered = true;
+                }
+            }
+
+            if (!remembered)
+            {
+                passable = bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(),
+                                                                         bot->GetPositionY(),
+                                                                         bot->GetPositionZ(), x, y, z);
+                if (cache)
+                    cache->tested[key] = {passable, Position(x, y, z, 0.0f)};
+            }
+
+            if (!passable)
+                continue;
+
+            // the collision check can pull the spot back short of the hazard it was clearing
+            if (!clearOf(x, y))
+                continue;
+
+            if (accept && !accept(x, y))
+                continue;
+
+            if (!preferNear)
+                return Position(x, y, z, 0.0f);
+
+            float const score = preferNear->GetExactDist2d(x, y);
+            if (!found || score < bestScore)
+            {
+                best = Position(x, y, z, 0.0f);
+                bestScore = score;
+                found = true;
+            }
+        }
+
+        // per ring, so preferNear never trades the bot into a longer walk
+        if (found)
+            return best;
+    }
+
+    return Position();
+}
+
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<Position> const& hazards, float clearRadius,
+                                           float maxRadius, float distanceStep, float angleStep,
+                                           HazardSweepCache* cache)
+{
+    std::vector<HazardCircle> circles;
+    circles.reserve(hazards.size());
+    for (Position const& hazard : hazards)
+        circles.emplace_back(hazard, clearRadius);
+
+    return FindNearestPositionClearOfHazards(bot, circles, maxRadius, distanceStep, angleStep, nullptr, {}, cache);
+}
+
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<Position> const& hazards, float clearRadius,
+                                           float maxRadius, HazardSweepCache* cache)
+{
+    return FindNearestPositionClearOfHazards(bot, hazards, clearRadius, maxRadius, 2.0f,
+                                             static_cast<float>(M_PI) / 8.0f, cache);
+}
+
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius,
+                                           HazardSweepCache* cache)
+{
+    return FindNearestPositionClearOfHazards(bot, hazards, maxRadius, 2.0f, static_cast<float>(M_PI) / 8.0f, nullptr,
+                                             {}, cache);
+}
+
+Position GetPositionOutsideFrontalCone(Player* bot, Unit* source, float coneAngle, float margin)
+{
+    float const distance = std::max(5.0f, source->GetExactDist2d(bot));
+    float const facing = source->GetOrientation();
+
+    // the bot's bearing off the source's facing, in (-pi, pi]
+    float diff = Position::NormalizeOrientation(source->GetAngle(bot) - facing);
+    if (diff > M_PI)
+        diff -= 2.0f * static_cast<float>(M_PI);
+
+    // just past the cone edge on the side the bot already stands
+    float const edge = coneAngle / 2.0f + margin;
+    float const targetAngle = Position::NormalizeOrientation(facing + (diff >= 0.0f ? edge : -edge));
+
+    float const x = source->GetPositionX() + std::cos(targetAngle) * distance;
+    float const y = source->GetPositionY() + std::sin(targetAngle) * distance;
+    return Position(x, y, bot->GetPositionZ(), 0.0f);
+}
+
+bool IsBotInFrontalCone(Player* bot, Unit* source, float coneAngle, float range)
+{
+    return bot && source && source->GetExactDist2d(bot) <= range && source->HasInArc(coneAngle, bot);
+}
+
+// Keep in step with CombatFormationMoveAction::GetTurnDistance, or the raid guards watch spots no bot walks to.
+float GetSetBehindRadius(Player* bot, Unit* target)
+{
+    float const meleeRange = bot->GetMeleeRange(target);
+    float radius = bot->GetExactDist2d(target);
+    if (bot->isMoving())
+    {
+        LastMovement const& last =
+            GET_PLAYERBOT_AI(bot)->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get();
+        float const endRadius = target->GetExactDist2d(last.lastMoveShort);
+        if (endRadius <= meleeRange)
+            radius = std::max(radius, endRadius);
+    }
+
+    return std::max(radius, meleeRange / 2.0f);
+}
+
 // Spell Range
 
 float GetStandardSpellRange(PlayerbotAI* botAI)
@@ -854,6 +1093,14 @@ Player* GetNearestPlayerInRadius(Player* bot, float radius)
     return nearestPlayer;
 }
 
+bool IsDownOrFeigning(Unit const* unit)
+{
+    if (!unit || !unit->IsAlive())
+        return true;
+
+    return unit->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) || unit->getStandState() == UNIT_STAND_STATE_DEAD;
+}
+
 // Action Class Checks for Multipliers
 
 bool IsDpsCooldownAction(Player* bot, Action* action)
@@ -865,11 +1112,17 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
         return true;
     }
 
+    if (botClass == CLASS_DEATH_KNIGHT && dynamic_cast<CastHysteriaAction*>(action)) // Same for Blood tanks
+        return true;
+
     if (!PlayerbotAI::IsDps(bot))
         return false;
 
-    if (dynamic_cast<UseTrinketAction*>(action))
+    if (dynamic_cast<UseTrinketAction*>(action) || dynamic_cast<UseTinkerAction*>(action) ||
+        dynamic_cast<UseOffensivePotion*>(action))
+    {
         return true;
+    }
 
     bool isClassCooldown = false;
     switch (botClass)
@@ -944,20 +1197,109 @@ bool IsDpsCooldownAction(Player* bot, Action* action)
             break; // Priest =(
     }
 
-    if (isClassCooldown)
+    return isClassCooldown || dynamic_cast<CastArcaneTorrentAction*>(action) ||
+        dynamic_cast<CastBloodFuryAction*>(action) || dynamic_cast<CastBerserkingAction*>(action);
+}
+
+bool TankHasHeldBoss(Player* bot, Unit* boss, BurstHoldState& state, uint32 dwellMs)
+{
+    if (!bot || !boss)
+    {
+        state.Reset();
+        return false;
+    }
+
+    Group* group = bot->GetGroup();
+    if (!group)
+    {
+        state.Reset();
+        return false;
+    }
+
+    Unit* victim = boss->GetVictim();
+    Player* holder = victim ? victim->ToPlayer() : nullptr;
+    if (!holder || holder->GetGroup() != group || !PlayerbotAI::IsTank(holder))
+    {
+        state.Reset();
+        return false;
+    }
+
+    uint32 now = getMSTime();
+    if (state.boss != boss->GetGUID() || !state.sinceMs)
+    {
+        state.boss = boss->GetGUID();
+        state.sinceMs = now;
+    }
+
+    return getMSTimeDiff(state.sinceMs, now) >= dwellMs;
+}
+
+bool IsBossCreature(Unit* unit)
+{
+    Creature* creature = unit ? unit->ToCreature() : nullptr;
+    return creature && (creature->IsDungeonBoss() || creature->isWorldBoss());
+}
+
+bool NoTankCanHoldBoss(Unit const* boss)
+{
+    constexpr uint32 NPC_YOGG_SARON = 33288;
+    constexpr uint32 NPC_VX_001 = 33651;
+    constexpr uint32 NPC_BRAIN_OF_YOGG_SARON = 33890;
+    static std::unordered_set<uint32> const factionChampions = {
+        34441, 34444, 34445, 34447, 34448, 34449, 34450, 34451, 34453, 34454, 34455, 34456, 34458, 34459,
+        34460, 34461, 34463, 34465, 34466, 34467, 34468, 34469, 34470, 34471, 34472, 34473, 34474, 34475,
+    };
+
+    if (!boss)
+        return false;
+
+    uint32 const entry = boss->GetEntry();
+    return boss->GetVehicle() || entry == NPC_YOGG_SARON || entry == NPC_VX_001 ||
+        entry == NPC_BRAIN_OF_YOGG_SARON || factionChampions.count(entry);
+}
+
+Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers)
+{
+    Player* bot = botAI->GetBot();
+    Unit* target = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    Group* group = bot->GetGroup();
+    if (!buffsOthers || !group || IsBossCreature(target))
+        return target;
+
+    Player* mainTank = ObjectAccessor::GetPlayer(*bot, PlayerbotAI::GetMainTankGuid(group));
+    return mainTank ? mainTank->GetVictim() : target;
+}
+
+void TrackTankHold(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    BurstHoldState& state = botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
+    if (!bot->IsInCombat() || !bot->GetGroup())
+    {
+        state.Reset();
+        return;
+    }
+
+    bool const buffsOthers = bot->IsClass(CLASS_SHAMAN) || bot->IsClass(CLASS_DEATH_KNIGHT);
+    Unit* boss = GetBurstTarget(botAI, buffsOthers);
+    // On an add, the last boss stays tracked, or its wait starts over when the bot comes back to it.
+    if (!IsBossCreature(boss))
+        boss = ObjectAccessor::GetCreature(*bot, state.boss);
+
+    TankHasHeldBoss(bot, boss, state, 0);
+}
+
+bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers)
+{
+    Player* bot = botAI->GetBot();
+    if (!IsBossCreature(target) || !bot->GetGroup() || NoTankCanHoldBoss(target))
         return true;
 
-    switch (bot->getRace())
-    {
-        case RACE_BLOODELF:
-            return dynamic_cast<CastArcaneTorrentAction*>(action);
-        case RACE_ORC:
-            return dynamic_cast<CastBloodFuryAction*>(action);
-        case RACE_TROLL:
-            return dynamic_cast<CastBerserkingAction*>(action);
-        default:
-            return false;
-    }
+    BurstHoldState const& state =
+        botAI->GetAiObjectContext()->GetValue<BurstHoldState>("boss tank hold")->RefGet();
+    bool const held = state.boss == target->GetGUID() && state.sinceMs &&
+                      GetMSTimeDiffToNow(state.sinceMs) >= (isLust ? LUST_TANK_HOLD_MS : BURST_TANK_HOLD_MS);
+    return held || (!buffsOthers && PlayerbotAI::IsMainTank(bot));
 }
 
 bool IsBlinkOrDisengage(Player* bot, Action* action)
@@ -1288,6 +1630,27 @@ bool CommandPetAttack(Creature* pet, Unit* target)
     return true;
 }
 
+bool CommandPetAttack(PlayerbotAI* botAI, Unit* target)
+{
+    Guardian* pet = botAI->GetBot()->GetGuardianPet();
+    if (!pet || pet->GetReactState() == REACT_PASSIVE)
+        return false;
+
+    return CommandPetAttack(pet, target);
+}
+
+void StopPet(PlayerbotAI* botAI)
+{
+    Player* bot = botAI->GetBot();
+    Guardian* pet = bot->GetGuardianPet();
+    if (!pet)
+        return;
+
+    pet->AttackStop();
+    pet->SetTarget(ObjectGuid::Empty);
+    pet->GetCharmInfo()->SetIsCommandAttack(false);
+}
+
 bool HasControllableMinion(Player* bot)
 {
     return std::any_of(bot->m_Controlled.begin(), bot->m_Controlled.end(), IsControllableMinion);
@@ -1423,7 +1786,14 @@ bool IsMechanicTrackerBot(Player* bot, uint32 mapId)
     return false;
 }
 
+// Grid search for dynamic objects for methods to avoid dynobj-based AoE hazards.
 std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius, uint32 spellId)
+{
+    return GetDynamicObjectPositions(bot, searchRadius, {spellId});
+}
+
+std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius,
+                                                std::initializer_list<uint32> spellIds)
 {
     std::list<WorldObject*> objs;
     Acore::AllWorldObjectsInRange check(bot, searchRadius);
@@ -1438,7 +1808,7 @@ std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius,
             continue;
 
         DynamicObject* dynObj = static_cast<DynamicObject*>(obj);
-        if (dynObj->GetSpellId() == spellId)
+        if (std::find(spellIds.begin(), spellIds.end(), dynObj->GetSpellId()) != spellIds.end())
         {
             dynObjs.emplace_back(
                 dynObj->GetPositionX(), dynObj->GetPositionY(), dynObj->GetPositionZ());
@@ -1465,6 +1835,107 @@ uint32 GetSelfImmunitySpell(Player* bot)
         default:
             return 0;
     }
+}
+
+namespace
+{
+char const* ClassTauntSpell(Player* bot)
+{
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+            return "taunt";
+        case CLASS_PALADIN:
+            return "hand of reckoning";
+        case CLASS_DEATH_KNIGHT:
+            return "dark command";
+        case CLASS_DRUID:
+            return "growl";
+        default:
+            return nullptr;
+    }
+}
+}  // namespace
+
+bool CastClassTaunt(PlayerbotAI* botAI, Unit* target)
+{
+    char const* taunt = ClassTauntSpell(botAI->GetBot());
+    return target && taunt && botAI->CastSpell(taunt, target);
+}
+
+bool ClassTauntReady(PlayerbotAI* botAI)
+{
+    char const* taunt = ClassTauntSpell(botAI->GetBot());
+    uint32 const spellId = taunt ? botAI->GetAiObjectContext()->GetValue<uint32>("spell id", taunt)->Get() : 0;
+    return spellId && !botAI->GetBot()->GetSpellHistory()->HasCooldown(spellId);
+}
+
+char const* TankFormSpell(PlayerbotAI* botAI)
+{
+    Player* bot = botAI ? botAI->GetBot() : nullptr;
+    if (!bot)
+        return nullptr;
+
+    ShapeshiftForm const form = bot->GetShapeshiftForm();
+    if (bot->getClass() == CLASS_WARRIOR)
+    {
+        bool const due = form != FORM_DEFENSIVESTANCE && botAI->CanCastSpell("defensive stance", bot);
+        return due ? "defensive stance" : nullptr;
+    }
+
+    if (bot->getClass() != CLASS_DRUID || form == FORM_BEAR || form == FORM_DIREBEAR)
+        return nullptr;
+
+    for (char const* spell : {"dire bear form", "bear form"})
+        if (botAI->CanCastSpell(spell, bot))
+            return spell;
+
+    return nullptr;
+}
+
+int32 SpellCooldownMs(Player* bot, uint32 spellId)
+{
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    if (!bot || !info)
+        return 0;
+
+    int32 recovery = static_cast<int32>(info->RecoveryTime);
+    int32 category = static_cast<int32>(info->CategoryRecoveryTime);
+    if (recovery > 0)
+        bot->ApplySpellMod(spellId, SPELLMOD_COOLDOWN, recovery);
+
+    if (category > 0 && !info->HasAttribute(SPELL_ATTR6_NO_CATEGORY_COOLDOWN_MODS))
+        bot->ApplySpellMod(spellId, SPELLMOD_COOLDOWN, category);
+
+    return std::max(recovery, category);
+}
+
+Item* GetNitroBoostBoots(Player* bot)
+{
+    Item* boots = bot ? bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_FEET) : nullptr;
+    return boots && boots->GetEnchantmentId(PERM_ENCHANTMENT_SLOT) == NITRO_BOOSTS_ENCHANT ? boots : nullptr;
+}
+
+bool NitroBoostsReady(Player* bot)
+{
+    Item* boots = GetNitroBoostBoots(bot);
+    return boots && !bot->GetSpellHistory()->HasCooldown(NITRO_BOOSTS_USE_SPELL) &&
+           bot->CanUseItem(boots) == EQUIP_ERR_OK;
+}
+
+bool UseNitroBoosts(Player* bot)
+{
+    if (!NitroBoostsReady(bot) || bot->IsNonMeleeSpellCast(false, true, true))
+        return false;
+
+    // the use spell comes with the enchant and isn't in the spellbook, so use the boots like a client would
+    Item* boots = GetNitroBoostBoots(bot);
+    WorldPacket packet(CMSG_USE_ITEM);
+    packet << boots->GetBagSlot() << boots->GetSlot() << uint8(1) << uint32(NITRO_BOOSTS_USE_SPELL)
+           << boots->GetGUID() << uint32(0) << uint8(0);
+    packet << uint32(TARGET_FLAG_NONE) << bot->GetPackGUID();
+    bot->GetSession()->HandleUseItemOpcode(packet);
+    return true;
 }
 
 }

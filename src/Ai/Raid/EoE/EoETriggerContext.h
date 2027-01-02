@@ -7,17 +7,13 @@
 #ifndef PLAYERBOTS_EOETRIGGERCONTEXT_H
 #define PLAYERBOTS_EOETRIGGERCONTEXT_H
 
-#include "EoETriggers.h"
+#include "EoEDefinitions.h"
 #include "NamedObjectContext.h"
 
 class RaidEoETriggerContext : public NamedObjectContext<Trigger>
 {
 public:
-    RaidEoETriggerContext()
-    {
-        Register<MalygosTrigger>("malygos");
-        Register<PowerSparkTrigger>("power spark");
-    }
+    RaidEoETriggerContext() { EoEMalygosDefinition().RegisterTriggers(creators); }
 };
 
 #endif

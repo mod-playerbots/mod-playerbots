@@ -7,6 +7,7 @@
 #include "UseItemAction.h"
 #include "AcceptQuestAction.h"
 #include "ChatHelper.h"
+#include "Creature.h"
 #include "Event.h"
 #include "ItemPackets.h"
 #include "ItemUsageValue.h"
@@ -14,6 +15,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "RaidPrePull.h"
 #include "ServerFacade.h"
 #include "SmartScriptMgr.h"
 #include <algorithm>
@@ -49,6 +51,30 @@ bool CanUseOnTheMove(ItemTemplate const* proto)
     return hasSpell;
 }
 
+Item* FindOffensivePotion(Player* bot)
+{
+    for (uint32 itemId : GetOffensivePotionLadder(bot))
+    {
+        Item* potion = bot->GetItemByEntry(itemId);
+        if (potion && bot->CanUseItem(potion) == EQUIP_ERR_OK)
+            return potion;
+    }
+
+    return nullptr;
+}
+
+bool IsFightingBoss(Player* bot)
+{
+    for (auto const& [guid, combatRef] : bot->GetCombatManager().GetPvECombatRefs())
+    {
+        Creature* creature = combatRef->GetOther(bot)->ToCreature();
+        if (creature && (creature->IsDungeonBoss() || creature->isWorldBoss()))
+            return true;
+    }
+
+    return false;
+}
+
 // Some scripts run when a use is reported, even if the lock blocks a direct use. Lady Vashj's Bridge Console
 // is one. Locks that take a key are left out, because the bot still needs the key.
 bool RunsScriptOnReportUse(GameObject* go)
@@ -74,6 +100,12 @@ bool RunsScriptOnReportUse(GameObject* go)
     }
 
     return false;
+}
+
+bool SavesPotionForDamage(Player* bot)
+{
+    return sPlayerbotAIConfig.OffensivePotions && PlayerbotAI::IsDps(bot) && IsFightingBoss(bot) &&
+           FindOffensivePotion(bot);
 }
 }  // namespace
 
@@ -689,9 +721,30 @@ bool UseItemAction::isPossible() { return getName() == "use" || AI_VALUE2(uint32
 
 bool UseSpellItemAction::isUseful() { return AI_VALUE2(bool, "spell cast useful", getName()); }
 
-bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseHealingPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId(); }
 
-bool UseManaPotion::isUseful() { return AI_VALUE2(bool, "combat", "self target"); }
+bool UseManaPotion::isUseful()
+{
+    return AI_VALUE2(bool, "combat", "self target") && !bot->GetLastPotionId() && !SavesPotionForDamage(bot);
+}
+
+bool UseOffensivePotion::Execute(Event /*event*/)
+{
+    Item* potion = FindOffensivePotion(bot);
+    return potion && UseItemAuto(potion);
+}
+
+bool UseOffensivePotion::isUseful()
+{
+    return AI_VALUE2(bool, "combat", "self target") || IsRaidPrePullPotionDue(botAI);
+}
+
+bool UseOffensivePotion::isPossible()
+{
+    Item* potion = FindOffensivePotion(bot);
+    return potion &&
+           !bot->GetSpellHistory()->HasCooldown(potion->GetTemplate()->Spells[0].SpellId, potion->GetEntry());
+}
 
 bool UseHearthStone::Execute(Event event)
 {

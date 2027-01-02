@@ -8,19 +8,13 @@
 #define PLAYERBOTS_EOEACTIONCONTEXT_H
 
 #include "Action.h"
-#include "EoEActions.h"
+#include "EoEDefinitions.h"
 #include "NamedObjectContext.h"
 
 class RaidEoEActionContext : public NamedObjectContext<Action>
 {
 public:
-    RaidEoEActionContext()
-    {
-        Register<MalygosPositionAction>("malygos position");
-        Register<MalygosTargetAction>("malygos target");
-        Register<EoEFlyDrakeAction>("eoe fly drake");
-        Register<EoEDrakeAttackAction>("eoe drake attack");
-    }
+    RaidEoEActionContext() { EoEMalygosDefinition().RegisterActions(creators); }
 };
 
 #endif

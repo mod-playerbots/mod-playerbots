@@ -5,7 +5,7 @@
  */
 
 #include "BossAuraTriggers.h"
-#include "HunterBuffStrategies.h"
+#include "GenericBuffUtils.h"
 #include "PaladinBuffStrategies.h"
 #include "Playerbots.h"
 #include "Unit.h"
@@ -122,48 +122,12 @@ bool BossNatureResistanceTrigger::IsActive()
     if (!bot->IsAlive())
         return false;
 
-    // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", bossName);
-    if (!boss || !boss->IsAlive() || boss->IsFriendlyTo(bot))
-        return false;
-
     // Check if bot have nature resistance aura
     if (botAI->HasAura("aspect of the wild", bot))
         return false;
 
-    // Check if bot dont have already setted nature resistance aura
-    HunterNatureResistanceStrategy hunterNatureResistanceStrategy(botAI);
-    if (botAI->HasStrategy(hunterNatureResistanceStrategy.getName(), BotState::BOT_STATE_COMBAT))
-        return false;
-
-    // Check that the bot actually knows Aspect of the Wild
-    if (!bot->HasActiveSpell(SPELL_ASPECT_OF_THE_WILD_RANK_4) &&
-        !bot->HasActiveSpell(SPELL_ASPECT_OF_THE_WILD_RANK_3) &&
-        !bot->HasActiveSpell(SPELL_ASPECT_OF_THE_WILD_RANK_2) &&
-        !bot->HasActiveSpell(SPELL_ASPECT_OF_THE_WILD_RANK_1))
-        return false;
-
-    // Get the group and ensure it's a raid group
-    Group* group = bot->GetGroup();
-    if (!group || !group->isRaidGroup())
-        return false;
-
-    // Iterate through group members to find the first alive hunter
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member || !member->IsAlive())
-            continue;
-
-        // Check if the member is a hunter
-        if (member->getClass() == CLASS_HUNTER)
-        {
-            // Return true only if the current bot is the first alive hunter
-            return member == bot;
-        }
-    }
-
-    return false;
+    // same check as BossNatureAspectHoldMultiplier, or Wild and Dragonhawk trade the aspect slot every tick
+    return ai::buff::HasNatureResistanceDuty(botAI, bot, bossName);
 }
 
 bool BossShadowResistanceTrigger::IsActive()

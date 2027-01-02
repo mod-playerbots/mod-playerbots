@@ -1942,6 +1942,17 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         engines[BOT_STATE_NON_COMBAT]->removeStrategy(entry.second);
     }
 
+    engines[BOT_STATE_COMBAT]->removeStrategy("raid prepull");
+    engines[BOT_STATE_NON_COMBAT]->removeStrategy("raid prepull");
+
+    // keep this above the early return, or a raid with no strategy of its own gets no countdown
+    MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
+    if (mapEntry && mapEntry->IsRaid())
+    {
+        engines[BOT_STATE_COMBAT]->addStrategy("raid prepull");
+        engines[BOT_STATE_NON_COMBAT]->addStrategy("raid prepull");
+    }
+
     auto const it = instanceStrategies.find(mapId);
     if (it == instanceStrategies.end())
     {
@@ -4442,6 +4453,50 @@ bool PlayerbotAI::CastVehicleSpell(uint32 spellId, Unit* target)
         TellMasterNoFacing(out);
     }
 
+    return true;
+}
+
+bool PlayerbotAI::CastVehicleSpell(uint32 spellId, float x, float y, float z)
+{
+    Vehicle* vehicle = bot->GetVehicle();
+    if (!spellId || !vehicle)
+        return false;
+
+    VehicleSeatEntry const* seat = vehicle->GetSeatForPassenger(bot);
+    if (!seat || !(seat->m_flags & VEHICLE_SEAT_FLAG_CAN_CAST))
+        return false;
+
+    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+    if (!spellInfo || !(spellInfo->Targets & TARGET_FLAG_DEST_LOCATION))
+        return false;
+
+    Unit* vehicleBase = vehicle->GetBase();
+    Position const dest(x, y, z);
+    if ((seat->CanControl() || (seat->m_flags & VEHICLE_SEAT_FLAG_ALLOW_TURNING)) &&
+        !vehicleBase->HasInArc(CAST_ANGLE_IN_FRONT, &dest))
+    {
+        vehicleBase->SetFacingTo(vehicleBase->GetAngle(&dest));
+        SetNextCheckDelay(sPlayerbotAIConfig.ReactDelay);
+        return false;
+    }
+
+    if (seat->CanControl() && vehicleBase->isMoving() && spellInfo->CalcCastTime(vehicleBase))
+    {
+        vehicleBase->StopMoving();
+        SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
+        return false;
+    }
+
+    SpellCastTargets targets;
+    targets.SetDst(WorldLocation(bot->GetMapId(), x, y, z, 0.0f));
+    targets.SetSpeed(30.0f);
+    float const dist = vehicleBase->GetExactDist(&dest);
+    targets.SetElevation(dist >= 110.0f ? 1.0f : std::pow((dist + 10.0f) / 120.0f, 2.0f));
+    if (spellInfo->Targets & TARGET_FLAG_SOURCE_LOCATION)
+        targets.SetSrc(vehicleBase->GetPositionX(), vehicleBase->GetPositionY(), vehicleBase->GetPositionZ());
+
+    Spell* spell = new Spell(vehicleBase, spellInfo, TRIGGERED_NONE);
+    spell->prepare(&targets);
     return true;
 }
 
@@ -7420,6 +7475,36 @@ void PlayerbotAI::AddTimedEvent(std::function<void()> callback, uint32 delayMs)
 
     // Every Player already owns an EventMap called m_Events
     bot->m_Events.AddEvent(new LambdaEvent(std::move(callback)), bot->m_Events.CalculateTime(delayMs));
+}
+
+std::vector<uint32> const& GetOffensivePotionLadder(Player* bot, bool bySpec)
+{
+    static std::vector<uint32> const spellPowerLadder = {ITEM_POTION_OF_WILD_MAGIC, ITEM_DESTRUCTION_POTION,
+                                                         ITEM_HASTE_POTION};
+    static std::vector<uint32> const strengthLadder = {ITEM_POTION_OF_SPEED, ITEM_INSANE_STRENGTH_POTION,
+                                                       ITEM_HASTE_POTION};
+    static std::vector<uint32> const hasteLadder = {ITEM_POTION_OF_SPEED, ITEM_HASTE_POTION};
+    static std::vector<uint32> const tankLadder = {ITEM_INDESTRUCTIBLE_POTION};
+
+    if (sPlayerbotAIConfig.RaidPrePull && PlayerbotAI::IsTank(bot, bySpec))
+        return tankLadder;
+
+    uint8 const tab = AiFactory::GetPlayerSpecTab(bot);
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+        case CLASS_PALADIN:
+        case CLASS_DEATH_KNIGHT:
+            return strengthLadder;
+        case CLASS_MAGE:
+            return spellPowerLadder;
+        case CLASS_WARLOCK:
+            return tab == WARLOCK_TAB_AFFLICTION ? hasteLadder : spellPowerLadder;
+        case CLASS_SHAMAN:
+            return tab == SHAMAN_TAB_ELEMENTAL ? spellPowerLadder : hasteLadder;
+        default:
+            return hasteLadder;
+    }
 }
 
 void PlayerbotAI::EvaluateHealerDpsStrategy()
