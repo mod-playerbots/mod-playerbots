@@ -37,7 +37,11 @@ ItemUsage ItemUsageValue::Calculate()
 
     if (IsRealPlayer(botAI->GetMaster()))
     {
-        if (IsItemUsefulForSkill(proto) || IsItemNeededForSkill(proto))
+        // One is enough; ITEM_USAGE_SKILL would buy another at every vendor.
+        if (IsItemNeededForSkill(proto))
+            return CurrentStacks(proto) < 1 ? ITEM_USAGE_SKILL : ITEM_USAGE_KEEP;
+
+        if (IsItemUsefulForSkill(proto))
             return ITEM_USAGE_SKILL;
 
         if ((proto->Class == ITEM_CLASS_TRADE_GOODS || proto->Class == ITEM_CLASS_MISC ||
@@ -699,6 +703,9 @@ bool ItemUsageValue::IsStartQuestItemUsefulFor(Player* player, ItemTemplate cons
 
 bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
 {
+    if (proto->Class == ITEM_CLASS_WEAPON && proto->SubClass == ITEM_SUBCLASS_WEAPON_FISHING_POLE)
+        return botAI->HasSkill(SKILL_FISHING);
+
     switch (proto->ItemId)
     {
         case 756:  // Tunnel Pick
@@ -717,6 +724,8 @@ bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
             return botAI->HasSkill(SKILL_MINING);
         case 20723:  // Brann's Trusty Pick
             return botAI->HasSkill(SKILL_MINING);
+        case 30855:  // Shatterstone Pick
+            return botAI->HasSkill(SKILL_MINING);
         case 40772:  // Gnomish Army Knife
             return botAI->HasSkill(SKILL_MINING) || botAI->HasSkill(SKILL_ENGINEERING) || botAI->HasSkill(SKILL_BLACKSMITHING) || botAI->HasSkill(SKILL_COOKING) || botAI->HasSkill(SKILL_SKINNING);
         case 40892:  // Hammer Pick
@@ -726,6 +735,7 @@ bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
         case 5956:  // Blacksmith Hammer
             return botAI->HasSkill(SKILL_BLACKSMITHING) || botAI->HasSkill(SKILL_ENGINEERING);
         case 6219:  // Arclight Spanner
+        case 10498:  // Gyromatic Micro-Adjustor
             return botAI->HasSkill(SKILL_ENGINEERING);
         case 6218:  // Runed copper rod
             return botAI->HasSkill(SKILL_ENCHANTING);
@@ -737,6 +747,12 @@ bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
             return botAI->HasSkill(SKILL_ENCHANTING);
         case 16207:  // Runed Arcanite Rod
             return botAI->HasSkill(SKILL_ENCHANTING);
+        case 22461:  // Runed Fel Iron Rod
+        case 22462:  // Runed Adamantite Rod
+        case 22463:  // Runed Eternium Rod
+        case 44451:  // Runed Cobalt Rod
+        case 44452:  // Runed Titanium Rod
+            return botAI->HasSkill(SKILL_ENCHANTING);
         case 7005:  // Skinning Knife
             return botAI->HasSkill(SKILL_SKINNING);
         case 12709:
@@ -747,8 +763,13 @@ bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
             return botAI->HasSkill(SKILL_COOKING);
         case 4470:  // Simple Wood
             return botAI->HasSkill(SKILL_COOKING);
-        case 6256:  // Fishing Rod
-            return botAI->HasSkill(SKILL_FISHING);
+        case 9149:  // Philosopher's Stone
+            return botAI->HasSkill(SKILL_ALCHEMY);
+        case 20815:  // Jeweler's Kit
+        case 20824:  // Simple Grinder
+            return botAI->HasSkill(SKILL_JEWELCRAFTING);
+        case 39505:  // Virtuoso Inking Set
+            return botAI->HasSkill(SKILL_INSCRIPTION);
     }
 
     return false;
@@ -1194,6 +1215,23 @@ std::string const ItemUsageValue::GetConsumableType(ItemTemplate const* proto, b
     }
 
     return "";
+}
+
+bool IsJunkToSell(PlayerbotAI* botAI, Item const* item)
+{
+    ItemTemplate const* proto = item->GetTemplate();
+
+    // "item usage" is not cached, so the cheap checks come first.
+    if (static_cast<int32>(proto->Quality) > sPlayerbotAIConfig.SellJunkQualityLimit || !proto->SellPrice ||
+        item->IsRefundable())
+        return false;
+
+    std::string qualifier = std::to_string(proto->ItemId);
+    if (int32 const randomPropertyId = item->GetItemRandomPropertyId())
+        qualifier += "," + std::to_string(randomPropertyId);
+
+    ItemUsage const usage = botAI->GetAiObjectContext()->GetValue<ItemUsage>("item usage", qualifier)->Get();
+    return usage == ITEM_USAGE_VENDOR || usage == ITEM_USAGE_AH;
 }
 
 ItemUsage ItemUpgradeValue::Calculate()

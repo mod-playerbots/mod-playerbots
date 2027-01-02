@@ -383,6 +383,7 @@ public:
     std::string AutoPickReward;
     bool AutoEquipUpgradeLoot;
     float EquipUpgradeThreshold;
+    int32 SellJunkQualityLimit;
     bool TwoRoundsGearInit;
     bool SyncQuestWithPlayer;
     bool SyncQuestForPlayer;

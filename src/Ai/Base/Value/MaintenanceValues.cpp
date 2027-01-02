@@ -7,6 +7,7 @@
 #include "MaintenanceValues.h"
 #include "BudgetValues.h"
 #include "ItemUsageValue.h"
+#include "ItemVisitors.h"
 #include "Playerbots.h"
 
 bool CanMoveAroundValue::Calculate()
@@ -42,6 +43,30 @@ bool CanSellValue::Calculate()
 {
     return (AI_VALUE2(uint32, "item count", "usage " + std::to_string(ITEM_USAGE_VENDOR)) +
             AI_VALUE2(uint32, "item count", "usage " + std::to_string(ITEM_USAGE_AH))) > 1;
+}
+
+class HasJunkVisitor : public IterateItemsVisitor
+{
+public:
+    HasJunkVisitor(PlayerbotAI* botAI) : botAI(botAI) {}
+
+    bool Visit(Item* item) override
+    {
+        found = IsJunkToSell(botAI, item);
+        return !found;
+    }
+
+    bool found = false;
+
+private:
+    PlayerbotAI* botAI;
+};
+
+bool CanSellJunkValue::Calculate()
+{
+    HasJunkVisitor visitor(BoolCalculatedValue::botAI);
+    IterateItems(&visitor);
+    return visitor.found;
 }
 
 bool CanTrainValue::Calculate()

@@ -67,6 +67,7 @@
 #include "RpgSubActions.h"
 #include "RtiAction.h"
 #include "SayAction.h"
+#include "SellAction.h"
 #include "ShareQuestAction.h"
 #include "StayActions.h"
 #include "SuggestWhatToDoAction.h"
@@ -266,6 +267,7 @@ public:
         Register<RpgEndQuestAction>("rpg end quest");
         Register<RpgBuyAction>("rpg buy");
         Register<RpgSellAction>("rpg sell");
+        Register<SellJunkAction>("sell junk");
         Register<RpgRepairAction>("rpg repair");
         Register<RpgTrainAction>("rpg train");
         Register<RpgHealAction>("rpg heal");

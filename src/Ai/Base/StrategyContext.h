@@ -117,6 +117,7 @@ public:
         Register<DebugSpellStrategy>("debug spell");
         Register<DebugQuestStrategy>("debug quest");
         Register<MaintenanceStrategy>("maintenance");
+        Register<SellJunkStrategy>("sell junk");
         Register<GroupStrategy>("group");
         Register<GuildStrategy>("guild");
         Register<GrindingStrategy>("grind");

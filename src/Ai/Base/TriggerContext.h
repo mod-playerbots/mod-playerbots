@@ -236,6 +236,7 @@ public:
         Register<RpgEndQuestTrigger>("rpg end quest");
         Register<RpgBuyTrigger>("rpg buy");
         Register<RpgSellTrigger>("rpg sell");
+        Register<CanSellAtVendorTrigger>("can sell at vendor");
         Register<RpgRepairTrigger>("rpg repair");
         Register<RpgTrainTrigger>("rpg train");
         Register<RpgHealTrigger>("rpg heal");

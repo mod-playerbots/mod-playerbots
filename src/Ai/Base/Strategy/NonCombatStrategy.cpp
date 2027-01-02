@@ -62,3 +62,8 @@ void MasterFishingStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         )
     );
 }
+
+void SellJunkStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    triggers.push_back(new TriggerNode("can sell at vendor", { NextAction("sell junk", ACTION_DEFAULT) }));
+}

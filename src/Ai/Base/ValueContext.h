@@ -301,6 +301,7 @@ public:
         Register<CanRepairValue>("can repair");
         Register<ShouldSellValue>("should sell");
         Register<CanSellValue>("can sell");
+        Register<CanSellJunkValue>("can sell junk");
         Register<CanTrainValue>("can train");
         Register<CanFightEqualValue>("can fight equal");
         Register<CanFightEliteValue>("can fight elite");

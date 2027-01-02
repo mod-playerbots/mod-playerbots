@@ -13,6 +13,7 @@
 #include "ItemPackets.h"
 #include "ItemUsageValue.h"
 #include "ItemVisitors.h"
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 
 class SellItemsVisitor : public IterateItemsVisitor
@@ -91,6 +92,17 @@ public:
     }
 };
 
+class SellJunkItemsVisitor : public SellItemsVisitor
+{
+public:
+    SellJunkItemsVisitor(SellAction* action, PlayerbotAI* botAI) : SellItemsVisitor(action), botAI(botAI) {}
+
+    bool Visit(Item* item) override { return !IsJunkToSell(botAI, item) || SellItemsVisitor::Visit(item); }
+
+private:
+    PlayerbotAI* botAI;
+};
+
 bool SellAction::Execute(Event event)
 {
     std::string const text = event.getParam();
@@ -140,6 +152,21 @@ bool SellAction::Execute(Event event)
 
     botAI->TellError("Usage: s gray/*/vendor/<quality> [all]/[item link]");
     return false;
+}
+
+bool SellJunkAction::Execute(Event /*event*/)
+{
+    _soldCount = 0;
+
+    SellJunkItemsVisitor visitor(this, botAI);
+    IterateItems(&visitor);
+    if (!_soldCount)
+        return false;
+
+    botAI->ConsolidateItems();  // re-stack what the partial sells fragmented
+    botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+        "sell_vendor_summary", "Sold items: %count", {{"%count", std::to_string(_soldCount)}}));
+    return true;
 }
 
 void SellAction::Sell(FindItemVisitor* visitor)
@@ -219,6 +246,8 @@ void SellAction::Sell(Item* item, bool force)
             continue;
 
         ObjectGuid itemguid = item->GetGUID();
+        uint16 const itemPos = item->GetPos();
+        uint32 const countBefore = item->GetCount();
 
         uint32 botMoney = bot->GetMoney();
 
@@ -234,10 +263,20 @@ void SellAction::Sell(Item* item, bool force)
             bot->SetMoney(botMoney);
         }
 
-        out << "Selling " << chat->FormatItem(proto);
-        if (keepRequirement > 0)
-            out << " (keeping " << keepRequirement << ")";
-        botAI->TellMaster(out);
+        // The opcode reports no result; a sold stack leaves its slot or shrinks.
+        uint32 const sold = countBefore - (bot->GetItemByPos(itemPos) == item ? item->GetCount() : 0);
+        if (!sold)
+            break;
+
+        _soldCount += sold;
+
+        if (!_summaryOnly || proto->Quality >= ITEM_QUALITY_UNCOMMON)
+        {
+            out << "Selling " << chat->FormatItem(proto);
+            if (keepRequirement > 0)
+                out << " (keeping " << keepRequirement << ")";
+            botAI->TellMaster(out);
+        }
 
         bot->PlayDistanceSound(120);
         break;

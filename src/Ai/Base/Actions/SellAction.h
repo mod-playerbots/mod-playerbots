@@ -22,8 +22,20 @@ public:
     void Sell(FindItemVisitor* visitor);
     void Sell(Item* item, bool force = false);
 
+protected:
+    bool _summaryOnly = false;  // no message for each poor or normal item
+    uint32 _soldCount = 0;
+
 private:
     uint32 GetQuestItemRequirement(uint32 itemId);
+};
+
+class SellJunkAction : public SellAction
+{
+public:
+    SellJunkAction(PlayerbotAI* botAI) : SellAction(botAI, "sell junk") { _summaryOnly = true; }
+
+    bool Execute(Event event) override;
 };
 
 #endif
