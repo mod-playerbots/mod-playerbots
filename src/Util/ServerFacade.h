@@ -11,6 +11,7 @@ class Player;
 class Unit;
 class WorldObject;
 class WorldPacket;
+struct LiquidData;
 
 /**
  * @brief Provides a simplified interface to server engine operations.
@@ -121,6 +122,28 @@ public:
      * @param packet Packet to send.
      */
     void SendPacket(Player* player, WorldPacket* packet);
+
+    /**
+     * @brief Check if a liquid causes damage to a player.
+     *
+     * Magma causes damage on contact (Player::HandleDrowning). Slime with a liquid spell causes
+     * damage to a player who swims in it (Unit::ProcessTerrainStatusUpdate).
+     *
+     * @param liquid Liquid data of a unit or a position.
+     * @return true if the liquid causes damage.
+     */
+    bool IsHarmfulLiquid(LiquidData const& liquid);
+
+    /**
+     * @brief Check if a unit would be in harmful liquid at a position.
+     *
+     * @param reference Object that gives the map, the phase, and the size of the unit.
+     * @param x         Target X coordinate.
+     * @param y         Target Y coordinate.
+     * @param z         Target Z coordinate.
+     * @return true if the liquid at the position causes damage.
+     */
+    bool IsHarmfulLiquidAt(WorldObject* reference, float x, float y, float z);
 };
 
 #endif

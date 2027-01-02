@@ -39,6 +39,7 @@ public:
         Register<SitTrigger>("sit");
         Register<ReturnToStayPositionTrigger>("return to stay position");
         Register<CollisionTrigger>("collision");
+        Register<HarmfulLiquidTrigger>("harmful liquid");
         Register<DarkWaterTrigger>("dark water");
 
         Register<TimerTrigger>("timer");

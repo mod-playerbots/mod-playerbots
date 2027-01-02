@@ -16,6 +16,7 @@
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "ServerFacade.h"
 #include "SharedDefines.h"
 #include "TargetValue.h"
 #include "TemporarySummon.h"
@@ -621,6 +622,11 @@ bool NoNonBotPlayersAroundTrigger::IsActive()
 bool NewPlayerNearbyTrigger::IsActive() { return AI_VALUE(ObjectGuid, "new player nearby"); }
 
 bool CollisionTrigger::IsActive() { return AI_VALUE2(bool, "collision", "self target"); }
+
+bool HarmfulLiquidTrigger::IsActive()
+{
+    return bot->IsAlive() && ServerFacade::instance().IsHarmfulLiquid(bot->GetLiquidData());
+}
 
 bool DarkWaterTrigger::IsActive() { return botAI->IsInDarkWater(); }
 
