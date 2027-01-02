@@ -343,7 +343,8 @@ Playerbots.LootRollDisenchant = 0
 
 # Highest item quality that bots sell on their own when they stand at a vendor ("sell junk" strategy).
 # Bots only sell items that they have no use for. Above 0, this can include flasks, materials and spare gear.
-# Selfbots and bots with the "new rpg" strategy do not use this option.
+# This strategy never sells for selfbots, whatever the value.
+# Bots with the "new rpg" strategy ignore this option: they sell items of any quality at the vendors they visit, even at -1.
 # -1 = disabled, 0 = poor (gray), 1 = normal, 2 = uncommon, 3 = rare, 4 = epic
 # Default: 0 (gray items only)
 Playerbots.SellJunkQualityLimit = 0

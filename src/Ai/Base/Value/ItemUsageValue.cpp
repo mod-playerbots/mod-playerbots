@@ -699,6 +699,9 @@ bool ItemUsageValue::IsStartQuestItemUsefulFor(Player* player, ItemTemplate cons
 
 bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
 {
+    if (proto->Class == ITEM_CLASS_WEAPON && proto->SubClass == ITEM_SUBCLASS_WEAPON_FISHING_POLE)
+        return botAI->HasSkill(SKILL_FISHING);
+
     switch (proto->ItemId)
     {
         case 756:  // Tunnel Pick
@@ -716,6 +719,8 @@ bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
         case 9465:  // Digmaster 5000
             return botAI->HasSkill(SKILL_MINING);
         case 20723:  // Brann's Trusty Pick
+            return botAI->HasSkill(SKILL_MINING);
+        case 30855:  // Shatterstone Pick
             return botAI->HasSkill(SKILL_MINING);
         case 40772:  // Gnomish Army Knife
             return botAI->HasSkill(SKILL_MINING) || botAI->HasSkill(SKILL_ENGINEERING) || botAI->HasSkill(SKILL_BLACKSMITHING) || botAI->HasSkill(SKILL_COOKING) || botAI->HasSkill(SKILL_SKINNING);
@@ -747,8 +752,12 @@ bool ItemUsageValue::IsItemNeededForSkill(ItemTemplate const* proto)
             return botAI->HasSkill(SKILL_COOKING);
         case 4470:  // Simple Wood
             return botAI->HasSkill(SKILL_COOKING);
-        case 6256:  // Fishing Rod
-            return botAI->HasSkill(SKILL_FISHING);
+        case 9149:  // Philosopher's Stone
+            return botAI->HasSkill(SKILL_ALCHEMY);
+        case 20815:  // Jeweler's Kit
+            return botAI->HasSkill(SKILL_JEWELCRAFTING);
+        case 39505:  // Virtuoso Inking Set
+            return botAI->HasSkill(SKILL_INSCRIPTION);
     }
 
     return false;
