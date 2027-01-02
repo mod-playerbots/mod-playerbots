@@ -140,6 +140,7 @@ KalecgosDpsHold GetKalecgosSideHoldWindow(uint32 instanceId, bool inSpectralReal
 KalecgosDpsHold GetKalecgosDpsHoldWindow(Player* bot);
 KalecgosDpsHold GetKalecgosDpsHold(Player* bot);
 bool IsKalecgosPetHoldActive(Player* bot);
+bool IsKalecgosAssistTankPullHoldActive(Player* bot);
 
 // Shared encounter state
 

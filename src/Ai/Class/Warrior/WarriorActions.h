@@ -14,14 +14,33 @@
 #include "ReachTargetActions.h"
 
 // stances
-BUFF_ACTION(CastBattleStanceAction, "battle stance");
-BUFF_ACTION(CastDefensiveStanceAction, "defensive stance");
-BUFF_ACTION(CastBerserkerStanceAction, "berserker stance");
+class CastBattleStanceAction : public CastBuffSpellAction
+{
+public:
+    CastBattleStanceAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "battle stance") {}
+};
+
+class CastDefensiveStanceAction : public CastBuffSpellAction
+{
+public:
+    CastDefensiveStanceAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "defensive stance") {}
+};
+
+class CastBerserkerStanceAction : public CastBuffSpellAction
+{
+public:
+    CastBerserkerStanceAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "berserker stance") {}
+};
 
 // shouts
-BUFF_ACTION(CastBattleShoutAction, "battle shout");
-MELEE_ACTION_U(CastBattleShoutTauntAction, "battle shout", CastSpellAction::isUseful());  // useful to rebuff
-// DEBUFF_ACTION_R(CastDemoralizingShoutAction, "demoralizing shout", 8.0f);                 // low range debuff
+class CastBattleShoutAction : public CastBuffSpellAction
+{
+public:
+    CastBattleShoutAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "battle shout") {}
+
+    static bool CanApply(PlayerbotAI* botAI);
+    bool isUseful() override;
+};
 
 class CastDemoralizingShoutAction : public CastMeleeDebuffSpellAction
 {
@@ -38,16 +57,46 @@ public:
     }
 };
 
-MELEE_ACTION(CastChallengingShoutAction, "challenging shout");
-DEBUFF_ACTION_R(CastIntimidatingShoutAction, "intimidating shout", 8.0f);
+class CastChallengingShoutAction : public CastMeleeSpellAction
+{
+public:
+    CastChallengingShoutAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "challenging shout") {}
+};
+
+class CastIntimidatingShoutAction : public CastDebuffSpellAction
+{
+public:
+    CastIntimidatingShoutAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "intimidating shout")
+    {
+        range = 8.0f;
+    }
+};
+
 // shouts 2.4.3
-BUFF_ACTION(CastCommandingShoutAction, "commanding shout");
+class CastCommandingShoutAction : public CastBuffSpellAction
+{
+public:
+    CastCommandingShoutAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "commanding shout") {}
+};
 
 // arms
-MELEE_ACTION(CastHeroicStrikeAction, "heroic strike");
-REACH_ACTION(CastChargeAction, "charge", 8.0f);
-DEBUFF_CHECKISOWNER_ACTION(CastRendAction, "rend");
-// DEBUFF_ENEMY_ACTION(CastRendOnAttackerAction, "rend");
+class CastHeroicStrikeAction : public CastMeleeSpellAction
+{
+public:
+    CastHeroicStrikeAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "heroic strike") {}
+};
+
+class CastChargeAction : public CastReachTargetSpellAction
+{
+public:
+    CastChargeAction(PlayerbotAI* botAI) : CastReachTargetSpellAction(botAI, "charge", 8.0f) {}
+};
+
+class CastRendAction : public CastDebuffSpellAction
+{
+public:
+    CastRendAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "rend", true) {}
+};
 
 class CastRendOnAttackerAction : public CastDebuffSpellOnMeleeAttackerAction
 {
@@ -55,30 +104,106 @@ public:
     CastRendOnAttackerAction(PlayerbotAI* botAI) : CastDebuffSpellOnMeleeAttackerAction(botAI, "rend") {}
 };
 
-MELEE_ACTION(CastThunderClapAction, "thunder clap");
-SNARE_ACTION(CastThunderClapSnareAction, "thunder clap");
-SNARE_ACTION(CastHamstringAction, "hamstring");
-MELEE_ACTION(CastOverpowerAction, "overpower");
-MELEE_ACTION(CastMockingBlowAction, "mocking blow");
-// BUFF_ACTION(CastRetaliationAction, "retaliation");
+class CastThunderClapAction : public CastMeleeSpellAction
+{
+public:
+    CastThunderClapAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "thunder clap") {}
+};
+
+class CastThunderClapSnareAction : public CastSnareSpellAction
+{
+public:
+    CastThunderClapSnareAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "thunder clap") {}
+};
+
+class CastHamstringAction : public CastSnareSpellAction
+{
+public:
+    CastHamstringAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "hamstring") {}
+};
+
+class CastOverpowerAction : public CastMeleeSpellAction
+{
+public:
+    CastOverpowerAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "overpower") {}
+};
+
+class CastMockingBlowAction : public CastMeleeSpellAction
+{
+public:
+    CastMockingBlowAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "mocking blow") {}
+};
+
 // arms 3.3.5
-SPELL_ACTION(CastHeroicThrowAction, "heroic throw");
-SNARE_ACTION(CastHeroicThrowSnareAction, "heroic throw");
-// DEBUFF_ACTION(CastShatteringThrowAction, "shattering throw");
+class CastHeroicThrowAction : public CastSpellAction
+{
+public:
+    CastHeroicThrowAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "heroic throw") {}
+};
+
+class CastHeroicThrowSnareAction : public CastSnareSpellAction
+{
+public:
+    CastHeroicThrowSnareAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "heroic throw") {}
+};
 
 // arms talents
-MELEE_ACTION(CastMortalStrikeAction, "mortal strike");
-BUFF_ACTION(CastSweepingStrikesAction, "sweeping strikes");
+class CastMortalStrikeAction : public CastMeleeSpellAction
+{
+public:
+    CastMortalStrikeAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "mortal strike") {}
+};
+
+class CastSweepingStrikesAction : public CastBuffSpellAction
+{
+public:
+    CastSweepingStrikesAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "sweeping strikes") {}
+};
+
 // arms talents 3.3.5
-MELEE_ACTION(CastBladestormAction, "bladestorm");
+class CastBladestormAction : public CastMeleeSpellAction
+{
+public:
+    CastBladestormAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "bladestorm") {}
+};
 
 // fury
-MELEE_ACTION(CastCleaveAction, "cleave");
-MELEE_ACTION(CastExecuteAction, "execute");
-REACH_ACTION(CastInterceptAction, "intercept", 8.0f);
-ENEMY_HEALER_ACTION(CastInterceptOnEnemyHealerAction, "intercept");
-SNARE_ACTION(CastInterceptOnSnareTargetAction, "intercept");
-MELEE_ACTION(CastSlamAction, "slam");
+class CastCleaveAction : public CastMeleeSpellAction
+{
+public:
+    CastCleaveAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "cleave") {}
+};
+
+class CastExecuteAction : public CastMeleeSpellAction
+{
+public:
+    CastExecuteAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "execute") {}
+};
+
+class CastInterceptAction : public CastReachTargetSpellAction
+{
+public:
+    CastInterceptAction(PlayerbotAI* botAI) : CastReachTargetSpellAction(botAI, "intercept", 8.0f) {}
+};
+
+class CastInterceptOnEnemyHealerAction : public CastSpellOnEnemyHealerAction
+{
+public:
+    CastInterceptOnEnemyHealerAction(PlayerbotAI* botAI) : CastSpellOnEnemyHealerAction(botAI, "intercept") {}
+};
+
+class CastInterceptOnSnareTargetAction : public CastSnareSpellAction
+{
+public:
+    CastInterceptOnSnareTargetAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "intercept") {}
+};
+
+class CastSlamAction : public CastMeleeSpellAction
+{
+public:
+    CastSlamAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "slam") {}
+};
+
 class CastBerserkerRageAction : public CastSpellAction
 {
 public:
@@ -88,14 +213,38 @@ public:
     bool isPossible() override;
     bool isUseful() override;
 };
-MELEE_ACTION(CastWhirlwindAction, "whirlwind");
-MELEE_ACTION(CastPummelAction, "pummel");
-ENEMY_HEALER_ACTION(CastPummelOnEnemyHealerAction, "pummel");
+
+class CastWhirlwindAction : public CastMeleeSpellAction
+{
+public:
+    CastWhirlwindAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "whirlwind") {}
+};
+
+class CastPummelAction : public CastMeleeSpellAction
+{
+public:
+    CastPummelAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "pummel") {}
+};
+
+class CastPummelOnEnemyHealerAction : public CastSpellOnEnemyHealerAction
+{
+public:
+    CastPummelOnEnemyHealerAction(PlayerbotAI* botAI) : CastSpellOnEnemyHealerAction(botAI, "pummel") {}
+};
+
 // fury 2.4.3
-MELEE_ACTION(CastVictoryRushAction, "victory rush");
+class CastVictoryRushAction : public CastMeleeSpellAction
+{
+public:
+    CastVictoryRushAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "victory rush") {}
+};
+
 // fury 3.3.5
-BUFF_ACTION(CastEnragedRegenerationAction, "enraged regeneration");
-BUFF_ACTION(CastHeroicFuryAction, "heroic fury");
+class CastEnragedRegenerationAction : public CastBuffSpellAction
+{
+public:
+    CastEnragedRegenerationAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "enraged regeneration") {}
+};
 
 // fury talents
 class CastDeathWishAction : public CastBuffSpellAction
@@ -105,37 +254,139 @@ public:
     bool isUseful() override;
 };
 
-BUFF_ACTION(CastRecklessnessAction, "recklessness");
-MELEE_ACTION(CastBloodthirstAction, "bloodthirst");
-DEBUFF_ACTION_R(CastPiercingHowlAction, "piercing howl", 8.0f);
+class CastRecklessnessAction : public CastBuffSpellAction
+{
+public:
+    CastRecklessnessAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "recklessness") {}
+};
+
+class CastBloodthirstAction : public CastMeleeSpellAction
+{
+public:
+    CastBloodthirstAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "bloodthirst") {}
+};
+
+class CastPiercingHowlAction : public CastDebuffSpellAction
+{
+public:
+    CastPiercingHowlAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "piercing howl") { range = 8.0f; }
+};
+
 // fury talents 2.4.3
-BUFF_ACTION(CastRampageAction, "rampage");
+class CastRampageAction : public CastBuffSpellAction
+{
+public:
+    CastRampageAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "rampage") {}
+};
 
 // protection
-MELEE_ACTION_U(CastTauntAction, "taunt", GetTarget() && GetTarget()->GetTarget() != bot->GetGUID());
-SNARE_ACTION(CastTauntOnSnareTargetAction, "taunt");
-BUFF_ACTION(CastBloodrageAction, "bloodrage");
-MELEE_ACTION(CastShieldBashAction, "shield bash");
-ENEMY_HEALER_ACTION(CastShieldBashOnEnemyHealerAction, "shield bash");
-MELEE_ACTION(CastRevengeAction, "revenge");
-BUFF_ACTION(CastShieldBlockAction, "shield block");
-DEBUFF_ACTION_U(CastDisarmAction, "disarm",
-                GetTarget() && GetTarget()->IsPlayer() ? !PlayerbotAI::IsRanged((Player*)GetTarget())
-                                                       : CastDebuffSpellAction::isUseful());
-DEBUFF_ENEMY_ACTION(CastDisarmOnAttackerAction, "disarm");
-BUFF_ACTION(CastShieldWallAction, "shield wall");
+class CastTauntAction : public CastMeleeSpellAction
+{
+public:
+    CastTauntAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "taunt") {}
+
+    bool isUseful() override { return GetTarget() && GetTarget()->GetTarget() != bot->GetGUID(); }
+};
+
+class CastTauntOnSnareTargetAction : public CastSnareSpellAction
+{
+public:
+    CastTauntOnSnareTargetAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "taunt") {}
+};
+
+class CastBloodrageAction : public CastBuffSpellAction
+{
+public:
+    CastBloodrageAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "bloodrage") {}
+};
+
+class CastShieldBashAction : public CastMeleeSpellAction
+{
+public:
+    CastShieldBashAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "shield bash") {}
+};
+
+class CastShieldBashOnEnemyHealerAction : public CastSpellOnEnemyHealerAction
+{
+public:
+    CastShieldBashOnEnemyHealerAction(PlayerbotAI* botAI) : CastSpellOnEnemyHealerAction(botAI, "shield bash") {}
+};
+
+class CastRevengeAction : public CastMeleeSpellAction
+{
+public:
+    CastRevengeAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "revenge") {}
+};
+
+class CastShieldBlockAction : public CastBuffSpellAction
+{
+public:
+    CastShieldBlockAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "shield block") {}
+};
+
+class CastDisarmAction : public CastDebuffSpellAction
+{
+public:
+    CastDisarmAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "disarm") {}
+
+    bool isUseful() override
+    {
+        return GetTarget() && GetTarget()->IsPlayer() ? !PlayerbotAI::IsRanged((Player*)GetTarget())
+                                                      : CastDebuffSpellAction::isUseful();
+    }
+};
+
+class CastShieldWallAction : public CastBuffSpellAction
+{
+public:
+    CastShieldWallAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "shield wall") {}
+};
+
 // protection 2.4.3
-BUFF_ACTION(CastSpellReflectionAction, "spell reflection");
+class CastSpellReflectionAction : public CastBuffSpellAction
+{
+public:
+    CastSpellReflectionAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "spell reflection") {}
+};
 
 // protection talents
-BUFF_ACTION(CastLastStandAction, "last stand");
-MELEE_ACTION(CastShieldSlamAction, "shield slam");
-MELEE_ACTION(CastConcussionBlowAction, "concussion blow");
+class CastLastStandAction : public CastBuffSpellAction
+{
+public:
+    CastLastStandAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "last stand") {}
+};
+
+class CastShieldSlamAction : public CastMeleeSpellAction
+{
+public:
+    CastShieldSlamAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "shield slam") {}
+};
+
+class CastConcussionBlowAction : public CastMeleeSpellAction
+{
+public:
+    CastConcussionBlowAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "concussion blow") {}
+};
+
 // protection talents 2.4.3
-MELEE_ACTION(CastDevastateAction, "devastate");
+class CastDevastateAction : public CastMeleeSpellAction
+{
+public:
+    CastDevastateAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "devastate") {}
+};
+
 // protection talents 3.3.5
-DEBUFF_ACTION_R(CastShockwaveAction, "shockwave", 8.0f);
-SNARE_ACTION(CastShockwaveSnareAction, "shockwave");
+class CastShockwaveAction : public CastDebuffSpellAction
+{
+public:
+    CastShockwaveAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "shockwave") { range = 8.0f; }
+};
+
+class CastShockwaveSnareAction : public CastSnareSpellAction
+{
+public:
+    CastShockwaveSnareAction(PlayerbotAI* botAI) : CastSnareSpellAction(botAI, "shockwave") {}
+};
 
 class CastSunderArmorAction : public CastDebuffSpellAction
 {

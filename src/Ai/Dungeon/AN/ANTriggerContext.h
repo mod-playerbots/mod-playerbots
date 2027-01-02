@@ -15,14 +15,10 @@ class WotlkDungeonANTriggerContext : public NamedObjectContext<Trigger>
 public:
     WotlkDungeonANTriggerContext()
     {
-        creators["krik'thir web wrap"] = &WotlkDungeonANTriggerContext::krikthir_web_wrap;
-        creators["krik'thir watchers"] = &WotlkDungeonANTriggerContext::krikthir_watchers;
-        creators["anub'arak pound"] = &WotlkDungeonANTriggerContext::anubarak_pound;
+        Register<KrikthirWebWrapTrigger>("krik'thir web wrap");
+        Register<KrikthirWatchersTrigger>("krik'thir watchers");
+        Register<AnubarakPoundTrigger>("anub'arak pound");
     }
-private:
-    static Trigger* krikthir_web_wrap(PlayerbotAI* botAI) { return new KrikthirWebWrapTrigger(botAI); }
-    static Trigger* krikthir_watchers(PlayerbotAI* botAI) { return new KrikthirWatchersTrigger(botAI); }
-    static Trigger* anubarak_pound(PlayerbotAI* botAI) { return new AnubarakPoundTrigger(botAI); }
 };
 
 #endif

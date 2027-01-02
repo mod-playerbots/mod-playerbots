@@ -226,11 +226,6 @@ bool MalygosTargetAction::Execute(Event /*event*/)
 //     return bot->GetDistance2d(MALYGOS_STACK_POSITION.first, MALYGOS_STACK_POSITION.second) < 3.0f;
 // }
 
-// bool KillPowerSparkAction::Execute(Event event)
-// {
-//     return false;
-// }
-
 bool EoEFlyDrakeAction::isPossible()
 {
     Unit* vehicleBase = bot->GetVehicleBase();

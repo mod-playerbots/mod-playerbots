@@ -44,8 +44,11 @@ public:
     CastDarkCommandAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "dark command") {}
 };
 
-BEGIN_RANGED_SPELL_ACTION(CastDeathGripAction, "death grip")
-END_SPELL_ACTION()
+class CastDeathGripAction : public CastSpellAction
+{
+public:
+    CastDeathGripAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "death grip") {}
+};
 
 // Unholy presence
 class CastUnholyMeleeSpellAction : public CastMeleeSpellAction
@@ -126,8 +129,11 @@ public:
 };
 
 // debuff
-BEGIN_DEBUFF_ACTION(CastMarkOfBloodAction, "mark of blood")
-END_SPELL_ACTION()
+class CastMarkOfBloodAction : public CastDebuffSpellAction
+{
+public:
+    CastMarkOfBloodAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "mark of blood") {}
+};
 
 class CastMarkOfBloodOnAttackerAction : public CastDebuffSpellOnAttackerAction
 {
@@ -156,14 +162,23 @@ public:
     std::string const GetTargetName() override { return "pet target"; }
 };
 
-BEGIN_MELEE_SPELL_ACTION(CastCorpseExplosionAction, "corpse explosion")
-END_SPELL_ACTION()
+class CastCorpseExplosionAction : public CastMeleeSpellAction
+{
+public:
+    CastCorpseExplosionAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "corpse explosion") {}
+};
 
-BEGIN_MELEE_SPELL_ACTION(CastAntiMagicShellAction, "anti magic shell")
-END_SPELL_ACTION()
+class CastAntiMagicShellAction : public CastMeleeSpellAction
+{
+public:
+    CastAntiMagicShellAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "anti magic shell") {}
+};
 
-BEGIN_MELEE_SPELL_ACTION(CastAntiMagicZoneAction, "anti magic zone")
-END_SPELL_ACTION()
+class CastAntiMagicZoneAction : public CastMeleeSpellAction
+{
+public:
+    CastAntiMagicZoneAction(PlayerbotAI* botAI) : CastMeleeSpellAction(botAI, "anti magic zone") {}
+};
 
 class CastChainsOfIceAction : public CastSpellAction
 {

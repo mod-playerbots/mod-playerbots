@@ -313,64 +313,27 @@ class TbcDungeonMgTValueContext : public NamedObjectContext<UntypedValue>
 public:
     TbcDungeonMgTValueContext()
     {
-        creators["mgt crystal target"] = &TbcDungeonMgTValueContext::mgt_crystal_target;
-        creators["mgt dampening escape"] = &TbcDungeonMgTValueContext::mgt_dampening_escape;
-        creators["mgt nova escape"] = &TbcDungeonMgTValueContext::mgt_nova_escape;
-        creators["mgt mage guard target"] = &TbcDungeonMgTValueContext::mgt_mage_guard_target;
-        creators["mgt enraged wretched"] = &TbcDungeonMgTValueContext::mgt_enraged_wretched;
-        creators["mgt interrupt target"] = &TbcDungeonMgTValueContext::mgt_interrupt_target;
-        creators["mgt focus target"] = &TbcDungeonMgTValueContext::mgt_focus_target;
-        creators["mgt delrissa interrupt order"] = &TbcDungeonMgTValueContext::mgt_delrissa_interrupt_order;
-        creators["mgt delrissa focus target"] = &TbcDungeonMgTValueContext::mgt_delrissa_focus_target;
-        creators["mgt delrissa tremor totem"] = &TbcDungeonMgTValueContext::mgt_delrissa_tremor_totem;
-        creators["mgt delrissa pets"] = &TbcDungeonMgTValueContext::mgt_delrissa_pets;
-        creators["mgt flame strike escape"] = &TbcDungeonMgTValueContext::mgt_flame_strike_escape;
-        creators["mgt phoenix escape"] = &TbcDungeonMgTValueContext::mgt_phoenix_escape;
-        creators["mgt phoenix ring"] = &TbcDungeonMgTValueContext::mgt_phoenix_ring;
-        creators["mgt kael focus target"] = &TbcDungeonMgTValueContext::mgt_kael_focus_target;
-        creators["mgt kael interrupt target"] = &TbcDungeonMgTValueContext::mgt_kael_interrupt_target;
-        creators["mgt kael unattackable"] = &TbcDungeonMgTValueContext::mgt_kael_unattackable;
-        creators["mgt gravity lapse"] = &TbcDungeonMgTValueContext::mgt_gravity_lapse;
-        creators["mgt melee phoenix exclusions"] = &TbcDungeonMgTValueContext::mgt_melee_phoenix_exclusions;
-        creators["mgt focus exclusions"] = &TbcDungeonMgTValueContext::mgt_focus_exclusions;
+        Register<MgTCrystalTargetValue>("mgt crystal target");
+        Register<MgTDampeningEscapeValue>("mgt dampening escape");
+        Register<MgTNovaEscapeValue>("mgt nova escape");
+        Register<MgTMageGuardTargetValue>("mgt mage guard target");
+        Register<MgTEnragedWretchedValue>("mgt enraged wretched");
+        Register<MgTInterruptTargetValue>("mgt interrupt target");
+        Register<MgTSunbladeFocusTargetValue>("mgt focus target");
+        Register<MgTDelrissaInterruptOrderValue>("mgt delrissa interrupt order");
+        Register<MgTDelrissaFocusTargetValue>("mgt delrissa focus target");
+        Register<MgTDelrissaTremorTotemValue>("mgt delrissa tremor totem");
+        Register<MgTDelrissaPetsValue>("mgt delrissa pets");
+        Register<MgTFlameStrikeEscapeValue>("mgt flame strike escape");
+        Register<MgTPhoenixEscapeValue>("mgt phoenix escape");
+        Register<MgTPhoenixRingValue>("mgt phoenix ring");
+        Register<MgTKaelFocusTargetValue>("mgt kael focus target");
+        Register<MgTKaelInterruptTargetValue>("mgt kael interrupt target");
+        Register<MgTKaelUnattackableValue>("mgt kael unattackable");
+        Register<MgTGravityLapseValue>("mgt gravity lapse");
+        Register<MgTMeleePhoenixExclusionsValue>("mgt melee phoenix exclusions");
+        Register<MgTFocusExclusionsValue>("mgt focus exclusions");
     }
-
-private:
-    static UntypedValue* mgt_crystal_target(PlayerbotAI* botAI) { return new MgTCrystalTargetValue(botAI); }
-    static UntypedValue* mgt_dampening_escape(PlayerbotAI* botAI) { return new MgTDampeningEscapeValue(botAI); }
-    static UntypedValue* mgt_nova_escape(PlayerbotAI* botAI) { return new MgTNovaEscapeValue(botAI); }
-    static UntypedValue* mgt_mage_guard_target(PlayerbotAI* botAI) { return new MgTMageGuardTargetValue(botAI); }
-    static UntypedValue* mgt_enraged_wretched(PlayerbotAI* botAI) { return new MgTEnragedWretchedValue(botAI); }
-    static UntypedValue* mgt_interrupt_target(PlayerbotAI* botAI) { return new MgTInterruptTargetValue(botAI); }
-    static UntypedValue* mgt_focus_target(PlayerbotAI* botAI) { return new MgTSunbladeFocusTargetValue(botAI); }
-    static UntypedValue* mgt_delrissa_interrupt_order(PlayerbotAI* botAI)
-    {
-        return new MgTDelrissaInterruptOrderValue(botAI);
-    }
-    static UntypedValue* mgt_delrissa_focus_target(PlayerbotAI* botAI)
-    {
-        return new MgTDelrissaFocusTargetValue(botAI);
-    }
-    static UntypedValue* mgt_delrissa_tremor_totem(PlayerbotAI* botAI)
-    {
-        return new MgTDelrissaTremorTotemValue(botAI);
-    }
-    static UntypedValue* mgt_delrissa_pets(PlayerbotAI* botAI) { return new MgTDelrissaPetsValue(botAI); }
-    static UntypedValue* mgt_flame_strike_escape(PlayerbotAI* botAI) { return new MgTFlameStrikeEscapeValue(botAI); }
-    static UntypedValue* mgt_phoenix_escape(PlayerbotAI* botAI) { return new MgTPhoenixEscapeValue(botAI); }
-    static UntypedValue* mgt_phoenix_ring(PlayerbotAI* botAI) { return new MgTPhoenixRingValue(botAI); }
-    static UntypedValue* mgt_kael_focus_target(PlayerbotAI* botAI) { return new MgTKaelFocusTargetValue(botAI); }
-    static UntypedValue* mgt_kael_interrupt_target(PlayerbotAI* botAI)
-    {
-        return new MgTKaelInterruptTargetValue(botAI);
-    }
-    static UntypedValue* mgt_kael_unattackable(PlayerbotAI* botAI) { return new MgTKaelUnattackableValue(botAI); }
-    static UntypedValue* mgt_gravity_lapse(PlayerbotAI* botAI) { return new MgTGravityLapseValue(botAI); }
-    static UntypedValue* mgt_melee_phoenix_exclusions(PlayerbotAI* botAI)
-    {
-        return new MgTMeleePhoenixExclusionsValue(botAI);
-    }
-    static UntypedValue* mgt_focus_exclusions(PlayerbotAI* botAI) { return new MgTFocusExclusionsValue(botAI); }
 };
 
 #endif

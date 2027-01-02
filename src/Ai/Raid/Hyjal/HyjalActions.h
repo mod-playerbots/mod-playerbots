@@ -340,6 +340,7 @@ public:
     ArchimondeAvoidDoomfireAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "archimonde avoid doomfire") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 
 private:
     bool GetFanEscapeStep(

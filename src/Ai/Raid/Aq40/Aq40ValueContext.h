@@ -62,15 +62,10 @@ class RaidAq40ValueContext : public NamedObjectContext<UntypedValue>
 public:
     RaidAq40ValueContext()
     {
-        creators["aq40 bot cache"] = &RaidAq40ValueContext::aq40_bot_cache;
-        creators["aq40 assigned target"] = &RaidAq40ValueContext::aq40_assigned_target;
-        creators["aq40 blizzard positions"] = &RaidAq40ValueContext::aq40_blizzard_positions;
+        Register<Aq40BotCacheValue>("aq40 bot cache");
+        Register<Aq40AssignedTargetValue>("aq40 assigned target");
+        Register<Aq40BlizzardPositionsValue>("aq40 blizzard positions");
     }
-
-private:
-    static UntypedValue* aq40_bot_cache(PlayerbotAI* botAI) { return new Aq40BotCacheValue(botAI); }
-    static UntypedValue* aq40_assigned_target(PlayerbotAI* botAI) { return new Aq40AssignedTargetValue(botAI); }
-    static UntypedValue* aq40_blizzard_positions(PlayerbotAI* botAI) { return new Aq40BlizzardPositionsValue(botAI); }
 };
 
 #endif

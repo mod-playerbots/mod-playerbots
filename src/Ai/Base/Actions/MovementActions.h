@@ -150,6 +150,9 @@ protected:
                 bool normal_only = false, bool exact_waypoint = false,
                 MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
                 bool backwards = false, bool ignoreEnemyTargets = false);
+    // Submits already-validated path points through the funnel checks and preserves them in the spline.
+    bool MoveToValidatedPath(Movement::PointsArray const& path,
+                             MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);
 
     bool MoveTo2(WorldPosition endPos,
                  bool idle = false, bool react = false,
@@ -188,7 +191,14 @@ protected:
     bool Flee(Unit* target);
     void ClearIdleState();
     void UpdateMovementState();
-    bool MoveAway(Unit* target, float distance = sPlayerbotAIConfig.FleeDistance, bool backwards = false);
+    enum class RetreatPolicy
+    {
+        Default,
+        RejectDrops
+    };
+
+    bool MoveAway(Unit* target, float distance = sPlayerbotAIConfig.FleeDistance, bool backwards = false,
+                  RetreatPolicy policy = RetreatPolicy::Default);
     bool MoveFromGroup(float distance);
     bool Move(float angle, float distance);
     bool GetRandomPointInCone(Position const& origin, float orientation, float halfArc, float minDistance,
@@ -329,6 +339,8 @@ protected:
     Player* NearestGroupMember(float dis = sPlayerbotAIConfig.SightDistance);
     float AverageGroupAngle(Unit* from, bool ranged = false, bool self = false);
     Position GetNearestPosition(std::vector<Position> const& positions);
+    float GetTurnDistance(Unit* target);
+    bool MoveRoundTarget(Unit* target, float angle1, float angle2);
     bool HasLastMove = false;
     std::chrono::steady_clock::time_point LastMoveTime;
     uint32 MoveInterval;
@@ -446,6 +458,26 @@ public:
 
     bool Execute(Event event) override;
     bool isUseful() override;
+};
+
+class MoveOutOfDarkWaterAction : public MovementAction
+{
+public:
+    MoveOutOfDarkWaterAction(PlayerbotAI* botAI) : MovementAction(botAI, "move out of dark water") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
+};
+
+class RelocateOutOfDarkWaterAction : public MovementAction
+{
+public:
+    RelocateOutOfDarkWaterAction(PlayerbotAI* botAI) : MovementAction(botAI, "relocate out of dark water") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool IsSurvivalAction() const override { return true; }
 };
 
 class MoveRandomAction : public MovementAction

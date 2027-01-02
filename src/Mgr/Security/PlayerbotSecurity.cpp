@@ -5,6 +5,7 @@
  */
 
 #include "PlayerbotSecurity.h"
+#include "CharacterCache.h"
 #include "LFGMgr.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"

@@ -260,6 +260,8 @@ bool JoinGroupAction::Execute(Event event)
         return false;
 
     Player* master = event.getOwner();
+    if (!master)
+        return false;
 
     Group* group = master->GetGroup();
 
