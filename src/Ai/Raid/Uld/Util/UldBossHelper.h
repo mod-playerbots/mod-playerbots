@@ -295,7 +295,7 @@ private:
 //         }
 //         if (!_unit)
 //         {
-//             _unit = AI_VALUE2(Unit*, "find target", _name);
+//             _unit = FindThreatTarget(bot, _name);
 //             if (!_unit)
 //             {
 //                 return false;

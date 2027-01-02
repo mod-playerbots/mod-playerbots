@@ -6,10 +6,11 @@
 
 #include "OSTriggers.h"
 #include "SharedDefines.h"
+#include "ThreatHelpers.h"
 
 bool SartharionTankTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return false; }
 
     return PlayerbotAI::IsTank(bot);
@@ -19,7 +20,7 @@ bool FlameTsunamiTrigger::IsActive()
 {
     if (PlayerbotAI::IsTank(bot)) { return false; }
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return false; }
 
     GuidVector npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
@@ -40,7 +41,7 @@ bool FlameTsunamiTrigger::IsActive()
 
 bool TwilightFissureTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return false; }
 
     GuidVector npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
@@ -61,7 +62,7 @@ bool TwilightFissureTrigger::IsActive()
 
 bool SartharionDpsTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return false; }
 
     return PlayerbotAI::IsDps(bot);
@@ -71,12 +72,12 @@ bool SartharionMeleePositioningTrigger::IsActive()
 {
     if (!PlayerbotAI::IsMelee(bot) || !PlayerbotAI::IsDps(bot)) { return false; }
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return false; }
 
-    Unit* shadron = AI_VALUE2(Unit*, "find target", "shadron");
-    Unit* tenebron = AI_VALUE2(Unit*, "find target", "tenebron");
-    Unit* vesperon = AI_VALUE2(Unit*, "find target", "vesperon");
+    Unit* shadron = FindThreatTarget(bot, "shadron");
+    Unit* tenebron = FindThreatTarget(bot, "tenebron");
+    Unit* vesperon = FindThreatTarget(bot, "vesperon");
 
     return !(shadron || tenebron || vesperon);
 }
@@ -109,7 +110,7 @@ bool TwilightPortalEnterTrigger::IsActive()
         return false;
     }
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return false; }
 
     // GuidVector objects = AI_VALUE(GuidVector, "nearest game objects no los");
@@ -126,5 +127,5 @@ bool TwilightPortalEnterTrigger::IsActive()
 
 bool TwilightPortalExitTrigger::IsActive()
 {
-    return bot->HasAura(SPELL_TWILIGHT_SHIFT) && !AI_VALUE2(Unit*, "find target", "acolyte of shadron");
+    return bot->HasAura(SPELL_TWILIGHT_SHIFT) && !FindThreatTarget(bot, "acolyte of shadron");
 }

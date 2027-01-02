@@ -12,11 +12,12 @@
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "ThreatHelpers.h"
 #include "Vehicle.h"
 
 bool IccDbsTankPositionAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "deathbringer saurfang");
+    Unit* boss = FindThreatTarget(bot, "deathbringer saurfang");
     if (!boss)
         return false;
 
@@ -335,7 +336,7 @@ bool IccDbsTankPositionAction::PositionInRangedFormation()
 
 bool IccAddsDbsAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "deathbringer saurfang");
+    Unit* boss = FindThreatTarget(bot, "deathbringer saurfang");
     if (!boss)
         return false;
 

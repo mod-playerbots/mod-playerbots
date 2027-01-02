@@ -13,13 +13,14 @@
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "ThreatHelpers.h"
 #include "Vehicle.h"
 #include <limits>
 
 // Festergut
 bool IccFestergutGroupPositionAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "festergut");
+    Unit* boss = FindThreatTarget(bot, "festergut");
     if (!boss)
         return false;
 
@@ -385,7 +386,7 @@ bool IccFestergutSporeAction::CheckMainTankSpore()
 
 bool IccFestergutAvoidMalleableGooAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "festergut");
+    Unit* boss = FindThreatTarget(bot, "festergut");
     if (!boss)
         return false;
 

@@ -6,6 +6,7 @@
 
 #include "NaxxActions.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 bool FourHorsemenAttractAlternativelyAction::Execute(Event /*event*/)
 {
@@ -30,12 +31,12 @@ bool FourHorsemenAttackInOrderAction::Execute(Event /*event*/)
         return false;
 
     Unit* target = nullptr;
-    Unit* thane = AI_VALUE2(Unit*, "find target", "thane korth'azz");
-    Unit* lady = AI_VALUE2(Unit*, "find target", "lady blaumeux");
-    Unit* sir = AI_VALUE2(Unit*, "find target", "sir zeliek");
-    Unit* fourth = AI_VALUE2(Unit*, "find target", "baron rivendare");
+    Unit* thane = FindThreatTarget(bot, "thane korth'azz");
+    Unit* lady = FindThreatTarget(bot, "lady blaumeux");
+    Unit* sir = FindThreatTarget(bot, "sir zeliek");
+    Unit* fourth = FindThreatTarget(bot, "baron rivendare");
     if (!fourth)
-        fourth = AI_VALUE2(Unit*, "find target", "highlord mograine");
+        fourth = FindThreatTarget(bot, "highlord mograine");
 
     std::vector<Unit*> attack_order;
     if (PlayerbotAI::IsAssistTank(bot))

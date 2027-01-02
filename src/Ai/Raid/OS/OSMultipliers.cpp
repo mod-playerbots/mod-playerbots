@@ -16,11 +16,12 @@
 #include "PaladinActions.h"
 #include "ReachTargetActions.h"
 #include "ScriptedCreature.h"
+#include "ThreatHelpers.h"
 #include "WarriorActions.h"
 
 float SartharionMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return 1.0f; }
 
     Unit* target = action->GetTarget();

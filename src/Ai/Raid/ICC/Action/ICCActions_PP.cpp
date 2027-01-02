@@ -13,6 +13,7 @@
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "ThreatHelpers.h"
 #include "Vehicle.h"
 #include <ctime>
 #include <fstream>
@@ -21,7 +22,7 @@
 // Professor Putricide
 bool IccPutricideMutatedPlagueAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+    Unit* boss = FindThreatTarget(bot, "professor putricide");
     if (!boss)
         return false;
 
@@ -92,7 +93,7 @@ bool IccPutricideGrowingOozePuddleAction::Execute(Event /*event*/)
     // they don't scatter when a puddle drops on the stack.
     if (!PlayerbotAI::IsMainTank(bot))
     {
-        Unit* bossP3 = AI_VALUE2(Unit*, "find target", "professor putricide");
+        Unit* bossP3 = FindThreatTarget(bot, "professor putricide");
         if (bossP3 && bossP3->HealthBelowPct(35))
             return false;
     }
@@ -106,7 +107,7 @@ bool IccPutricideGrowingOozePuddleAction::Execute(Event /*event*/)
     // MT steps out of puddles.
     if (PlayerbotAI::IsMainTank(bot))
     {
-        Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+        Unit* boss = FindThreatTarget(bot, "professor putricide");
         if (boss && boss->IsAlive() && boss->GetVictim() == bot && !boss->HealthBelowPct(35))
         {
             constexpr float puddleNearBossRange = 8.0f;
@@ -228,7 +229,7 @@ Unit* IccPutricideGrowingOozePuddleAction::FindClosestThreateningPuddle()
         return nullptr;
 
     // Phase 3: MT no longer kites, treat as regular bot for puddle avoidance.
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+    Unit* boss = FindThreatTarget(bot, "professor putricide");
     bool const isMainTank = PlayerbotAI::IsMainTank(bot) && !(boss && boss->HealthBelowPct(35));
 
     Unit* closestPuddle = nullptr;
@@ -269,7 +270,7 @@ Position IccPutricideGrowingOozePuddleAction::CalculateSafeMovePosition(Unit* cl
     constexpr int numAnglesToTest = 8;
     constexpr float tankShoveDistance = 6.0f;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+    Unit* boss = FindThreatTarget(bot, "professor putricide");
     bool const isMainTank = PlayerbotAI::IsMainTank(bot) && !(boss && boss->HealthBelowPct(35));
     bool const isP3Tank = PlayerbotAI::IsMainTank(bot) && boss && boss->HealthBelowPct(35);
 
@@ -490,11 +491,11 @@ bool IccPutricideVolatileOozeAction::Execute(Event /*event*/)
 {
     constexpr float stackDistance = 7.0f;
 
-    Unit* ooze = AI_VALUE2(Unit*, "find target", "volatile ooze");
+    Unit* ooze = FindThreatTarget(bot, "volatile ooze");
     if (!ooze)
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+    Unit* boss = FindThreatTarget(bot, "professor putricide");
     if (!boss)
         return false;
 
@@ -646,11 +647,11 @@ Unit* IccPutricideVolatileOozeAction::FindAuraTarget()
 
 bool IccPutricideGasCloudAction::Execute(Event /*event*/)
 {
-    Unit* gasCloud = AI_VALUE2(Unit*, "find target", "gas cloud");
+    Unit* gasCloud = FindThreatTarget(bot, "gas cloud");
     if (!gasCloud)
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+    Unit* boss = FindThreatTarget(bot, "professor putricide");
     if (!boss)
         return false;
 
@@ -666,7 +667,7 @@ bool IccPutricideGasCloudAction::Execute(Event /*event*/)
         return false;
 
     bool hasGaseousBloat = botAI->HasAura("Gaseous Bloat", bot);
-    Unit* volatileOoze = AI_VALUE2(Unit*, "find target", "volatile ooze");
+    Unit* volatileOoze = FindThreatTarget(bot, "volatile ooze");
 
     std::vector<Unit*> aliveGasCloud;
     GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
@@ -1063,7 +1064,7 @@ bool IccPutricideGasCloudAction::HandleGroupAuraSituation(Unit* gasCloud)
     constexpr float rangeMinSafeDistance = 15.0f;
     constexpr uint8 skullIconId = RtiTargetValue::skullIndex;
 
-    Unit* volatileOoze = AI_VALUE2(Unit*, "find target", "volatile ooze");
+    Unit* volatileOoze = FindThreatTarget(bot, "volatile ooze");
     if ((!volatileOoze || !volatileOoze->IsAlive()) && gasCloud && gasCloud->IsAlive())
     {
         ObjectGuid currentSkull = group->GetTargetIcon(skullIconId);
@@ -1103,7 +1104,7 @@ bool IccPutricideGasCloudAction::GroupHasGaseousBloat(Group* group)
 
 bool IccPutricideAvoidMalleableGooAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+    Unit* boss = FindThreatTarget(bot, "professor putricide");
     if (!boss)
         return false;
 
@@ -1246,7 +1247,7 @@ bool IccPutricideAvoidMalleableGooAction::Execute(Event /*event*/)
     if (HandleTankPositioning(boss))
         return false;
 
-    if (AI_VALUE2(Unit*, "find target", "volatile ooze") || AI_VALUE2(Unit*, "find target", "gas cloud"))
+    if (FindThreatTarget(bot, "volatile ooze") || FindThreatTarget(bot, "gas cloud"))
         return false;
 
     if (HandleUnboundPlague(boss))
@@ -1265,8 +1266,7 @@ bool IccPutricideAvoidMalleableGooAction::HandleTankPositioning(Unit* boss)
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    if (boss && boss->IsAlive() &&
-        !AI_VALUE2(Unit*, "find target", "volatile ooze") && !AI_VALUE2(Unit*, "find target", "gas cloud"))
+    if (boss && boss->IsAlive() && !FindThreatTarget(bot, "volatile ooze") && !FindThreatTarget(bot, "gas cloud"))
     {
         if (Group* group = bot->GetGroup())
         {
@@ -1513,11 +1513,11 @@ bool IccPutricideAbominationAction::BecomeAbomination()
 
 Unit* IccPutricideAbominationAction::PickSlashTarget(Unit* boss)
 {
-    Unit* volatileOoze = AI_VALUE2(Unit*, "find target", "volatile ooze");
+    Unit* volatileOoze = FindThreatTarget(bot, "volatile ooze");
     if (volatileOoze && volatileOoze->IsAlive())
         return volatileOoze;
 
-    Unit* gasCloud = AI_VALUE2(Unit*, "find target", "gas cloud");
+    Unit* gasCloud = FindThreatTarget(bot, "gas cloud");
     if (gasCloud && gasCloud->IsAlive())
         return gasCloud;
 
@@ -1592,7 +1592,7 @@ bool IccPutricideAbominationAction::Execute(Event /*event*/)
     if (!PlayerbotAI::IsAssistTank(bot))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
+    Unit* boss = FindThreatTarget(bot, "professor putricide");
     if (!boss)
         return false;
 
@@ -1612,8 +1612,8 @@ bool IccPutricideAbominationAction::Execute(Event /*event*/)
         return BecomeAbomination();
     }
 
-    Unit* volatileOoze = AI_VALUE2(Unit*, "find target", "volatile ooze");
-    Unit* gasCloud = AI_VALUE2(Unit*, "find target", "gas cloud");
+    Unit* volatileOoze = FindThreatTarget(bot, "volatile ooze");
+    Unit* gasCloud = FindThreatTarget(bot, "gas cloud");
     Unit* puddle = FindClosestPuddle(100.0f);
 
     // Priority 1: Regurgitated Ooze on volatile ooze (aura-gated, energy bypassed)

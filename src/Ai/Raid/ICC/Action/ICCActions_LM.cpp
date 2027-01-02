@@ -12,6 +12,7 @@
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "ThreatHelpers.h"
 #include "Vehicle.h"
 
 // Lord Marrowgar
@@ -95,7 +96,7 @@ static bool ColdflameNearAnchor(Player* bot, Position const& anchor, float leash
 
 bool IccLmTankPositionAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "lord marrowgar");
+    Unit* boss = FindThreatTarget(bot, "lord marrowgar");
     if (!boss)
         return false;
 
@@ -258,7 +259,7 @@ bool IccSpikeAction::Execute(Event /*event*/)
     if (bot->HasAura(SPELL_LM_IMPALED))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "lord marrowgar");
+    Unit* boss = FindThreatTarget(bot, "lord marrowgar");
     if (!boss)
         return false;
 

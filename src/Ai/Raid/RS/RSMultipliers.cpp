@@ -28,6 +28,7 @@
 #include "ReachTargetActions.h"
 #include "RogueActions.h"
 #include "ShamanActions.h"
+#include "ThreatHelpers.h"
 #include "Timer.h"
 #include "UseMeetingStoneAction.h"
 #include "WarlockActions.h"
@@ -90,7 +91,7 @@ float RsSavianaMeleeSpreadMultiplier::GetValue(Action* action)
     if (bot->HasAura(SPELL_FLAME_BEACON))
         return 1.0f;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "saviana ragefire");
+    Unit* boss = FindThreatTarget(bot, "saviana ragefire");
     if (!boss || !boss->IsLevitating())
         return 1.0f;
 
@@ -105,7 +106,7 @@ float RsZarithrianAddsMultiplier::GetValue(Action* action)
     if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
         return 1.0f;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "general zarithrian");
+    Unit* boss = FindThreatTarget(bot, "general zarithrian");
     if (!boss)
         return 1.0f;
 
@@ -123,7 +124,7 @@ float RsZarithrianTankSwapMultiplier::GetValue(Action* action)
     if (!PlayerbotAI::IsTank(bot))
         return 1.0f;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "general zarithrian");
+    Unit* boss = FindThreatTarget(bot, "general zarithrian");
     if (!boss)
         return 1.0f;
 

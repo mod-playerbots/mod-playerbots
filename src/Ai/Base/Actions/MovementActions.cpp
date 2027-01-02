@@ -46,6 +46,7 @@
 #include "SharedDefines.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
+#include "ThreatHelpers.h"
 #include "Timer.h"
 #include "Transport.h"
 #include "TravelNode.h"
@@ -2423,7 +2424,7 @@ bool RearFlankAction::Execute(Event /*event*/)
 
 Unit* BossRearFlankAction::GetTarget()
 {
-    return AI_VALUE2(Unit*, "find target", bossName);
+    return FindThreatTarget(bot, bossName);
 }
 
 bool DisperseSetAction::Execute(Event event)

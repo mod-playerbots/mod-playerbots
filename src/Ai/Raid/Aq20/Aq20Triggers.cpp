@@ -6,10 +6,11 @@
 
 #include "Aq20Triggers.h"
 #include "Aq20Utils.h"
+#include "ThreatHelpers.h"
 
 bool Aq20MoveToCrystalTrigger::IsActive()
 {
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "ossirian the unscarred"))
+    if (Unit* boss = FindThreatTarget(bot, "ossirian the unscarred"))
     {
         if (boss->IsInCombat())
         {

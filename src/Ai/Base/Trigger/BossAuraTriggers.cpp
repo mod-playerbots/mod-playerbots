@@ -8,6 +8,7 @@
 #include "HunterBuffStrategies.h"
 #include "PaladinBuffStrategies.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 #include "Unit.h"
 
 bool BossFireResistanceTrigger::IsActive()
@@ -17,7 +18,7 @@ bool BossFireResistanceTrigger::IsActive()
         return false;
 
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", bossName);
+    Unit* boss = FindThreatTarget(bot, bossName);
     if (!boss || !boss->IsAlive() || boss->IsFriendlyTo(bot))
         return false;
 
@@ -68,7 +69,7 @@ bool BossFrostResistanceTrigger::IsActive()
         return false;
 
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", bossName);
+    Unit* boss = FindThreatTarget(bot, bossName);
     if (!boss || !boss->IsAlive() || boss->IsFriendlyTo(bot))
         return false;
 
@@ -123,7 +124,7 @@ bool BossNatureResistanceTrigger::IsActive()
         return false;
 
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", bossName);
+    Unit* boss = FindThreatTarget(bot, bossName);
     if (!boss || !boss->IsAlive() || boss->IsFriendlyTo(bot))
         return false;
 
@@ -173,7 +174,7 @@ bool BossShadowResistanceTrigger::IsActive()
         return false;
 
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", bossName);
+    Unit* boss = FindThreatTarget(bot, bossName);
     if (!boss || !boss->IsAlive() || boss->IsFriendlyTo(bot))
         return false;
 

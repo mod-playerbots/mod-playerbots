@@ -9,6 +9,7 @@
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 #include "ThreatManager.h"
 #include "Timer.h"
 #include <algorithm>
@@ -231,10 +232,9 @@ bool IccAnyGroupMemberHasAura(Player* bot, uint32 spellId)
 
 bool IccAnyBloodPrincePresent(PlayerbotAI* botAI)
 {
-    auto* context = botAI->GetAiObjectContext();
-    return AI_VALUE2(Unit*, "find target", "prince valanar") ||
-           AI_VALUE2(Unit*, "find target", "prince taldaram") ||
-           AI_VALUE2(Unit*, "find target", "prince keleseth");
+    Player* bot = botAI->GetBot();
+    return FindThreatTarget(bot, "prince valanar") || FindThreatTarget(bot, "prince taldaram") ||
+           FindThreatTarget(bot, "prince keleseth");
 }
 
 std::optional<bool> IccValithriaShouldHealRaid(Player* bot)

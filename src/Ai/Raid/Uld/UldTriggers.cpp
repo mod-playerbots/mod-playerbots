@@ -14,6 +14,7 @@
 #include "RtiTargetValue.h"
 #include "ScriptedCreature.h"
 #include "SharedDefines.h"
+#include "ThreatHelpers.h"
 #include "Trigger.h"
 #include "UldBossHelper.h"
 #include "UldScripts.h"
@@ -76,7 +77,7 @@ bool FlameLeviathanVehicleNearTrigger::IsActive()
 
 bool RazorscaleFlyingAloneTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorscale");
+    Unit* boss = FindThreatTarget(bot, "razorscale");
     if (!boss)
     {
         return false;
@@ -121,7 +122,7 @@ bool RazorscaleFlyingAloneTrigger::IsActive()
 
 bool RazorscaleDevouringFlamesTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorscale");
+    Unit* boss = FindThreatTarget(bot, "razorscale");
     if (!boss)
         return false;
 
@@ -140,7 +141,7 @@ bool RazorscaleDevouringFlamesTrigger::IsActive()
 
 bool RazorscaleAvoidSentinelTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorscale");
+    Unit* boss = FindThreatTarget(bot, "razorscale");
     if (!boss)
         return false;
 
@@ -159,7 +160,7 @@ bool RazorscaleAvoidSentinelTrigger::IsActive()
 
 bool RazorscaleAvoidWhirlwindTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorscale");
+    Unit* boss = FindThreatTarget(bot, "razorscale");
     if (!boss)
         return false;
 
@@ -180,7 +181,7 @@ bool RazorscaleAvoidWhirlwindTrigger::IsActive()
 
 bool RazorscaleGroundedTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorscale");
+    Unit* boss = FindThreatTarget(bot, "razorscale");
     if (!boss)
     {
         return false;
@@ -200,7 +201,7 @@ bool RazorscaleHarpoonAvailableTrigger::IsActive()
     std::vector<RazorscaleBossHelper::HarpoonData> const& harpoonData = RazorscaleBossHelper::GetHarpoonData();
 
     // Get the boss entity
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorscale");
+    Unit* boss = FindThreatTarget(bot, "razorscale");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -240,7 +241,7 @@ bool RazorscaleHarpoonAvailableTrigger::IsActive()
 bool RazorscaleFuseArmorTrigger::IsActive()
 {
     // Get the boss entity
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorscale");
+    Unit* boss = FindThreatTarget(bot, "razorscale");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -272,7 +273,7 @@ bool RazorscaleFuseArmorTrigger::IsActive()
 bool IronAssemblyLightningTendrilsTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "stormcaller brundir");
+    Unit* boss = FindThreatTarget(bot, "stormcaller brundir");
     if (!boss || !boss->IsAlive())
         return false;
 
@@ -291,7 +292,7 @@ bool IronAssemblyOverloadTrigger::IsActive()
         return false;
 
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "stormcaller brundir");
+    Unit* boss = FindThreatTarget(bot, "stormcaller brundir");
     if (!boss || !boss->IsAlive())
         return false;
 
@@ -322,7 +323,7 @@ bool IronAssemblyRuneOfPowerTrigger::IsActive()
 bool KologarnMarkDpsTargetTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "kologarn");
+    Unit* boss = FindThreatTarget(bot, "kologarn");
     if (!boss || !boss->IsAlive())
         return false;
 
@@ -367,7 +368,7 @@ bool KologarnMarkDpsTargetTrigger::IsActive()
     }
 
     // Check that there is right arm to mark
-    Unit* rightArm = AI_VALUE2(Unit*, "find target", "right arm");
+    Unit* rightArm = FindThreatTarget(bot, "right arm");
     if (rightArm && rightArm->IsAlive())
     {
         return true;  // Found a right arm to mark
@@ -386,7 +387,7 @@ bool KologarnMarkDpsTargetTrigger::IsActive()
 bool KologarnFallFromFloorTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "kologarn");
+    Unit* boss = FindThreatTarget(bot, "kologarn");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -398,7 +399,7 @@ bool KologarnFallFromFloorTrigger::IsActive()
 
 bool KologarnRubbleSlowdownTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "kologarn");
+    Unit* boss = FindThreatTarget(bot, "kologarn");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -427,7 +428,7 @@ bool KologarnRubbleSlowdownTrigger::IsActive()
 
 bool KologarnEyebeamTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "kologarn");
+    Unit* boss = FindThreatTarget(bot, "kologarn");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -457,7 +458,7 @@ bool KologarnEyebeamTrigger::IsActive()
 
 bool KologarnAttackDpsTargetTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "kologarn");
+    Unit* boss = FindThreatTarget(bot, "kologarn");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -488,7 +489,7 @@ bool KologarnAttackDpsTargetTrigger::IsActive()
 
 bool KologarnRtiTargetTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "kologarn");
+    Unit* boss = FindThreatTarget(bot, "kologarn");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -504,7 +505,7 @@ bool KologarnRtiTargetTrigger::IsActive()
 
 bool KologarnCrunchArmorTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "kologarn");
+    Unit* boss = FindThreatTarget(bot, "kologarn");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -516,7 +517,7 @@ bool KologarnCrunchArmorTrigger::IsActive()
 bool AuriayaFallFromFloorTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "auriaya");
+    Unit* boss = FindThreatTarget(bot, "auriaya");
     if (!boss || !boss->IsAlive())
         return false;
 
@@ -526,7 +527,7 @@ bool AuriayaFallFromFloorTrigger::IsActive()
 
 bool HodirBitingColdTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "hodir");
+    Unit* boss = FindThreatTarget(bot, "hodir");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -546,7 +547,7 @@ bool HodirBitingColdTrigger::IsActive()
 bool HodirNearSnowpackedIcicleTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "hodir");
+    Unit* boss = FindThreatTarget(bot, "hodir");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -575,7 +576,7 @@ bool HodirNearSnowpackedIcicleTrigger::IsActive()
 bool FreyaNearNatureBombTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "freya");
+    Unit* boss = FindThreatTarget(bot, "freya");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -589,7 +590,7 @@ bool FreyaNearNatureBombTrigger::IsActive()
 bool FreyaMarkDpsTargetTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "freya");
+    Unit* boss = FindThreatTarget(bot, "freya");
     if (!boss || !boss->IsAlive())
         return false;
 
@@ -723,14 +724,14 @@ bool FreyaMarkDpsTargetTrigger::IsActive()
 bool FreyaMoveToHealingSporeTrigger::IsActive()
 {
     // Check for the Freya boss
-    Unit* boss = AI_VALUE2(Unit*, "find target", "freya");
+    Unit* boss = FindThreatTarget(bot, "freya");
     if (!boss || !boss->IsAlive())
         return false;
 
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* conservatory = AI_VALUE2(Unit*, "find target", "ancient conservator");
+    Unit* conservatory = FindThreatTarget(bot, "ancient conservator");
     if (!conservatory || !conservatory->IsAlive())
         return false;
 
@@ -767,7 +768,7 @@ bool FreyaMoveToHealingSporeTrigger::IsActive()
 
 bool ThorimUnbalancingStrikeTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "thorim");
+    Unit* boss = FindThreatTarget(bot, "thorim");
     if (!boss || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld())
         return false;
 
@@ -798,8 +799,8 @@ bool ThorimMarkDpsTargetTrigger::IsActive()
             currentSkullUnit = nullptr;
         }
 
-        Unit* acolyte = AI_VALUE2(Unit*, "find target", "dark rune acolyte");
-        Unit* evoker = AI_VALUE2(Unit*, "find target", "dark rune evoker");
+        Unit* acolyte = FindThreatTarget(bot, "dark rune acolyte");
+        Unit* evoker = FindThreatTarget(bot, "dark rune evoker");
 
         if (acolyte && acolyte->IsAlive() && bot->GetDistance(acolyte) < 50.0f &&
             (!currentSkullUnit || currentSkullUnit->GetEntry() != acolyte->GetEntry()))
@@ -809,7 +810,7 @@ bool ThorimMarkDpsTargetTrigger::IsActive()
             (!currentSkullUnit || currentSkullUnit->GetEntry() != evoker->GetEntry()))
             return true;
 
-        Unit* boss = AI_VALUE2(Unit*, "find target", "thorim");
+        Unit* boss = FindThreatTarget(bot, "thorim");
 
         if (!boss || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld())
             return false;
@@ -851,12 +852,12 @@ bool ThorimMarkDpsTargetTrigger::IsActive()
             currentCrossUnit = nullptr;
         }
 
-        Unit* acolyte = AI_VALUE2(Unit*, "find target", "dark rune acolyte");
+        Unit* acolyte = FindThreatTarget(bot, "dark rune acolyte");
         if (currentCrossUnit && currentCrossUnit->GetEntry() == NPC_DARK_RUNE_ACOLYTE_I)
             return false;
 
-        Unit* runicColossus = AI_VALUE2(Unit*, "find target", "runic colossus");
-        Unit* ancientRuneGiant = AI_VALUE2(Unit*, "find target", "ancient rune giant");
+        Unit* runicColossus = FindThreatTarget(bot, "runic colossus");
+        Unit* ancientRuneGiant = FindThreatTarget(bot, "ancient rune giant");
 
         if (acolyte && acolyte->IsAlive() && (!currentCrossUnit || currentCrossUnit->GetEntry() != acolyte->GetEntry()))
             return true;
@@ -979,7 +980,7 @@ bool ThorimGauntletPositioningTrigger::IsActive()
         return true;
     }
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "thorim");
+    Unit* boss = FindThreatTarget(bot, "thorim");
     if (boss && boss->IsAlive() && bot->GetPositionZ() > ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD &&
         boss->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
     {
@@ -991,7 +992,7 @@ bool ThorimGauntletPositioningTrigger::IsActive()
 
 bool ThorimArenaPositioningTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "thorim");
+    Unit* boss = FindThreatTarget(bot, "thorim");
     if (!boss || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld())
         return false;
 
@@ -1093,7 +1094,7 @@ bool ThorimPhase2PositioningTrigger::IsActive()
     if (!PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsMainTank(bot))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "thorim");
+    Unit* boss = FindThreatTarget(bot, "thorim");
     if (!boss || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld())
         return false;
 
@@ -1151,7 +1152,7 @@ bool ThorimPhase2PositioningTrigger::IsActive()
 
 bool MimironShockBlastTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "leviathan mk ii");
+    Unit* boss = FindThreatTarget(bot, "leviathan mk ii");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -1207,7 +1208,7 @@ bool MimironPhase1PositioningTrigger::IsActive()
 
 bool MimironP3Wx2LaserBarrageTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "vx-001");
+    Unit* boss = FindThreatTarget(bot, "vx-001");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -1414,7 +1415,7 @@ bool MimironAerialCommandUnitTrigger::IsActive()
 
 bool MimironRocketStrikeTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "vx-001");
+    Unit* boss = FindThreatTarget(bot, "vx-001");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -1516,7 +1517,7 @@ bool VezaxCheatTrigger::IsActive()
     if (!botAI->HasCheat(BotCheatMask::raid))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "general vezax");
+    Unit* boss = FindThreatTarget(bot, "general vezax");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -1530,7 +1531,7 @@ bool VezaxCheatTrigger::IsActive()
 
 bool VezaxShadowCrashTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "general vezax");
+    Unit* boss = FindThreatTarget(bot, "general vezax");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -1541,7 +1542,7 @@ bool VezaxShadowCrashTrigger::IsActive()
 
 bool VezaxMarkOfTheFacelessTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "general vezax");
+    Unit* boss = FindThreatTarget(bot, "general vezax");
 
     // Check boss and it is alive
     if (!boss || !boss->IsAlive())
@@ -1558,7 +1559,7 @@ bool VezaxMarkOfTheFacelessTrigger::IsActive()
 
 Unit* YoggSaronTrigger::GetSaraIfAlive()
 {
-    Unit* sara = AI_VALUE2(Unit*, "find target", "sara");
+    Unit* sara = FindThreatTarget(bot, "sara");
     if (!sara || !sara->IsAlive())
         return nullptr;
 
@@ -1587,8 +1588,8 @@ bool YoggSaronTrigger::IsInBrainLevel()
 
 bool YoggSaronTrigger::IsYoggSaronFight()
 {
-    Unit* sara = AI_VALUE2(Unit*, "find target", "sara");
-    Unit* yoggsaron = AI_VALUE2(Unit*, "find target", "yogg-saron");
+    Unit* sara = FindThreatTarget(bot, "sara");
+    Unit* yoggsaron = FindThreatTarget(bot, "yogg-saron");
 
     if ((sara && sara->IsAlive()) || (yoggsaron && yoggsaron->IsAlive()))
         return true;
@@ -2080,7 +2081,7 @@ bool YoggSaronMoveToExitPortalTrigger::IsActive()
 
 bool YoggSaronLunaticGazeTrigger::IsActive()
 {
-    Unit* yoggsaron = AI_VALUE2(Unit*, "find target", "yogg-saron");
+    Unit* yoggsaron = FindThreatTarget(bot, "yogg-saron");
 
     if (yoggsaron && yoggsaron->IsAlive() && yoggsaron->HasUnitState(UNIT_STATE_CASTING))
     {

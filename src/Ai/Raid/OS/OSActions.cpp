@@ -7,10 +7,11 @@
 #include "OSActions.h"
 #include "OSTriggers.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 bool SartharionTankPositionAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss) { return false; }
 
     Unit* shadron = nullptr;
@@ -164,11 +165,11 @@ bool AvoidFlameTsunamiAction::Execute(Event /*event*/)
 
 bool SartharionAttackPriorityAction::Execute(Event /*event*/)
 {
-    Unit* sartharion = AI_VALUE2(Unit*, "find target", "sartharion");
-    Unit* shadron = AI_VALUE2(Unit*, "find target", "shadron");
-    Unit* tenebron = AI_VALUE2(Unit*, "find target", "tenebron");
-    Unit* vesperon = AI_VALUE2(Unit*, "find target", "vesperon");
-    Unit* acolyte = AI_VALUE2(Unit*, "find target", "acolyte of shadron");
+    Unit* sartharion = FindThreatTarget(bot, "sartharion");
+    Unit* shadron = FindThreatTarget(bot, "shadron");
+    Unit* tenebron = FindThreatTarget(bot, "tenebron");
+    Unit* vesperon = FindThreatTarget(bot, "vesperon");
+    Unit* acolyte = FindThreatTarget(bot, "acolyte of shadron");
 
     Unit* target = nullptr;
 
@@ -191,7 +192,7 @@ bool SartharionAttackPriorityAction::Execute(Event /*event*/)
 
 bool EnterTwilightPortalAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sartharion");
+    Unit* boss = FindThreatTarget(bot, "sartharion");
     if (!boss || !boss->HasAura(SPELL_GIFT_OF_TWILIGHT_FIRE)) { return false; }
 
     GameObject* portal = bot->FindNearestGameObject(GO_TWILIGHT_PORTAL, 100.0f);

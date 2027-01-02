@@ -9,6 +9,7 @@
 #include "NaxxSpellIds.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 bool SapphironGroundPositionAction::Execute(Event /*event*/)
 {
@@ -92,7 +93,7 @@ bool SapphironFlightPositionAction::MoveToNearestIcebolt()
     }
     if (playerWithIcebolt)
     {
-        Unit* boss = AI_VALUE2(Unit*, "find target", "sapphiron");
+        Unit* boss = FindThreatTarget(bot, "sapphiron");
         if (boss)
         {
             float angle = boss->GetAngle(playerWithIcebolt);

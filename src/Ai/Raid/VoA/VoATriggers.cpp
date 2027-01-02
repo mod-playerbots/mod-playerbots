@@ -9,6 +9,7 @@
 #include "Object.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 bool EmalonMarkBossTrigger::IsActive()
 {
@@ -19,7 +20,7 @@ bool EmalonMarkBossTrigger::IsActive()
     }
 
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "emalon the storm watcher");
+    Unit* boss = FindThreatTarget(bot, "emalon the storm watcher");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -61,7 +62,7 @@ bool EmalonMarkBossTrigger::IsActive()
 bool EmalonLightingNovaTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "emalon the storm watcher");
+    Unit* boss = FindThreatTarget(bot, "emalon the storm watcher");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -89,7 +90,7 @@ bool EmalonOverchargeTrigger::IsActive()
     }
 
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "emalon the storm watcher");
+    Unit* boss = FindThreatTarget(bot, "emalon the storm watcher");
     if (!boss || !boss->IsAlive())
     {
         return false;
@@ -131,7 +132,7 @@ bool EmalonOverchargeTrigger::IsActive()
 bool EmalonFallFromFloorTrigger::IsActive()
 {
     // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "emalon the storm watcher");
+    Unit* boss = FindThreatTarget(bot, "emalon the storm watcher");
     if (!boss || !boss->IsAlive())
     {
         return false;

@@ -19,6 +19,7 @@
 #include "ReachTargetActions.h"
 #include "ShamanActions.h"
 #include "SpellAuras.h"
+#include "ThreatHelpers.h"
 #include "WarriorActions.h"
 
 using namespace MoltenCoreHelpers;
@@ -44,7 +45,7 @@ static bool IsDpsBotWithAoeAction(Player* bot, Action* action)
 
 float GarrDisableDpsAoeMultiplier::GetValue(Action* action)
 {
-    if (AI_VALUE2(Unit*, "find target", "garr"))
+    if (FindThreatTarget(bot, "garr"))
     {
         if (IsDpsBotWithAoeAction(bot, action))
             return 0.0f;
@@ -67,7 +68,7 @@ static bool IsAllowedGeddonMovementAction(Action* action)
 
 float BaronGeddonAbilityMultiplier::GetValue(Action* action)
 {
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "baron geddon"))
+    if (Unit* boss = FindThreatTarget(bot, "baron geddon"))
     {
         if (boss->HasAura(SPELL_INFERNO))
         {
@@ -104,7 +105,7 @@ static bool IsSingleLivingTankInGroup(Player* bot)
 
 float GolemaggMultiplier::GetValue(Action* action)
 {
-    if (Unit* golemagg = AI_VALUE2(Unit*, "find target", "golemagg the incinerator"))
+    if (Unit* golemagg = FindThreatTarget(bot, "golemagg the incinerator"))
     {
         // Below 10% (soft enrage: Earthquake + converging Core Ragers) the
         // fight is a burn race, everyone dps, no splash management.

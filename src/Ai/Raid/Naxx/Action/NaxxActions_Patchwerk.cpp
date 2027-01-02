@@ -10,7 +10,7 @@
 
 //bool PatchwerkRangedPositionAction::Execute(Event event)
 //{
-//    Unit* boss = AI_VALUE2(Unit*, "find target", "patchwerk");
+//    Unit* boss = FindThreatTarget(bot, "patchwerk");
 //    if (!boss)
 //        return false;
 //

@@ -17,11 +17,12 @@
 #include "PaladinActions.h"
 #include "ReachTargetActions.h"
 #include "ScriptedCreature.h"
+#include "ThreatHelpers.h"
 #include "WarriorActions.h"
 
 float MalygosMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "malygos");
+    Unit* boss = FindThreatTarget(bot, "malygos");
 
     uint8 phase = MalygosTrigger::getPhase(bot, boss);
     if (phase == 0) { return 1.0f; }
