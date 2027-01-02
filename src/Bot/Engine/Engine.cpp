@@ -651,7 +651,7 @@ bool Engine::ListenAndExecute(Action* action, Event event)
     }
 
     {
-        // An event with another player as its owner is a chat command, so the action answers that player.
+        // An event that another player owns is a chat command or its equip error. The action answers that player.
         Player* const owner = event.getOwner();
         PlayerbotAI::ReplyScope const reply(botAI, owner && owner != botAI->GetBot());
 
