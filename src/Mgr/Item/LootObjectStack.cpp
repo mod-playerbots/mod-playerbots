@@ -580,6 +580,8 @@ void LootObjectStack::FailOrder()
     if (!botAI)
         return;
 
+    // The player gave the order, so a silent bot answers too.
+    PlayerbotAI::ReplyScope const reply(botAI, botAI->GetMaster() && botAI->GetMaster() != bot);
     botAI->TellError(PlayerbotTextMgr::instance().GetBotTextOrDefault(
         opened ? "gameobject_cannot_loot_error" : "gameobject_open_failed_error",
         opened ? "Cannot loot this object: check quest, skill, tools, key, and object state"
