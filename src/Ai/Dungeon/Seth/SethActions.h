@@ -64,6 +64,7 @@ public:
     AnzuCastHealOverTimeSpellOnBirdSpiritAction(PlayerbotAI* botAI)
         : Action(botAI, "anzu cast heal over time spell on bird spirit") {}
     bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 // Talon King Ikiss

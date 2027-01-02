@@ -55,8 +55,7 @@ bool AnzuEncounterHasTwoPhasesTrigger::IsActiveInEncounter()
 
 bool AnzuBirdSpiritsProvideBuffsTrigger::IsActiveInEncounter()
 {
-    return bot->getClass() == CLASS_DRUID && PlayerbotAI::IsHeal(bot) &&
-        !bot->HasAura(Id(SethSpells::SPELL_SPELL_BOMB));
+    return bot->getClass() == CLASS_DRUID && PlayerbotAI::IsHeal(bot);
 }
 
 // Talon King Ikiss

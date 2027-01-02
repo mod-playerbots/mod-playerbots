@@ -97,6 +97,13 @@ bool AnzuAlternateMarksOnBossAction::Execute(Event /*event*/)
     return MarkTargetWithSkull(bot, anzu);
 }
 
+// Spell Bomb must be checked in this action, not its trigger, because the aura can land while the
+// action is queued.
+bool AnzuCastHealOverTimeSpellOnBirdSpiritAction::isUseful()
+{
+    return !bot->HasAura(Id(SethSpells::SPELL_SPELL_BOMB));
+}
+
 // Priority: Falcon (haste) -> Hawk (damage reduction) -> Eagle (damage all enemies).
 bool AnzuCastHealOverTimeSpellOnBirdSpiritAction::Execute(Event /*event*/)
 {
