@@ -14,6 +14,7 @@
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "RitualSummonActions.h"
 
 bool UseMeetingStoneAction::Execute(Event event)
 {
@@ -230,6 +231,7 @@ bool SummonAction::Teleport(Player* summoner, Player* player, bool preserveAuras
                     botAI->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Reset();
                 }
 
+                AbandonRitual(botAI);
                 player->GetMotionMaster()->Clear();
                 AI_VALUE(LastMovement&, "last movement").clear();
 

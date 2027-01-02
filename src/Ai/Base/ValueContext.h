@@ -83,6 +83,7 @@
 #include "RandomBotUpdateValue.h"
 #include "RangeValues.h"
 #include "RitualOfSoulsValues.h"
+#include "RitualStateValue.h"
 #include "RpgValues.h"
 #include "RtiTargetValue.h"
 #include "RtiValue.h"
@@ -190,6 +191,7 @@ public:
         Register<LootStrategyValue>("loot strategy");
         Register<LastMovementValue>("last movement");
         Register<StayTimeValue>("stay time");
+        Register<RitualStateValue>("ritual state");
         Register<LastMovementValue>("last taxi");
         Register<LastMovementValue>("last area trigger");
         Register<DistanceValue>("distance");

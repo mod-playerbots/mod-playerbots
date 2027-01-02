@@ -57,6 +57,7 @@
 #include "ResetAiAction.h"
 #include "ReviveFromCorpseAction.h"
 #include "RewardAction.h"
+#include "RitualSummonActions.h"
 #include "RtiAction.h"
 #include "RtscAction.h"
 #include "SellAction.h"
@@ -172,6 +173,7 @@ public:
         Register<TellTargetAction>("tell target");
         Register<TargetRequesterAction>("target me");
         Register<SummonAction>("summon");
+        Register<RitualSummonAction>("ritual");
         Register<WhoAction>("who");
         Register<MaxDpsChatShortcutAction>("max dps chat shortcut");
         Register<TellAttackersAction>("tell attackers");

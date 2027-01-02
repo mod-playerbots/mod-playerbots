@@ -63,6 +63,7 @@
 #include "ResetInstancesAction.h"
 #include "RevealGatheringItemAction.h"
 #include "RitualOfSoulsActions.h"
+#include "RitualSummonActions.h"
 #include "RpgAction.h"
 #include "RpgSubActions.h"
 #include "RtiAction.h"
@@ -93,6 +94,9 @@ public:
         Register<MoveToGoTravelDestinationAction>("move to go travel destination");
         Register<EndGoTravelAction>("end go travel");
         Register<MoveOutOfCollisionAction>("move out of collision");
+        Register<UseRitualStoneAction>("use ritual stone");
+        Register<UseRitualPortalAction>("use ritual portal");
+        Register<HoldRitualChannelAction>("hold ritual channel");
         Register<MoveOutOfDarkWaterAction>("move out of dark water");
         Register<RelocateOutOfDarkWaterAction>("relocate out of dark water");
         Register<MoveRandomAction>("move random");

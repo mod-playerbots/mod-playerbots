@@ -104,6 +104,7 @@ public:
         RegisterNamed<ChatCommandTrigger>("warning");
         RegisterNamed<ChatCommandTrigger>("position");
         RegisterNamed<ChatCommandTrigger>("summon");
+        RegisterNamed<ChatCommandTrigger>("ritual");
         RegisterNamed<ChatCommandTrigger>("who");
         RegisterNamed<ChatCommandTrigger>("max dps");
         RegisterNamed<ChatCommandTrigger>("attackers");

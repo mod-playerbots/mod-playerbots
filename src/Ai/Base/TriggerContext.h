@@ -22,6 +22,7 @@
 #include "PvpTriggers.h"
 #include "RangeTriggers.h"
 #include "RitualOfSoulsTriggers.h"
+#include "RitualSummonTriggers.h"
 #include "RpgTriggers.h"
 #include "RtiTriggers.h"
 #include "StuckTriggers.h"
@@ -39,6 +40,9 @@ public:
         Register<SitTrigger>("sit");
         Register<ReturnToStayPositionTrigger>("return to stay position");
         Register<CollisionTrigger>("collision");
+        Register<RitualChannelTrigger>("ritual channel");
+        Register<RitualStoneTrigger>("ritual stone");
+        Register<RitualPortalTrigger>("ritual portal");
         Register<DarkWaterTrigger>("dark water");
 
         Register<TimerTrigger>("timer");
