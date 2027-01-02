@@ -22,8 +22,8 @@ bool UnlockTradedItemAction::Execute(Event /*event*/)
     if (!tradeData)
         return false; // No trade data available
 
-    // The trader put the locked item up, so the answers about it go to a silent bot as well.
-    PlayerbotAI::ReplyScope const reply(botAI, (IsRealPlayer(trader) || IsSelfBot(trader)) && trader != bot);
+    // An answer only when the master, who gets the whisper, is the trader.
+    PlayerbotAI::ReplyScope const reply(botAI, trader == GetMaster());
 
     Item* lockbox = tradeData->GetItem(TRADE_SLOT_NONTRADED);
     if (!lockbox)

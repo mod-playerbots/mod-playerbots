@@ -190,6 +190,9 @@ bool TradeStatusAction::CheckTrade()
     if (!bot->GetTradeData() || !trader || !trader->GetTradeData())
         return false;
 
+    // The answers go to the master, so they get through "silent" only when the master is the trader.
+    PlayerbotAI::ReplyScope const reply(botAI, trader == GetMaster());
+
     if (!botAI->HasGameClientMaster() && GET_PLAYERBOT_AI(bot->GetTrader()) &&
         !IsSelfBot(bot->GetTrader()))
     {
@@ -271,8 +274,6 @@ bool TradeStatusAction::CheckTrade()
         if (item && !item->GetTemplate()->SellPrice && !item->GetTemplate()->IsConjuredConsumable())
         {
             std::ostringstream out;
-            // The trader offered the item, so the answer about it goes to a silent bot as well.
-            PlayerbotAI::ReplyScope const reply(botAI, (IsRealPlayer(trader) || IsSelfBot(trader)) && trader != bot);
             botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "trade_item_not_for_sale",
                 "%item - This is not for sale",
@@ -290,7 +291,6 @@ bool TradeStatusAction::CheckTrade()
             if ((botMoney && !item->GetTemplate()->BuyPrice) || usage == ITEM_USAGE_NONE)
             {
                 std::ostringstream out;
-                PlayerbotAI::ReplyScope const reply(botAI, (IsRealPlayer(trader) || IsSelfBot(trader)) && trader != bot);
                 botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                     "trade_item_not_needed",
                     "%item - I don't need this",
@@ -335,7 +335,6 @@ bool TradeStatusAction::CheckTrade()
     if (success)
     {
         sRandomPlayerbotMgr.AddTradeDiscount(bot, trader, delta);
-        PlayerbotAI::ReplyScope const reply(botAI, (IsRealPlayer(trader) || IsSelfBot(trader)) && trader != bot);
         switch (urand(0, 4))
         {
             case 0:
@@ -361,7 +360,6 @@ bool TradeStatusAction::CheckTrade()
     }
 
     std::ostringstream out;
-    PlayerbotAI::ReplyScope const reply(botAI, (IsRealPlayer(trader) || IsSelfBot(trader)) && trader != bot);
     botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault(
         "trade_want_money_for_this",
         "I want %money for this",
