@@ -7,12 +7,13 @@
 #include "NaxxTriggers.h"
 #include "NaxxSpellIds.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 #include "Timer.h"
 #include "Trigger.h"
 
 bool MutatingInjectionMeleeTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "grobbulus");
+    Unit* boss = FindThreatTarget(bot, "grobbulus");
     if (!boss)
         return false;
 
@@ -21,7 +22,7 @@ bool MutatingInjectionMeleeTrigger::IsActive()
 
 bool MutatingInjectionRangedTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "grobbulus");
+    Unit* boss = FindThreatTarget(bot, "grobbulus");
     if (!boss)
         return false;
 
@@ -41,7 +42,7 @@ bool AuraRemovedTrigger::IsActive()
 
 bool MutatingInjectionRemovedTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "grobbulus");
+    Unit* boss = FindThreatTarget(bot, "grobbulus");
     if (!boss)
         return false;
 
@@ -50,7 +51,7 @@ bool MutatingInjectionRemovedTrigger::IsActive()
 
 bool GrobbulusCloudTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "grobbulus");
+    Unit* boss = FindThreatTarget(bot, "grobbulus");
     if (!boss)
         return false;
 
@@ -170,7 +171,7 @@ bool GluthMainTankMortalWoundTrigger::IsActive()
 bool KelthuzadTrigger::IsActive() { return helper.UpdateBossAI(); }
 
 bool AnubrekhanTrigger::IsActive() {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "anub'rekhan");
+    Unit* boss = FindThreatTarget(bot, "anub'rekhan");
     if (!boss)
         return false;
 
@@ -179,7 +180,7 @@ bool AnubrekhanTrigger::IsActive() {
 
 bool FaerlinaTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "grand widow faerlina");
+    Unit* boss = FindThreatTarget(bot, "grand widow faerlina");
     if (!boss)
         return false;
 
@@ -188,42 +189,12 @@ bool FaerlinaTrigger::IsActive()
 
 bool MaexxnaTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "maexxna");
+    Unit* boss = FindThreatTarget(bot, "maexxna");
     if (!boss)
         return false;
 
     return !PlayerbotAI::IsTank(bot);
 }
-
-//bool PatchwerkTankTrigger::IsActive()
-//{
-//    Unit* boss = AI_VALUE2(Unit*, "find target", "patchwerk");
-//    if (!boss)
-//    {
-//        return false;
-//    }
-//    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsRanged(bot);
-//}
-//
-//bool PatchwerkRangedTrigger::IsActive()
-//{
-//    Unit* boss = AI_VALUE2(Unit*, "find target", "patchwerk");
-//    if (!boss)
-//    {
-//        return false;
-//    }
-//    return !PlayerbotAI::IsTank(bot) && PlayerbotAI::IsRanged(bot);
-//}
-//
-//bool PatchwerkNonTankTrigger::IsActive()
-//{
-//    Unit* boss = AI_VALUE2(Unit*, "find target", "patchwerk");
-//    if (!boss)
-//    {
-//        return false;
-//    }
-//    return !PlayerbotAI::IsTank(bot);
-//}
 
 bool LoathebTrigger::IsActive() { return helper.UpdateBossAI(); }
 

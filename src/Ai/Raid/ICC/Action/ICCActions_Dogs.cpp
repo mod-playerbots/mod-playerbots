@@ -9,12 +9,13 @@
 #include "ICCTriggers.h"
 #include "Multiplier.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 bool IccDogsTankPositionAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "stinky");
+    Unit* boss = FindThreatTarget(bot, "stinky");
     if (!boss)
-        boss = AI_VALUE2(Unit*, "find target", "precious");
+        boss = FindThreatTarget(bot, "precious");
     if (!boss)
         return false;
 

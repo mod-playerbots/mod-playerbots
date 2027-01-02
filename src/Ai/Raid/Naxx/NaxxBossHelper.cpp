@@ -7,6 +7,7 @@
 #include "NaxxBossHelper.h"
 #include "Playerbots.h"
 #include "SpellAuras.h"
+#include "ThreatHelpers.h"
 #include "Timer.h"
 #include <mutex>
 #include <unordered_map>
@@ -44,7 +45,7 @@ bool HeiganBossHelper::UpdateBossAI()
             return false;
         }
 
-        _unit = AI_VALUE2(Unit*, "find target", "heigan the unclean");
+        _unit = FindThreatTarget(bot, "heigan the unclean");
         if (!_unit)
             return false;
 

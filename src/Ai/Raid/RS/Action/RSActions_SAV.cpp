@@ -6,6 +6,7 @@
 
 #include "Playerbots.h"
 #include "RSActions.h"
+#include "ThreatHelpers.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -137,7 +138,7 @@ bool RsSavianaTankPositionAction::Execute(Event )
     if (!PlayerbotAI::IsMainTank(bot))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "saviana ragefire");
+    Unit* boss = FindThreatTarget(bot, "saviana ragefire");
     if (!boss)
         return false;
 
@@ -165,7 +166,7 @@ bool RsSavianaAvoidFrontAction::Execute(Event )
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "saviana ragefire");
+    Unit* boss = FindThreatTarget(bot, "saviana ragefire");
     if (!boss || boss->IsLevitating())
         return false;
 
@@ -233,7 +234,7 @@ bool RsSavianaMeleeSpreadAction::Execute(Event )
     uint32 const instanceId = bot->GetInstanceId();
     auto const myKey = std::make_pair(instanceId, bot->GetGUID());
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "saviana ragefire");
+    Unit* boss = FindThreatTarget(bot, "saviana ragefire");
     if (!boss || !boss->IsLevitating())
     {
         g_savianaMeleeSlot.erase(myKey);

@@ -9,7 +9,6 @@
 #include "DKActions.h"
 #include "DruidActions.h"
 #include "DruidBearActions.h"
-#include "FollowActions.h"
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
 #include "MageActions.h"
@@ -21,16 +20,16 @@
 #include "PriestActions.h"
 #include "ReachTargetActions.h"
 #include "RogueActions.h"
-#include "ScriptedCreature.h"
 #include "ShamanActions.h"
 #include "Spell.h"
+#include "ThreatHelpers.h"
 #include "UseMeetingStoneAction.h"
 #include "WarriorActions.h"
 #include "WipeAction.h"
 
 float GrobbulusMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "grobbulus");
+    Unit* boss = FindThreatTarget(bot, "grobbulus");
     if (!boss)
         return 1.0f;
 
@@ -95,7 +94,7 @@ float HeiganDanceMultiplier::GetValue(Action* action)
 
 float LoathebGenericMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "loatheb");
+    Unit* boss = FindThreatTarget(bot, "loatheb");
     if (!boss)
         return 1.0f;
 
@@ -146,8 +145,8 @@ float ThaddiusGenericMultiplier::GetValue(Action* action)
     }
     // die at the same time
     Unit* target = AI_VALUE(Unit*, "current target");
-    Unit* feugen = AI_VALUE2(Unit*, "find target", "feugen");
-    Unit* stalagg = AI_VALUE2(Unit*, "find target", "stalagg");
+    Unit* feugen = FindThreatTarget(bot, "feugen");
+    Unit* stalagg = FindThreatTarget(bot, "stalagg");
     if (helper.IsPhasePet() && target && feugen && stalagg && target->GetHealthPct() <= 40 &&
         (feugen->GetHealthPct() >= target->GetHealthPct() + 3 || stalagg->GetHealthPct() >= target->GetHealthPct() + 3))
     {
@@ -231,7 +230,7 @@ float KelthuzadGenericMultiplier::GetValue(Action* action)
 
 float AnubrekhanGenericMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "anub'rekhan");
+    Unit* boss = FindThreatTarget(bot, "anub'rekhan");
     if (!boss)
         return 1.0f;
 
@@ -247,7 +246,7 @@ float AnubrekhanGenericMultiplier::GetValue(Action* action)
 
 float FourHorsemenGenericMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sir zeliek");
+    Unit* boss = FindThreatTarget(bot, "sir zeliek");
     if (!boss)
         return 1.0f;
 
@@ -257,31 +256,6 @@ float FourHorsemenGenericMultiplier::GetValue(Action* action)
 
     return 1.0f;
 }
-
-// float GothikGenericMultiplier::GetValue(Action* action)
-// {
-//     Unit* boss = AI_VALUE2(Unit*, "find target", "gothik the harvester");
-//     if (!boss)
-//     {
-//         return 1.0f;
-//     }
-//     BossAI* boss_ai = dynamic_cast<BossAI*>(boss->GetAI());
-//     EventMap* eventMap = boss_botAI->GetEvents();
-//     uint32 curr_phase = eventMap->GetPhaseMask();
-//     if (curr_phase == 1 && (dynamic_cast<FollowAction*>(action)))
-//     {
-//         return 0.0f;
-//     }
-//     if (curr_phase == 1 && (dynamic_cast<AttackAction*>(action)))
-//     {
-//         Unit* target = action->GetTarget();
-//         if (target == boss)
-//         {
-//             return 0.0f;
-//         }
-//     }
-//     return 1.0f;
-// }
 
 float GluthGenericMultiplier::GetValue(Action* action)
 {

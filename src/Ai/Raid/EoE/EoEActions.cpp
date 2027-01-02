@@ -7,10 +7,11 @@
 #include "EoEActions.h"
 #include "EoETriggers.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 bool MalygosPositionAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "malygos");
+    Unit* boss = FindThreatTarget(bot, "malygos");
     if (!boss) { return false; }
 
     uint8 phase = MalygosTrigger::getPhase(bot, boss);
@@ -74,7 +75,7 @@ bool MalygosPositionAction::Execute(Event /*event*/)
 
 bool MalygosTargetAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "malygos");
+    Unit* boss = FindThreatTarget(bot, "malygos");
     if (!boss) { return false; }
 
     uint8 phase = MalygosTrigger::getPhase(bot, boss);
@@ -240,7 +241,7 @@ bool EoEFlyDrakeAction::Execute(Event /*event*/)
     if (!vehicleBase || !masterVehicle) { return false; }
 
     MotionMaster* mm = vehicleBase->GetMotionMaster();
-    Unit* boss = AI_VALUE2(Unit*, "find target", "malygos");
+    Unit* boss = FindThreatTarget(bot, "malygos");
     if (boss && false)
     {
         // Handle as boss encounter instead of formation flight
@@ -290,7 +291,7 @@ bool EoEDrakeAttackAction::Execute(Event /*event*/)
     }
 
     // Unit* target = AI_VALUE(Unit*, "current target");
-    Unit* boss = AI_VALUE2(Unit*, "find target", "malygos");
+    Unit* boss = FindThreatTarget(bot, "malygos");
     // if (!boss) { return false; }
 
     if (!boss)

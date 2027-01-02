@@ -7,6 +7,7 @@
 #include "NaxxActions.h"
 #include "ObjectGuid.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 bool AnubrekhanChooseTargetAction::Execute(Event /*event*/)
 {
@@ -60,7 +61,7 @@ bool AnubrekhanChooseTargetAction::Execute(Event /*event*/)
 
 bool AnubrekhanPositionAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "anub'rekhan");
+    Unit* boss = FindThreatTarget(bot, "anub'rekhan");
     if (!boss)
         return false;
 

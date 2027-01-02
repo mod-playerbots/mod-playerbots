@@ -8,6 +8,7 @@
 #include "AttackAction.h"
 #include "GenericSpellActions.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 #include "TotemsShamanStrategy.h"
 #include "UseItemAction.h"
 #include "ZGHelpers.h"
@@ -29,7 +30,7 @@ float HakkarKeepPoisonousBloodMultiplier::GetValueInEncounter(Action* action)
         "cure poison", "abolish poison", "cleanse", "purify", "cleanse spirit", "cure toxins", "stoneform",
         "cleansing totem", "call of the elements"};
     std::string const spell = spellAction->getSpell();
-    if (!poisonRemovers.count(spell) || !AI_VALUE2(Unit*, "find target", "hakkar"))
+    if (!poisonRemovers.count(spell) || !FindThreatTarget(bot, "hakkar"))
         return 1.0f;
 
     if (spell == "abolish poison" || spell == "cleansing totem")

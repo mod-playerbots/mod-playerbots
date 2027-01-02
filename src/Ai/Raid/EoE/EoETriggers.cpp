@@ -6,6 +6,7 @@
 
 #include "EoETriggers.h"
 #include "SharedDefines.h"
+#include "ThreatHelpers.h"
 
 uint8 MalygosTrigger::getPhase(Player* bot, Unit* boss)
 {
@@ -31,12 +32,12 @@ uint8 MalygosTrigger::getPhase(Player* bot, Unit* boss)
 
 bool MalygosTrigger::IsActive()
 {
-    return bool(AI_VALUE2(Unit*, "find target", "malygos"));
+    return bool(FindThreatTarget(bot, "malygos"));
 }
 
 bool PowerSparkTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "malygos");
+    Unit* boss = FindThreatTarget(bot, "malygos");
     if (!boss) { return false; }
 
     if (bot->getClass() != CLASS_DEATH_KNIGHT)

@@ -12,12 +12,13 @@
 #include "OnyHelpers.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 OnyxiaDeepBreathTrigger::OnyxiaDeepBreathTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ony deep breath warning") {}
 
 bool OnyxiaDeepBreathTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = FindThreatTarget(bot, "onyxia");
     if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
         return false;
 
@@ -49,7 +50,7 @@ OnyxiaNearTailTrigger::OnyxiaNearTailTrigger(PlayerbotAI* botAI) : Trigger(botAI
 
 bool OnyxiaNearTailTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = FindThreatTarget(bot, "onyxia");
     if (!boss || PlayerbotAI::IsTank(bot))
         return false;
 
@@ -66,7 +67,7 @@ RaidOnyxiaFireballSplashTrigger::RaidOnyxiaFireballSplashTrigger(PlayerbotAI* bo
 
 bool RaidOnyxiaFireballSplashTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = FindThreatTarget(bot, "onyxia");
     if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
         return false;
 
@@ -94,7 +95,7 @@ RaidOnyxiaWhelpsSpawnTrigger::RaidOnyxiaWhelpsSpawnTrigger(PlayerbotAI* botAI) :
 
 bool RaidOnyxiaWhelpsSpawnTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = FindThreatTarget(bot, "onyxia");
     if (!boss)
         return false;
 

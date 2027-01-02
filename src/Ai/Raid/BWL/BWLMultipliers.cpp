@@ -19,6 +19,7 @@
 #include "PositionAction.h"
 #include "PullActions.h"
 #include "ReachTargetActions.h"
+#include "ThreatHelpers.h"
 #include "UseMeetingStoneAction.h"
 #include "WarriorActions.h"
 
@@ -33,7 +34,7 @@ float RazorgoreTankMultiplier::GetValue(Action* action)
     if (!PlayerbotAI::IsTank(bot))
         return 1.0f;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "razorgore the untamed");
+    Unit* boss = FindThreatTarget(bot, "razorgore the untamed");
     if (!boss)
         return 1.0f;
 
@@ -56,7 +57,7 @@ float VaelastraszTankMultiplier::GetValue(Action* action)
     if (!PlayerbotAI::IsTank(bot))
         return 1.0f;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "vaelastrasz the corrupt");
+    Unit* boss = FindThreatTarget(bot, "vaelastrasz the corrupt");
     if (!boss)
         return 1.0f;
 
@@ -81,7 +82,7 @@ float VaelastraszBurningAdrenalineMultiplier::GetValue(Action* action)
             if (dynamic_cast<BwlVaelastraszMoveAwayAction*>(action))
             {
                 // Allow movement when boss is dead or bot was knocked away
-                Unit* boss = AI_VALUE2(Unit*, "find target", "vaelastrasz the corrupt");
+                Unit* boss = FindThreatTarget(bot, "vaelastrasz the corrupt");
                 if (!boss || !boss->IsAlive() || bot->GetDistance2d(boss) > VAELASTRASZ_BA_BOSS_DISTANCE)
                     return 1.0f;
             }
@@ -104,7 +105,7 @@ float EbonrocShadowMultiplier::GetValue(Action* action)
     if (!PlayerbotAI::IsTank(bot))
         return 1.0f;
 
-    Unit* ebonroc = AI_VALUE2(Unit*, "find target", "ebonroc");
+    Unit* ebonroc = FindThreatTarget(bot, "ebonroc");
     if (!ebonroc || !ebonroc->IsAlive())
         return 1.0f;
 

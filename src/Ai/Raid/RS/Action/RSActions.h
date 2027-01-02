@@ -16,6 +16,7 @@
 #include "RSStrategy.h"
 #include "RSTriggers.h"
 #include "RtiTargetValue.h"
+#include "ThreatHelpers.h"
 #include "ThreatManager.h"
 #include "Timer.h"
 #include "Vehicle.h"
@@ -125,14 +126,14 @@ inline float RsHalionBeamSignedDist(float px, float py, Unit* a, Unit* b)
 
 inline bool RsHalionEngaged(PlayerbotAI* botAI)
 {
-    Unit* boss = botAI->GetAiObjectContext()->GetValue<Unit*>("find target", "halion")->Get();
+    Unit* boss = FindThreatTarget(botAI->GetBot(), "halion");
     return boss && boss->IsAlive() && boss->IsInCombat() &&
            (boss->GetEntry() == NPC_HALION || boss->GetEntry() == NPC_TWILIGHT_HALION);
 }
 
 inline Unit* RsHalionPhase1Boss(PlayerbotAI* botAI)
 {
-    Unit* boss = botAI->GetAiObjectContext()->GetValue<Unit*>("find target", "halion")->Get();
+    Unit* boss = FindThreatTarget(botAI->GetBot(), "halion");
     if (!boss || !boss->IsAlive() || boss->GetEntry() != NPC_HALION)
         return nullptr;
 
@@ -152,7 +153,7 @@ inline bool RsHalionInTwilight(Player* bot)
 
 inline Unit* RsHalionFindBoss(PlayerbotAI* botAI, std::string const& name, uint32 entry)
 {
-    Unit* boss = botAI->GetAiObjectContext()->GetValue<Unit*>("find target", name)->Get();
+    Unit* boss = FindThreatTarget(botAI->GetBot(), name);
     if (boss && boss->IsAlive() && boss->GetEntry() == entry)
         return boss;
 

@@ -132,15 +132,6 @@ public:
     }
 };
 
-class FindTargetValue : public UnitCalculatedValue, public Qualified
-{
-public:
-    FindTargetValue(PlayerbotAI* botAI) : UnitCalculatedValue(botAI, "find target", /*2 * IN_MILLISECONDS*/ 1) {}
-
-public:
-    Unit* Calculate();
-};
-
 class FindBossTargetStrategy : public FindTargetStrategy
 {
 public:

@@ -7,6 +7,7 @@
 #include "BWLTriggers.h"
 #include "BWLHelpers.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 using namespace BlackwingLairHelpers;
 
@@ -33,7 +34,7 @@ bool BwlSuppressionDeviceTrigger::IsActive()
 
 bool BwlRazorgoreNotMindControlledTrigger::IsActive()
 {
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "razorgore the untamed"))
+    if (Unit* boss = FindThreatTarget(bot, "razorgore the untamed"))
         return !boss->HasAura(static_cast<uint32>(BlackwingLairSpells::SPELL_MINDCONTROL));
     return false;
 }
@@ -43,7 +44,7 @@ bool BwlRazorgoreNotMindControlledTrigger::IsActive()
 bool BwlVaelastraszPositioningTrigger::IsActive()
 {
     // Prevent non-tanks from rotating the boss while the tanks gain threat.
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "vaelastrasz the corrupt"))
+    if (Unit* boss = FindThreatTarget(bot, "vaelastrasz the corrupt"))
         return boss->GetVictim() != bot;
     return false;
 }
@@ -61,7 +62,7 @@ bool BwlBroodlordRangedTooCloseTrigger::IsActive()
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "broodlord lashlayer"))
+    if (Unit* boss = FindThreatTarget(bot, "broodlord lashlayer"))
     {
         // In case the bot pulled aggro, prevent it from kiting the boss through the room.
         if (boss->GetVictim() != bot)
@@ -74,7 +75,7 @@ bool BwlBroodlordRangedTooCloseTrigger::IsActive()
 
 bool BwlBlackDrakeNotVictimTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", bossName);
+    Unit* boss = FindThreatTarget(bot, bossName);
     if (!boss)
         return false;
 
@@ -87,7 +88,7 @@ bool BwlEbonrocShadowTankSwapTrigger::IsActive()
     if (!PlayerbotAI::IsTank(bot) || bot->HasAura(static_cast<uint32>(BlackwingLairSpells::SPELL_SHADOW_OF_EBONROC)))
         return false;
 
-    Unit* ebonroc = AI_VALUE2(Unit*, "find target", "ebonroc");
+    Unit* ebonroc = FindThreatTarget(bot, "ebonroc");
     if (!ebonroc || !ebonroc->IsAlive() || AI_VALUE(Unit*, "current target") != ebonroc)
         return false;
 
@@ -112,7 +113,7 @@ bool BwlNefarianPositioningTrigger::IsActive()
         return false;
 
     // Prevent non-tanks from rotating the boss while the tanks gain threat.
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "nefarian"))
+    if (Unit* boss = FindThreatTarget(bot, "nefarian"))
         return boss->GetVictim() != bot;
     return false;
 }
@@ -126,7 +127,7 @@ bool BwlNefarianWildMagicTrigger::IsActive()
 bool BwlNefarianCorruptedTotemTrigger::IsActive()
 {
     // Shaman call: the shamans drop totems that buff Nefarian and his adds or burn the raid. DPS kill them.
-    if (!PlayerbotAI::IsDps(bot) || !AI_VALUE2(Unit*, "find target", "nefarian"))
+    if (!PlayerbotAI::IsDps(bot) || !FindThreatTarget(bot, "nefarian"))
         return false;
 
     Unit* target = AI_VALUE(Unit*, "current target");

@@ -12,8 +12,8 @@
 class Player;
 class Unit;
 
-// The "find target" value without the value machinery. Like it, this sees only units that have the
-// bot on their threat list, ignores case, and returns null if the bot has no group.
+// Find a unit by name among those that have the bot on their threat list. Ignores case, and returns
+// null if the bot has no group.
 Unit* FindThreatTarget(Player* bot, std::string_view name);
 
 #endif

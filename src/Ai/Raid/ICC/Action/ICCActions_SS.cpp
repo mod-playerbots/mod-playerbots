@@ -12,6 +12,7 @@
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "ThreatHelpers.h"
 #include "Vehicle.h"
 
 bool IccValkyreSpearAction::Execute(Event /*event*/)
@@ -42,7 +43,7 @@ bool IccValkyreSpearAction::Execute(Event /*event*/)
 
 bool IccSisterSvalnaAction::Execute(Event /*event*/)
 {
-    Unit* svalna = AI_VALUE2(Unit*, "find target", "sister svalna");
+    Unit* svalna = FindThreatTarget(bot, "sister svalna");
     if (!svalna || !svalna->HasAura(SPELL_AETHER_SHIELD))
         return false;
 

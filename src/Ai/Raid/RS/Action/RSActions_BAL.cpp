@@ -8,6 +8,7 @@
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RSActions.h"
+#include "ThreatHelpers.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -23,7 +24,7 @@ namespace
     {
         std::vector<Unit*> casters;
 
-        if (Unit* boss = botAI->GetAiObjectContext()->GetValue<Unit*>("find target", "baltharus the warborn")->Get())
+        if (Unit* boss = FindThreatTarget(botAI->GetBot(), "baltharus the warborn"))
             casters.push_back(boss);
 
         RsCollectTargets(botAI, casters,

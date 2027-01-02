@@ -8,6 +8,7 @@
 #include "MCHelpers.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
+#include "ThreatHelpers.h"
 #include <algorithm>
 
 static constexpr float LIVING_BOMB_DISTANCE = 20.0f;
@@ -33,7 +34,7 @@ bool McMoveFromGroupAction::Execute(Event /*event*/)
 
 bool McMoveFromBaronGeddonAction::Execute(Event /*event*/)
 {
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "baron geddon"))
+    if (Unit* boss = FindThreatTarget(bot, "baron geddon"))
     {
         float distToTravel = INFERNO_DISTANCE - bot->GetDistance2d(boss);
         if (distToTravel > 0)
@@ -50,7 +51,7 @@ bool McMoveFromBaronGeddonAction::Execute(Event /*event*/)
 
 bool McShazzrahMoveAwayAction::Execute(Event /*event*/)
 {
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "shazzrah"))
+    if (Unit* boss = FindThreatTarget(bot, "shazzrah"))
     {
         float distToTravel = ARCANE_EXPLOSION_DISTANCE - bot->GetDistance2d(boss);
         if (distToTravel > 0)
@@ -114,7 +115,7 @@ bool McMoveFromLavaAction::Execute(Event /*event*/)
 
 bool McGolemaggBackOffAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "golemagg the incinerator");
+    Unit* boss = FindThreatTarget(bot, "golemagg the incinerator");
     if (!boss)
         return false;
 
@@ -131,7 +132,7 @@ bool McGolemaggBackOffAction::Execute(Event /*event*/)
 
 bool McGolemaggMarkBossAction::Execute(Event /*event*/)
 {
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "golemagg the incinerator"))
+    if (Unit* boss = FindThreatTarget(bot, "golemagg the incinerator"))
     {
         if (Group* group = bot->GetGroup())
         {
@@ -194,7 +195,7 @@ bool McGolemaggTankAction::FindCoreRagers(Unit*& coreRager1, Unit*& coreRager2) 
 bool McGolemaggMainTankAttackGolemaggAction::Execute(Event /*event*/)
 {
     // At this point, we know we are not the last living tank in the group.
-    if (Unit* boss = AI_VALUE2(Unit*, "find target", "golemagg the incinerator"))
+    if (Unit* boss = FindThreatTarget(bot, "golemagg the incinerator"))
     {
         Unit* coreRager1;
         Unit* coreRager2;
@@ -220,7 +221,7 @@ bool McGolemaggHealerPositionAction::Execute(Event /*event*/)
 
 bool McGolemaggAssistTankAttackCoreRagerAction::Execute(Event event)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "golemagg the incinerator");
+    Unit* boss = FindThreatTarget(bot, "golemagg the incinerator");
     if (!boss)
         return false;
 

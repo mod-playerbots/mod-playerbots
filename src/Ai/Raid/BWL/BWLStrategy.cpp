@@ -8,6 +8,7 @@
 #include "BWLHelpers.h"
 #include "BWLMultipliers.h"
 #include "Playerbots.h"
+#include "ThreatHelpers.h"
 #include <algorithm>
 
 void RaidBwlStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
@@ -187,7 +188,7 @@ void RaidBwlStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExc
         if (!PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) &&
             BlackwingLairHelpers::HasBoneConstructAttacker(botAI))
         {
-            if (Unit* nefarian = AI_VALUE2(Unit*, "find target", "nefarian"))
+            if (Unit* nefarian = FindThreatTarget(bot, "nefarian"))
                 exclusions.insert(nefarian->GetGUID());
         }
 
@@ -202,7 +203,7 @@ void RaidBwlStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExc
 
     AppendWyrmguardTankExclusions(exclusions);
 
-    if (Unit* broodlord = AI_VALUE2(Unit*, "find target", "broodlord lashlayer"))
+    if (Unit* broodlord = FindThreatTarget(botAI->GetBot(), "broodlord lashlayer"))
     {
         Unit* bossVictim = broodlord->GetVictim();
         Player* bossVictimPlayer = bossVictim ? bossVictim->ToPlayer() : nullptr;
@@ -235,7 +236,7 @@ void RaidBwlStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExc
         }
     }
 
-    if (Unit* nefarian = AI_VALUE2(Unit*, "find target", "nefarian"))
+    if (Unit* nefarian = FindThreatTarget(botAI->GetBot(), "nefarian"))
     {
         // The tank holding Nefarian ignores everything else, e.g. the Bone Constructs he raises at 20%.
         // While no tank holds him (tank died), the main tank, or the first living assist tank, takes him.

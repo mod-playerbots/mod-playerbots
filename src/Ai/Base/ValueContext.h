@@ -332,7 +332,6 @@ public:
         Register<HasAreaDebuffValue>("has area debuff");
 
         Register<PartyMemberMainTankValue>("main tank");
-        Register<FindTargetValue>("find target");
         Register<BossTargetValue>("boss target");
         Register<NearestTriggersValue>("nearest triggers");
         Register<NeglectThreatResetValue>("neglect threat");
