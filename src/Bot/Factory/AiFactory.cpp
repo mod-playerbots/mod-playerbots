@@ -422,6 +422,9 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
     if (PlayerbotAI::IsMelee(player, true) && PlayerbotAI::IsDps(player, true))
         engine->addStrategy("behind", false);
 
+    if (PlayerbotAI::IsDps(player, true) && !player->InBattleground())
+        engine->addStrategy("offensive potions", false);
+
     if (PlayerbotAI::IsHeal(player, true))
     {
         if (sPlayerbotAIConfig.AutoSaveMana)
@@ -504,6 +507,10 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
         {
             engine->addStrategy("arena", false);
             engine->addStrategiesNoInit("boost", "chat", "default", "aoe", "cast time", "dps assist", nullptr);
+
+            // The core refuses potions in arenas, and the bot would try again on every update.
+            engine->removeStrategy("potions", false);
+            engine->removeStrategy("offensive potions", false);
         }
         else
             engine->addStrategiesNoInit("boost", "chat", "default", "aoe", "potions", "cast time", "dps assist",

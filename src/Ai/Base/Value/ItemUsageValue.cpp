@@ -11,6 +11,7 @@
 #include "GuildTaskMgr.h"
 #include "Item.h"
 #include "LootObjectStack.h"
+#include "OffensivePotionsStrategy.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotFactory.h"
 #include "Playerbots.h"
@@ -19,6 +20,7 @@
 #include "ServerFacade.h"
 #include "StatsWeightCalculator.h"
 
+#include <algorithm>
 #include <unordered_set>
 
 static bool IsRoguePoison(ItemTemplate const* proto);
@@ -100,6 +102,13 @@ ItemUsage ItemUsageValue::Calculate()
                     return ITEM_USAGE_KEEP;
             }
         }
+    }
+
+    if (proto->IsPotion() && OffensivePotionsStrategy::IsEnabledFor(bot))
+    {
+        std::vector<uint32> const& potions = RandomItemMgr::GetOffensivePotions(bot, false);
+        if (std::find(potions.begin(), potions.end(), itemId) != potions.end())
+            return ITEM_USAGE_KEEP;
     }
 
     if (bot->GetGuildId() && GuildTaskMgr::instance().IsGuildTaskItem(itemId, bot->GetGuildId()))

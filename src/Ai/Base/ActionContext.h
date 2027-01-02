@@ -125,6 +125,7 @@ public:
         RegisterNamed<UseItemAction>("healthstone");
         Register<UseHealingPotion>("healing potion");
         Register<UseManaPotion>("mana potion");
+        Register<UseOffensivePotion>("offensive potion");
         Register<EatAction>("eat");
         Register<DrinkAction>("drink");
         Register<LoadAmmoAction>("load ammo");

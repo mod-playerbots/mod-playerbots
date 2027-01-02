@@ -37,6 +37,7 @@
 #include "NamedObjectContext.h"
 #include "NewRpgStrategy.h"
 #include "NonCombatStrategy.h"
+#include "OffensivePotionsStrategy.h"
 #include "PassiveStrategy.h"
 #include "PullStrategy.h"
 #include "QuestStrategies.h"
@@ -77,7 +78,6 @@ public:
         Register<DuelStrategy>("duel");
         Register<StartDuelStrategy>("start duel");
         Register<KiteStrategy>("kite");
-        Register<UsePotionsStrategy>("potions");
         Register<ReactionStrategy>("react");
         Register<CastTimeStrategy>("cast time");
         Register<ThreatStrategy>("threat");
@@ -154,6 +154,16 @@ public:
         Register<DpsAssistStrategy>("dps assist");
         Register<DpsAoeStrategy>("dps aoe");
         Register<TankAssistStrategy>("tank assist");
+    }
+};
+
+class PotionStrategyContext : public NamedObjectContext<Strategy>
+{
+public:
+    PotionStrategyContext() : NamedObjectContext<Strategy>(false, true)
+    {
+        Register<UsePotionsStrategy>("potions");
+        Register<OffensivePotionsStrategy>("offensive potions");
     }
 };
 

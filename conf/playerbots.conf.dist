@@ -1222,6 +1222,7 @@ Playerbots.LimitEnchantExpansion = 1
 
 # Enable expansion limitation for gear
 # If enabled, bots will not equip TBC gear until level 61 or WotLK gear until level 71
+# Bots also do not get WotLK offensive potions until level 71. TBC offensive potions have no such limit.
 # Default: 1 (enabled)
 Playerbots.LimitGearExpansion = 1
 
@@ -1397,7 +1398,10 @@ Playerbots.OpenGoSpell = 6477
 # Additional randombot strategies
 # Strategies added here are applied to all randombots, in addition (or subtraction) to spec/role-based default strategies.
 # These rules are processed after the defaults.
-# Example: "+threat,-potions"
+# Example: "+threat,-potions,-offensive potions"
+# Outside battlegrounds, DPS bots have "offensive potions" and other bots have "potions".
+# A bot can have only one of these two strategies. To stop all use of healthstones and potions, remove both.
+# To make all bots save their potions for healing and mana, add "+potions" here and to Playerbots.CombatStrategies.
 Playerbots.RandomBotCombatStrategies = ""
 Playerbots.RandomBotNonCombatStrategies = ""
 
