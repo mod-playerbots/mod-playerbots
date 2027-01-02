@@ -7,6 +7,7 @@
 #include "NaxxActions.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include <array>
 
 bool KelthuzadChooseTargetAction::Execute(Event /*event*/)
 {
@@ -136,10 +137,9 @@ bool KelthuzadPositionAction::Execute(Event /*event*/)
             }
             else if (PlayerbotAI::IsRanged(bot))
             {
-                // Rings of 8 spots: 20 and 32 yd first, then 25.5 and 36 yd turned half a spot.
-                // This keeps the ranged spots more than 10 yd apart, the radius of Mana Detonation,
-                // and the last ring inside the 36.5 yd the ranged MoveIn action would break.
-                static constexpr float ringDistance[] = {20.0f, 32.0f, 25.5f, 36.0f};
+                // Rings of 8 spots, more than 10 yd apart (Mana Detonation). The last two are turned half a spot.
+                // Farther out than 36.5 yd, "reach spell" moves the bot in.
+                static constexpr std::array ringDistance = {20.0f, 32.0f, 25.5f, 36.0f};
                 uint32 index = botAI->GetRangedIndex(bot);
                 uint32 ring = (index / 8) % 4;
                 distance = ringDistance[ring];
