@@ -554,6 +554,7 @@ Playerbots.ForceRebuffMarginSecs = 60
 
 # Enable/Disable maintenance command
 # Learn all available spells and skills, assign talent points, refresh consumables, repair, enchant equipment, socket gems, etc.
+# The command resets all talents of a bot, also custom talents, when the premade build for its level changes.
 # Applies if bot's level is above Playerbots.MinEnchantingBotLevel
 # Default: 1 (enabled)
 Playerbots.MaintenanceCommand = 1
@@ -1375,6 +1376,7 @@ Playerbots.AutoLearnTrainerSpells = 1
 Playerbots.AutoPickTalents = 1
 
 # Player-controlled bots (altbots and selfbots) automatically spend free talent points on levelup.
+# A bot resets all its talents, also custom talents, when the premade build for its level changes.
 # Default: 0 (disabled)
 Playerbots.AutoPickTalentsForPlayerControlledBots = 0
 
@@ -1860,6 +1862,8 @@ Playerbots.MaxRandomBotTeleportInterval = 18000
 
 # Playerbots.PremadeSpecName.<class>.<specno> = <name>         #Name of the talent specialisation
 # Playerbots.PremadeSpecLink.<class>.<specno>.<level> = <link> #Wowhead style link the bot should work towards at given level.
+# A bot uses the nearest build at or above its level. If there is none, it uses the nearest build below.
+# For this selection, level = talent points + 9.
 # Playerbots.PremadeSpecGlyph.<class>.<specno> = <major 1>,<minor 1>,<major 2>,<minor 2>,<minor 3>,<major 3>   #ItemId of the glyphs
 # e.g., formulate the link on https://www.wowhead.com/wotlk/talent-calc/warrior/3022032123335100202012013031251-32505010002
 # 0 <= specno < 20, 1 <= level <= 80

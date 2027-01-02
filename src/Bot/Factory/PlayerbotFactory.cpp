@@ -45,6 +45,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <map>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -144,6 +145,7 @@ constexpr uint32 SPELL_IMPROVED_ICY_TALONS = 55610;
 constexpr uint32 SPELL_SUDDEN_DOOM = 49529;
 constexpr uint32 SPELL_ACCLIMATION = 50152;
 constexpr uint32 SPELL_MAGIC_SUPPRESSION = 49611;
+constexpr uint32 SPELL_BLADE_BARRIER = 55226;
 
 constexpr uint32 SPELL_SHAMAN_DUAL_WIELD = 30798;
 constexpr uint32 SPELL_ASTRAL_SHIFT = 51479;
@@ -193,6 +195,73 @@ bool HasCreatureSpawnRow(uint32 entry)
     }();
 
     return spawnedEntries.find(entry) != spawnedEntries.end();
+}
+
+// The premade build at the nearest level at or above the given level. If there is none, the build at the
+// nearest level below it. Empty if the spec has no builds.
+std::vector<std::vector<uint32>> const& TargetSpecLinkOrder(uint8 cls, uint32 specNo, uint32 level)
+{
+    auto const& builds = sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specNo];
+    level = std::min<uint32>(level, DEFAULT_MAX_LEVEL);
+    for (uint32 higher = level; higher <= DEFAULT_MAX_LEVEL; ++higher)
+    {
+        if (!builds[higher].empty())
+            return builds[higher];
+    }
+
+    while (level > 1 && builds[level].empty())
+        --level;
+
+    return builds[level];
+}
+
+// The level at which a bot normally has this number of talent points. Rate.Talent, bonus points and the
+// death knight start area can make it different from the level of the bot.
+uint32 GetEffectiveTalentLevel(uint32 talentPoints)
+{
+    return talentPoints + 9;
+}
+
+// The number of ranks that the bot has in this talent.
+uint32 GetTalentRankCount(Player* bot, TalentEntry const* talentInfo)
+{
+    for (uint32 rank = 0; rank < MAX_TALENT_RANK; ++rank)
+    {
+        if (talentInfo->RankID[rank] && bot->HasTalent(talentInfo->RankID[rank], bot->GetActiveSpec()))
+            return rank + 1;
+    }
+
+    return 0;
+}
+
+// Other code uses these talents to identify a spec, so a random point in one can change the role or the glyphs.
+bool IsSpecMarkerTalent(TalentEntry const* talentInfo)
+{
+    static std::unordered_set<uint32> const markers = {
+        // Druid
+        SPELL_DRUID_THICK_HIDE, SPELL_OWLKIN_FRENZY, SPELL_PRIMAL_TENACITY, SPELL_IMPROVED_BARKSKIN,
+        // Warrior
+        SPELL_SECOND_WIND, SPELL_BLOOD_CRAZE, SPELL_GAG_ORDER,
+        // Paladin
+        SPELL_SACRED_CLEANSING, SPELL_RECKONING, SPELL_DIVINE_PURPOSE,
+        // Hunter
+        SPELL_HUNTER_THICK_HIDE, SPELL_CONCUSSIVE_BARRAGE, SPELL_ENTRAPMENT,
+        // Rogue
+        SPELL_DEADLY_BREW, SPELL_THROWING_SPECIALIZATION, SPELL_WAYLAY,
+        // Priest
+        SPELL_IMPROVED_MANA_BURN, SPELL_BODY_AND_SOUL, SPELL_IMPROVED_VAMPIRIC_EMBRACE,
+        // Death Knight
+        SPELL_ABOMINATIONS_MIGHT, SPELL_IMPROVED_ICY_TALONS, SPELL_SUDDEN_DOOM, SPELL_ACCLIMATION,
+        SPELL_MAGIC_SUPPRESSION, SPELL_BLADE_BARRIER,
+        // Shaman
+        SPELL_ASTRAL_SHIFT, SPELL_EARTHEN_POWER, SPELL_FOCUSED_MIND,
+        // Mage
+        SPELL_BURNOUT, SPELL_ICE_SHARDS, SPELL_IMPROVED_BLINK, SPELL_FIERY_PAYBACK, SPELL_SHATTERED_BARRIER,
+        // Warlock
+        SPELL_IMPROVED_HOWL_OF_TERROR, SPELL_NEMESIS, SPELL_INTENSITY, SPELL_NETHER_PROTECTION};
+
+    return std::any_of(talentInfo->RankID.begin(), talentInfo->RankID.end(),
+                       [](uint32 spellId) { return markers.contains(spellId); });
 }
 }
 
@@ -924,12 +993,8 @@ void PlayerbotFactory::Randomize(bool incremental)
     if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
     {
-        std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
-        bool const keepsTalents = tabs[0] + tabs[1] + tabs[2] != 0;
         uint32 specIndex = InitTalentsTree();
-        // Below Cat Form only the saved spec tells a cat from a bear, so it must stay with the talents.
-        if (bot->getClass() != CLASS_DRUID || !keepsTalents)
-            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
+        sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
     }
     if (botAI)
     {
@@ -1086,6 +1151,9 @@ void PlayerbotFactory::Randomize(bool incremental)
     {
         bot->RemovePet(nullptr, PET_SAVE_AS_CURRENT, true);
         bot->RemovePet(nullptr, PET_SAVE_NOT_IN_SLOT, true);
+        // InitPet keeps a dismissed hunter pet, but a full randomize replaces it.
+        if (bot->GetPetStable() && bot->GetPetStable()->GetUnslottedHunterPet())
+            bot->GetPetStable()->UnslottedPets.clear();
         // bot->SaveToDB(false, false);
     }
     if (bot->GetLevel() >= 10)
@@ -1520,7 +1588,9 @@ void PlayerbotFactory::InitPet()
 {
     Pet* pet = bot->GetPet();
 
-    if (!pet && bot->GetPetStable() && bot->GetPetStable()->CurrentPet)
+    // A talent reset dismisses the pet. A new pet deletes the dismissed pet from the database.
+    PetStable const* petStable = bot->GetPetStable();
+    if (!pet && petStable && (petStable->CurrentPet || petStable->GetUnslottedHunterPet()))
         return;
 
     if (!pet)
@@ -1585,13 +1655,6 @@ void PlayerbotFactory::InitPet()
                 bot->RemovePet(nullptr, PET_SAVE_AS_CURRENT);
                 bot->RemovePet(nullptr, PET_SAVE_NOT_IN_SLOT);
             }
-            if (bot->GetPetStable() && bot->GetPetStable()->GetUnslottedHunterPet())
-            {
-                bot->GetPetStable()->UnslottedPets.clear();
-                bot->RemovePet(nullptr, PET_SAVE_AS_CURRENT);
-                bot->RemovePet(nullptr, PET_SAVE_NOT_IN_SLOT);
-            }
-            // }
             pet = bot->CreateTamedPetFrom(co->Entry, 0);
             if (!pet)
             {
@@ -1779,9 +1842,20 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
                 specTab = 3;
             }
         }
+
+        // The old talents can have ranks that the new target build does not use.
+        uint32 const specNo = sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
+        uint32 const points = bot->CalculateTalentsPoints();
+        uint32 const spentPoints = points - std::min(points, bot->GetFreeTalentPoints());
+        if (use_template && &TargetSpecLinkOrder(cls, specNo, GetEffectiveTalentLevel(spentPoints)) !=
+                                &TargetSpecLinkOrder(cls, specNo, GetEffectiveTalentLevel(points)))
+            reset = true;
     }
     else
     {
+        // The old talents can belong to a different spec than the one selected here.
+        reset = true;
+
         uint32 pointSum = 0;
         for (int i = 0; i < MAX_SPECNO; i++)
         {
@@ -1805,34 +1879,16 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
             LOG_ERROR("playerbots", "Fail to select spec num for bot {}! Set to 0.", bot->GetName());
         }
     }
-    if (reset)
-    {
-        bot->resetTalents(true);
-    }
-    // use template if can
-    if (use_template)
-    {
-        InitTalentsByTemplate(specTab);
-    }
-    // if LimitTalentsExpansion = 1 there may be unused talent points
-    if (bot->GetFreeTalentPoints())
-        InitTalents((specTab + 1) % 3);
 
-    if (bot->GetFreeTalentPoints())
-        InitTalents((specTab + 2) % 3);
-
-    if (bot->getClass() == CLASS_SHAMAN && bot->HasTalent(SPELL_SHAMAN_DUAL_WIELD, bot->GetActiveSpec()))
-    {
-        bot->SetSkill(SKILL_DUAL_WIELD, 0, 1, 1);
-        bot->SetCanDualWield(true);
-    }
-
-    bot->SendTalentsInfoData(false);
-    return sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
+    uint32 const specIndex = sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
+    static std::vector<std::vector<uint32>> const noBuild;
+    uint32 const talentLevel = GetEffectiveTalentLevel(bot->CalculateTalentsPoints());
+    ApplyTalentBuild(use_template ? TargetSpecLinkOrder(cls, specIndex, talentLevel) : noBuild, reset);
+    return specIndex;
 }
 
 // LimitTalentsExpansion: up to level 60 rows 0-5 and the middle talent of row 6, up to 70 rows 0-7 and the
-// middle talent of row 8, as in InitTalentsByTemplate().
+// middle talent of row 8.
 static bool IsAboveTalentExpansionLimit(Player* bot, uint32 row, uint32 col)
 {
     if (!sPlayerbotAIConfig.LimitTalentsExpansion)
@@ -1847,16 +1903,13 @@ static bool IsAboveTalentExpansionLimit(Player* bot, uint32 row, uint32 col)
     return false;
 }
 
-void PlayerbotFactory::InitTalentsBySpecNo(Player* bot, int specNo, bool reset)
+void PlayerbotFactory::ApplyTalentBuild(std::vector<std::vector<uint32>> const& build, bool reset)
 {
     if (reset)
-    {
         bot->resetTalents(true);
-    }
-    uint32 cls = bot->getClass();
-    int startLevel = bot->GetLevel();
-    uint32 classMask = bot->getClassMask();
-    std::unordered_map<uint32, std::vector<TalentEntry const*>> spells_row;
+
+    uint32 const classMask = bot->getClassMask();
+    std::map<std::tuple<uint32, uint32, uint32>, TalentEntry const*> talents;
     for (uint32 i = 0; i < sTalentStore.GetNumRows(); ++i)
     {
         TalentEntry const* talentInfo = sTalentStore.LookupEntry(i);
@@ -1864,66 +1917,41 @@ void PlayerbotFactory::InitTalentsBySpecNo(Player* bot, int specNo, bool reset)
             continue;
 
         TalentTabEntry const* talentTabInfo = sTalentTabStore.LookupEntry(talentInfo->TalentTab);
-        if (!talentTabInfo)
+        if (!talentTabInfo || (classMask & talentTabInfo->ClassMask) == 0)
             continue;
 
-        if ((classMask & talentTabInfo->ClassMask) == 0)
-            continue;
-
-        spells_row[talentInfo->Row].push_back(talentInfo);
+        talents[{talentTabInfo->tabpage, talentInfo->Row, talentInfo->Col}] = talentInfo;
     }
-    while (startLevel > 1 && startLevel < 80 &&
-           sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specNo][startLevel].size() == 0)
-    {
-        startLevel--;
-    }
-    for (int level = startLevel; level <= 80; level++)
-    {
-        if (sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specNo][level].size() == 0)
-        {
-            continue;
-        }
-        for (std::vector<uint32>& p : sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specNo][level])
-        {
-            uint32 tab = p[0], row = p[1], col = p[2], lvl = p[3];
-            if (IsAboveTalentExpansionLimit(bot, row, col))
-                continue;
 
-            uint32 talentID = -1;
-
-            std::vector<TalentEntry const*>& spells = spells_row[row];
-            if (spells.size() <= 0)
-            {
-                return;
-            }
-            for (TalentEntry const* talentInfo : spells)
-            {
-                if (talentInfo->Col != col)
-                {
-                    continue;
-                }
-                TalentTabEntry const* talentTabInfo = sTalentTabStore.LookupEntry(talentInfo->TalentTab);
-                if (talentTabInfo->tabpage != tab)
-                {
-                    continue;
-                }
-                if (talentInfo->DependsOn)
-                {
-                    bot->LearnTalent(talentInfo->DependsOn,
-                                     std::min(talentInfo->DependsOnRank, bot->GetFreeTalentPoints() - 1));
-                }
-                talentID = talentInfo->TalentID;
-            }
-            bot->LearnTalent(talentID, std::min(lvl, bot->GetFreeTalentPoints()) - 1);
-            if (bot->GetFreeTalentPoints() == 0)
-            {
-                break;
-            }
-        }
-        if (bot->GetFreeTalentPoints() == 0)
-        {
+    for (std::vector<uint32> const& step : build)
+    {
+        if (!bot->GetFreeTalentPoints())
             break;
-        }
+
+        uint32 const tab = step[0], row = step[1], col = step[2], targetRanks = step[3];
+        if (IsAboveTalentExpansionLimit(bot, row, col))
+            continue;
+
+        auto const itr = talents.find({tab, row, col});
+        if (itr == talents.end())
+            continue;
+
+        TalentEntry const* talentInfo = itr->second;
+        if (talentInfo->DependsOn)
+            bot->LearnTalent(talentInfo->DependsOn,
+                             std::min(talentInfo->DependsOnRank, bot->GetFreeTalentPoints() - 1));
+
+        uint32 const reachableRanks = GetTalentRankCount(bot, talentInfo) + bot->GetFreeTalentPoints();
+        if (reachableRanks)
+            bot->LearnTalent(talentInfo->TalentID, std::min(targetRanks, reachableRanks) - 1);
+    }
+
+    // The build can leave points over, for example with LimitTalentsExpansion.
+    if (bot->GetFreeTalentPoints())
+    {
+        uint8 const mainTab = AiFactory::GetPlayerSpecTab(bot);
+        for (uint8 i = 0; i < 3 && bot->GetFreeTalentPoints(); ++i)
+            InitTalents((mainTab + i) % 3);
     }
 
     if (bot->getClass() == CLASS_SHAMAN && bot->HasTalent(SPELL_SHAMAN_DUAL_WIELD, bot->GetActiveSpec()))
@@ -1933,71 +1961,21 @@ void PlayerbotFactory::InitTalentsBySpecNo(Player* bot, int specNo, bool reset)
     }
 
     bot->SendTalentsInfoData(false);
+}
+
+void PlayerbotFactory::InitTalentsBySpecNo(Player* bot, int specNo, bool reset)
+{
+    PlayerbotFactory factory(bot, bot->GetLevel());
+    uint32 const talentLevel = GetEffectiveTalentLevel(bot->CalculateTalentsPoints());
+    factory.ApplyTalentBuild(TargetSpecLinkOrder(bot->getClass(), specNo, talentLevel), reset);
     sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", (uint32)specNo + 1);
 }
 
-void PlayerbotFactory::InitTalentsByParsedSpecLink(Player* bot, std::vector<std::vector<uint32>> parsedSpecLink,
+void PlayerbotFactory::InitTalentsByParsedSpecLink(Player* bot, std::vector<std::vector<uint32>> const& parsedSpecLink,
                                                    bool reset)
 {
-    if (reset)
-    {
-        bot->resetTalents(true);
-    }
-    uint32 classMask = bot->getClassMask();
-    std::unordered_map<uint32, std::vector<TalentEntry const*>> spells_row;
-    for (uint32 i = 0; i < sTalentStore.GetNumRows(); ++i)
-    {
-        TalentEntry const* talentInfo = sTalentStore.LookupEntry(i);
-        if (!talentInfo)
-            continue;
-
-        TalentTabEntry const* talentTabInfo = sTalentTabStore.LookupEntry(talentInfo->TalentTab);
-        if (!talentTabInfo)
-            continue;
-
-        if ((classMask & talentTabInfo->ClassMask) == 0)
-            continue;
-
-        spells_row[talentInfo->Row].push_back(talentInfo);
-    }
-    for (std::vector<uint32>& p : parsedSpecLink)
-    {
-        uint32 tab = p[0], row = p[1], col = p[2], lvl = p[3];
-        if (IsAboveTalentExpansionLimit(bot, row, col))
-            continue;
-
-        uint32 talentID = -1;
-
-        std::vector<TalentEntry const*>& spells = spells_row[row];
-        if (spells.size() <= 0)
-        {
-            return;
-        }
-        for (TalentEntry const* talentInfo : spells)
-        {
-            if (talentInfo->Col != col)
-            {
-                continue;
-            }
-            TalentTabEntry const* talentTabInfo = sTalentTabStore.LookupEntry(talentInfo->TalentTab);
-            if (talentTabInfo->tabpage != tab)
-            {
-                continue;
-            }
-            if (talentInfo->DependsOn)
-            {
-                bot->LearnTalent(talentInfo->DependsOn,
-                                 std::min(talentInfo->DependsOnRank, bot->GetFreeTalentPoints() - 1));
-            }
-            talentID = talentInfo->TalentID;
-        }
-        bot->LearnTalent(talentID, std::min(lvl, bot->GetFreeTalentPoints()) - 1);
-        if (bot->GetFreeTalentPoints() == 0)
-        {
-            break;
-        }
-    }
-    bot->SendTalentsInfoData(false);
+    PlayerbotFactory factory(bot, bot->GetLevel());
+    factory.ApplyTalentBuild(parsedSpecLink, reset);
 }
 
 class DestroyItemsVisitor : public IterateItemsVisitor
@@ -3804,6 +3782,17 @@ void PlayerbotFactory::InitTalents(uint32 specNo)
         if ((classMask & talentTabInfo->ClassMask) == 0)
             continue;
 
+        if (IsAboveTalentExpansionLimit(bot, talentInfo->Row, talentInfo->Col))
+            continue;
+
+        TalentEntry const* requiredTalent = sTalentStore.LookupEntry(talentInfo->DependsOn);
+        if (IsSpecMarkerTalent(talentInfo) || (requiredTalent && IsSpecMarkerTalent(requiredTalent)))
+            continue;
+
+        uint32 const ranks = GetTalentRankCount(bot, talentInfo);
+        if (ranks == MAX_TALENT_RANK || (ranks && !talentInfo->RankID[ranks]))
+            continue;
+
         spells[talentInfo->Row].push_back(talentInfo);
     }
 
@@ -3822,120 +3811,25 @@ void PlayerbotFactory::InitTalents(uint32 specNo)
         {
             int index = urand(0, spells_row.size() - 1);
             TalentEntry const* talentInfo = spells_row[index];
-            int maxRank = 0;
-            for (uint32 rank = 0; rank < std::min((uint32)MAX_TALENT_RANK, bot->GetFreeTalentPoints()); ++rank)
-            {
-                uint32 spellId = talentInfo->RankID[rank];
-                if (!spellId)
-                    continue;
-
-                maxRank = rank;
-            }
             if (talentInfo->DependsOn)
             {
                 bot->LearnTalent(talentInfo->DependsOn,
                                  std::min(talentInfo->DependsOnRank, bot->GetFreeTalentPoints() - 1));
+            }
+
+            uint32 const reachableRanks =
+                std::min<uint32>(MAX_TALENT_RANK, GetTalentRankCount(bot, talentInfo) + bot->GetFreeTalentPoints());
+            uint32 maxRank = 0;
+            for (uint32 rank = 0; rank < reachableRanks; ++rank)
+            {
+                if (talentInfo->RankID[rank])
+                    maxRank = rank;
             }
             bot->LearnTalent(talentInfo->TalentID, maxRank);
             spells_row.erase(spells_row.begin() + index);
         }
 
         freePoints = bot->GetFreeTalentPoints();
-    }
-}
-
-void PlayerbotFactory::InitTalentsByTemplate(uint32 specTab)
-{
-    // if (sPlayerbotAIConfig.ParsedSpecLinkOrder[bot->getClass()][specNo][80].size() == 0)
-    // {
-    //     return;
-    // }
-    uint32 cls = bot->getClass();
-    int startLevel = bot->GetLevel();
-    uint32 specIndex = sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
-    uint32 classMask = bot->getClassMask();
-    std::unordered_map<uint32, std::vector<TalentEntry const*>> spells_row;
-    for (uint32 i = 0; i < sTalentStore.GetNumRows(); ++i)
-    {
-        TalentEntry const* talentInfo = sTalentStore.LookupEntry(i);
-        if (!talentInfo)
-            continue;
-
-        TalentTabEntry const* talentTabInfo = sTalentTabStore.LookupEntry(talentInfo->TalentTab);
-        if (!talentTabInfo)
-            continue;
-
-        if ((classMask & talentTabInfo->ClassMask) == 0)
-            continue;
-
-        spells_row[talentInfo->Row].push_back(talentInfo);
-    }
-    while (startLevel > 1 && startLevel < 80 &&
-           sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specIndex][startLevel].size() == 0)
-    {
-        startLevel--;
-    }
-    for (int level = startLevel; level <= 80; level++)
-    {
-        if (sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specIndex][level].size() == 0)
-        {
-            continue;
-        }
-        for (std::vector<uint32>& p : sPlayerbotAIConfig.ParsedSpecLinkOrder[cls][specIndex][level])
-        {
-            uint32 tab = p[0], row = p[1], col = p[2], lvl = p[3];
-            if (sPlayerbotAIConfig.LimitTalentsExpansion && bot->GetLevel() <= 60 && (row > 6 || (row == 6 && col != 1)))
-                continue;
-
-            if (sPlayerbotAIConfig.LimitTalentsExpansion && bot->GetLevel() <= 70 && (row > 8 || (row == 8 && col != 1)))
-                continue;
-
-            uint32 talentID = 0;
-            uint32 learnLevel = 0;
-            std::vector<TalentEntry const*>& spells = spells_row[row];
-            if (spells.size() <= 0)
-            {
-                return;
-            }
-            for (TalentEntry const* talentInfo : spells)
-            {
-                if (talentInfo->Col != col)
-                {
-                    continue;
-                }
-                TalentTabEntry const* talentTabInfo = sTalentTabStore.LookupEntry(talentInfo->TalentTab);
-                if (talentTabInfo->tabpage != tab)
-                {
-                    continue;
-                }
-                if (talentInfo->DependsOn)
-                {
-                    bot->LearnTalent(talentInfo->DependsOn,
-                                     std::min(talentInfo->DependsOnRank, bot->GetFreeTalentPoints() - 1));
-                }
-                talentID = talentInfo->TalentID;
-
-                uint32 currentTalentRank = 0;
-                for (uint8 rank = 0; rank < MAX_TALENT_RANK; ++rank)
-                {
-                    if (talentInfo->RankID[rank] && bot->HasTalent(talentInfo->RankID[rank], bot->GetActiveSpec()))
-                    {
-                        currentTalentRank = rank + 1;
-                        break;
-                    }
-                }
-                learnLevel = std::min(lvl, bot->GetFreeTalentPoints() + currentTalentRank) - 1;
-            }
-            bot->LearnTalent(talentID, learnLevel);
-            if (bot->GetFreeTalentPoints() == 0)
-            {
-                break;
-            }
-        }
-        if (bot->GetFreeTalentPoints() == 0)
-        {
-            break;
-        }
     }
 }
 
