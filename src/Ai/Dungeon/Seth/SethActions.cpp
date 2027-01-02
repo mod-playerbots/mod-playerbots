@@ -7,19 +7,45 @@
 #include "SethActions.h"
 #include "EncounterHelpers.h"
 #include "Playerbots.h"
+#include "RtiTargetValue.h"
 #include "SethShared.h"
 #include "ThreatHelpers.h"
-#include <algorithm>
 #include <array>
 #include <cmath>
 
 using namespace SethShared;
 using namespace EncounterHelpers;
 
+// Shared
+
+bool SethekkHallsResetEncounterStatesAction::Execute(Event /*event*/)
+{
+    bool reset = false;
+
+    Action* ikissTankAction = context->GetAction("talon king ikiss position tank near pillar");
+    if (ikissTankAction && static_cast<TalonKingIkissPositionTankNearPillarAction*>(
+            ikissTankAction)->ResetPillarPositionReached())
+    {
+        reset = true;
+    }
+
+    if (!IsMechanicTrackerBot(bot, MAP_AUCHINDOUN_SETHEKK_HALLS))
+        return reset;
+
+    reset |= ClearStrategyTargetIcon(bot, RtiTargetValue::skullIndex, {
+        Id(SethNpcs::NPC_DARKWEAVER_SYTH),
+        Id(SethNpcs::NPC_ANZU),
+    });
+
+    return reset;
+}
+
+// Trash
+
 bool TimeLostControllerMarkCharmingTotemAction::Execute(Event /*event*/)
 {
-    constexpr float searchRadius = 40.0f;
-    Unit* totem = bot->FindNearestCreature(Id(SethNpcs::NPC_CHARMING_TOTEM), searchRadius);
+    Unit* totem = bot->FindNearestCreature(
+        Id(SethNpcs::NPC_CHARMING_TOTEM), CHARMING_TOTEM_SEARCH_RADIUS);
     return totem && MarkTargetWithSkull(bot, totem);
 }
 
@@ -29,8 +55,18 @@ bool SethekkProphetSetTremorTotemAction::Execute(Event /*event*/)
         botAI->CastSpell(Id(SethSpells::SPELL_TREMOR_TOTEM), bot);
 }
 
-bool DarkweaverSythMarkElementalsAction::Execute(Event /*event*/)
+// Darkweaver Syth
+
+// Kill the elementals first, except when Syth is almost dead.
+bool DarkweaverSythMarkTargetAction::Execute(Event /*event*/)
 {
+    Unit* syth = GetSethBoss(bot, SethBosses::DATA_DARKWEAVER_SYTH);
+    if (!syth)
+        return false;
+
+    if (syth->GetHealthPct() <= BOSS_BURN_HEALTH_PCT)
+        return MarkTargetWithSkull(bot, syth);
+
     static constexpr std::array elementals = {
         "syth frost elemental",
         "syth shadow elemental",
@@ -47,9 +83,11 @@ bool DarkweaverSythMarkElementalsAction::Execute(Event /*event*/)
     return false;
 }
 
+// Anzu
+
 bool AnzuAlternateMarksOnBossAction::Execute(Event /*event*/)
 {
-    Unit* anzu = FindThreatTarget(bot, "anzu");
+    Unit* anzu = GetSethBoss(bot, SethBosses::DATA_ANZU);
     if (!anzu)
         return false;
 
@@ -59,22 +97,30 @@ bool AnzuAlternateMarksOnBossAction::Execute(Event /*event*/)
     return MarkTargetWithSkull(bot, anzu);
 }
 
+// Spell Bomb must be checked in this action, not its trigger, because the aura can land while the
+// action is queued.
+bool AnzuCastHealOverTimeSpellOnBirdSpiritAction::isUseful()
+{
+    return !bot->HasAura(Id(SethSpells::SPELL_SPELL_BOMB));
+}
+
 // Priority: Falcon (haste) -> Hawk (damage reduction) -> Eagle (damage all enemies).
 bool AnzuCastHealOverTimeSpellOnBirdSpiritAction::Execute(Event /*event*/)
 {
-    constexpr float searchRadius = 60.0f;
-    Creature* targetSpirit = nullptr;
-
     static constexpr std::array spiritEntries = {
         Id(SethNpcs::NPC_FALCON_SPIRIT),
         Id(SethNpcs::NPC_HAWK_SPIRIT),
         Id(SethNpcs::NPC_EAGLE_SPIRIT),
     };
 
+    constexpr uint32 rejuvenation = Id(SethSpells::SPELL_REJUVENATION_RANK_1);
+    SpellReach const reach = GetSpellReach(bot, rejuvenation);
+
+    Creature* targetSpirit = nullptr;
     for (uint32 entry : spiritEntries)
     {
-        Creature* spirit = bot->FindNearestCreature(entry, searchRadius);
-        if (spirit && !spirit->GetAuraEffect(
+        Creature* spirit = bot->FindNearestCreature(entry, BIRD_SPIRIT_SEARCH_RADIUS);
+        if (spirit && IsInSpellReach(bot, spirit, reach) && !spirit->GetAuraEffect(
                 SPELL_AURA_PERIODIC_HEAL, SPELLFAMILY_DRUID, REJUVENATION_SPELL_ICON_ID, 0))
         {
             targetSpirit = spirit;
@@ -82,66 +128,46 @@ bool AnzuCastHealOverTimeSpellOnBirdSpiritAction::Execute(Event /*event*/)
         }
     }
 
-    if (!targetSpirit)
-        return false;
-
-    if (!botAI->CanCastSpell(Id(SethSpells::SPELL_REJUVENATION_RANK_1), targetSpirit))
-        return false;
-
-    return botAI->CastSpell(Id(SethSpells::SPELL_REJUVENATION_RANK_1), targetSpirit);
+    return targetSpirit && botAI->CanCastSpell(rejuvenation, targetSpirit) &&
+        botAI->CastSpell(rejuvenation, targetSpirit);
 }
+
+// Talon King Ikiss
 
 bool TalonKingIkissPositionTankNearPillarAction::Execute(Event /*event*/)
 {
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
-    if (!ikiss)
+    Unit* ikiss = GetSethBoss(bot, SethBosses::DATA_IKISS);
+    if (!ikiss || _hasReachedPillarPosition)
         return false;
 
-    if (ikiss->GetHealthPct() > BOSS_ENGAGED_HEALTH_PCT)
-        _hasReachedPillarPosition = false;
-
-    if (_hasReachedPillarPosition == true)
-        return false;
-
-    Position const& position = PILLAR_POSITION;
-    constexpr float arrivalDist = 2.0f;
-
-    if (bot->GetExactDist2d(position) <= arrivalDist)
+    float stepX;
+    float stepY;
+    bool backwards;
+    if (!GetStepToPosition(
+            bot, PILLAR_POSITION, IKISS_ARRIVAL_DISTANCE, ikiss, stepX, stepY, backwards))
     {
         _hasReachedPillarPosition = true;
         return false;
     }
 
-    float moveX;
-    float moveY;
-    bool backwards;
-    if (!GetStepToPosition(bot, position, arrivalDist, ikiss, moveX, moveY, backwards))
-        return false;
-
     return MoveTo(
-        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, stepX, stepY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_COMBAT, true, backwards);
 }
 
 bool TalonKingIkissRangedMoveNearTankAction::Execute(Event /*event*/)
 {
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
+    Unit* ikiss = GetSethBoss(bot, SethBosses::DATA_IKISS);
     if (!ikiss || !ikiss->GetVictim())
         return false;
 
     Player* victim = ikiss->GetVictim()->ToPlayer();
-    if (!victim)
-        return false;
-
-    constexpr float targetDist = 10.0f;
-    constexpr float tolerance = 5.0f;
-    float const distToVictim = bot->GetExactDist2d(victim);
-    if (distToVictim <= targetDist + tolerance)
+    if (!victim || bot->GetExactDist2d(victim) <= IKISS_RANGED_MAX_DISTANCE)
         return false;
 
     float const angle = victim->GetAngle(bot);
-    float const destX = victim->GetPositionX() + std::cos(angle) * targetDist;
-    float const destY = victim->GetPositionY() + std::sin(angle) * targetDist;
+    float const destX = victim->GetPositionX() + std::cos(angle) * IKISS_RANGED_DISTANCE;
+    float const destY = victim->GetPositionY() + std::sin(angle) * IKISS_RANGED_DISTANCE;
 
     return MoveTo(
         MAP_AUCHINDOUN_SETHEKK_HALLS, destX, destY, victim->GetPositionZ(), false, false,
@@ -150,95 +176,68 @@ bool TalonKingIkissRangedMoveNearTankAction::Execute(Event /*event*/)
 
 bool TalonKingIkissLosArcaneExplosionAction::Execute(Event /*event*/)
 {
-    Position const& pillarCenter = PILLAR_CENTER;
-    float const botAngle = pillarCenter.GetAngle(bot);
-    float const distToPillar = bot->GetExactDist2d(pillarCenter);
+    float const distToPillar = bot->GetExactDist2d(PILLAR_CENTER);
+    bool const isOnRing =
+        distToPillar >= PILLAR_RING_MIN_RADIUS && distToPillar <= PILLAR_RING_MAX_RADIUS;
 
-    return MoveToPillar(pillarCenter, botAngle, distToPillar) ||
-        MoveAroundPillar(pillarCenter, distToPillar);
+    return isOnRing ? MoveAroundPillar() : MoveToPillarRing(distToPillar);
 }
 
-bool TalonKingIkissLosArcaneExplosionAction::MoveToPillar(
-    Position const& pillarCenter, float botAngle, float distToPillar)
+bool TalonKingIkissLosArcaneExplosionAction::MoveToPillarRing(float distToPillar)
 {
-    constexpr float minAcceptableRadius = 10.0f;
-    constexpr float maxAcceptableRadius = 13.0f;
+    float const targetRadius = distToPillar < PILLAR_RING_MIN_RADIUS ?
+        PILLAR_RING_INNER_JOIN_RADIUS : PILLAR_RING_OUTER_JOIN_RADIUS;
+    float const botAngle = PILLAR_CENTER.GetAngle(bot);
+    float const destX = PILLAR_CENTER.GetPositionX() + targetRadius * std::cos(botAngle);
+    float const destY = PILLAR_CENTER.GetPositionY() + targetRadius * std::sin(botAngle);
 
-    if (distToPillar >= minAcceptableRadius && distToPillar <= maxAcceptableRadius)
-        return false;
-
-    constexpr float minDesiredRadius = 11.0f;
-    constexpr float maxDesiredRadius = 12.0f;
-
-    float const targetRadius = distToPillar < minAcceptableRadius ?
-        minDesiredRadius : maxDesiredRadius;
-    float const moveX = pillarCenter.GetPositionX() + targetRadius * cos(botAngle);
-    float const moveY = pillarCenter.GetPositionY() + targetRadius * sin(botAngle);
-
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, destX, destY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
-bool TalonKingIkissLosArcaneExplosionAction::MoveAroundPillar(
-    Position const& pillarCenter, float distToPillar)
+// Run to the opposite side of the pillar from Ikiss.
+bool TalonKingIkissLosArcaneExplosionAction::MoveAroundPillar()
 {
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
+    Unit* ikiss = GetSethBoss(bot, SethBosses::DATA_IKISS);
     if (!ikiss)
         return false;
 
-    constexpr float angularStep = M_PI / 8.0f;
-    constexpr float angularDeadzone = 0.105f;  // ~6°
-
-    float const botAngle = pillarCenter.GetAngle(bot);
-    float const targetAngle = pillarCenter.GetAngle(ikiss) + M_PI;
-    float delta = Position::NormalizeOrientation(targetAngle - botAngle);
-    if (delta > M_PI)
-        delta -= 2.0f * M_PI;
-
-    if (fabs(delta) < angularDeadzone)
+    float const targetAngle = PILLAR_CENTER.GetAngle(ikiss) + static_cast<float>(M_PI);
+    float stepX;
+    float stepY;
+    if (!GetStepAroundPillar(bot, targetAngle, stepX, stepY))
         return false;
 
-    float const angularDirection = (delta > 0.0f) ? 1.0f : -1.0f;
-    float const stepAngle = botAngle + angularDirection * std::min(angularStep, fabs(delta));
-
-    float const moveX = pillarCenter.GetPositionX() + distToPillar * cos(stepAngle);
-    float const moveY = pillarCenter.GetPositionY() + distToPillar * sin(stepAngle);
-
-    bot->CastStop();
+    bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
     return MoveTo(
-        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, stepX, stepY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
+// If the bot is near the pillar (within PILLAR_CIRCLING_MAX_RADIUS), circle around it to Ikiss's
+// side. If the bot is farther away, or if something else is in the way, path to him.
 bool TalonKingIkissMoveWithinLosAction::Execute(Event /*event*/)
 {
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
+    Unit* ikiss = GetSethBoss(bot, SethBosses::DATA_IKISS);
     if (!ikiss)
         return false;
 
-    Position const& pillarCenter = PILLAR_CENTER;
-    constexpr float angularStep = M_PI / 8.0f;
-    constexpr float angularDeadzone = 0.105f;  // ~6°
+    float stepX;
+    float stepY;
+    bool const canCirclePillar =
+        bot->GetExactDist2d(PILLAR_CENTER) <= PILLAR_CIRCLING_MAX_RADIUS &&
+        GetStepAroundPillar(bot, PILLAR_CENTER.GetAngle(ikiss), stepX, stepY);
 
-    float const botAngle = pillarCenter.GetAngle(bot);
-    float const targetAngle = pillarCenter.GetAngle(ikiss);
-    float const radius = bot->GetExactDist2d(pillarCenter);
-    float delta = Position::NormalizeOrientation(targetAngle - botAngle);
-    if (delta > M_PI)
-        delta -= 2.0f * M_PI;
-
-    if (fabs(delta) < angularDeadzone)
+    if (!canCirclePillar &&
+        !GetPathStepTowardUnit(
+            bot, ikiss, IKISS_ARRIVAL_DISTANCE, PATH_STEP_DISTANCE, stepX, stepY))
+    {
         return false;
-
-    float const angularDirection = (delta > 0.0f) ? 1.0f : -1.0f;
-    float const stepAngle = botAngle + angularDirection * std::min(angularStep, fabs(delta));
-
-    float const moveX = pillarCenter.GetPositionX() + radius * cos(stepAngle);
-    float const moveY = pillarCenter.GetPositionY() + radius * sin(stepAngle);
+    }
 
     return MoveTo(
-        MAP_AUCHINDOUN_SETHEKK_HALLS, moveX, moveY, bot->GetPositionZ(), false, false,
+        MAP_AUCHINDOUN_SETHEKK_HALLS, stepX, stepY, bot->GetPositionZ(), false, false,
         false, false, MovementPriority::MOVEMENT_COMBAT, true, false);
 }

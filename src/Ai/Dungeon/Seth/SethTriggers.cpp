@@ -13,6 +13,15 @@
 using namespace SethShared;
 using namespace EncounterHelpers;
 
+// Shared
+
+bool SethekkHallsNoEncounterInProgressTrigger::IsActive()
+{
+    return !IsEncounterInProgress(bot, MAP_AUCHINDOUN_SETHEKK_HALLS);
+}
+
+// Trash
+
 bool TimeLostControllerDropsCharmingTotemTrigger::IsActive()
 {
     return IsMechanicTrackerBot(bot, MAP_AUCHINDOUN_SETHEKK_HALLS) &&
@@ -30,55 +39,59 @@ bool SethekkProphetCastsFearTrigger::IsActive()
     return !AI_VALUE2(bool, "has totem", "tremor totem");
 }
 
-bool DarkweaverSythBossSummonsElementalsTrigger::IsActive()
-{
-    if (!IsMechanicTrackerBot(bot, MAP_AUCHINDOUN_SETHEKK_HALLS))
-        return false;
+// Darkweaver Syth
 
-    Unit* syth = FindThreatTarget(bot, "darkweaver syth");
-    return syth && syth->GetHealthPct() > BOSS_BURN_HEALTH_PCT;
+bool DarkweaverSythBossSummonsElementalsTrigger::IsActiveInEncounter()
+{
+    return IsMechanicTrackerBot(bot, MAP_AUCHINDOUN_SETHEKK_HALLS);
 }
 
-bool AnzuEncounterHasTwoPhasesTrigger::IsActive()
+// Anzu
+
+bool AnzuEncounterHasTwoPhasesTrigger::IsActiveInEncounter()
 {
-    return FindThreatTarget(bot, "anzu");
+    return IsMechanicTrackerBot(bot, MAP_AUCHINDOUN_SETHEKK_HALLS);
 }
 
-bool AnzuBirdSpiritsProvideBuffsTrigger::IsActive()
+bool AnzuBirdSpiritsProvideBuffsTrigger::IsActiveInEncounter()
 {
-    return bot->getClass() == CLASS_DRUID && PlayerbotAI::IsHeal(bot) &&
-        FindThreatTarget(bot, "anzu");
+    return bot->getClass() == CLASS_DRUID && PlayerbotAI::IsHeal(bot);
 }
 
-bool TalonKingIkissShouldBeTankedTrigger::IsActive()
+// Talon King Ikiss
+
+bool TalonKingIkissShouldBeTankedTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
+    Unit* ikiss = GetEncounterBoss();
     return ikiss && ikiss->GetVictim() == bot && bot->IsWithinMeleeRange(ikiss);
 }
 
-bool TalonKingIkissRangedShouldStayNearTankTrigger::IsActive()
+bool TalonKingIkissRangedShouldStayNearTankTrigger::IsActiveInEncounter()
 {
     if (!PlayerbotAI::IsRanged(bot))
         return false;
 
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
+    Unit* ikiss = GetEncounterBoss();
     return ikiss && !ikiss->HasAura(Id(SethSpells::SPELL_ARCANE_BUBBLE)) &&
         bot->IsWithinLOSInMap(ikiss);
 }
 
-bool TalonKingIkissBossCastingArcaneExplosionTrigger::IsActive()
+bool TalonKingIkissBossCastingArcaneExplosionTrigger::IsActiveInEncounter()
 {
-    // Arcane Bubble is put up 1s before casting Arcane Explosion
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
-    return ikiss && ikiss->HasAura(Id(SethSpells::SPELL_ARCANE_BUBBLE));
+    // Arcane Bubble goes up 1s before Ikiss starts casting Arcane Explosion and ends 2s after the
+    // cast completes. He resumes chasing 1s before the bubble ends, so stop hiding once he has a
+    // victim, or bots would run around the pillar ahead of him and then double back.
+    Unit* ikiss = GetEncounterBoss();
+    return ikiss && !ikiss->GetVictim() &&
+        ikiss->HasAura(Id(SethSpells::SPELL_ARCANE_BUBBLE));
 }
 
-bool TalonKingIkissOutOfLosTrigger::IsActive()
+bool TalonKingIkissOutOfLosTrigger::IsActiveInEncounter()
 {
-    Unit* ikiss = FindThreatTarget(bot, "talon king ikiss");
+    Unit* ikiss = GetEncounterBoss();
     return ikiss && !ikiss->HasAura(Id(SethSpells::SPELL_ARCANE_BUBBLE)) &&
         !bot->IsWithinLOSInMap(ikiss);
 }
