@@ -650,9 +650,15 @@ bool Engine::ListenAndExecute(Action* action, Event event)
         return actionExecuted;
     }
 
-    if (actionExecutionListeners.Before(action, event))
     {
-        actionExecuted = actionExecutionListeners.AllowExecution(action, event) ? action->Execute(event) : true;
+        // An event that another player owns is a chat command or its equip error. The action answers that player.
+        Player* const owner = event.getOwner();
+        PlayerbotAI::ReplyScope const reply(botAI, owner && owner != botAI->GetBot());
+
+        if (actionExecutionListeners.Before(action, event))
+        {
+            actionExecuted = actionExecutionListeners.AllowExecution(action, event) ? action->Execute(event) : true;
+        }
     }
 
     if (botAI->HasStrategy("debug", BOT_STATE_NON_COMBAT))

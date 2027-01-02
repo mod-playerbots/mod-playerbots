@@ -183,6 +183,9 @@ bool ReadyCheckAction::Execute(Event event)
 
 void ReadyCheckAction::ReportReadinessToMaster()
 {
+    // A ready check counts as the player asking, also when a packet or a trigger starts it.
+    PlayerbotAI::ReplyScope const reply(botAI, GetMaster() && GetMaster() != bot);
+
     std::call_once(
         ReadyChecker::initFlag,
         []()

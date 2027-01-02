@@ -110,6 +110,7 @@ public:
         RegisterNamed<ChatCommandTrigger>("target");
         RegisterNamed<ChatCommandTrigger>("target me");
         RegisterNamed<ChatCommandTrigger>("formation");
+        RegisterNamed<ChatCommandTrigger>("silent");
         RegisterNamed<ChatCommandTrigger>("cancel tree form");
         RegisterNamed<ChatCommandTrigger>("cancel travel form");
         RegisterNamed<ChatCommandTrigger>("cancel bear form");

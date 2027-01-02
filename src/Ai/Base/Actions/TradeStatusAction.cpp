@@ -190,6 +190,9 @@ bool TradeStatusAction::CheckTrade()
     if (!bot->GetTradeData() || !trader || !trader->GetTradeData())
         return false;
 
+    // The answers go to the master, so they get through "silent" only when the master is the trader.
+    PlayerbotAI::ReplyScope const reply(botAI, trader == GetMaster());
+
     if (!botAI->HasGameClientMaster() && GET_PLAYERBOT_AI(bot->GetTrader()) &&
         !IsSelfBot(bot->GetTrader()))
     {

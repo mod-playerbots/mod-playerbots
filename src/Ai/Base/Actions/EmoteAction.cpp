@@ -163,6 +163,7 @@ bool EmoteActionBase::ReceiveEmote(Player* source, uint32 emote, bool verbal)
             if (botAI->GetMaster() == source)
             {
                 botAI->ChangeStrategy("-follow,+stay", BOT_STATE_NON_COMBAT);
+                PlayerbotAI::ReplyScope const reply(botAI, source != botAI->GetBot());
                 botAI->TellMasterNoFacing("Fine.. I'll stay right here..");
             }
             break;
@@ -171,6 +172,7 @@ bool EmoteActionBase::ReceiveEmote(Player* source, uint32 emote, bool verbal)
             if (botAI->GetMaster() == source)
             {
                 botAI->ChangeStrategy("+follow", BOT_STATE_NON_COMBAT);
+                PlayerbotAI::ReplyScope const reply(botAI, source != botAI->GetBot());
                 botAI->TellMasterNoFacing("Wherever you go, I'll follow..");
             }
             break;

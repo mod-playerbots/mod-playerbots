@@ -357,13 +357,14 @@ class PacketHandlingHelper
 {
 public:
     void AddHandler(uint16 opcode, std::string const handler);
-    void Handle(ExternalEventHelper& helper);
-    void AddPacket(WorldPacket const& packet);
+    // A packet with isAnswer gets the asker as the owner of its event.
+    void Handle(ExternalEventHelper& helper, Player* asker = nullptr);
+    void AddPacket(WorldPacket const& packet, bool isAnswer = false);
 
 private:
     std::map<uint16, std::string> handlers;
     std::bitset<NUM_MSG_TYPES> _handledOpcodes;
-    std::stack<WorldPacket> queue;
+    std::stack<std::pair<WorldPacket, bool>> queue;
 };
 
 class ChatCommandHolder
@@ -647,6 +648,26 @@ public:
     std::unordered_set<uint32> lowPriorityQuest;
     time_t bgReleaseAttemptTime = 0;
     ForceRebuffState forceRebuff;
+    // While the scope exists, the chat of the bot is an answer to a player and IsSilenced returns false.
+    // A scope with replying = false keeps the state of the outer scope.
+    class ReplyScope
+    {
+    public:
+        ReplyScope(PlayerbotAI* botAI, bool replying) : _botAI(botAI), _wasReplying(botAI->_replyingToPlayer)
+        {
+            _botAI->_replyingToPlayer = _wasReplying || replying;
+        }
+        ~ReplyScope() { _botAI->_replyingToPlayer = _wasReplying; }
+        ReplyScope(ReplyScope const&) = delete;
+        ReplyScope& operator=(ReplyScope const&) = delete;
+
+    private:
+        PlayerbotAI* _botAI;
+        bool const _wasReplying;
+    };
+
+    // True when the bot is in silent mode and does not answer a player.
+    bool IsSilenced() const;
 
     // Dark-water escape: survival state shared by the general trigger/action in every engine.
     struct WaterEscapeState
@@ -676,6 +697,7 @@ private:
     static void _fillGearScoreData(Player* player, Item* item, std::vector<uint32>* gearScore, uint32& twoHandScore,
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
+    bool _replyingToPlayer = false;
     void UpdateAIGroupMaster();
     // Gives the reaction engine the instance strategies that the combat or non-combat engine has, and no others.
     void SyncReactionInstanceStrategies();

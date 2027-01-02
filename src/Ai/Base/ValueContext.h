@@ -87,6 +87,7 @@
 #include "RtiTargetValue.h"
 #include "RtiValue.h"
 #include "SelfTargetValue.h"
+#include "SilentValue.h"
 #include "SkipSpellsListValue.h"
 #include "SnareTargetValue.h"
 #include "SpellCastUsefulValue.h"
@@ -234,6 +235,7 @@ public:
         Register<EnemyHealerTargetValue>("enemy healer target");
         Register<SnareTargetValue>("snare target");
         Register<FormationValue>("formation");
+        Register<SilentValue>("silent");
         Register<ItemUsageValue>("item usage");
         Register<ItemUpgradeValue>("item upgrade");
         Register<SpeedValue>("speed");

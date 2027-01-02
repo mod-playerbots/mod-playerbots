@@ -217,6 +217,8 @@ bool PickLockTargetAction::Execute(Event /*event*/)
 bool PickLockTargetAction::GiveUp(LockpickTarget& target)
 {
     target.Clear();
+    // Only a command sets a lockpick target, so this answers it.
+    PlayerbotAI::ReplyScope const reply(botAI, GetMaster() && GetMaster() != bot);
     botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault("lockpick_failed",
                                                                                "I could not pick the lock.", {}));
     return false;

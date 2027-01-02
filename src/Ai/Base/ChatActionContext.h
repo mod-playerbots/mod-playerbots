@@ -65,6 +65,7 @@
 #include "SetFocusHealTargetsAction.h"
 #include "SetHomeAction.h"
 #include "ShareQuestAction.h"
+#include "SilentAction.h"
 #include "SkipSpellsListAction.h"
 #include "StatsAction.h"
 #include "TameAction.h"
@@ -176,6 +177,7 @@ public:
         Register<MaxDpsChatShortcutAction>("max dps chat shortcut");
         Register<TellAttackersAction>("tell attackers");
         Register<SetFormationAction>("formation");
+        Register<SilentAction>("silent");
         Register<SendMailAction>("sendmail");
         Register<MailAction>("mail");
         Register<GoAction>("go");

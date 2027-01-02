@@ -207,7 +207,7 @@ namespace ai::buff
     bool TryAnnounceMissingBuffReagents(
         PlayerbotAI* botAI, std::string const& baseName, std::string const& groupName)
     {
-        if (!sPlayerbotAIConfig.TellWhenMissingBuffReagents)
+        if (!sPlayerbotAIConfig.TellWhenMissingBuffReagents || botAI->IsSilenced())
             return false;
 
         Player* bot = botAI->GetBot();

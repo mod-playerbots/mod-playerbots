@@ -82,6 +82,8 @@ bool TradeStatusExtendedAction::Execute(Event event)
             }
             else
             {
+                // An answer only when the master, who gets the whisper, is the trader.
+                PlayerbotAI::ReplyScope const reply(botAI, trader == GetMaster());
                 botAI->TellMaster("I can't unlock this item.");
             }
         }
