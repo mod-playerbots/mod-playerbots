@@ -36,7 +36,6 @@ public:
 
 private:
     time_t _nextSearch = 0;
-    bool _found = false;
 };
 
 #endif

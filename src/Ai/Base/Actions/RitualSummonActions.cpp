@@ -18,9 +18,6 @@
 #include "RitualStateValue.h"
 #include "SpellHistory.h"
 
-#include <mutex>
-#include <unordered_map>
-
 namespace
 {
 constexpr uint32 SPELL_RITUAL_OF_SUMMONING = 698;
@@ -112,14 +109,30 @@ void StopForCast(Player* bot)
     if (!bot->IsStandState())
         bot->SetStandState(UNIT_STAND_STATE_STAND);
 }
-}  // namespace
 
-namespace
+// The walk to a stone or a portal outranks follow while it lasts.
+void EndWalk(PlayerbotAI* botAI)
 {
-// Portals that a player ended a walk to, with "follow" for example. Suppressed until the portal
-// disappears, so the stopped bot does not turn around and walk to the very same one.
-std::mutex s_suppressedPortalsMutex;
-std::unordered_map<ObjectGuid, ObjectGuid> s_suppressedPortals;  // bot -> portal
+    botAI->GetBot()->StopMoving();
+    botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get().clear();
+}
+
+bool CanJoinRitualPortal(Player* bot, GameObject* go)
+{
+    if (!go || !go->isSpawned() || go->GetGoType() != GAMEOBJECT_TYPE_SUMMONING_RITUAL ||
+        std::find(SUMMON_PORTALS.begin(), SUMMON_PORTALS.end(), go->GetEntry()) == SUMMON_PORTALS.end() ||
+        !bot->IsWithinDistInMap(go, RITUAL_PORTAL_RANGE))
+        return false;
+
+    if (go->GetUniqueUseCount() >= go->GetGOInfo()->summoningRitual.reqParticipants)
+        return false;
+
+    // The core rejects the click when no group member channels the portal.
+    Unit* owner = go->GetOwner();
+    Player* ownerPlayer = owner ? owner->ToPlayer() : nullptr;
+    return ownerPlayer && ownerPlayer != bot && bot->IsInSameRaidWith(ownerPlayer) &&
+           ownerPlayer->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+}
 }  // namespace
 
 void AbandonRitual(PlayerbotAI* botAI)
@@ -128,18 +141,11 @@ void AbandonRitual(PlayerbotAI* botAI)
     // "follow" does not stop a channel, and the bot stays at the portal.
     if (state.ChannelSpell)
         botAI->GetBot()->CastStop();
-    // A walk to a stone or a portal outranks follow, so end it.
-    if (state.Stone || !state.Portal.IsEmpty())
-    {
-        botAI->GetBot()->StopMoving();
-        botAI->GetAiObjectContext()->GetValue<LastMovement&>("last movement")->Get().clear();
-    }
+    if (state.Stone || state.Portal)
+        EndWalk(botAI);
 
-    if (!state.Portal.IsEmpty())
-    {
-        std::lock_guard<std::mutex> const guard(s_suppressedPortalsMutex);
-        s_suppressedPortals[botAI->GetBot()->GetGUID()] = state.Portal;
-    }
+    if (state.Portal)
+        state.AbandonedPortals.insert(state.Portal);
 
     targetClaims.Release(state.Target, botAI->GetBot()->GetGUID());
     state.Clear();
@@ -153,41 +159,15 @@ GameObject* FindRitualPortalToJoin(PlayerbotAI* botAI)
     if (!bot->GetGroup() || !master || (!IsRealPlayer(master) && !IsSelfBot(master)))
         return nullptr;
 
-    ObjectGuid suppressed;
-    {
-        std::lock_guard<std::mutex> const guard(s_suppressedPortalsMutex);
-        auto const entry = s_suppressedPortals.find(bot->GetGUID());
-        if (entry != s_suppressedPortals.end())
-        {
-            if (ObjectAccessor::GetGameObject(*bot, entry->second))
-                suppressed = entry->second;
-            else
-                s_suppressedPortals.erase(entry);  // the portal went away, so the stop did its job
-        }
-    }
+    GuidSet& abandoned =
+        botAI->GetAiObjectContext()->GetValue<RitualState&>("ritual state")->Get().AbandonedPortals;
+    std::erase_if(abandoned, [bot](ObjectGuid guid) { return !ObjectAccessor::GetGameObject(*bot, guid); });
 
     for (ObjectGuid const guid : botAI->GetAiObjectContext()->GetValue<GuidVector>("nearest game objects")->Get())
     {
-        if (guid == suppressed)
-            continue;
-
         GameObject* go = botAI->GetGameObject(guid);
-        if (!go || !go->isSpawned() || go->GetGoType() != GAMEOBJECT_TYPE_SUMMONING_RITUAL ||
-            std::find(SUMMON_PORTALS.begin(), SUMMON_PORTALS.end(), go->GetEntry()) == SUMMON_PORTALS.end() ||
-            !bot->IsWithinDistInMap(go, RITUAL_PORTAL_RANGE))
-            continue;
-
-        if (go->GetUniqueUseCount() >= go->GetGOInfo()->summoningRitual.reqParticipants)
-            continue;
-
-        // The core rejects the click when no group member channels the portal.
-        Unit* owner = go->GetOwner();
-        Player* ownerPlayer = owner ? owner->ToPlayer() : nullptr;
-        if (!ownerPlayer || ownerPlayer == bot || !bot->IsInSameRaidWith(ownerPlayer) ||
-            !ownerPlayer->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
-            continue;
-
-        return go;
+        if (!abandoned.contains(guid) && CanJoinRitualPortal(bot, go))
+            return go;
     }
 
     return nullptr;
@@ -341,15 +321,12 @@ bool UseRitualPortalAction::Execute(Event /*event*/)
 {
     RitualState& state = AI_VALUE(RitualState&, "ritual state");
     GameObject* portal = botAI->GetGameObject(state.Portal);
-    if (!portal)
+    // Others can fill the portal, or the summoner can stop, while the bot walks.
+    if (!CanJoinRitualPortal(bot, portal))
     {
-        // Not walking yet, or the cached portal went away: pick one and remember it for the walk.
+        EndWalk(botAI);
         state.Portal.Clear();
-        portal = FindRitualPortalToJoin(botAI);
-        if (!portal)
-            return false;
-
-        state.Portal = portal->GetGUID();
+        return false;
     }
 
     if (!bot->IsWithinDistInMap(portal, portal->GetInteractionDistance()))
@@ -363,6 +340,7 @@ bool UseRitualPortalAction::Execute(Event /*event*/)
     // GameObject::Use() keeps the bot in the ritual while it channels this spell.
     GameObjectTemplate const* info = portal->GetGOInfo();
     state.Clear();
+    state.Portal = portal->GetGUID();
     state.ChannelSpell = info->summoningRitual.animSpell ? info->summoningRitual.animSpell : portal->GetSpellId();
     state.Since = time(nullptr);
     return true;

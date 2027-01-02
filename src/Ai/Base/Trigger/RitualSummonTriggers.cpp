@@ -27,17 +27,19 @@ bool RitualPortalTrigger::IsActive()
 {
     RitualState& state = AI_VALUE(RitualState&, "ritual state");
     if (state.Stone || state.ChannelSpell)
-        return _found = false;
+        return false;
 
-    // Walking to a known portal: nothing to look up.
-    if (!state.Portal.IsEmpty())
+    // The action checks the portal again, so search only when there is none.
+    if (state.Portal)
         return true;
 
-    // Search every few seconds, but check on each tick between a find and the walk starting.
     time_t const now = time(nullptr);
-    if (!_found && now < _nextSearch)
+    if (now < _nextSearch)
         return false;
 
     _nextSearch = now + SEARCH_SECONDS;
-    return _found = FindRitualPortalToJoin(botAI) != nullptr;
+    if (GameObject* portal = FindRitualPortalToJoin(botAI))
+        state.Portal = portal->GetGUID();
+
+    return static_cast<bool>(state.Portal);
 }
