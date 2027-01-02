@@ -179,33 +179,6 @@ WorldPosition HomeBindValue::Calculate()
     return WorldPosition(bot->m_homebindMapId, bot->m_homebindX, bot->m_homebindY, bot->m_homebindZ, 0.f);
 }
 
-Unit* FindTargetValue::Calculate()
-{
-    if (qualifier == "")
-    {
-        return nullptr;
-    }
-    Group* group = bot->GetGroup();
-    if (!group)
-    {
-        return nullptr;
-    }
-    for (auto const& [guid, ref] : bot->GetThreatMgr().GetThreatenedByMeList())
-    {
-        Unit* unit = ref->GetOwner();
-        if (!unit)
-            continue;
-
-        std::wstring wnamepart;
-        Utf8toWStr(unit->GetName(), wnamepart);
-        wstrToLower(wnamepart);
-        if (!qualifier.empty() && qualifier.length() == wnamepart.length() && Utf8FitTo(qualifier, wnamepart))
-            return unit;
-    }
-
-    return nullptr;
-}
-
 void FindBossTargetStrategy::CheckAttacker(Unit* attacker, ThreatManager* /*threatManager*/)
 {
     UnitAI* unitAI = attacker->GetAI();
