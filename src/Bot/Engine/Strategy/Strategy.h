@@ -82,6 +82,9 @@ public:
     virtual void AppendTargetExclusions([[maybe_unused]] GuidSet& exclusions,
                                         [[maybe_unused]] TargetValueExclusionType type) {}
     virtual bool HasTargetExclusions() const { return false; }
+    // The combat, non-combat and dead engines call this on each tick, before they check triggers. The reaction
+    // engine does not call it. Use it for housekeeping that a trigger must not do.
+    virtual void OnTick() {}
     virtual std::string const getName() = 0;
     virtual uint32 GetType() const { return STRATEGY_TYPE_GENERIC; }
     virtual ActionNode* GetAction(std::string const name);
