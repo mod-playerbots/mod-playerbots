@@ -26,6 +26,7 @@
 #include "SWPStrategy.h"
 #include "Strategy.h"
 #include "TKStrategy.h"
+#include "ToCRaidStrategy.h"
 #include "UldStrategy.h"
 #include "VoAStrategy.h"
 #include "ZAStrategy.h"
@@ -58,6 +59,7 @@ public:
         Register<RaidOnyxiaStrategy>("onyxia");
         Register<RaidIccStrategy>("icc");
         Register<RaidRsStrategy>("rs");
+        Register<RaidTrialOfTheCrusaderStrategy>("trialofthecrusader");
     }
 };
 

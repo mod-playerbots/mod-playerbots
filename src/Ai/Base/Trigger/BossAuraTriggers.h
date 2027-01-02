@@ -64,7 +64,7 @@ class BossNatureResistanceTrigger : public Trigger
 {
 public:
     BossNatureResistanceTrigger(PlayerbotAI* botAI, std::string const bossName)
-        : Trigger(botAI, " nature resistance trigger"), bossName(bossName)
+        : Trigger(botAI, " nature resistance trigger", 1000), bossName(bossName)
     {
     }
     bool IsActive() override;

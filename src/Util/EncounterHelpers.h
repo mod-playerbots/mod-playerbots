@@ -11,13 +11,16 @@
 #include "ObjectGuid.h"
 #include "Player.h"
 #include "Position.h"
+#include <functional>
 #include <initializer_list>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 class Action;
 class Creature;
+class Item;
 class PlayerbotAI;
 class Unit;
 enum ReactStates : uint8;
@@ -192,6 +195,53 @@ bool GetPathStepTowardPoint(
 // The same as GetPathStepTowardPoint, but toward a unit's position.
 bool GetPathStepTowardUnit(
     Player* bot, Unit* target, float stopDistance, float stepDistance, float& stepX, float& stepY);
+// Snaps a point onto walkable ground and pulls it back to the first collision on the way there
+Position ValidateFloorPoint(Player* bot, Position const& point);
+// Same without the gameobject pass, for a point on or past a prop: walking bots never collide with one
+Position ValidateStaticFloorPoint(Player* bot, Position const& point);
+// A hazard and the distance a bot has to keep from it
+using HazardCircle = std::pair<Position, float>;
+
+// Some point of the 2D segment, ends included, lies strictly inside the circle. The sweep below only
+// clears the spot itself, so an accept callback uses this to turn down a walk that crosses a hazard.
+bool SegmentCrossesCircle(Position const& from, Position const& to, HazardCircle const& circle);
+
+// Collision answers for one sweep grid, so a fallback sweep over the same rings skips the raycasts.
+// One per Execute: the answers only hold while the bot stands where it stood.
+struct HazardSweepCache
+{
+    float originX = 0.0f;
+    float originY = 0.0f;
+    float originZ = 0.0f;
+    float distanceStep = 0.0f;
+    float angleStep = 0.0f;
+    std::unordered_map<uint32, std::pair<bool, Position>> tested;
+};
+
+// Nearest spot at least clearRadius from every hazard, or Position() when nothing within maxRadius is.
+// Unlike FleePosition it isn't capped at Playerbots.FleeDistance, so it can clear a large blast.
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<Position> const& hazards, float clearRadius,
+                                           float maxRadius, float distanceStep = 2.0f,
+                                           float angleStep = static_cast<float>(M_PI) / 8.0f,
+                                           HazardSweepCache* cache = nullptr);
+
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<Position> const& hazards, float clearRadius,
+                                           float maxRadius, HazardSweepCache* cache);
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius,
+                                           HazardSweepCache* cache);
+// preferNear picks the closest spot inside the first ring that has one. accept runs after the collision
+// check, which can hand back the bot's own spot at a wall. A caller that must move checks travel there.
+Position FindNearestPositionClearOfHazards(Player* bot, std::vector<HazardCircle> const& hazards, float maxRadius,
+                                           float distanceStep = 2.0f,
+                                           float angleStep = static_cast<float>(M_PI) / 8.0f,
+                                           Position const* preferNear = nullptr,
+                                           std::function<bool(float, float)> const& accept = {},
+                                           HazardSweepCache* cache = nullptr);
+// Shortest sidestep out of the cone at the bot's current distance. coneAngle is the full arc width
+Position GetPositionOutsideFrontalCone(Player* bot, Unit* source, float coneAngle, float margin = M_PI / 12.0f);
+bool IsBotInFrontalCone(Player* bot, Unit* source, float coneAngle, float range);
+// The distance from the target at which "set behind" puts the bot.
+float GetSetBehindRadius(Player* bot, Unit* target);
 
 // Spell Range
 
@@ -256,12 +306,41 @@ Player* GetGroupAssistTank(Player* bot, uint8 index);
 // measured by GetExactDist2d(), which does not take into account either player's CombatReach
 // (i.e., their hitboxes), which are 1.5 yd for all races (1.95 yd with Bloodlust/Heroism active).
 Player* GetNearestPlayerInRadius(Player* bot, float radius);
+// Feign death keeps a creature alive at 1 HP, so IsAlive() alone doesn't mean it's still up
+bool IsDownOrFeigning(Unit const* unit);
 
 // Action Class Checks for Multipliers
 
-// Major dps cooldowns, including Bloodlust. Primarily for use when it is desirable for bots to save
-// cooldowns for particular phases (or for the pull, e.g., until BOSS_ENGAGED_HEALTH_PCT).
+// Major dps cooldowns, including Bloodlust and Hysteria. Primarily for use when it is desirable for
+// bots to save cooldowns for particular phases (or for the pull, e.g., until
+// BOSS_ENGAGED_HEALTH_PCT).
 bool IsDpsCooldownAction(Player* bot, Action* action);
+struct BurstHoldState
+{
+    ObjectGuid boss;
+    uint32 sinceMs = 0;
+
+    void Reset()
+    {
+        boss.Clear();
+        sinceMs = 0;
+    }
+};
+// True once the boss's victim has been a tank of the bot's group, any tank, for dwellMs straight. A
+// caller that skips this call must Reset() the state, or a stale timer lets the next pull through.
+bool TankHasHeldBoss(Player* bot, Unit* boss, BurstHoldState& state, uint32 dwellMs);
+// Keep lust the shorter one, or the other cooldowns miss its haste.
+inline constexpr uint32 LUST_TANK_HOLD_MS = 3000;
+inline constexpr uint32 BURST_TANK_HOLD_MS = 5000;
+bool IsBossCreature(Unit* unit);
+// A boss on a vehicle, or one whose script never keeps a tank as its victim. The hold skips them.
+bool NoTankCanHoldBoss(Unit const* boss);
+// The bot's target. For Bloodlust and Hysteria, the main tank's boss when that target is no boss.
+Unit* GetBurstTarget(PlayerbotAI* botAI, bool buffsOthers);
+// Call it in the OnTick of every strategy that holds burst. Without it the hold never releases.
+void TrackTankHold(PlayerbotAI* botAI);
+// True once a tank has held target long enough for the cooldown, or when no hold applies to it.
+bool TankHoldReleasesBurst(PlayerbotAI* botAI, Unit* target, bool isLust, bool buffsOthers);
 // Blink and Disengage can break formations, send bots into hazards, and pull adds.
 bool IsBlinkOrDisengage(Player* bot, Action* action);
 // Killing Spree is a strong cooldown but in some cases needs to be disabled, primarily when
@@ -329,6 +408,10 @@ void CallBackPets(Player* bot);
 // charmed creature. A cast in progress is not stopped, but unlike for players, CastStop can be
 // called from an action to interrupt a pet's pending cast. Returns true if a command was issued.
 bool CommandPetAttack(Creature* pet, Unit* target);
+// The same for the bot's own pet, but a passive pet stays passive.
+bool CommandPetAttack(PlayerbotAI* botAI, Unit* target);
+// Stops the attack of the bot's own pet.
+void StopPet(PlayerbotAI* botAI);
 // A pet or guardian set passive by a hold, and the stance to give back. A pet comes back with a
 // new GUID after it dies or is dismissed, so it is found by its pet number; a guardian has none
 // (0) and is found by GUID.
@@ -395,9 +478,30 @@ bool ResetIfSet(std::optional<T>& field)
 bool IsMechanicTrackerBot(Player* bot, uint32 mapId);
 // Grid search for dynamic objects for methods to avoid dynobj-based AoE hazards.
 std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius, uint32 spellId);
+// One grid visit for several spells, e.g. both ids of a difficulty-mapped one. Results in visit order
+std::vector<Position> GetDynamicObjectPositions(Player* bot, float searchRadius,
+                                                std::initializer_list<uint32> spellIds);
 // Ice Block, Divine Shield, and/or Cloak of Shadows can be used to nullify or ignore several
 // dangerous boss mechanics.
 uint32 GetSelfImmunitySpell(Player* bot);
+
+// false for a class without a taunt
+bool CastClassTaunt(PlayerbotAI* botAI, Unit* target);
+bool ClassTauntReady(PlayerbotAI* botAI);
+// The cooldown casting it now would start, talents and glyphs included
+int32 SpellCooldownMs(Player* bot, uint32 spellId);
+
+// Nitro Boosts, the engineering boot tinker
+inline constexpr uint32 NITRO_BOOSTS_ENCHANT = 3606;
+inline constexpr uint32 NITRO_BOOSTS_USE_SPELL = 55004;
+inline constexpr uint32 NITRO_BOOSTS_SPEED_SPELL = 54861;
+inline constexpr float NITRO_BOOSTS_SPEED_FACTOR = 2.5f;
+inline constexpr uint32 NITRO_BOOSTS_DURATION_MS = 5000;
+
+Item* GetNitroBoostBoots(Player* bot);
+// Boots on, off cooldown and usable now
+bool NitroBoostsReady(Player* bot);
+bool UseNitroBoosts(Player* bot);
 
 }
 
