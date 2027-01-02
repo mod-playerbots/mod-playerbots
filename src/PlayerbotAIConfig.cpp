@@ -15,7 +15,10 @@
 #include "RandomItemMgr.h"
 #include "RandomPlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
+#include "StringConvert.h"
+#include "StringFormat.h"
 #include "Talentspec.h"
+#include "Tokenize.h"
 #include "TravelMgr.h"
 #include <algorithm>
 #include <cctype>
@@ -75,6 +78,21 @@ static void ParseLevelMgrExcludeNames(std::string const& csv, std::vector<std::s
         s.erase(std::remove_if(s.begin(), s.end(), [](unsigned char c) { return std::isspace(c); }), s.end());
         if (!s.empty())
             out.push_back(s);
+    }
+}
+
+// LoadSet would read "12 3" as guild 12 and share a guild the owner never listed.
+static void ParseSharedBotGuilds(std::string const& csv, std::set<uint32>& out)
+{
+    out.clear();
+    for (std::string_view token : Acore::Tokenize(csv, ',', false))
+    {
+        std::string const text = Acore::String::Trim(std::string(token));
+        Optional<uint32> const guildId = Acore::StringTo<uint32>(text);
+        if (guildId && *guildId)
+            out.insert(*guildId);
+        else
+            LOG_ERROR("server.loading", "Playerbots.SharedBotGuilds: \"{}\" is not a guild id. Ignoring it.", text);
     }
 }
 
@@ -188,6 +206,7 @@ bool PlayerbotAIConfig::Initialize()
     AllowAccountBots = sConfigMgr->GetOption<bool>("Playerbots.AllowAccountBots", true);
     AllowGuildBots = sConfigMgr->GetOption<bool>("Playerbots.AllowGuildBots", true);
     AllowTrustedAccountBots = sConfigMgr->GetOption<bool>("Playerbots.AllowTrustedAccountBots", true);
+    ParseSharedBotGuilds(sConfigMgr->GetOption<std::string>("Playerbots.SharedBotGuilds", ""), SharedBotGuilds);
     DisabledWithoutRealPlayer = sConfigMgr->GetOption<bool>("Playerbots.DisabledWithoutRealPlayer", false);
     RandomBotGuildNearby = sConfigMgr->GetOption<bool>("Playerbots.RandomBotGuildNearby", false);
     RandomBotInvitePlayer = sConfigMgr->GetOption<bool>("Playerbots.RandomBotInvitePlayer", false);
