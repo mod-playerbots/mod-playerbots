@@ -101,15 +101,6 @@ public:
     float GetValue(Action* action) override;
 };
 
-// class GothikGenericMultiplier : public Multiplier
-// {
-// public:
-//     GothikGenericMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "gothik generic") {}
-
-// public:
-//     float GetValue(Action* action) override;
-// };
-
 class GluthGenericMultiplier : public Multiplier
 {
 public:

@@ -9,7 +9,6 @@
 #include "DKActions.h"
 #include "DruidActions.h"
 #include "DruidBearActions.h"
-#include "FollowActions.h"
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
 #include "MageActions.h"
@@ -21,7 +20,6 @@
 #include "PriestActions.h"
 #include "ReachTargetActions.h"
 #include "RogueActions.h"
-#include "ScriptedCreature.h"
 #include "ShamanActions.h"
 #include "Spell.h"
 #include "ThreatHelpers.h"
@@ -258,31 +256,6 @@ float FourHorsemenGenericMultiplier::GetValue(Action* action)
 
     return 1.0f;
 }
-
-// float GothikGenericMultiplier::GetValue(Action* action)
-// {
-//     Unit* boss = FindThreatTarget(bot, "gothik the harvester");
-//     if (!boss)
-//     {
-//         return 1.0f;
-//     }
-//     BossAI* boss_ai = dynamic_cast<BossAI*>(boss->GetAI());
-//     EventMap* eventMap = boss_botAI->GetEvents();
-//     uint32 curr_phase = eventMap->GetPhaseMask();
-//     if (curr_phase == 1 && (dynamic_cast<FollowAction*>(action)))
-//     {
-//         return 0.0f;
-//     }
-//     if (curr_phase == 1 && (dynamic_cast<AttackAction*>(action)))
-//     {
-//         Unit* target = action->GetTarget();
-//         if (target == boss)
-//         {
-//             return 0.0f;
-//         }
-//     }
-//     return 1.0f;
-// }
 
 float GluthGenericMultiplier::GetValue(Action* action)
 {

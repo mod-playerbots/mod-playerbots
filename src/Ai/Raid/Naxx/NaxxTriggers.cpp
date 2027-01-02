@@ -196,36 +196,6 @@ bool MaexxnaTrigger::IsActive()
     return !PlayerbotAI::IsTank(bot);
 }
 
-//bool PatchwerkTankTrigger::IsActive()
-//{
-//    Unit* boss = FindThreatTarget(bot, "patchwerk");
-//    if (!boss)
-//    {
-//        return false;
-//    }
-//    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsRanged(bot);
-//}
-//
-//bool PatchwerkRangedTrigger::IsActive()
-//{
-//    Unit* boss = FindThreatTarget(bot, "patchwerk");
-//    if (!boss)
-//    {
-//        return false;
-//    }
-//    return !PlayerbotAI::IsTank(bot) && PlayerbotAI::IsRanged(bot);
-//}
-//
-//bool PatchwerkNonTankTrigger::IsActive()
-//{
-//    Unit* boss = FindThreatTarget(bot, "patchwerk");
-//    if (!boss)
-//    {
-//        return false;
-//    }
-//    return !PlayerbotAI::IsTank(bot);
-//}
-
 bool LoathebTrigger::IsActive() { return helper.UpdateBossAI(); }
 
 bool ThaddiusPhasePetTrigger::IsActive()
