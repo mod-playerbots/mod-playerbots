@@ -840,8 +840,14 @@ void PlayerbotFactory::Prepare()
     }
 }
 
-void PlayerbotFactory::Randomize(bool incremental)
+void PlayerbotFactory::Randomize(RandomizeMode mode)
 {
+    bool const incremental = mode == RandomizeMode::Incremental;
+    bool const persists =
+        sPlayerbotAIConfig.EquipAndSpecPersistence && level >= uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel);
+    bool const keepsItems = persists && mode != RandomizeMode::FullReroll;
+    bool const keepsSpec = keepsItems || mode == RandomizeMode::KeepSpec;
+
     // if (sPlayerbotAIConfig.DisableRandomLevels)
     //     return;
 
@@ -849,15 +855,14 @@ void PlayerbotFactory::Randomize(bool incremental)
              bot->GetName().c_str(), level, bot->getClass());
     // LOG_DEBUG("playerbots", "Preparing to {} randomize...", (incremental ? "incremental" : "full"));
     uint32 oldLevel = bot->GetLevel();
+    // A lower level can reset the talents, so read the spec first.
+    uint32 const keptSpecNo = mode == RandomizeMode::KeepSpec ? GetCurrentSpecNo() : 0;
     Prepare();
     LOG_DEBUG("playerbots", "Resetting player...");
     PerfMonitorOperation* pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reset");
 
-    if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
-        level < uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel))
-    {
+    if (!keepsSpec)
         bot->resetTalents(true);
-    }
 
     if (!incremental)
     {
@@ -865,11 +870,8 @@ void PlayerbotFactory::Randomize(bool incremental)
         ClearSpells();
         ResetQuests();
 
-        if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
-            level < uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel) || level < oldLevel)
-        {
+        if (!keepsItems || level < oldLevel)
             ClearAllItems();
-        }
     }
     ClearInventory();
     bot->GetSpellHistory()->ResetAllCooldowns();
@@ -921,16 +923,10 @@ void PlayerbotFactory::Randomize(bool incremental)
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Talents");
     LOG_DEBUG("playerbots", "Initializing talents...");
     RestoreTalents();
-    if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
-        bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
-    {
-        std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
-        bool const keepsTalents = tabs[0] + tabs[1] + tabs[2] != 0;
-        uint32 specIndex = InitTalentsTree();
-        // Below Cat Form only the saved spec tells a cat from a bear, so it must stay with the talents.
-        if (bot->getClass() != CLASS_DRUID || !keepsTalents)
-            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", specIndex + 1);
-    }
+    if (mode == RandomizeMode::KeepSpec)
+        KeepSpec(keptSpecNo);
+    else if (!incremental || !persists)
+        InitTalentsTree();
     if (botAI)
     {
         PlayerbotRepository::instance().Reset(botAI);
@@ -973,8 +969,7 @@ void PlayerbotFactory::Randomize(bool incremental)
 
     pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Equip");
     LOG_DEBUG("playerbots", "Initializing equipmemt...");
-    if (!incremental || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
-        bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
+    if (!incremental || !persists)
     {
         InitEquipment(incremental, incremental ? false : sPlayerbotAIConfig.TwoRoundsGearInit);
     }
@@ -1679,6 +1674,9 @@ void PlayerbotFactory::ClearEverything()
     bot->SetUInt32Value(PLAYER_XP, 0);
     LOG_INFO("playerbots", "Resetting player...");
     bot->resetTalents(true);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", 0);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", 0);
+    sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specLink", 0);
     ClearSkills();
     ClearSpells();
     ClearInventory();
@@ -1752,33 +1750,91 @@ void PlayerbotFactory::RestoreTalents()
     }
 }
 
-uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_template /*true*/, bool reset /*false*/)
+uint32 PlayerbotFactory::GetCurrentSpecTab()
+{
+    uint8 cls = bot->getClass();
+    uint32 specTab = AiFactory::GetPlayerSpecTab(bot);
+    /// @todo: fix cat druid hardcode
+    if (cls == CLASS_DRUID && specTab == DRUID_TAB_FERAL &&
+        (bot->GetLevel() >= 20 || AiFactory::IsCatWithoutCatForm(bot)))
+    {
+        bool isCat = !bot->HasAura(SPELL_DRUID_THICK_HIDE);
+        if (!isCat && bot->GetLevel() == 20)
+        {
+            uint32 bearP = sPlayerbotAIConfig.RandomClassSpecProb[cls][1];
+            uint32 catP = sPlayerbotAIConfig.RandomClassSpecProb[cls][3];
+            if (urand(1, bearP + catP) <= catP)
+                isCat = true;
+        }
+        if (isCat)
+            specTab = 3;
+    }
+    return specTab;
+}
+
+uint32 PlayerbotFactory::GetCurrentSpecNo()
+{
+    uint32 const saved = sRandomPlayerbotMgr.GetValue(bot->GetGUID().GetCounter(), "specNo");
+    if (saved && saved <= MAX_SPECNO)
+        return saved;
+
+    std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
+    if (tabs[0] + tabs[1] + tabs[2] == 0)
+        return 0;
+
+    return sPlayerbotAIConfig.RandomClassSpecIndex[bot->getClass()][GetCurrentSpecTab()] + 1;
+}
+
+std::vector<std::vector<uint32>> PlayerbotFactory::GetSavedLinkTalents()
+{
+    // The value is the talent spec that the link is for, counted from 1.
+    if (sRandomPlayerbotMgr.GetValue(bot->GetGUID().GetCounter(), "specLink") != bot->GetActiveSpec() + 1u)
+        return {};
+
+    std::string const link = sRandomPlayerbotMgr.GetData(bot->GetGUID().GetCounter(), "specLink");
+    if (link.empty())
+        return {};
+
+    return PlayerbotAIConfig::ParseTempTalentsOrder(bot->getClass(), link);
+}
+
+void PlayerbotFactory::KeepSpec(uint32 specNo)
+{
+    if (!GetSavedLinkTalents().empty())
+    {
+        InitTalentsTree(true);
+        return;
+    }
+
+    std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
+    if (specNo && tabs[0] + tabs[1] + tabs[2] == 0)
+        InitTalentsBySpecNo(bot, specNo - 1, false);
+
+    if (!specNo || bot->GetFreeTalentPoints())
+        InitTalentsTree(true);
+}
+
+void PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_template /*true*/, bool reset /*false*/)
 {
     uint32 specTab;
     uint8 cls = bot->getClass();
     std::map<uint8, uint32> tabs = AiFactory::GetPlayerSpecTabs(bot);
     uint32 total_tabs = tabs[0] + tabs[1] + tabs[2];
-    if (increment && total_tabs != 0)
+    std::vector<std::vector<uint32>> linkTalents;
+    if (increment || (total_tabs != 0 && !reset))
+        linkTalents = GetSavedLinkTalents();
+
+    if (!linkTalents.empty())
+    {
+        InitTalentsByParsedSpecLink(bot, linkTalents, reset);
+        reset = false;
+        // The code below uses the points that the link does not use.
+        specTab = GetCurrentSpecTab();
+    }
+    else if (increment && total_tabs != 0)
     {
         /// @todo: match current talent with template
-        specTab = AiFactory::GetPlayerSpecTab(bot);
-        /// @todo: fix cat druid hardcode
-        if (bot->getClass() == CLASS_DRUID && specTab == DRUID_TAB_FERAL &&
-            (bot->GetLevel() >= 20 || AiFactory::IsCatWithoutCatForm(bot)))
-        {
-            bool isCat = !bot->HasAura(SPELL_DRUID_THICK_HIDE);
-            if (!isCat && bot->GetLevel() == 20)
-            {
-                uint32 bearP = sPlayerbotAIConfig.RandomClassSpecProb[cls][1];
-                uint32 catP = sPlayerbotAIConfig.RandomClassSpecProb[cls][3];
-                if (urand(1, bearP + catP) <= catP)
-                    isCat = true;
-            }
-            if (isCat)
-            {
-                specTab = 3;
-            }
-        }
+        specTab = GetCurrentSpecTab();
     }
     else
     {
@@ -1804,6 +1860,15 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
             specTab = 0;
             LOG_ERROR("playerbots", "Fail to select spec num for bot {}! Set to 0.", bot->GetName());
         }
+
+        // A bot that keeps its talents must also keep its saved spec.
+        if (total_tabs == 0 || reset)
+        {
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo",
+                                         sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab] + 1);
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specPvp", 0);
+            sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specLink", 0);
+        }
     }
     if (reset)
     {
@@ -1828,7 +1893,6 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
     }
 
     bot->SendTalentsInfoData(false);
-    return sPlayerbotAIConfig.RandomClassSpecIndex[cls][specTab];
 }
 
 // LimitTalentsExpansion: up to level 60 rows 0-5 and the middle talent of row 6, up to 70 rows 0-7 and the
@@ -1936,6 +2000,22 @@ void PlayerbotFactory::InitTalentsBySpecNo(Player* bot, int specNo, bool reset)
     sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", (uint32)specNo + 1);
 }
 
+static uint32 GetTalentRank(Player* bot, uint32 talentId)
+{
+    TalentEntry const* talentInfo = sTalentStore.LookupEntry(talentId);
+    if (!talentInfo)
+        return 0;
+
+    for (uint32 rank = MAX_TALENT_RANK; rank > 0; --rank)
+    {
+        uint32 const spellId = talentInfo->RankID[rank - 1];
+        if (spellId && bot->HasTalent(spellId, bot->GetActiveSpec()))
+            return rank;
+    }
+
+    return 0;
+}
+
 void PlayerbotFactory::InitTalentsByParsedSpecLink(Player* bot, std::vector<std::vector<uint32>> parsedSpecLink,
                                                    bool reset)
 {
@@ -1991,7 +2071,9 @@ void PlayerbotFactory::InitTalentsByParsedSpecLink(Player* bot, std::vector<std:
             }
             talentID = talentInfo->TalentID;
         }
-        bot->LearnTalent(talentID, std::min(lvl, bot->GetFreeTalentPoints()) - 1);
+        // At level-up the bot has one free point, so count the ranks that it already has.
+        uint32 const reachableRank = GetTalentRank(bot, talentID) + bot->GetFreeTalentPoints();
+        bot->LearnTalent(talentID, std::min(lvl, reachableRank) - 1);
         if (bot->GetFreeTalentPoints() == 0)
         {
             break;

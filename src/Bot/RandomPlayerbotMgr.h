@@ -18,6 +18,8 @@
 #include <set>
 #include <unordered_set>
 
+enum class RandomizeMode : uint8;
+
 struct BattlegroundInfo
 {
     std::vector<uint32> bgInstances;
@@ -138,7 +140,8 @@ public:
     bool IsAddclassBot(ObjectGuid::LowType bot);
     void Randomize(Player* bot);
     void Clear(Player* bot);
-    void RandomizeFirst(Player* bot);
+    void RandomizeFirst(Player* bot, RandomizeMode mode);
+    void Reroll(Player* bot);
     void RandomizeMin(Player* bot);
     void IncreaseLevel(Player* bot);
     void ScheduleTeleport(uint32 bot, uint32 time = 0);

@@ -54,6 +54,16 @@ enum spec : uint8
     ROLE_CDPS   = 3
 };*/
 
+enum class RandomizeMode : uint8
+{
+    // The bot gets a new spec and new items. This mode ignores EquipAndSpecPersistence.
+    FullReroll,
+    // The bot keeps its spec and gets new equipped items.
+    KeepSpec,
+    // EquipAndSpecPersistence controls the spec and the equipped items. The bot keeps its spells, skills and quests.
+    Incremental
+};
+
 class PlayerbotFactory
 {
 public:
@@ -62,14 +72,14 @@ public:
     static ObjectGuid GetRandomBot();
     static void Init();
     void Refresh();
-    void Randomize(bool incremental);
+    void Randomize(RandomizeMode mode);
     static std::list<uint32> classQuestIds;
     void ClearEverything();
     void InitSkills();
 
     static uint32 tradeSkills[];
     static float CalculateEnchantScore(uint32 enchant_id, Player* bot);
-    uint32 InitTalentsTree(bool incremental = false, bool use_template = true, bool reset = false);
+    void InitTalentsTree(bool incremental = false, bool use_template = true, bool reset = false);
     static void InitTalentsBySpecNo(Player* bot, int specNo, bool reset);
     static void InitTalentsByParsedSpecLink(Player* bot, std::vector<std::vector<uint32>> parsedSpecLink, bool reset);
     void InitAvailableSpells();
@@ -194,6 +204,10 @@ private:
     void ClearSpells();
     void ClearSkills();
     void RestoreTalents();
+    uint32 GetCurrentSpecTab();
+    uint32 GetCurrentSpecNo();
+    std::vector<std::vector<uint32>> GetSavedLinkTalents();
+    void KeepSpec(uint32 specNo);
     void InitTalents(uint32 specNo);
     void InitTalentsByTemplate(uint32 specNo);
     void InitQuests(std::list<uint32>& questMap, bool withRewardItem = true);

@@ -648,15 +648,13 @@ void PlayerbotHolder::OnBotLogin(Player* const bot)
     bool addClassBot = sRandomPlayerbotMgr.IsAddClassAccount(accountId);
     if (addClassBot && master && abs((int)master->GetLevel() - (int)bot->GetLevel()) > 3)
     {
-        // PlayerbotFactory factory(bot, master->GetLevel());
-        // factory.Randomize(false);
         uint32 mixedGearScore =
             PlayerbotAI::GetMixedGearScore(master, true, false, 12) * sPlayerbotAIConfig.AutoInitEquipLevelLimitRatio;
         // work around: distinguish from 0 if no gear
         if (mixedGearScore == 0)
             mixedGearScore = 1;
         PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY, mixedGearScore);
-        factory.Randomize(false);
+        factory.Randomize(RandomizeMode::KeepSpec);
     }
 
     // bots join World chat if not solo oriented
@@ -821,31 +819,31 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
             if (cmd == "init=white" || cmd == "init=common")
             {
                 PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_NORMAL);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 return "ok";
             }
             else if (cmd == "init=green" || cmd == "init=uncommon")
             {
                 PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_UNCOMMON);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 return "ok";
             }
             else if (cmd == "init=blue" || cmd == "init=rare")
             {
                 PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_RARE);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 return "ok";
             }
             else if (cmd == "init=epic" || cmd == "init=purple")
             {
                 PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_EPIC);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 return "ok";
             }
             else if (cmd == "init=legendary" || cmd == "init=yellow")
             {
                 PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 return "ok";
             }
             else if (cmd == "init=auto")
@@ -856,14 +854,14 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
                 if (mixedGearScore == 0)
                     mixedGearScore = 1;
                 PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY, mixedGearScore);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 return "ok, gear score limit: " + std::to_string(mixedGearScore / PlayerbotAI::GetItemScoreMultiplier(ItemQualities(ITEM_QUALITY_EPIC))) +
                        "(for epic)";
             }
             else if (cmd.starts_with("init=") && sscanf(cmd.c_str(), "init=%d", &gs) != -1)
             {
                 PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY, gs);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 return "ok, gear score limit: " + std::to_string(gs / PlayerbotAI::GetItemScoreMultiplier(ItemQualities(ITEM_QUALITY_EPIC))) + "(for epic)";
             }
         }
@@ -880,7 +878,7 @@ std::string const PlayerbotHolder::ProcessBotCommand(std::string const cmd, Obje
     if (cmd == "levelup" || cmd == "level")
     {
         PlayerbotFactory factory(bot, bot->GetLevel());
-        factory.Randomize(true);
+        factory.Randomize(RandomizeMode::Incremental);
         return "ok";
     }
     else if (cmd == "refresh")
@@ -979,7 +977,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         {
             // OnBotLogin(master);
             PlayerbotFactory factory(master, master->GetLevel(), ITEM_QUALITY_EPIC);
-            factory.Randomize(false);
+            factory.Randomize(RandomizeMode::FullReroll);
             messages.push_back("initself ok");
             return messages;
         }
@@ -998,7 +996,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             {
                 // OnBotLogin(master);
                 PlayerbotFactory factory(master, master->GetLevel(), ITEM_QUALITY_UNCOMMON);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 messages.push_back("initself ok");
                 return messages;
             }
@@ -1014,7 +1012,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             {
                 // OnBotLogin(master);
                 PlayerbotFactory factory(master, master->GetLevel(), ITEM_QUALITY_RARE);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 messages.push_back("initself ok");
                 return messages;
             }
@@ -1030,7 +1028,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             {
                 // OnBotLogin(master);
                 PlayerbotFactory factory(master, master->GetLevel(), ITEM_QUALITY_EPIC);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 messages.push_back("initself ok");
                 return messages;
             }
@@ -1046,7 +1044,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             {
                 // OnBotLogin(master);
                 PlayerbotFactory factory(master, master->GetLevel(), ITEM_QUALITY_LEGENDARY);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 messages.push_back("initself ok");
                 return messages;
             }
@@ -1063,7 +1061,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
             {
                 // OnBotLogin(master);
                 PlayerbotFactory factory(master, master->GetLevel(), ITEM_QUALITY_LEGENDARY, gs);
-                factory.Randomize(false);
+                factory.Randomize(RandomizeMode::FullReroll);
                 messages.push_back("initself ok, gs = " + std::to_string(gs));
                 return messages;
             }
