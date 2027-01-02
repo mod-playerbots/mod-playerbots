@@ -286,6 +286,8 @@ public:
                     uint32 from = atoi(token.substr(0, dashPos).c_str());
                     uint32 to = atoi(token.substr(dashPos + 1).c_str());
                     if (from > to) std::swap(from, to);
+                    // A range as big as uint32 fills the memory, and there are no more subgroups than this.
+                    to = std::min<uint32>(to, MAX_RAID_SUBGROUPS);
                     for (uint32 i = from; i <= to; ++i)
                         targets.insert(i);
                 }
