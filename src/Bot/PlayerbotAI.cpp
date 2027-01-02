@@ -1612,6 +1612,13 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
             CheckMountStateAction::CompleteDismount(bot);
             return;
         }
+        case SMSG_GROUP_LIST:
+        case SMSG_GROUP_SET_LEADER:
+            // Ignore both packets in a battleground, so that a new battleground raid leader or the
+            // bot leaving does not trigger reset botAI and delete its saved strategies.
+            if (!bot->InBattleground())
+                botOutgoingPacketHandlers.AddPacket(packet);
+            return;
         default:
             botOutgoingPacketHandlers.AddPacket(packet);
     }

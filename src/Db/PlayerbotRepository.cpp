@@ -10,13 +10,16 @@
 
 void PlayerbotRepository::Load(PlayerbotAI* botAI)
 {
-    ObjectGuid::LowType guid = botAI->GetBot()->GetGUID().GetCounter();
+    Player* bot = botAI->GetBot();
+    ObjectGuid::LowType guid = bot->GetGUID().GetCounter();
 
     PlayerbotsDatabasePreparedStatement* stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_SEL_DB_STORE);
     stmt->SetData(0, guid);
     if (PreparedQueryResult result = PlayerbotsDatabase.Query(stmt))
     {
         std::vector<std::string> values;
+        // Keep battleground strategies when selfbot is turned on in a battleground.
+        bool const inBattleground = bot->InBattleground();
         do
         {
             Field* fields = result->Fetch();
@@ -25,13 +28,13 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
 
             if (key == "value")
                 values.push_back(value);
-            else if (key == "co")
+            else if (key == "co" && !inBattleground)
             {
                 botAI->ClearStrategies(BOT_STATE_COMBAT);
                 botAI->ChangeStrategy("+chat", BOT_STATE_COMBAT);
                 botAI->ChangeStrategy(value, BOT_STATE_COMBAT);
             }
-            else if (key == "nc")
+            else if (key == "nc" && !inBattleground)
             {
                 botAI->ClearStrategies(BOT_STATE_NON_COMBAT);
                 botAI->ChangeStrategy("+chat", BOT_STATE_NON_COMBAT);
@@ -49,6 +52,9 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
 
 void PlayerbotRepository::Save(PlayerbotAI* botAI)
 {
+    if (botAI->GetBot()->InBattleground())
+        return;
+
     ObjectGuid::LowType guid = botAI->GetBot()->GetGUID().GetCounter();
 
     PlayerbotsDatabaseTransaction trans = PlayerbotsDatabase.BeginTransaction();
