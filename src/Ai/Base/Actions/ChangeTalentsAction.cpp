@@ -170,6 +170,9 @@ std::string ChangeTalentsAction::SpecApply(std::string param)
         return out.str();
     }
     PlayerbotFactory::InitTalentsByParsedSpecLink(bot, parsedSpecLink, true);
+    // A link replaces the premade spec, so a druid must not stay a cat by that spec.
+    if (AiFactory::IsCatWithoutCatForm(bot))
+        sRandomPlayerbotMgr.SetValue(bot->GetGUID().GetCounter(), "specNo", 0);
     out << "Applying " << param;
     return out.str();
 }

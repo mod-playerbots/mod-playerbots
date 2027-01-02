@@ -1988,6 +1988,11 @@ void RandomPlayerbotMgr::InitArenaTeams()
 
 void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot)
 {
+    RandomTeleportForLevel(bot, true);
+}
+
+void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot, bool allowHearth)
+{
     if (bot->InBattleground())
         return;
 
@@ -2025,7 +2030,7 @@ void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot)
         std::vector<WorldLocation> locs = sTravelMgr.GetCityLocations(bot);
         if (!locs.empty())
         {
-            RandomTeleport(bot, locs, /*hearth=*/true);
+            RandomTeleport(bot, locs, allowHearth);
             return;
         }
     }
@@ -2638,6 +2643,15 @@ bool RandomPlayerbotMgr::IsSpecPvp(uint32 bot, uint8 cls)
     uint32 specIndex = stored - 1;
     std::string const& name = sPlayerbotAIConfig.PremadeSpecName[cls][specIndex];
     return !name.empty() && name.find("pvp") != std::string::npos;
+}
+
+bool RandomPlayerbotMgr::IsSpecCat(uint32 bot)
+{
+    uint32 const stored = GetValue(bot, "specNo");
+    if (!stored || stored > MAX_SPECNO)
+        return false;
+
+    return sPlayerbotAIConfig.PremadeSpecName[CLASS_DRUID][stored - 1].starts_with("cat");
 }
 
 uint32 RandomPlayerbotMgr::GetEventValue(uint32 bot, std::string const& event)

@@ -15,18 +15,9 @@ class VanillaDungeonMaraudonActionContext : public NamedObjectContext<Action>
 public:
     VanillaDungeonMaraudonActionContext()
     {
-        creators["maraudon move away from poison shock"] =
-            &VanillaDungeonMaraudonActionContext::move_away_from_poison_shock;
-        creators["maraudon set pet stance"] = &VanillaDungeonMaraudonActionContext::set_pet_stance;
+        Register<MaraudonMoveAwayFromPoisonShockAction>("maraudon move away from poison shock");
+        Register<MaraudonSetPetStanceAction>("maraudon set pet stance");
     }
-
-private:
-    static Action* move_away_from_poison_shock(PlayerbotAI* botAI)
-    {
-        return new MaraudonMoveAwayFromPoisonShockAction(botAI);
-    }
-
-    static Action* set_pet_stance(PlayerbotAI* botAI) { return new MaraudonSetPetStanceAction(botAI); }
 };
 
 #endif

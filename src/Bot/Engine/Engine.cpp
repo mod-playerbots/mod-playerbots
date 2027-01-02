@@ -95,11 +95,6 @@ void Engine::Reset()
         delete action;
     }
 
-    ClearStrategyData();
-}
-
-void Engine::ClearStrategyData()
-{
     strategyTypeMask = 0;
 
     for (TriggerNode* trigger : triggers)
@@ -148,6 +143,16 @@ void Engine::Init()
     }
 }
 
+void Engine::InitKeepCommands()
+{
+    std::list<ActionBasket*> const commands = queue.TakeCommands();
+
+    Init();
+
+    for (ActionBasket* command : commands)
+        queue.Push(command);
+}
+
 bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
 {
     LogAction("--- AI Tick ---");
@@ -179,7 +184,15 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
         bool skipPrerequisites = basket->isSkipPrerequisites();
 
         if (minimal && (relevance < 100))
-            continue;
+        {
+            ActionNode* const peekedNode = basket->getAction();
+            Action* const peekedAction = peekedNode ? peekedNode->getAction() : nullptr;
+            if (!peekedAction || !peekedAction->IsSurvivalAction())
+            {
+                delete queue.Pop();
+                continue;
+            }
+        }
 
         Event event = basket->getEvent();
         ActionNode* actionNode = queue.Pop();  // NOTE: Pop() deletes basket
@@ -191,25 +204,34 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
         }
         else if (action->isUseful())
         {
-            // Apply multipliers early to avoid unnecessary iterations
-            for (Multiplier* multiplier : multipliers)
+            // Apply multipliers early to avoid unnecessary iterations. Survival actions must not
+            // be vetoed by combat waits or other relevance multipliers.
+            if (action->IsSurvivalAction())
             {
-                float value;
-                {
-                    PerfMonitorScope scope(multiplier->GetPerfData());
-                    value = multiplier->GetValue(action);
-                }
-
-                relevance *= value;
                 action->setRelevance(relevance);
-
-                if (relevance <= 0)
+            }
+            else
+            {
+                for (Multiplier* multiplier : multipliers)
                 {
-                    if (value <= 0)
-                        multiplier->NoteBlock();
+                    float value;
+                    {
+                        PerfMonitorScope scope(multiplier->GetPerfData());
+                        value = multiplier->GetValue(action);
+                    }
 
-                    LogAction("Multiplier %s made action %s useless", multiplier->getName().c_str(), action->getName().c_str());
-                    break;
+                    relevance *= value;
+                    action->setRelevance(relevance);
+
+                    if (relevance <= 0)
+                    {
+                        if (value <= 0)
+                            multiplier->NoteBlock();
+
+                        LogAction("Multiplier %s made action %s useless", multiplier->getName().c_str(),
+                                  action->getName().c_str());
+                        break;
+                    }
                 }
             }
 
@@ -383,7 +405,7 @@ void Engine::addStrategy(std::string const name, bool init)
         strategies[strategy->getName()] = strategy;
     }
     if (init)
-        Init();
+        InitKeepCommands();
 }
 
 void Engine::addStrategies(std::string first, ...)
@@ -401,7 +423,7 @@ void Engine::addStrategies(std::string first, ...)
             addStrategy(cur, false);
     } while (cur);
 
-    Init();
+    InitKeepCommands();
 
     va_end(vl);
 }
@@ -433,7 +455,7 @@ bool Engine::removeStrategy(std::string const name, bool init)
     LogAction("S:-%s", name.c_str());
     strategies.erase(i);
     if (init)
-        Init();
+        InitKeepCommands();
 
     return true;
 }
@@ -441,7 +463,7 @@ bool Engine::removeStrategy(std::string const name, bool init)
 void Engine::removeAllStrategies()
 {
     strategies.clear();
-    Init();
+    InitKeepCommands();
 }
 
 void Engine::toggleStrategy(std::string const name)
@@ -484,7 +506,24 @@ void Engine::ProcessTriggers(bool minimal)
         if (testMode || trigger->needCheck(now))
         {
             if (minimal && node->getFirstRelevance() < 100)
-                continue;
+            {
+                bool allowed = false;
+                if (node->getFirstRelevance() >= ACTION_EMERGENCY)
+                {
+                    for (NextAction nextAction : node->getHandlers())
+                    {
+                        Action* action = aiObjectContext->GetAction(nextAction.getName());
+                        if (action && action->IsSurvivalAction())
+                        {
+                            allowed = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!allowed)
+                    continue;
+            }
 
             PerfMonitorOperation* pmo =
                 sPerfMonitor.start(PERF_MON_TRIGGER, trigger->getName(), &aiObjectContext->performanceStack);

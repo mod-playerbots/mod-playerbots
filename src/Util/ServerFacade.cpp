@@ -55,9 +55,16 @@ void ServerFacade::SetFacingTo(Player* bot, WorldObject* wo, bool /*force*/)
     bot->SetOrientation(angle);
 
     if (!bot->IsRooted())
+    {
+        // The client sets these flags while it smooths a movement, but the packet does not include the smoothing time.
+        // A SelfBot's client can then divide by 0, which corrupts the player's facing and can crash the client.
+        bot->RemoveExtraUnitMovementFlag(MOVEMENTFLAG2_INTERPOLATED_MOVEMENT | MOVEMENTFLAG2_INTERPOLATED_TURNING |
+                                         MOVEMENTFLAG2_INTERPOLATED_PITCHING);
+
         // enforce (bool self) true otherwhise when using real-client with SelfBot wont
         // recieve update; e.g. will not face the target when using (mostly ranged) attack
         bot->SendMovementFlagUpdate(true);
+    }
 }
 
 Unit* ServerFacade::GetChaseTarget(Unit* target)

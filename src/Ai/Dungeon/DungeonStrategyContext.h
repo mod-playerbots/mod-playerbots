@@ -37,57 +37,34 @@ public:
     DungeonStrategyContext() : NamedObjectContext<Strategy>(false, true)
     {
         // Vanilla
-        creators["maraudon"] = &DungeonStrategyContext::maraudon;       // Maraudon
+        Register<VanillaDungeonMaraudonStrategy>("maraudon");  // Maraudon
 
         // Burning Crusade
-        creators["tbc-ac"] = &DungeonStrategyContext::tbc_ac;           // Auchindoun: Auchenai Crypts
-        creators["tbc-seth"] = &DungeonStrategyContext::tbc_seth;       // Auchindoun: Sethekk Halls
-        creators["tbc-mech"] = &DungeonStrategyContext::tbc_mech;       // Tempest Keep: The Mechanar
-        creators["tbc-ub"] = &DungeonStrategyContext::tbc_ub;           // Coilfang Reservoir: The Underbog
-        creators["tbc-mgt"] = &DungeonStrategyContext::tbc_mgt;         // Magisters' Terrace
-        creators["tbc-ramp"] = &DungeonStrategyContext::tbc_ramp;       // Hellfire Citadel: Hellfire Ramparts
+        Register<TbcDungeonAuchenaiCryptsStrategy>("tbc-ac");  // Auchindoun: Auchenai Crypts
+        Register<TbcDungeonSethekkHallsStrategy>("tbc-seth");  // Auchindoun: Sethekk Halls
+        Register<TbcDungeonMechanarStrategy>("tbc-mech");  // Tempest Keep: The Mechanar
+        Register<TbcDungeonUnderbogStrategy>("tbc-ub");  // Coilfang Reservoir: The Underbog
+        Register<TbcDungeonMagistersTerraceStrategy>("tbc-mgt");  // Magisters' Terrace
+        // Hellfire Citadel: Hellfire Ramparts
+        Register<TbcDungeonHellfireRampartsStrategy>("tbc-ramp");
 
         // Wrath of the Lich King
-        creators["wotlk-uk"] = &DungeonStrategyContext::wotlk_uk;       // Utgarde Keep
-        creators["wotlk-nex"] = &DungeonStrategyContext::wotlk_nex;     // The Nexus
-        creators["wotlk-an"] = &DungeonStrategyContext::wotlk_an;       // Azjol-Nerub
-        creators["wotlk-ok"] = &DungeonStrategyContext::wotlk_ok;       // Ahn'kahet: The Old Kingdom
-        creators["wotlk-dtk"] = &DungeonStrategyContext::wotlk_dtk;     // Drak'Tharon Keep
-        creators["wotlk-vh"] = &DungeonStrategyContext::wotlk_vh;       // The Violet Hold
-        creators["wotlk-gd"] = &DungeonStrategyContext::wotlk_gd;       // Gundrak
-        creators["wotlk-hos"] = &DungeonStrategyContext::wotlk_hos;     // Halls of Stone
-        creators["wotlk-hol"] = &DungeonStrategyContext::wotlk_hol;     // Halls of Lightning
-        creators["wotlk-occ"] = &DungeonStrategyContext::wotlk_occ;     // The Oculus
-        creators["wotlk-up"] = &DungeonStrategyContext::wotlk_up;       // Utgarde Pinnacle
-        creators["wotlk-cos"] = &DungeonStrategyContext::wotlk_cos;     // The Culling of Stratholme
-        creators["wotlk-toc"] = &DungeonStrategyContext::wotlk_toc;     // Trial of the Champion
-        creators["wotlk-pos"] = &DungeonStrategyContext::wotlk_pos;     // Pit of Saron
-        creators["wotlk-fos"] = &DungeonStrategyContext::wotlk_fos;     // The Forge of Souls
+        Register<WotlkDungeonUKStrategy>("wotlk-uk");  // Utgarde Keep
+        Register<WotlkDungeonNexStrategy>("wotlk-nex");  // The Nexus
+        Register<WotlkDungeonANStrategy>("wotlk-an");  // Azjol-Nerub
+        Register<WotlkDungeonOKStrategy>("wotlk-ok");  // Ahn'kahet: The Old Kingdom
+        Register<WotlkDungeonDTKStrategy>("wotlk-dtk");  // Drak'Tharon Keep
+        Register<WotlkDungeonVHStrategy>("wotlk-vh");  // The Violet Hold
+        Register<WotlkDungeonGDStrategy>("wotlk-gd");  // Gundrak
+        Register<WotlkDungeonHoSStrategy>("wotlk-hos");  // Halls of Stone
+        Register<WotlkDungeonHoLStrategy>("wotlk-hol");  // Halls of Lightning
+        Register<WotlkDungeonOccStrategy>("wotlk-occ");  // The Oculus
+        Register<WotlkDungeonUPStrategy>("wotlk-up");  // Utgarde Pinnacle
+        Register<WotlkDungeonCoSStrategy>("wotlk-cos");  // The Culling of Stratholme
+        Register<WotlkDungeonToCStrategy>("wotlk-toc");  // Trial of the Champion
+        Register<WotlkDungeonPoSStrategy>("wotlk-pos");  // Pit of Saron
+        Register<WotlkDungeonFoSStrategy>("wotlk-fos");  // The Forge of Souls
     }
-
-private:
-    static Strategy* maraudon(PlayerbotAI* botAI) { return new VanillaDungeonMaraudonStrategy(botAI); }
-    static Strategy* tbc_ac(PlayerbotAI* botAI) { return new TbcDungeonAuchenaiCryptsStrategy(botAI); }
-    static Strategy* tbc_seth(PlayerbotAI* botAI) { return new TbcDungeonSethekkHallsStrategy(botAI); }
-    static Strategy* tbc_mech(PlayerbotAI* botAI) { return new TbcDungeonMechanarStrategy(botAI); }
-    static Strategy* tbc_ub(PlayerbotAI* botAI) { return new TbcDungeonUnderbogStrategy(botAI); }
-    static Strategy* tbc_mgt(PlayerbotAI* botAI) { return new TbcDungeonMagistersTerraceStrategy(botAI); }
-    static Strategy* tbc_ramp(PlayerbotAI* botAI) { return new TbcDungeonHellfireRampartsStrategy(botAI); }
-    static Strategy* wotlk_uk(PlayerbotAI* botAI) { return new WotlkDungeonUKStrategy(botAI); }
-    static Strategy* wotlk_nex(PlayerbotAI* botAI) { return new WotlkDungeonNexStrategy(botAI); }
-    static Strategy* wotlk_an(PlayerbotAI* botAI) { return new WotlkDungeonANStrategy(botAI); }
-    static Strategy* wotlk_ok(PlayerbotAI* botAI) { return new WotlkDungeonOKStrategy(botAI); }
-    static Strategy* wotlk_dtk(PlayerbotAI* botAI) { return new WotlkDungeonDTKStrategy(botAI); }
-    static Strategy* wotlk_vh(PlayerbotAI* botAI) { return new WotlkDungeonVHStrategy(botAI); }
-    static Strategy* wotlk_gd(PlayerbotAI* botAI) { return new WotlkDungeonGDStrategy(botAI); }
-    static Strategy* wotlk_hos(PlayerbotAI* botAI) { return new WotlkDungeonHoSStrategy(botAI); }
-    static Strategy* wotlk_hol(PlayerbotAI* botAI) { return new WotlkDungeonHoLStrategy(botAI); }
-    static Strategy* wotlk_occ(PlayerbotAI* botAI) { return new WotlkDungeonOccStrategy(botAI); }
-    static Strategy* wotlk_up(PlayerbotAI* botAI) { return new WotlkDungeonUPStrategy(botAI); }
-    static Strategy* wotlk_cos(PlayerbotAI* botAI) { return new WotlkDungeonCoSStrategy(botAI); }
-    static Strategy* wotlk_fos(PlayerbotAI* botAI) { return new WotlkDungeonFoSStrategy(botAI); }
-    static Strategy* wotlk_pos(PlayerbotAI* botAI) { return new WotlkDungeonPoSStrategy(botAI); }
-    static Strategy* wotlk_toc(PlayerbotAI* botAI) { return new WotlkDungeonToCStrategy(botAI); }
 };
 
 #endif

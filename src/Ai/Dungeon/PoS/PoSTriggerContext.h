@@ -15,13 +15,9 @@ class WotlkDungeonPoSTriggerContext : public NamedObjectContext<Trigger>
 public:
     WotlkDungeonPoSTriggerContext()
     {
-        creators["ick and krick"] = &WotlkDungeonPoSTriggerContext::ick_and_krick;
-        creators["tyrannus"] = &WotlkDungeonPoSTriggerContext::tyrannus;
+        Register<IckAndKrickTrigger>("ick and krick");
+        Register<TyrannusTrigger>("tyrannus");
     }
-
-private:
-    static Trigger* ick_and_krick(PlayerbotAI* botAI) { return new IckAndKrickTrigger(botAI); }
-    static Trigger* tyrannus(PlayerbotAI* botAI) { return new TyrannusTrigger(botAI); }
 };
 
 #endif

@@ -100,15 +100,6 @@ private:
             /*C*/ {}
         );
     }
-    static ActionNode* power_word_shield_on_party([[maybe_unused]] PlayerbotAI* botAI)
-    {
-        return new ActionNode(
-            "power word: shield on party",
-            /*P*/ { NextAction("remove shadowform") },
-            /*A*/ {},
-            /*C*/ {}
-        );
-    }
     static ActionNode* renew([[maybe_unused]] PlayerbotAI* botAI)
     {
         return new ActionNode(
